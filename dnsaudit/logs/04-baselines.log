@@ -1,0 +1,34 @@
+dnsaudit baselines (read-only) - 2026-11-28T22:40:29Z
+== validator
+$ sudo -n grep -n 'pft-dnsaudit' /var/lib/pft-schedaudit/accept.log
+27:2026-11-28T21:26:23Z	by <user>	accepted 121 entries (+1 -0): task_fdeb1b1d3a29511fc05c433026b34d6a: pft-dnsaudit.timer (15-min DNS audit)
+  (exit 0)
+$ sudo -n jq -r '.expected | keys[]' /var/lib/pft-schedaudit/state.json | grep -c 'pft-dnsaudit.timer'
+1
+  (exit 0)
+$ sudo -n pft-schedaudit audit | grep ^SUMMARY
+SUMMARY entries=121 enabled=108 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+$ sudo -n grep -c 'task_fdeb1b1d3a29511fc05c433026b34d6a' /var/lib/pft-integrity/accept.log
+9
+  (exit 0)
+$ sudo -n pft-integrity verify | grep ^RESULT
+RESULT: PASS - 305 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+== sentry
+$ R "grep -n 'pft-dnsaudit' /var/lib/pft-schedaudit/accept.log"
+36:2026-11-28T21:26:31Z	by root	accepted 80 entries (+1 -0): task_fdeb pft-dnsaudit.timer
+  (exit 0)
+$ R "jq -r '.expected | keys[]' /var/lib/pft-schedaudit/state.json | grep -c pft-dnsaudit.timer"
+1
+  (exit 0)
+$ R 'pft-schedaudit audit | grep ^SUMMARY'
+SUMMARY entries=80 enabled=67 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+$ R "grep -c task_fdeb /var/lib/pft-integrity/accept.log"
+5
+  (exit 0)
+$ R 'pft-integrity verify | grep ^RESULT'
+RESULT: PASS - 182 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+done 2026-11-28T22:41:37Z
