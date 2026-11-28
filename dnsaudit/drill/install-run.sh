@@ -76,9 +76,10 @@ sleep 70
 x "R 'pft-maint active && echo active'"
 gate "$([ "$XOUT" = active ] && echo 0 || echo 1)" "window active on the sentry"; stop_if_failed window
 
-# ---------- rulecheck lines first (a textfile without one reads UNCONFIGURED) ----------
-x "sudo -n bash -c 'grep -qF \"pft_dnsaudit_*.prom\" $RC_CONF || printf \"%s\\n\" \"# pft-dnsaudit (15-minute audit; sentry copy pulled in the same run)\" \"$RC_LINE\" \"require pft_dnsaudit_validator.prom\" \"require pft_dnsaudit_sentry.prom\" >> $RC_CONF'; grep -n dnsaudit $RC_CONF"
-R "grep -qF 'pft_dnsaudit_*.prom' $RC_CONF || printf '%s\n' '# pft-dnsaudit (15-minute audit)' '$RC_LINE' 'require pft_dnsaudit_sentry.prom' >> $RC_CONF" >/dev/null
+# ---------- rulecheck textfile lines first (a textfile without one reads UNCONFIGURED); the require lines only
+# after the first runs: a require line read before its file exists is MISSING -> PFTTextfileStale pages ----------
+x "sudo -n bash -c 'grep -qF \"pft_dnsaudit_*.prom\" $RC_CONF || printf \"%s\\n\" \"# pft-dnsaudit (15-minute audit; sentry copy pulled in the same run)\" \"$RC_LINE\" >> $RC_CONF'; grep -n dnsaudit $RC_CONF"
+R "grep -qF 'pft_dnsaudit_*.prom' $RC_CONF || printf '%s\n' '# pft-dnsaudit (15-minute audit)' '$RC_LINE' >> $RC_CONF" >/dev/null
 x "R 'grep -n dnsaudit $RC_CONF'"
 gate "$([ "$(grep -c 'pft_dnsaudit_\*.prom' <<< "$XOUT")" = 1 ] && echo 0 || echo 1)" "rulecheck lines on both hosts"
 
@@ -104,6 +105,8 @@ gate "$([ "$XOUT" = 0 ] && echo 0 || echo 1)" "no sandbox denials in the unit's 
 x "sudo -n systemctl enable --now pft-dnsaudit.timer 2>&1 | tail -1; R 'systemctl enable --now pft-dnsaudit.timer 2>&1 | tail -1'; systemctl is-active pft-dnsaudit.timer; R 'systemctl is-active pft-dnsaudit.timer'"
 gate "$([ "$(grep -c '^active$' <<< "$XOUT")" = 2 ] && echo 0 || echo 1)" "timers active on both hosts"
 stop_if_failed "first runs"
+x "sudo -n bash -c 'grep -qx \"require pft_dnsaudit_validator.prom\" $RC_CONF || printf \"%s\\n\" \"require pft_dnsaudit_validator.prom\" \"require pft_dnsaudit_sentry.prom\" >> $RC_CONF'; grep -n dnsaudit $RC_CONF; R 'grep -qx \"require pft_dnsaudit_sentry.prom\" $RC_CONF || echo \"require pft_dnsaudit_sentry.prom\" >> $RC_CONF; grep -n dnsaudit $RC_CONF'"
+gate "$([ "$(grep -c 'require pft_dnsaudit_' <<< "$XOUT")" = 3 ] && echo 0 || echo 1)" "rulecheck require lines (after both textfiles exist)"
 
 # ---------- Prometheus: only now that both hosts' series exist ----------
 x "sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 5 && curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess && curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == \"pft-dnsaudit\") | .rules[] | \"\\(.name) for=\\(.duration) notify=\\(.labels.notify) health=\\(.health)\"'"
