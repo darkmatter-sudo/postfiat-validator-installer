@@ -108,8 +108,9 @@ stop_if_failed "first runs"
 x "sudo -n bash -c 'grep -qx \"require pft_dnsaudit_validator.prom\" $RC_CONF || printf \"%s\\n\" \"require pft_dnsaudit_validator.prom\" \"require pft_dnsaudit_sentry.prom\" >> $RC_CONF'; grep -n dnsaudit $RC_CONF; R 'grep -qx \"require pft_dnsaudit_sentry.prom\" $RC_CONF || echo \"require pft_dnsaudit_sentry.prom\" >> $RC_CONF; grep -n dnsaudit $RC_CONF'"
 gate "$([ "$(grep -c 'require pft_dnsaudit_' <<< "$XOUT")" = 3 ] && echo 0 || echo 1)" "rulecheck require lines (after both textfiles exist)"
 
-# ---------- Prometheus: only now that both hosts' series exist ----------
-x "sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 5 && curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess && curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == \"pft-dnsaudit\") | .rules[] | \"\\(.name) for=\\(.duration) notify=\\(.labels.notify) health=\\(.health)\"'"
+# ---------- Prometheus: only now that both hosts' series exist (health is unknown until the rule's first
+# evaluation after the reload: poll for ok, up to 2 min) ----------
+x "sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 5 && curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess && for i in \$(seq 24); do r=\"\$(curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == \"pft-dnsaudit\") | .rules[] | \"\\(.name) for=\\(.duration) notify=\\(.labels.notify) health=\\(.health)\"')\"; case \"\$r\" in *health=ok) break ;; esac; sleep 5; done; echo \"\$r (after \$((i * 5)) s)\""
 gate "$(grep -q '^true$' <<< "$XOUT" && grep -q 'PFTDNSAuditFinding for=1800 notify=digest health=ok' <<< "$XOUT" && echo 0 || echo 1)" "Prometheus reloaded: PFTDNSAuditFinding loaded (30m, digest)"
 sleep 40
 x "curl -s -m 10 'http://127.0.0.1:9090/api/v1/query' --data-urlencode 'query=count by (host) (pft_dnsaudit_check_status)' | jq -r '.data.result[] | \"\\(.metric.host) \\(.value[1])\"'"
