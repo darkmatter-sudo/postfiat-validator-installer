@@ -71,9 +71,10 @@ MAINT_MIN="${MAINT_MIN:-600}"
 INJECT="${VERIFY_INJECT:-}"
 TEXTFILE_DIR="${TEXTFILE_DIR:-/var/lib/pft-exporter/textfile}"
 ALLOW_MANIFEST="${ALLOW_MANIFEST:-/usr/local/lib/pft-aptrust/manifest.tsv}"
-HOST_LABEL=validator; OFFICIAL_IMAGES="agtipft/postfiatd"; LOCAL_IMAGES="pft-exporter"; # default allowlist beyond the manifest: the operator's agent CLI and the two files the repo's top-level install.sh
-# writes from quoted heredocs (constant bytes, no repo file of their own for pft-fleet to track)
-OFFPKG_ALLOW="/usr/local/bin/pft-agent /usr/local/bin/postfiat-health /usr/local/sbin/postfiat-docker-user.sh"
+HOST_LABEL=validator; OFFICIAL_IMAGES="agtipft/postfiatd"; LOCAL_IMAGES="pft-exporter"; # default allowlist beyond the manifest: the operator's agent CLI, the two files the repo's top-level install.sh
+# writes from quoted heredocs (constant bytes, no repo file of their own for pft-fleet to track), and the official
+# validator guide's postfiat-healthcheck (section 9, its bytes come from the guide). Reasons: fleet/coverage.tsv.
+OFFPKG_ALLOW="/usr/local/bin/pft-agent /usr/local/bin/postfiat-health /usr/local/sbin/postfiat-docker-user.sh /usr/local/bin/postfiat-healthcheck"
 UBUNTU_HOSTS="archive.ubuntu.com security.ubuntu.com ports.ubuntu.com esm.ubuntu.com"; EXPIRY_WARN_DAYS=30
 PEER_LABEL=sentry; PULL_SSH=""; PULL_TIMEOUT=30; REMOTE_DIR=/var/lib/pft-exporter/textfile; MAX_BYTES=65536
 CONF="${PFT_AT_CONF:-/etc/pft-aptrust.env}"

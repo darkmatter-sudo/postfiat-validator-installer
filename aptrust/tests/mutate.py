@@ -651,8 +651,15 @@ MUTANTS += [
         "O01",
         S,
         "default allowlist drops the installer files",
-        'OFFPKG_ALLOW="/usr/local/bin/pft-agent /usr/local/bin/postfiat-health /usr/local/sbin/postfiat-docker-user.sh"',
+        'OFFPKG_ALLOW="/usr/local/bin/pft-agent /usr/local/bin/postfiat-health /usr/local/sbin/postfiat-docker-user.sh /usr/local/bin/postfiat-healthcheck"',
         'OFFPKG_ALLOW="/usr/local/bin/pft-agent"',
+    ),
+    (
+        "O02",
+        S,
+        "default allowlist drops the guide's postfiat-healthcheck",
+        ' /usr/local/sbin/postfiat-docker-user.sh /usr/local/bin/postfiat-healthcheck"',
+        ' /usr/local/sbin/postfiat-docker-user.sh"',
     ),
 ]
 

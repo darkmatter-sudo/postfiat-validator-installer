@@ -212,6 +212,10 @@ reset; printf '#!/bin/sh\n' > "$T/root/usr/local/bin/postfiat-health"; printf '#
 check "default allowlist: the installer's postfiat-health + postfiat-docker-user.sh are known (no WARN)" '[ "$RC" = 0 ] && ! has "offpkg:/usr/local/(s?bin)/postfiat-"'
 reset; printf '#!/bin/sh\n' > "$T/root/usr/local/bin/postfiat-healthx"; run audit
 check "default allowlist matches whole paths: postfiat-healthx -> WARN" '[ "$RC" = 1 ] && has "^WARN  offpkg:/usr/local/bin/postfiat-healthx "'
+reset; printf '#!/bin/sh\n' > "$T/root/usr/local/bin/postfiat-healthcheck"; run audit
+check "default allowlist: the guide's postfiat-healthcheck is known (no WARN)" '[ "$RC" = 0 ] && ! has "offpkg:/usr/local/bin/postfiat-healthcheck"'
+reset; printf '#!/bin/sh\n' > "$T/root/usr/local/sbin/postfiat-healthcheck"; run audit
+check "default allowlist is per path: postfiat-healthcheck in /usr/local/sbin -> WARN" '[ "$RC" = 1 ] && has "^WARN  offpkg:/usr/local/sbin/postfiat-healthcheck "'
 reset; chmod 775 "$T/root/usr/local/bin/pft-kmod"; neg "group-writable add-on file" "^FAIL  perm:/usr/local/bin/pft-kmod mode 775"
 reset; chmod 777 "$T/root/usr/local/bin"; neg "world-writable /usr/local/bin" "^FAIL  perm:/usr/local/bin mode 777"
 reset; rm "$T/root/usr/local/lib/pft-aptrust/manifest.tsv"; neg "allowlist missing" "^WARN  offpkg +allowlist .* missing"

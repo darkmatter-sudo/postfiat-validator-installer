@@ -41,6 +41,13 @@ One line per check: `PASS`, `INFO`, `WARN` or `FAIL`, then `RESULT:`. Exit 0 = n
 | `offpkg:PATH` (`/usr/local/{bin,sbin}`) | group/world-writable or not root-owned | not from a package and not in the allowlist | counted when the path is in the installed manifest copy or `OFFPKG_ALLOW` |
 | `pip:` / `npm:` / `dpkg-local:` | | package installed outside APT (global pip/npm, `dpkg -i` with no archive) | |
 
+The default `OFFPKG_ALLOW` (in `pft-aptrust.sh`) lists the files that have no repo file for pft-fleet to track:
+the operator's `pft-agent`, the top-level `install.sh` heredocs `postfiat-health` and `postfiat-docker-user.sh`,
+and `postfiat-healthcheck` from the official validator guide's "9. Verify Node Health" timer (installed on the
+sentry). The reason for each is a row in `../fleet/coverage.tsv`; `../fleet/tests/test_manifest_coverage.py` fails if
+the two lists differ. An `OFFPKG_ALLOW=` line in `/etc/pft-aptrust.env` replaces the default (it is not appended), so a
+host that needs an extra path must repeat the default paths in that line; neither host sets one today.
+
 The official image's rolling tag is reported as INFO, not FAIL, on purpose: Post Fiat's validator guide installs
 `agtipft/postfiatd:testnet-light-latest`. The running container's RepoDigest is still printed, so a reviewer can see
 exactly which image is live.

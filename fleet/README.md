@@ -11,13 +11,16 @@ comparing the installed bytes with this repo's git history, and can put one add-
 | `pft-fleet.sh` | `inventory`, `skew`, `sync` (bash: host access over ssh, backups, gates, rollback) |
 | `fleet_lib.py` | stdlib helper: git history index, classification, table / JSON / textfile metrics, sync plan |
 | `manifest.tsv` | which repo file is installed where, with which mode, on which host role (validator, sentry, both) |
+| `coverage.tsv` | install targets that are deliberately not manifest rows (installer heredocs, guide-installed, operator, generated, other repos), each with a reason |
 | `systemd/pft-fleet.{service,timer}` | hourly `pft-fleet skew --metrics` on the validator (sandboxed, read-only except the textfile/state dirs) |
 | `install.sh` | installs the above on the validator, runs one skew through the unit, enables the timer |
 | `fleet.conf.example`, `hosts.conf.example` | `/etc/pft-fleet/fleet.conf` (REPO, REF, SSH_AS, dirs), `/etc/pft-fleet/hosts.conf` |
 | `../alerts/fleet.rules.yml`, `../alerts/fleet.tests.yml` | stale-drift alert + promtool tests |
 | `tests/run-tests.sh` | stubbed two-host tests (temp git repo, fake host trees, stub ssh/systemctl/docker/pft-maint/pft-integrity) |
 | `tests/mutate.sh` | mutation controls for the classifier and the sync/rollback paths |
+| `tests/test_manifest_coverage.py`, `tests/fixtures/` | coverage test: every install target on both hosts is a manifest row or a `coverage.tsv` row (see Coverage) |
 | `drill/live-run.sh` | the two-host live drill (throwaway ntfy topic, one pft-maint window) |
+| `drill/coverage-install-run.sh` | recorded two-host deploy of a manifest/allowlist change (fleet, aptrust, coredump), with the after-checks |
 
 ## Install
 
@@ -120,6 +123,36 @@ on disk that differ from the commit, a file that did not exist before, and a res
 `tests/mutate.sh` applies each mutant to a copy, runs the suite, and requires it to fail. A mutant that drops
 `or rep["diverged"]` from the exit code is equivalent (a DIVERGED file always leaves at least one host's copy
 BEHIND, MODIFIED or UNEXPECTED, which already gives exit >= 1), so it is not in the table.
+
+## Coverage
+
+A file that is not in the manifest is invisible to `skew` and unknown to `../aptrust` (offpkg WARN). On main
+e01578f the coredump add-on had no manifest row, so `/usr/local/bin/pft-coredump` was untracked on both hosts, and
+the guide-installed `postfiat-healthcheck` (sentry) had no allowlist entry. `tests/test_manifest_coverage.py` closes
+that class of gap:
+
+- `fixtures/inventory-validator.txt` and `fixtures/inventory-sentry.txt` are read-only captures of every install
+  target on each host: every regular file in `/usr/local/bin` and `/usr/local/sbin`, and every `pft*`/`postfiat*` file
+  in `/etc/systemd/system`. Each path must be a manifest row **for that host's role** or a `coverage.tsv` row.
+- `coverage.tsv` gives each untracked path a KIND (`installer`, `guide`, `operator`, `generated`, `external`) and a
+  reason. Its non-generated `/usr/local/{bin,sbin}` rows must equal pft-aptrust's default `OFFPKG_ALLOW`, so the two
+  allowlists cannot drift apart.
+- Controls: `inventory-control-fail.txt` must name exactly its three uncovered paths (an unknown script, a stray unit,
+  and a validator-only row found on the sentry); `inventory-control-pass.txt` must be clean; dropping the coredump row
+  from the parsed manifest must make both live inventories fail.
+- Manifest sanity: every REPO_PATH exists, modes are octal, roles valid, executables 0755, no install path listed
+  twice for the same role.
+
+```
+python3 -m pytest -q fleet/tests/test_manifest_coverage.py
+# live check of one host (prints UNCOVERED lines, exit 1 if any):
+{ find /usr/local/bin /usr/local/sbin -mindepth 1 -maxdepth 1 -type f
+  find /etc/systemd/system -maxdepth 1 -type f \( -name 'pft*' -o -name 'postfiat*' \); } | sort > inv.txt
+python3 fleet/tests/test_manifest_coverage.py sentry inv.txt
+```
+
+When a new add-on installs a file, add its manifest rows (or a `coverage.tsv` row with the reason), re-capture the
+fixture of each host it lands on, and sync `fleet` then `aptrust` (both read an installed copy of the manifest).
 
 ## Limits
 
