@@ -1,0 +1,107 @@
+dnsaudit record-tests - 2026-11-28T09:20:04Z
+$ git -C '~/work/postfiat-validator-installer/dnsaudit' rev-parse HEAD; git -C '~/work/postfiat-validator-installer/dnsaudit' status --short -- . ../alerts | wc -l
+da26342b35a1d4efac006026ec9a9d693ad58edf
+0
+  (exit 0)
+$ cd '~/work/postfiat-validator-installer/dnsaudit' && sha256sum pft-dnsaudit.sh systemd/pft-dnsaudit.service systemd/pft-dnsaudit.timer tests/run-tests.sh tests/stub_dig.py tests/mutate.py tests/rules-mutants.sh '~/work/postfiat-validator-installer/alerts/dnsaudit.rules.yml' '~/work/postfiat-validator-installer/alerts/dnsaudit.tests.yml' | sed 's#  .*/alerts/#  alerts/#'
+84b6650a10619e88972567384436e00e5845d9847acedc7e1ffa3adbbcfbc935  pft-dnsaudit.sh
+f886ad3557c20c2380aa0e9df526d6ebac361c88eb28534ff517993862340e57  systemd/pft-dnsaudit.service
+4f31491a75ff055a2951c29c5b7627297137eb22d38890af031dbfe5c5aff1de  systemd/pft-dnsaudit.timer
+12093994217ac2fe5f9424ae3a3a8033c71f95de6ad01a2d44875cf4d034b27d  tests/run-tests.sh
+a68ab2699fc3fe4d94355edb7fbb1ec599ed1a1facc3ea6b8e2359742fe8a879  tests/stub_dig.py
+647a25c2df2c13e3239fb0fc93dcb48aa83c373292cfa3716add23798c2614aa  tests/mutate.py
+9b6eb440f4809cd53df8ad97e0b1d68f263e35d832ad3dcf756f70edecbac827  tests/rules-mutants.sh
+8f5c5407103a0b5bc06dde0ab6548e2801c7838138afebb9e1cb9050ea2ce773  alerts/dnsaudit.rules.yml
+c45024b59bb2b42e8f3cf2825045c2de957c6504aec90d9cb4764c70078e3772  alerts/dnsaudit.tests.yml
+  (exit 0)
+$ cd '~/work/postfiat-validator-installer/dnsaudit' && shellcheck --version | sed -n 2p && shellcheck pft-dnsaudit.sh tests/*.sh drill/*.sh && echo shellcheck-clean
+version: 0.8.0
+shellcheck-clean
+  (exit 0)
+$ cd '~/work/postfiat-validator-installer/dnsaudit' && ruff --version && ruff check . && ruff format --check .
+ruff 0.17.1
+All checks passed!
+3 files already formatted
+  (exit 0)
+$ cd '~/work/postfiat-validator-installer/dnsaudit/tests' && ruff check . && ruff format --check .
+All checks passed!
+2 files already formatted
+  (exit 0)
+$ bash '~/work/postfiat-validator-installer/dnsaudit/tests/run-tests.sh' | tail -3
+PASS pull: no PULL_SSH -> exit 3
+PASS pull leaves no temp files
+RESULT: 127/127 passed
+  (exit 0)
+$ sudo -n docker run --rm -v '~/.cache/tmp.Yompz3sKvj:/w' -w /w --entrypoint promtool prom/prometheus:v3.5.0 check rules dnsaudit.rules.yml
+Checking dnsaudit.rules.yml
+  SUCCESS: 1 rules found
+
+  (exit 0)
+$ sudo -n docker run --rm -v '~/.cache/tmp.Yompz3sKvj:/w' -w /w --entrypoint promtool prom/prometheus:v3.5.0 test rules dnsaudit.tests.yml
+  SUCCESS
+
+  (exit 0)
+$ bash '~/work/postfiat-validator-installer/dnsaudit/tests/rules-mutants.sh'
+unmutated: SUCCESS
+KILLED   [s/check_status) >= 2$/check_status) >= 3/]
+KILLED   [s/check_status) >= 2$/check_status) >= 1/]
+KILLED   [s/max by (host) (pft_dnsaudit_check_status)/min by (host) (pft_dnsaudit_check_status)/]
+KILLED   [s/for: 30m/for: 5m/]
+KILLED   [s/for: 30m/for: 60m/]
+KILLED   [s/(pft_dnsaudit_up) == 0$/(pft_dnsaudit_up) == 5/]
+KILLED   [s/^ *or max by (host) (pft_dnsaudit_up) == 0$//]
+KILLED   [s/notify: digest/notify: page/]
+RULE MUTANTS: killed 8/8
+  (exit 0)
+$ nice -n 15 python3 -I '~/work/postfiat-validator-installer/dnsaudit/tests/mutate.py' -j 4
+BASELINE PASS RESULT: 127/127 passed
+CAUGHT   M04 IP literals are not peer names           by: validator baseline: exit 0, RESULT PASS, 27 checks, 8 critical names
+CAUGHT   M02 vl/registry source without names         by: validator control source:vl: no [validator_list_sites] -> FAIL no name derived
+CAUGHT   M01 ntfy/apt source without names            by: validator control source:ntfy: no ntfy env -> FAIL
+CAUGHT   M06 host-path resolution                     by: validator control --name pft-control.invalid: exit 1, FAIL resolve with host path reason
+CAUGHT   M03 container not running (sources)          by: validator control: node container not running -> FAIL source:vl and embedded (rootfs unreadable)
+CAUGHT   M05 qualified image registry host            by: validator registry host taken from a qualified image reference
+CAUGHT   M09 trust-ad detection                       by: validator: trust-ad in the container resolv.conf -> container queries keep AD (no +noadflag)
+CAUGHT   M07 container-path resolution                by: validator control cresolve: container path times out -> FAIL TIMEOUT
+CAUGHT   M10 redundancy needs 2 resolvers             by: validator control redundancy: 1 upstream -> WARN
+CAUGHT   M11 no upstream resolver                     by: validator control redundancy: no upstream -> FAIL
+CAUGHT   M12 upstream answers                         by: validator control upstream:2 unreachable -> FAIL upstream:2 + dnssec:upstream:2, resolver 1 still PASS
+CAUGHT   M13 upstream DNSSEC: AD required             by: validator control dnssec:upstream:1 no AD on the signed control but SERVFAIL for bogus -> FAIL inconsistent
+CAUGHT   M14 upstream DNSSEC: bogus must SERVFAIL     by: validator control dnssec:upstream:1 AD on the signed control but NOERROR for bogus -> FAIL inconsistent
+CAUGHT   M17 signed-name count                        by: validator baseline: signed names counted via a validating upstream (1: auth.docker.io)
+CAUGHT   M08 glibc AD flag without trust-ad           by: sentry: no trust-ad -> container queries sent like its glibc (+noadflag)
+CAUGHT   M15 host path bogus control                  by: validator control dnssec:stub: host path returns the bogus name -> FAIL
+CAUGHT   M16 container path bogus control             by: validator control dnssec:container: container path returns the bogus name -> FAIL
+CAUGHT   M18 LLMNR listener                           by: validator control llmnr: udp 5355 listener -> FAIL
+CAUGHT   M19 LLMNR global on                          by: validator control llmnr: resolved global LLMNR on -> WARN
+CAUGHT   M20 mDNS is udp only                         by: validator control mdns: a TCP 5353 socket is not mDNS -> PASS
+CAUGHT   M21 mDNS listener                            by: validator control mdns: udp 5353 listener -> FAIL
+CAUGHT   M22 mDNS global on                           by: validator control mdns: resolved global mDNS on -> WARN
+CAUGHT   M23 global block ends at the first link      by: validator control llmnr: no global Protocols line -> WARN unreadable (link lines with +LLMNR are not global)
+CAUGHT   M24 stub nameserver 127.0.0.53 only          by: validator control stub: no nameserver -> FAIL
+CAUGHT   M25 stub without nameserver                  by: validator control stub: no nameserver -> FAIL
+CAUGHT   M26 embedded DNS needs ExtServers            by: validator control embedded: no ExtServers record -> WARN
+CAUGHT   M28 container without nameserver             by: validator control embedded: no nameserver -> FAIL, container checks skipped
+CAUGHT   M29 acceptance expiry boundary               by: validator accept: an acceptance ending exactly now (epoch form) is expired
+CAUGHT   M30 acceptance names its check               by: validator accept: a line for another check does not cover dnssec:stub
+CAUGHT   M32 --name never writes the textfile         by: validator --name with --textfile refused (exit 3), textfile unchanged
+CAUGHT   M27 container needs 2 direct nameservers     by: sentry control embedded: 1 direct nameserver -> WARN
+CAUGHT   M31 expired acceptance is ignored            by: validator accept: expired line ignored -> FAIL with expiry note
+CAUGHT   M33 up 0 when tools are missing              by: dig missing: exit 2, textfile up 0 without findings series, no shell error
+CAUGHT   M34 no findings series when up 0             by: dig missing: exit 2, textfile up 0 without findings series, no shell error
+CAUGHT   M35 pull: host label                         by: pull: wrong host label -> exit 2, old copy kept
+CAUGHT   M36 pull: metric prefix                      by: pull: foreign metric -> exit 2
+CAUGHT   M40 resolver addresses never printed         by: validator output never prints a resolver address
+CAUGHT   M37 pull: size cap                           by: pull: oversize file -> exit 2
+CAUGHT   M38 pull: up sample required                 by: pull: no up sample -> exit 2
+CAUGHT   M43 container queries in its netns           by: validator baseline: exit 0, RESULT PASS, 27 checks, 8 critical names
+CAUGHT   M39 pull: invalid fetch keeps old copy       by: pull: wrong host label -> exit 2, old copy kept
+CAUGHT   M44 no status line = TIMEOUT                 by: validator control cresolve: container path times out -> FAIL TIMEOUT
+CAUGHT   M41 names unique across sources              by: names: a name in two sources is listed once, under its first source
+CAUGHT   M45 next nameserver after a timeout          by: sentry: first container nameserver times out -> the second answers (cresolve + dnssec:container PASS)
+CAUGHT   M42 URL port stripped                        by: names: URL host without scheme, port and path
+CAUGHT   M46 textfile write failure is an error       by: textfile dir not writable: exit 2 (an error, not a finding)
+MUTANTS: caught 46/46
+  (exit 0)
+RESULT: 0 step(s) failed -> PASS
+exit=0

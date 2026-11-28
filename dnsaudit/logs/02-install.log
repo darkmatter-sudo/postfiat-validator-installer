@@ -1,0 +1,383 @@
+dnsaudit install-run @60322b3da3c9e45f27516d423faa63812fbd9867 - 2026-11-28T22:10:40Z
+$ git cat-file -t 60322b3da3c9e45f27516d423faa63812fbd9867 && git merge-base --is-ancestor 60322b3da3c9e45f27516d423faa63812fbd9867 origin/main && echo ancestor-of-origin/main && [ "$(git rev-parse HEAD)" = 60322b3da3c9e45f27516d423faa63812fbd9867 ] && git status --short -- dnsaudit alerts fleet rulecheck | wc -l
+  commit
+  ancestor-of-origin/main
+  0
+  (exit 0)
+GATE PASS TO is pushed, checked out and the tree is clean
+$ git show --stat --format='%H %s' 60322b3da3c9e45f27516d423faa63812fbd9867 -- | tail -3; git show 60322b3da3c9e45f27516d423faa63812fbd9867:fleet/manifest.tsv | grep -c '^dnsaudit '; git show 60322b3da3c9e45f27516d423faa63812fbd9867:alerts/prometheus.yml | grep -c dnsaudit.rules.yml
+  
+   dnsaudit/drill/install-run.sh | 5 +++--
+   1 file changed, 3 insertions(+), 2 deletions(-)
+  3
+  1
+  (exit 0)
+$ sudo -n pft-maint status | head -1
+  no maintenance window (alerting is live)
+  (exit 0)
+GATE PASS no pft-maint window open
+$ curl -s -m 10 http://<redacted-ip>:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'
+  0
+  (exit 0)
+GATE PASS no active Alertmanager silence
+$ curl -s -m 10 http://<redacted-ip>:9090/api/v1/alerts | jq -e -r '.data.alerts[] | "\(.state) \(.labels.alertname) \(.labels.host // "-") notify=\(.labels.notify // "-")"'
+  firing PFTUpstreamFeedQuiet validator notify=digest
+  firing PFTUpstreamFeedQuiet sentry notify=digest
+  firing PFTAlertPipelineWatchdog - notify=-
+  (exit 0)
+GATE PASS Prometheus: only the watchdog and digest-only alerts active (query answered)
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z
+  (exit 0)
+GATE PASS both postfiatd container IDs + StartedAt read
+$ curl -s -m 10 http://<redacted-ip>:5005 -d '{"method":"server_info"}' | jq -r .result.info.server_state
+  full
+  (exit 0)
+GATE PASS validator server_state full
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 305 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 182 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+GATE PASS integrity PASS both hosts
+$ sudo -n pft-aptrust audit | grep -c '^WARN'; R 'pft-aptrust audit | grep -c ^WARN'
+  1
+  2
+  (exit 0)
+$ sudo -n test -e /usr/local/bin/pft-dnsaudit && echo validator-installed; R 'test -e /usr/local/bin/pft-dnsaudit && echo sentry-installed'; ls /var/lib/pft-exporter/textfile | grep -c dnsaudit
+  validator-installed
+  sentry-installed
+  2
+  (exit 0)
+$ sudo -n sed -n 's/^PULL_SSH=//p' /etc/pft-kmod.env | grep -c .
+  1
+  (exit 0)
+GATE PASS PULL_SSH available from /etc/pft-kmod.env (validator)
+$ sudo -n bash -c 'c="$(sed -n "s/^PULL_SSH=//p" /etc/pft-kmod.env | tr -d "\"")"; [ -n "$c" ] && $c true' && echo pull-ssh-ok
+  pull-ssh-ok
+  (exit 0)
+GATE PASS the pull's ssh command reaches the sentry as root
+$ sudo -n pft-maint start --ttl 30m --reason 'pft-fleet sync dnsaudit (task_fdeb)'
+  window started: id m1795903916-3712401 until 2026-11-28T22:41:56Z | sentry copy: pushed
+  (exit 0)
+$ R 'pft-maint active && echo active'
+  active
+  (exit 0)
+GATE PASS window active on the sentry
+$ sudo -n bash -c 'grep -qF "pft_dnsaudit_*.prom" /etc/pft-rulecheck.conf || printf "%s\n" "# pft-dnsaudit (15-minute audit; sentry copy pulled in the same run)" "textfile pft_dnsaudit_*.prom   45m  pft_dnsaudit_last_run_timestamp_seconds" >> /etc/pft-rulecheck.conf'; grep -n dnsaudit /etc/pft-rulecheck.conf
+  129:# pft-dnsaudit (15-minute audit; sentry copy pulled in the same run)
+  130:textfile pft_dnsaudit_*.prom   45m  pft_dnsaudit_last_run_timestamp_seconds
+  131:require pft_dnsaudit_validator.prom
+  132:require pft_dnsaudit_sentry.prom
+  (exit 0)
+$ R 'grep -n dnsaudit /etc/pft-rulecheck.conf'
+  78:# pft-dnsaudit (15-minute audit)
+  79:textfile pft_dnsaudit_*.prom   45m  pft_dnsaudit_last_run_timestamp_seconds
+  80:require pft_dnsaudit_sentry.prom
+  (exit 0)
+GATE PASS rulecheck lines on both hosts
+$ sudo -n pft-fleet sync --addon fleet --to 60322b3da3c9e45f27516d423faa63812fbd9867 | tail -6
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 CURRENT e30d5287bf4e e30d5287bf4e keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2026-11-28T22:13:43Z] order: sentry validator
+  [2026-11-28T22:13:43Z] dry run (no --apply): nothing changed
+  (exit 0)
+$ sudo -n pft-fleet sync --addon fleet --to 60322b3da3c9e45f27516d423faa63812fbd9867 --apply --reason 'task_fdeb1b1d3a29511fc05c433026b34d6a: pft-dnsaudit DNS dependency audit' | tail -8
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 CURRENT e30d5287bf4e e30d5287bf4e keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2026-11-28T22:14:18Z] order: sentry validator
+  [2026-11-28T22:14:18Z] sentry: every fleet file already at 60322b3da3c9 - nothing to do
+  [2026-11-28T22:14:18Z] validator: every fleet file already at 60322b3da3c9 - nothing to do
+  [2026-11-28T22:14:18Z] sync complete
+  (exit 0)
+GATE PASS fleet sync fleet both hosts
+$ sudo -n pft-fleet sync --addon aptrust --to 60322b3da3c9e45f27516d423faa63812fbd9867 | tail -6
+  PLAN validator validator /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.service 0644 CURRENT 25f018e00e72 25f018e00e72 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.timer 0644 CURRENT edf767945c09 edf767945c09 keep
+  [2026-11-28T22:15:06Z] order: sentry validator
+  [2026-11-28T22:15:06Z] dry run (no --apply): nothing changed
+  (exit 0)
+$ sudo -n pft-fleet sync --addon aptrust --to 60322b3da3c9e45f27516d423faa63812fbd9867 --apply --reason 'task_fdeb1b1d3a29511fc05c433026b34d6a: pft-dnsaudit DNS dependency audit' | tail -8
+  PLAN validator validator /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.service 0644 CURRENT 25f018e00e72 25f018e00e72 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.timer 0644 CURRENT edf767945c09 edf767945c09 keep
+  [2026-11-28T22:15:51Z] order: sentry validator
+  [2026-11-28T22:15:51Z] sentry: every aptrust file already at 60322b3da3c9 - nothing to do
+  [2026-11-28T22:15:51Z] validator: every aptrust file already at 60322b3da3c9 - nothing to do
+  [2026-11-28T22:15:51Z] sync complete
+  (exit 0)
+GATE PASS fleet sync aptrust both hosts
+$ sudo -n pft-fleet sync --addon dnsaudit --to 60322b3da3c9e45f27516d423faa63812fbd9867 | tail -6
+  PLAN sentry sentry /etc/systemd/system/pft-dnsaudit.timer 0644 CURRENT 4f31491a75ff 4f31491a75ff keep
+  PLAN validator validator /usr/local/bin/pft-dnsaudit 0755 CURRENT 84b6650a1061 84b6650a1061 keep
+  PLAN validator validator /etc/systemd/system/pft-dnsaudit.service 0644 CURRENT b54947ece866 b54947ece866 keep
+  PLAN validator validator /etc/systemd/system/pft-dnsaudit.timer 0644 CURRENT 4f31491a75ff 4f31491a75ff keep
+  [2026-11-28T22:16:32Z] order: sentry validator
+  [2026-11-28T22:16:32Z] dry run (no --apply): nothing changed
+  (exit 0)
+$ sudo -n pft-fleet sync --addon dnsaudit --to 60322b3da3c9e45f27516d423faa63812fbd9867 --apply --reason 'task_fdeb1b1d3a29511fc05c433026b34d6a: pft-dnsaudit DNS dependency audit' | tail -8
+  PLAN sentry sentry /etc/systemd/system/pft-dnsaudit.timer 0644 CURRENT 4f31491a75ff 4f31491a75ff keep
+  PLAN validator validator /usr/local/bin/pft-dnsaudit 0755 CURRENT 84b6650a1061 84b6650a1061 keep
+  PLAN validator validator /etc/systemd/system/pft-dnsaudit.service 0644 CURRENT b54947ece866 b54947ece866 keep
+  PLAN validator validator /etc/systemd/system/pft-dnsaudit.timer 0644 CURRENT 4f31491a75ff 4f31491a75ff keep
+  [2026-11-28T22:17:12Z] order: sentry validator
+  [2026-11-28T22:17:12Z] sentry: every dnsaudit file already at 60322b3da3c9 - nothing to do
+  [2026-11-28T22:17:12Z] validator: every dnsaudit file already at 60322b3da3c9 - nothing to do
+  [2026-11-28T22:17:12Z] sync complete
+  (exit 0)
+GATE PASS fleet sync dnsaudit both hosts
+$ sha256sum /usr/local/bin/pft-dnsaudit /etc/systemd/system/pft-dnsaudit.service /etc/systemd/system/pft-dnsaudit.timer; R 'sha256sum /usr/local/bin/pft-dnsaudit /etc/systemd/system/pft-dnsaudit.service /etc/systemd/system/pft-dnsaudit.timer'; git show 60322b3da3c9e45f27516d423faa63812fbd9867:dnsaudit/pft-dnsaudit.sh | sha256sum
+  84b6650a10619e88972567384436e00e5845d9847acedc7e1ffa3adbbcfbc935  /usr/local/bin/pft-dnsaudit
+  b54947ece866b563fa14fdd25b8609f85a4a3336c4336a754d6517bc22deabfb  /etc/systemd/system/pft-dnsaudit.service
+  4f31491a75ff055a2951c29c5b7627297137eb22d38890af031dbfe5c5aff1de  /etc/systemd/system/pft-dnsaudit.timer
+  84b6650a10619e88972567384436e00e5845d9847acedc7e1ffa3adbbcfbc935  /usr/local/bin/pft-dnsaudit
+  b54947ece866b563fa14fdd25b8609f85a4a3336c4336a754d6517bc22deabfb  /etc/systemd/system/pft-dnsaudit.service
+  4f31491a75ff055a2951c29c5b7627297137eb22d38890af031dbfe5c5aff1de  /etc/systemd/system/pft-dnsaudit.timer
+  84b6650a10619e88972567384436e00e5845d9847acedc7e1ffa3adbbcfbc935  -
+  (exit 0)
+GATE PASS installed script = TO's bytes on both hosts
+$ R 'test -e /etc/pft-dnsaudit.env || { install -m 600 /dev/null /etc/pft-dnsaudit.env && printf "# pft-dnsaudit config (see pft-dnsaudit.env.example)\nHOST_LABEL=sentry\n" > /etc/pft-dnsaudit.env; }; stat -c "%a %U" /etc/pft-dnsaudit.env; grep -c ^HOST_LABEL=sentry /etc/pft-dnsaudit.env'
+  600 root
+  1
+  (exit 0)
+$ R 'systemctl start pft-dnsaudit.service; systemctl show -p Result --value pft-dnsaudit.service; grep -E "^pft_dnsaudit_(up|checks)" /var/lib/pft-exporter/textfile/pft_dnsaudit_sentry.prom'
+  success
+  pft_dnsaudit_up{host="sentry"} 1
+  pft_dnsaudit_checks{host="sentry",status="pass"} 23
+  pft_dnsaudit_checks{host="sentry",status="info"} 3
+  pft_dnsaudit_checks{host="sentry",status="warn"} 0
+  pft_dnsaudit_checks{host="sentry",status="fail"} 0
+  pft_dnsaudit_upstream_resolvers{host="sentry"} 2
+  (exit 0)
+GATE PASS sentry: first run through the unit, textfile up 1
+$ sudo -n bash -c 'test -e /etc/pft-dnsaudit.env || { install -m 600 /dev/null /etc/pft-dnsaudit.env && { echo "# pft-dnsaudit config (see pft-dnsaudit.env.example)"; echo HOST_LABEL=validator; echo PEER_LABEL=sentry; grep "^PULL_SSH=" /etc/pft-kmod.env; } >> /etc/pft-dnsaudit.env; }; stat -c "%a %U" /etc/pft-dnsaudit.env; grep -cE "^(HOST_LABEL=validator|PEER_LABEL=sentry|PULL_SSH=.+)$" /etc/pft-dnsaudit.env'
+  600 root
+  3
+  (exit 0)
+$ sudo -n install -d -m 755 /etc/systemd/system/pft-dnsaudit.service.d && printf '[Service]\nEnvironment=PFT_DA_PULL=1\n' | sudo -n install -m 644 /dev/stdin /etc/systemd/system/pft-dnsaudit.service.d/pull.conf && sudo -n systemctl daemon-reload && cat /etc/systemd/system/pft-dnsaudit.service.d/pull.conf
+  [Service]
+  Environment=PFT_DA_PULL=1
+  (exit 0)
+$ sudo -n systemctl start pft-dnsaudit.service; systemctl show -p Result --value pft-dnsaudit.service; grep -hE '^pft_dnsaudit_(up|checks)' /var/lib/pft-exporter/textfile/pft_dnsaudit_validator.prom /var/lib/pft-exporter/textfile/pft_dnsaudit_sentry.prom
+  success
+  pft_dnsaudit_up{host="validator"} 1
+  pft_dnsaudit_checks{host="validator",status="pass"} 24
+  pft_dnsaudit_checks{host="validator",status="info"} 3
+  pft_dnsaudit_checks{host="validator",status="warn"} 0
+  pft_dnsaudit_checks{host="validator",status="fail"} 0
+  pft_dnsaudit_upstream_resolvers{host="validator"} 2
+  pft_dnsaudit_up{host="sentry"} 1
+  pft_dnsaudit_checks{host="sentry",status="pass"} 23
+  pft_dnsaudit_checks{host="sentry",status="info"} 3
+  pft_dnsaudit_checks{host="sentry",status="warn"} 0
+  pft_dnsaudit_checks{host="sentry",status="fail"} 0
+  pft_dnsaudit_upstream_resolvers{host="sentry"} 2
+  (exit 0)
+GATE PASS validator: first run + pull through the unit, both textfiles up 1
+$ sudo -n journalctl --utc -u pft-dnsaudit.service --since @1795903840 --no-pager | grep -cE 'Permission denied|Operation not permitted|cannot'
+  0
+  (exit 1)
+GATE PASS no sandbox denials in the unit's journal
+$ sudo -n systemctl enable --now pft-dnsaudit.timer 2>&1 | tail -1; R 'systemctl enable --now pft-dnsaudit.timer 2>&1 | tail -1'; systemctl is-active pft-dnsaudit.timer; R 'systemctl is-active pft-dnsaudit.timer'
+  active
+  active
+  (exit 0)
+GATE PASS timers active on both hosts
+$ sudo -n bash -c 'grep -qx "require pft_dnsaudit_validator.prom" /etc/pft-rulecheck.conf || printf "%s\n" "require pft_dnsaudit_validator.prom" "require pft_dnsaudit_sentry.prom" >> /etc/pft-rulecheck.conf'; grep -n dnsaudit /etc/pft-rulecheck.conf; R 'grep -qx "require pft_dnsaudit_sentry.prom" /etc/pft-rulecheck.conf || echo "require pft_dnsaudit_sentry.prom" >> /etc/pft-rulecheck.conf; grep -n dnsaudit /etc/pft-rulecheck.conf'
+  129:# pft-dnsaudit (15-minute audit; sentry copy pulled in the same run)
+  130:textfile pft_dnsaudit_*.prom   45m  pft_dnsaudit_last_run_timestamp_seconds
+  131:require pft_dnsaudit_validator.prom
+  132:require pft_dnsaudit_sentry.prom
+  78:# pft-dnsaudit (15-minute audit)
+  79:textfile pft_dnsaudit_*.prom   45m  pft_dnsaudit_last_run_timestamp_seconds
+  80:require pft_dnsaudit_sentry.prom
+  (exit 0)
+GATE PASS rulecheck require lines (after both textfiles exist)
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 5 && curl -s -m 10 http://<redacted-ip>:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess && for i in $(seq 24); do r="$(curl -s -m 10 http://<redacted-ip>:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-dnsaudit") | .rules[] | "\(.name) for=\(.duration) notify=\(.labels.notify) health=\(.health)"')"; case "$r" in *health=ok) break ;; esac; sleep 5; done; echo "$r (after $((i * 5)) s)"
+  true
+  PFTDNSAuditFinding for=1800 notify=digest health=ok (after 5 s)
+  (exit 0)
+GATE PASS Prometheus reloaded: PFTDNSAuditFinding loaded (30m, digest)
+$ curl -s -m 10 'http://<redacted-ip>:9090/api/v1/query' --data-urlencode 'query=count by (host) (pft_dnsaudit_check_status)' | jq -r '.data.result[] | "\(.metric.host) \(.value[1])"'
+  sentry 26
+  validator 27
+  (exit 0)
+GATE PASS both hosts' check series scraped
+$ sudo -n systemctl start pft-rulecheck.service; systemctl show -p Result --value pft-rulecheck.service; sudo -n pft-rulecheck check 2>&1 | grep -E 'dnsaudit|^RESULT'
+  success
+  LIVE     pft-dnsaudit/PFTDNSAuditFinding                                2/2         
+  FRESH         pft_dnsaudit_sentry.prom                        1m15s   45m00s  pft_dnsaudit_last_run_timestamp_seconds
+  FRESH         pft_dnsaudit_validator.prom                     1m01s   45m00s  pft_dnsaudit_last_run_timestamp_seconds
+  RESULT OK - rules: LIVE 163 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 74 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+GATE PASS rulecheck clean, PFTDNSAuditFinding LIVE (validator)
+$ R 'systemctl start pft-rulecheck.service; pft-rulecheck check 2>&1 | grep -E "dnsaudit|^RESULT"'
+  FRESH         pft_dnsaudit_sentry.prom                        1m18s   45m00s  pft_dnsaudit_last_run_timestamp_seconds
+  RESULT OK - rules: skipped | textfiles: FRESH 35 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+GATE PASS rulecheck clean (sentry textfiles)
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n pft-schedaudit audit | grep ^SUMMARY; R 'pft-schedaudit audit | grep ^SUMMARY'
+  SUMMARY entries=121 enabled=108 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=80 enabled=67 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+GATE PASS schedaudit clean both hosts (no unexpected, new or removed entry)
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL)' | head; R 'pft-integrity verify | grep -E "^(WARN|FAIL)" | head'
+  
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_fdeb1b1d3a29511fc05c433026b34d6a: pft-dnsaudit DNS dependency audit: env file + pull drop-in + rulecheck lines' | tail -1; R "pft-integrity accept --reason 'task_fdeb: pft-dnsaudit env file + rulecheck line' | tail -1"
+  manifest sha256: e787dbfe890f31b446aa54d848721a2e6acc1e1282c35edb117b21380bf399d9 -> f25393ff37d476dce17ad69961400241e2cfe82c005c461c2a3844366b4e17b4 (logged to accept.log)
+  manifest sha256: 4d21da32b95b1c911a50ac9eece68ac1030d32340ff0782f0e484b7a7ac2cb81 -> 7673b177db5140daa68851a314378e0e9daa8a4fb1d05bc578b6a21966751f07 (logged to accept.log)
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 305 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 182 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+GATE PASS integrity PASS both hosts
+$ sudo -n pft-fleet skew | grep -E ' (fleet|aptrust|dnsaudit) |DIVERGED|^SUMMARY'; echo skew_rc=${PIPESTATUS[0]}
+  sentry     aptrust     CURRENT    
+  sentry     dnsaudit    CURRENT    
+  validator  aptrust     CURRENT    
+  validator  dnsaudit    CURRENT    
+  validator  fleet       CURRENT    
+  SUMMARY CURRENT=94 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  skew_rc=0
+  (exit 0)
+GATE PASS fleet skew rc 0
+$ sudo -n pft-aptrust audit | grep -E '^WARN|^RESULT' | grep -c dnsaudit; sudo -n pft-aptrust audit | grep -c '^WARN'; R 'pft-aptrust audit | grep -c ^WARN'
+  0
+  1
+  2
+  (exit 0)
+GATE PASS aptrust: no WARN for dnsaudit files, WARN counts unchanged
+$ sudo -n pft-jobwatch collect >/dev/null && sudo -n pft-jobwatch inventory | grep dnsaudit; TEXT_BUDGET=999999 sudo -n pft-jobwatch collect --stdout | wc -c; R 'pft-jobwatch collect >/dev/null && pft-jobwatch inventory | grep dnsaudit'
+  pft-dnsaudit.timer	calendar	900	0	0	0	0	1	OnCalendar=*-*-* *:04/15:00
+  48523
+  pft-dnsaudit.timer	calendar	900	0	0	0	0	1	OnCalendar=*-*-* *:04/15:00
+  (exit 0)
+GATE PASS jobwatch: pft-dnsaudit.timer on both hosts, interval 900 s
+$ sudo -n pft-keyescrow inventory | tail -1
+  RESULT: ok 11, perm 0, missing 0, unreadable 0, absent(optional) 2; escrow drift 0, new 0, evolving 1 -> exit 0
+  (exit 0)
+$ R pft-dnsaudit audit; echo audit_rc=$?
+  pft-dnsaudit audit 1.0.0 - 2026-11-28T22:22:40Z  host=sentry  container=postfiatd-sentry
+  PASS  source:vl                          1 name(s): postfiat.org
+  PASS  source:peer                        1 name(s): rpc.testnet.postfiat.org
+  PASS  source:ntfy                        1 name(s): ntfy.sh
+  PASS  source:apt                         2 name(s): archive.ubuntu.com security.ubuntu.com
+  PASS  source:registry                    2 name(s): auth.docker.io registry-1.docker.io
+  PASS  resolve:postfiat.org               host path: 4 address(es) (vl)
+  PASS  resolve:rpc.testnet.postfiat.org   host path: 1 address(es) (peer)
+  PASS  resolve:ntfy.sh                    host path: 6 address(es) (ntfy)
+  PASS  resolve:archive.ubuntu.com         host path: 18 address(es) (apt)
+  PASS  resolve:security.ubuntu.com        host path: 18 address(es) (apt)
+  PASS  resolve:auth.docker.io             host path: 4 address(es) (registry)
+  PASS  resolve:registry-1.docker.io       host path: 16 address(es) (registry)
+  PASS  cresolve:postfiat.org              container path: NOERROR
+  PASS  cresolve:rpc.testnet.postfiat.org  container path: NOERROR
+  PASS  redundancy                         2 distinct upstream resolvers
+  PASS  upstream:1                         answers postfiat.org
+  PASS  dnssec:upstream:1                  validates: AD on ietf.org, SERVFAIL for dnssec-failed.org
+  PASS  upstream:2                         answers postfiat.org
+  PASS  dnssec:upstream:2                  validates: AD on ietf.org, SERVFAIL for dnssec-failed.org
+  INFO  dnssec:signed                      1 of 7 critical names are DNSSEC-signed (AD via resolver 1): auth.docker.io
+  INFO  <accepted-risk>                    accepted until 2026-12-28T00:00:00Z (operator risk decision; check name and details kept private)
+  INFO  <accepted-risk>                    accepted until 2026-12-28T00:00:00Z (operator risk decision; check name and details kept private)
+  PASS  llmnr                              no 5355 listener; resolved global LLMNR off
+  PASS  mdns                               no 5353 listener; resolved global mDNS off
+  PASS  stub                               /etc/resolv.conf -> resolved stub, nameserver <redacted-ip> only
+  PASS  embedded                           2 direct nameservers (default bridge network)
+  RESULT: PASS - 26 checks: 23 pass, 3 info, 0 warn, 0 fail; 7 critical names, 2 upstream resolvers, 2 accepted -> exit 0
+  audit_rc=0
+  (exit 0)
+GATE PASS sentry: live audit PASS
+$ R sha256sum /var/lib/pft-exporter/textfile/pft_dnsaudit_sentry.prom; R pft-dnsaudit audit --name pft-control.invalid | grep -E '^FAIL|^RESULT'; echo control_rc=${PIPESTATUS[0]}; R pft-dnsaudit audit --textfile --name pft-control.invalid; echo textfile_control_rc=$?; R sha256sum /var/lib/pft-exporter/textfile/pft_dnsaudit_sentry.prom
+  f83726f5ecfcd74087b048886efb10c845a058b14dc4ce20dec98d191b45a638  /var/lib/pft-exporter/textfile/pft_dnsaudit_sentry.prom
+  FAIL  resolve:pft-control.invalid        host path: no address (extra)
+  RESULT: FINDINGS - 27 checks: 23 pass, 3 info, 0 warn, 1 fail; 8 critical names, 2 upstream resolvers, 2 accepted -> exit 1
+  control_rc=1
+  pft-dnsaudit: --name (control names) never writes the textfile: drop --textfile
+  textfile_control_rc=3
+  f83726f5ecfcd74087b048886efb10c845a058b14dc4ce20dec98d191b45a638  /var/lib/pft-exporter/textfile/pft_dnsaudit_sentry.prom
+  (exit 0)
+GATE PASS sentry: .invalid control FAILs (exit 1), --textfile control refused (exit 3), textfile byte-identical
+$ sudo -n pft-dnsaudit audit; echo audit_rc=$?
+  pft-dnsaudit audit 1.0.0 - 2026-11-28T22:22:51Z  host=validator  container=postfiatd
+  PASS  source:vl                          1 name(s): postfiat.org
+  PASS  source:peer                        1 name(s): rpc.testnet.postfiat.org
+  PASS  source:ntfy                        1 name(s): ntfy.sh
+  PASS  source:apt                         3 name(s): archive.ubuntu.com cli.github.com security.ubuntu.com
+  PASS  source:registry                    2 name(s): auth.docker.io registry-1.docker.io
+  PASS  resolve:postfiat.org               host path: 4 address(es) (vl)
+  PASS  resolve:rpc.testnet.postfiat.org   host path: 1 address(es) (peer)
+  PASS  resolve:ntfy.sh                    host path: 6 address(es) (ntfy)
+  PASS  resolve:archive.ubuntu.com         host path: 18 address(es) (apt)
+  PASS  resolve:cli.github.com             host path: 8 address(es) (apt)
+  PASS  resolve:security.ubuntu.com        host path: 18 address(es) (apt)
+  PASS  resolve:auth.docker.io             host path: 4 address(es) (registry)
+  PASS  resolve:registry-1.docker.io       host path: 16 address(es) (registry)
+  PASS  cresolve:postfiat.org              container path: NOERROR
+  PASS  cresolve:rpc.testnet.postfiat.org  container path: NOERROR
+  PASS  redundancy                         2 distinct upstream resolvers
+  PASS  upstream:1                         answers postfiat.org
+  PASS  dnssec:upstream:1                  validates: AD on ietf.org, SERVFAIL for dnssec-failed.org
+  PASS  upstream:2                         answers postfiat.org
+  PASS  dnssec:upstream:2                  validates: AD on ietf.org, SERVFAIL for dnssec-failed.org
+  INFO  dnssec:signed                      1 of 8 critical names are DNSSEC-signed (AD via resolver 1): auth.docker.io
+  INFO  <accepted-risk>                    accepted until 2026-12-28T00:00:00Z (operator risk decision; check name and details kept private)
+  INFO  <accepted-risk>                    accepted until 2026-12-28T00:00:00Z (operator risk decision; check name and details kept private)
+  PASS  llmnr                              no 5355 listener; resolved global LLMNR off
+  PASS  mdns                               no 5353 listener; resolved global mDNS off
+  PASS  stub                               /etc/resolv.conf -> resolved stub, nameserver <redacted-ip> only
+  PASS  embedded                           Docker embedded DNS (<redacted-ip>) with recorded upstreams (ExtServers)
+  RESULT: PASS - 27 checks: 24 pass, 3 info, 0 warn, 0 fail; 8 critical names, 2 upstream resolvers, 2 accepted -> exit 0
+  audit_rc=0
+  (exit 0)
+GATE PASS validator: live audit PASS
+$ sudo -n sha256sum /var/lib/pft-exporter/textfile/pft_dnsaudit_validator.prom; sudo -n pft-dnsaudit audit --name pft-control.invalid | grep -E '^FAIL|^RESULT'; echo control_rc=${PIPESTATUS[0]}; sudo -n pft-dnsaudit audit --textfile --name pft-control.invalid; echo textfile_control_rc=$?; sudo -n sha256sum /var/lib/pft-exporter/textfile/pft_dnsaudit_validator.prom
+  c4c4b9767683f00c8fddb1b4f569eaeb1b693ae715b3a68a17739156418b51ce  /var/lib/pft-exporter/textfile/pft_dnsaudit_validator.prom
+  FAIL  resolve:pft-control.invalid        host path: no address (extra)
+  RESULT: FINDINGS - 28 checks: 24 pass, 3 info, 0 warn, 1 fail; 9 critical names, 2 upstream resolvers, 2 accepted -> exit 1
+  control_rc=1
+  pft-dnsaudit: --name (control names) never writes the textfile: drop --textfile
+  textfile_control_rc=3
+  c4c4b9767683f00c8fddb1b4f569eaeb1b693ae715b3a68a17739156418b51ce  /var/lib/pft-exporter/textfile/pft_dnsaudit_validator.prom
+  (exit 0)
+GATE PASS validator: .invalid control FAILs (exit 1), --textfile control refused (exit 3), textfile byte-identical
+$ sudo -n pft-apparmor audit --since 3600 | tail -1; sudo -n pft-seccomp audit | tail -1; R 'pft-apparmor audit --since 3600 | tail -1; pft-seccomp audit | tail -1'
+  RESULT: PASS
+  RESULT: PASS
+  RESULT: PASS
+  RESULT: PASS
+  (exit 0)
+GATE PASS container AppArmor + seccomp: no denials (both hosts)
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z
+  (exit 0)
+GATE PASS postfiatd container IDs + StartedAt unchanged (both hosts)
+$ curl -s -m 10 http://<redacted-ip>:5005 -d '{"method":"server_info"}' | jq -r .result.info.server_state
+  full
+  (exit 0)
+GATE PASS validator server_state full
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1795903840' | jq -r 'select(.event == "message") | .title'
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+$ curl -s -m 15 'https://ntfy.sh/<redacted>/json?poll=1&since=1795903840' | jq -r 'select(.event == "message") | .title' | wc -l
+  0
+  (exit 0)
+GATE PASS operator monitor topic: 0 messages since the run started
+$ curl -s -m 15 'https://ntfy.sh/<redacted>/json?poll=1&since=1795903840' | jq -r 'select(.event == "message") | .title' | wc -l
+  0
+  (exit 0)
+GATE PASS operator alert-bridge topic: 0 messages since the run started
+RESULT: 0 gate(s) failed -> PASS
+exit=0
