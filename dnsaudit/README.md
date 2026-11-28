@@ -69,6 +69,9 @@ are numbered in the order systemd-resolved lists them.
 seconds or `YYYY-MM-DD`, UTC) turns that check's WARN/FAIL into INFO `accepted until ... (REASON); was FAIL: ...`.
 It also counts in `pft_dnsaudit_accepted`. A line whose time has passed (an acceptance ending exactly now counts
 as passed) is ignored, and the check says so. PASS checks are never touched.
+An accepted check is still an open finding: keep the file root-only (`install -m 600`), and publish audit output
+only redacted. `drill/install-run.sh` prints each accepted row as `<accepted-risk>` with its expiry, without the check
+name or details.
 
 **Negative controls.** `--name NAME` adds a control name (for example `pft-control.invalid`, which can never
 resolve). It refuses `--textfile` (exit 3), so a control run can never change the metrics.
@@ -123,8 +126,8 @@ sudo pft-schedaudit accept --reason "..." && sudo pft-schedaudit collect   # new
 ```
 
 Rollback, per host: `sudo systemctl disable --now pft-dnsaudit.timer`, then `sudo pft-jobwatch forget
-pft-dnsaudit.timer`. Remove the drop-in, `/etc/pft-dnsaudit.env`, the textfile(s) and
-`/var/lib/systemd/timers/stamp-pft-dnsaudit.timer`. Then `pft-fleet sync` to a commit without the `dnsaudit` rows
+pft-dnsaudit.timer`. Remove the drop-in, `/etc/pft-dnsaudit.env`, `/etc/pft-dnsaudit.accept` (if any), the textfile(s)
+and `/var/lib/systemd/timers/stamp-pft-dnsaudit.timer`. Then `pft-fleet sync` to a commit without the `dnsaudit` rows
 (or delete the three installed files), remove the `prometheus.yml` and rulecheck lines, reload Prometheus, and run
 `pft-schedaudit accept` + `collect` and `pft-integrity accept`. Nothing else on the host depends on it.
 

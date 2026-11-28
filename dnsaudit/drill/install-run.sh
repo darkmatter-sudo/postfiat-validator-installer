@@ -7,6 +7,8 @@
 # jobwatch -> negative controls (.invalid, no textfile write) and audit PASS on both hosts -> postfiatd container ID
 # and StartedAt unchanged on both hosts -> both operator topics (monitor + alert bridge) read back for 0 messages.
 # Never touches postfiatd (no stop/restart/exec). Already-installed pieces are kept, so a re-run is read-mostly.
+# Published output: an audit row turned into INFO by /etc/pft-dnsaudit.accept prints as <accepted-risk> with its
+# expiry only (an accepted finding is still open, so its check name and details stay on the host).
 #   TO=<pushed sha> [PREFLIGHT_ONLY=1] bash dnsaudit/drill/install-run.sh 2>&1 | tee runlog     (validator)
 set -uo pipefail
 TO="${TO:?}"; REASON="task_fdeb1b1d3a29511fc05c433026b34d6a: pft-dnsaudit DNS dependency audit"
@@ -19,7 +21,7 @@ OPS="$(sudo -n sed -n 's/^NTFY_TOPIC=//p' /etc/postfiat-monitor.env | head -1)"
 BRIDGE_URL="$(sed -n 's/^NTFY_URL=//p' "$HOME/.config/pft-alerts/ntfy.env" 2>/dev/null | tr -d '"' | head -1)"
 BRT="${BRIDGE_URL##*/}"
 since="$(date -u +%s)"; HAD=0; MADE=0; MSTART=0; FAILS=0
-red() { sed -E "s#$TT#<throwaway-topic>#g; s#${OPS:-@@none@@}#<redacted>#g; s#${BRT:-@@none@@}#<redacted>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#/home/[a-z0-9_-]+#~#g; s#runuser -u [a-z0-9_-]+#runuser -u <operator>#g"; }
+red() { sed -E "s#$TT#<throwaway-topic>#g; s#${OPS:-@@none@@}#<redacted>#g; s#${BRT:-@@none@@}#<redacted>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#/home/[a-z0-9_-]+#~#g; s#runuser -u [a-z0-9_-]+#runuser -u <operator>#g; s#^(INFO +)[a-z][^ ]*( +)accepted until ([^ ]+) .*#\1<accepted-risk>\2accepted until \3 (operator risk decision; check name and details kept private)#"; }
 x() { echo "\$ $*" | red; XOUT="$( (eval "$*") 2>&1)"; XRC=$?; printf '%s\n' "$XOUT" | red | sed 's/^/  /'; echo "  (exit $XRC)"; }
 gate() { if [ "$1" = 0 ]; then echo "GATE PASS $2"; else echo "GATE FAIL $2"; FAILS=$((FAILS + 1)); fi; }
 stop_if_failed() { [ "$FAILS" = 0 ] || { echo "RESULT: stopped after a failed gate ($1) -> FAIL"; exit 1; }; }
