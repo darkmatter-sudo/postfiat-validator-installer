@@ -20,6 +20,7 @@ comparing the installed bytes with this repo's git history, and can put one add-
 | `tests/mutate.sh` | mutation controls for the classifier and the sync/rollback paths |
 | `tests/test_manifest_coverage.py`, `tests/fixtures/` | coverage test: every install target on both hosts is a manifest row or a `coverage.tsv` row (see Coverage) |
 | `drill/live-run.sh` | the two-host live drill (throwaway ntfy topic, one pft-maint window) |
+| `drill/coverage-tests.sh` | recorded tests of that change: main-vs-fix coverage test, lint, fleet/aptrust/coredump suites, allowlist mutants |
 | `drill/coverage-install-run.sh` | recorded two-host deploy of a manifest/allowlist change (fleet, aptrust, coredump), with the after-checks |
 
 ## Install
