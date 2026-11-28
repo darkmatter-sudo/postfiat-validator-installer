@@ -99,7 +99,7 @@ x "sudo -n bash -c 'test -e /etc/pft-dnsaudit.env || { install -m 600 /dev/null 
 x "sudo -n install -d -m 755 $(dirname "$DROPIN") && printf '[Service]\nEnvironment=PFT_DA_PULL=1\n' | sudo -n install -m 644 /dev/stdin $DROPIN && sudo -n systemctl daemon-reload && cat $DROPIN"
 x "sudo -n systemctl start pft-dnsaudit.service; systemctl show -p Result --value pft-dnsaudit.service; grep -hE '^pft_dnsaudit_(up|checks)' $TF/pft_dnsaudit_validator.prom $TF/pft_dnsaudit_sentry.prom"
 gate "$(grep -q '^success$' <<< "$XOUT" && grep -q 'pft_dnsaudit_up{host="validator"} 1' <<< "$XOUT" && grep -q 'pft_dnsaudit_up{host="sentry"} 1' <<< "$XOUT" && echo 0 || echo 1)" "validator: first run + pull through the unit, both textfiles up 1"
-x "sudo -n journalctl --utc -u pft-dnsaudit.service -n 40 --no-pager | grep -cE 'Permission denied|Operation not permitted|cannot'"
+x "sudo -n journalctl --utc -u pft-dnsaudit.service --since @$since --no-pager | grep -cE 'Permission denied|Operation not permitted|cannot'"
 gate "$([ "$XOUT" = 0 ] && echo 0 || echo 1)" "no sandbox denials in the unit's journal"
 x "sudo -n systemctl enable --now pft-dnsaudit.timer 2>&1 | tail -1; R 'systemctl enable --now pft-dnsaudit.timer 2>&1 | tail -1'; systemctl is-active pft-dnsaudit.timer; R 'systemctl is-active pft-dnsaudit.timer'"
 gate "$([ "$(grep -c '^active$' <<< "$XOUT")" = 2 ] && echo 0 || echo 1)" "timers active on both hosts"

@@ -31,8 +31,10 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 SystemCallArchitectures=native
 SystemCallFilter=@system-service setns
 # CAP_SYS_ADMIN + CAP_SYS_PTRACE: setns into the container netns and read /proc/<pid>/root; CAP_DAC_READ_SEARCH: the
-# root-only env/ntfy files; CAP_SETUID/SETGID/AUDIT_WRITE: the pull's runuser + ssh as the operator account
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE
+# root-only env/ntfy files; CAP_SETUID/SETGID/AUDIT_WRITE: the pull's runuser + ssh as the operator account;
+# CAP_SYS_RESOURCE: runuser's pam_limits sets the account's nofile/memlock limits (without it the session logs
+# "Could not set limit ... Operation not permitted" on every pull)
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE CAP_SYS_RESOURCE
 Nice=10
 UMask=0022
 TimeoutStartSec=180
