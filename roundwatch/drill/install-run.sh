@@ -132,7 +132,7 @@ if [ "$MODE" = live ]; then
 fi
 
 echo; echo "== 3. sentry: install.sh --container postfiatd-sentry from a root-owned copy of HEAD, twice"
-x "git archive --format=tar $SHA roundwatch | RIN 'rm -rf -- $SRC && install -d -o root -g root -m 755 $SRC && tar -x --no-same-owner -C $SRC && chown -R root:root $SRC'"
+x "git archive --format=tar $SHA roundwatch | RIN 'rm -rf -- $SRC && install -d -o root -g root -m 755 $SRC && tar -x --no-same-owner -C $SRC && chown -R root:root $SRC && chmod -R go-w $SRC'"
 x "R 'stat -c \"%U %a\" $SRC $SRC/roundwatch/install.sh; cd $SRC/roundwatch && sha256sum pft-roundwatch.sh roundwatch.py wsclient.py install.sh'"
 x "R 'bash $SRC/roundwatch/install.sh --container postfiatd-sentry'"
 check "sentry: install exit 0, subscribed textfile" "$([ "$XRC" = 0 ] && grep -q 'pft_roundwatch_up{container="postfiatd-sentry"} 1' <<<"$XOUT" && echo 0 || echo 1)"
@@ -141,7 +141,7 @@ x "R 'bash $SRC/roundwatch/install.sh --container postfiatd-sentry'"
 check "sentry: re-run is a no-op (4 x unchanged, already running, no install)" "$([ "$XRC" = 0 ] && [ "$(grep -c ' unchanged ' <<<"$XOUT")" = 4 ] && grep -q 'already running, files unchanged' <<<"$XOUT" && ! grep -q ' installed ' <<<"$XOUT" && echo 0 || echo 1)"
 
 echo; echo "== 4. validator: install.sh (postfiatd) twice, then the sentry pull"
-x "git archive --format=tar $SHA roundwatch | sudo -n bash -c 'rm -rf -- $SRC && install -d -o root -g root -m 755 $SRC && tar -x --no-same-owner -C $SRC && chown -R root:root $SRC' && sudo -n stat -c '%U %a' $SRC $SRC/roundwatch/install.sh"
+x "git archive --format=tar $SHA roundwatch | sudo -n bash -c 'rm -rf -- $SRC && install -d -o root -g root -m 755 $SRC && tar -x --no-same-owner -C $SRC && chown -R root:root $SRC && chmod -R go-w $SRC' && sudo -n stat -c '%U %a' $SRC $SRC/roundwatch/install.sh"
 x "sudo -n bash $SRC/roundwatch/install.sh"
 check "validator: install exit 0, subscribed textfile" "$([ "$XRC" = 0 ] && grep -q 'pft_roundwatch_up{container="postfiatd"} 1' <<<"$XOUT" && echo 0 || echo 1)"
 stop_if_failed "validator install"
