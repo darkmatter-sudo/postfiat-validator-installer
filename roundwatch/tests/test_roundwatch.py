@@ -446,3 +446,63 @@ def test_promtool_tests_file_is_generated_from_current_rules():
     ).stdout
     with open(os.path.join(repo, "alerts", "roundwatch.tests.yml"), encoding="utf-8") as fh:
         assert fh.read() == gen
+
+
+# ---- quantile estimate (same interpolation as histogram_quantile) and status
+B = (1.0, 2.0, 2.5, 3.0, 3.25, 3.5, 4.0, 4.5, 5.0, 6.0, 8.0, 10.0, 15.0, 30.0, 60.0)
+
+
+def test_hist_quantile_hand_computed():
+    normal = [0, 0, 0, 9, 18, 19, 20, 20, 20, 20, 20, 20, 20, 20, 20]  # gen_rule_tests.py "normal" minute
+    slow = [0, 0, 0, 2, 5, 8, 12, 16, 18, 20, 20, 20, 20, 20, 20]
+    assert rw.hist_quantile(0.95, B, normal, 20) == pytest.approx(3.5)  # rank 19 on the 3.5 bucket
+    assert rw.hist_quantile(0.5, B, normal, 20) == pytest.approx(3.0 + 0.25 * (10 - 9) / 9)
+    assert rw.hist_quantile(0.95, B, slow, 20) == pytest.approx(5.5)  # 5 + (19 - 18) / 2
+    assert rw.hist_quantile(0.5, [1.0, 2.0], [4, 4], 4) == pytest.approx(0.5)  # first bucket from 0
+    assert rw.hist_quantile(0.99, [1.0, 2.0], [1, 1], 4) == 2.0  # rank in +Inf -> highest finite bound
+    assert rw.hist_quantile(0.5, B, [0] * 15, 0) is None
+
+
+def test_status_summary_from_rendered_textfile():
+    tr = rw.Tracker()
+    tr.on_connect()
+    for i, m in enumerate((0, 3, 6, 9, 14)):
+        tr.on_ledger(500 + i, m)
+    text = tr.render("c1", True, 1000.0, 900.0, 16.0, 0.0, False)
+    out = rw.status(text, 1010.0)
+    assert "up 1  maintenance 0  textfile age 10 s" in out
+    assert "last ledger 504, 2.0 s since the last new ledger" in out
+    assert "rounds 4  mean 3.500 s" in out
+    assert "slow_rounds 1 stalls 0" in out
+
+
+def test_exits_3_after_failed_connects(tmp_path):
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()  # nothing listens: every connect is refused
+    cmd = [
+        sys.executable,
+        "-I",
+        os.path.join(ROOT, "roundwatch.py"),
+        "run",
+        "--container",
+        "c1",
+        "--url",
+        f"ws://127.0.0.1:{port}/",
+        "--textfile",
+        str(tmp_path / "out.prom"),
+        "--state-dir",
+        str(tmp_path / "st"),
+        "--maint-flag",
+        str(tmp_path / "noflag"),
+        "--reconnect-s",
+        "1",
+        "--max-failures",
+        "3",
+    ]
+    r = subprocess.run(cmd, check=False, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
+    assert r.returncode == 3, r.stdout
+    assert r.stdout.count("connect failed") == 3
+    assert "exit 3 after 3 failed connects" in r.stdout
+    assert series((tmp_path / "out.prom").read_text())[f"pft_roundwatch_up{{{L}}}"] == 0

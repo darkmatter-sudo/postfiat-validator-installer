@@ -32,6 +32,9 @@ Metrics (label container="NAME"):
 Usage:
   roundwatch.py run [--url ws://127.0.0.1:6006/] [--container NAME] [--textfile F] [--state-dir D]
   roundwatch.py render [--state-dir D] [--container NAME]   print the textfile from saved state
+  roundwatch.py status TEXTFILE                             human summary (quantiles estimated from the buckets)
+  Exit codes: run 0 on SIGTERM/SIGINT, 3 after --max-failures failed connects in a row (systemd restarts it);
+  status 1 if the textfile cannot be read; 2 usage.
 """
 
 import argparse
@@ -352,17 +355,26 @@ class Daemon:
     def run(self):
         self.logf(f"start container={self.a.container} url={self.a.url} last_li={self.tr.last_li} v={VERSION}")
         self.write(force=True)
+        fails = 0
         while not _stop:
             try:
+                connected = False
                 self.connect()
+                connected, fails = True, 0
                 self.conn_m = time.monotonic()
                 while not _stop:
                     self.loop_once()
                     self.write()
             except (OSError, ConnectionError, ValueError, KeyError) as e:
-                self.logf(f"disconnected: {str(e)[:200]}")
+                self.logf(f"{'disconnected' if connected else 'connect failed'}: {str(e)[:200]}")
                 self.close()
                 self.write(force=True)
+                fails += 0 if connected else 1
+                if fails >= self.a.max_failures:
+                    # e.g. the container was re-created: this process sits in its old network namespace, so
+                    # exit and let systemd start the wrapper again (it enters the new container's namespace)
+                    self.logf(f"exit 3 after {fails} failed connects")
+                    return 3
                 end = time.monotonic() + self.a.reconnect_s
                 while not _stop and time.monotonic() < end:
                     time.sleep(0.2)
@@ -371,6 +383,61 @@ class Daemon:
         self.write(force=True)
         self.logf(f"stop: {_stop}")
         return 0
+
+
+def hist_quantile(q, bounds, cum, count):
+    """Prometheus histogram_quantile over one cumulative histogram (linear inside the bucket, first bucket from 0)."""
+    if count <= 0:
+        return None
+    rank = q * count
+    lo, prev = 0.0, 0
+    for ub, n in zip(bounds, cum):
+        if n >= rank:
+            return lo + (ub - lo) * ((rank - prev) / (n - prev) if n > prev else 1.0)
+        lo, prev = ub, n
+    return bounds[-1]  # rank in the +Inf bucket: the highest finite bound, as Prometheus does
+
+
+def parse_textfile(text):
+    vals, buckets = {}, []
+    for ln in text.splitlines():
+        if not ln or ln.startswith("#"):
+            continue
+        key, v = ln.rsplit(" ", 1)
+        name, _, labels = key.partition("{")
+        v = float(v)
+        if name == "pft_roundwatch_interval_seconds_bucket":
+            le = labels.split('le="', 1)[1].split('"', 1)[0]
+            if le != "+Inf":
+                buckets.append((float(le), int(v)))
+        elif name == "pft_roundwatch_gap_ledgers_total":
+            vals["gap_" + labels.split('reason="', 1)[1].split('"', 1)[0]] = int(v)
+        else:
+            vals[name.replace("pft_roundwatch_", "")] = v
+    buckets.sort()
+    return vals, buckets
+
+
+def status(text, now):
+    v, b = parse_textfile(text)
+    n = int(v["interval_seconds_count"])
+    bounds, cum = [x for x, _ in b], [y for _, y in b]
+    qs = []
+    for q in (0.5, 0.9, 0.95, 0.99):
+        x = hist_quantile(q, bounds, cum, n)
+        qs.append(f"p{round(q * 100)}={'-' if x is None else round(x, 3)}")
+    mean = v["interval_seconds_sum"] / n if n else 0.0
+    counters = " ".join(
+        f"{k} {int(v[k + '_total'])}" for k in ("slow_rounds", "stalls", "reconnects", "duplicates", "state_resets")
+    )
+    gaps = " ".join(f"{r} {v['gap_' + r]}" for r in GAP_REASONS)
+    lines = [
+        f"up {int(v['up'])}  maintenance {int(v['maintenance'])}  textfile age {now - v['write_timestamp_seconds']:.0f} s",
+        f"last ledger {int(v['last_ledger_index'])}, {v['seconds_since_last_ledger']:.1f} s since the last new ledger",
+        f"rounds {n}  mean {mean:.3f} s  {' '.join(qs)}  (bucket estimate since the state was created)",
+        f"{counters}  gap ledgers: {gaps}",
+    ]
+    return "\n".join(lines)
 
 
 def _sig(signum, _frame):
@@ -392,16 +459,27 @@ def main(argv=None):
     r.add_argument("--write-s", type=float, default=WRITE_S)
     r.add_argument("--stall-s", type=float, default=STALL_S)
     r.add_argument("--reconnect-s", type=float, default=RECONNECT_S)
+    r.add_argument("--max-failures", type=int, default=3, help="exit 3 after this many failed connects in a row")
+    st = sub.add_parser("status", help="human summary of a roundwatch textfile")
+    st.add_argument("textfile")
     a = p.parse_args(argv)
-    if not a.container.replace("-", "").replace("_", "").replace(".", "").isalnum():
+    if a.cmd != "status" and not a.container.replace("-", "").replace("_", "").replace(".", "").isalnum():
         p.error("bad container name")
+    if a.cmd == "status":
+        try:
+            with open(a.textfile) as fh:
+                print(status(fh.read(), time.time()))
+        except (OSError, ValueError, KeyError) as e:
+            print(f"cannot read {a.textfile}: {e}", file=sys.stderr)
+            return 1
+        return 0
     if a.cmd == "render":
         tr = load_state(os.path.join(a.state_dir, "state.json"), lambda m: print(m, file=sys.stderr))
         now_t, now_m = time.time(), time.monotonic()
         sys.stdout.write(tr.render(a.container, False, now_t, now_t, now_m, now_m, maint_active(a.maint_flag)))
         return 0
-    if a.write_s < 1 or a.stall_s < 10 or a.reconnect_s < MIN_GAP_S:
-        p.error("--write-s >= 1, --stall-s >= 10, --reconnect-s >= 1")
+    if a.write_s < 1 or a.stall_s < 10 or a.reconnect_s < MIN_GAP_S or a.max_failures < 1:
+        p.error("--write-s >= 1, --stall-s >= 10, --reconnect-s >= 1, --max-failures >= 1")
     if a.textfile is None:
         a.textfile = f"/var/lib/pft-exporter/textfile/pft_roundwatch_{a.container}.prom"
     os.makedirs(a.state_dir, exist_ok=True)
