@@ -183,7 +183,7 @@ def run(module: Path, scratch: Path):
 def reason(out: str) -> str:
     for line in out.splitlines():
         if line.startswith("FAILED "):
-            return line[7:].split(" - ")[0].split("::", 1)[-1]
+            return line[7:].split(" - ")[0].split("::", 1)[-1].split("[")[0]  # no parameter ids (fixture values)
     return "?"
 
 
