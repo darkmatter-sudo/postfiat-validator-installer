@@ -113,6 +113,8 @@ gate "$([ "$XOUT" = "$PRE_IDS" ] && echo 0 || echo 1)" "postfiatd container IDs 
 x "curl -s -m 10 http://127.0.0.1:5005 -d '{\"method\":\"server_info\"}' | jq -r .result.info.server_state"
 gate "$([ "$XOUT" = full ] || [ "$XOUT" = proposing ]; echo $?)" "validator server_state full"
 sleep 90
+# a rule evaluation can lag a state change by one interval: poll (every 30 s, up to 5 min) until only quiet alerts remain
+for _ in $(seq 10); do only_quiet "$(alerts)" && break; sleep 30; done
 x "alerts"
 gate "$(only_quiet "$XOUT" && echo 0 || echo 1)" "Prometheus after the run: only the watchdog and digest-only alerts (pending included)"
 x "curl -s -m 15 'https://ntfy.sh/$TT/json?poll=1&since=$since' | jq -r 'select(.event == \"message\") | .title'"
