@@ -1,0 +1,37 @@
+# pubscan pre-commit hook demo (throwaway repo) - 2026-11-29T02:28:17Z - Linux 5.15.0-204-generic, Python 3.10.12
+# repo c0b2677a1819a29a97d9895829a0e9edfdc64cda (pubscan code at c0b2677a1819a29a97d9895829a0e9edfdc64cda)
+$ git -C ~/work/postfiat-validator-installer status --short | wc -l
+0
+[rc=0]
+$ bash ~/work/postfiat-validator-installer/pubscan/tests/hook-demo.sh
+hook: .git/hooks/pre-commit -> pubscan/hooks/pre-commit
+== 1. clean commit
+  | RESULT: CLEAN - 0 finding(s) in 2 file(s) skipped: none -> exit 0
+PASS clean commit accepted (rc=0)
+== 2. commit adding a planted public IP and ntfy URL
+  | status.log:2: public-ip fp=7d8e2e278c58
+  | status.log:3: ntfy fp=b643eae27c4c
+  | RESULT: FINDINGS - 2 finding(s) in 1 file(s) skipped: none -> exit 1
+  | pft-pubscan hook: commit blocked; fix or allowlist the lines above (values are not shown).
+PASS commit blocked (rc=1)
+PASS finding names rule + file:line (public-ip line 2)
+PASS finding names rule + file:line (ntfy line 3)
+PASS planted values not printed
+PASS HEAD unchanged after blocked commit
+== 3. fixed file
+  | RESULT: CLEAN - 0 finding(s) in 1 file(s) skipped: none -> exit 0
+PASS redacted commit accepted (rc=0)
+== 4. pragma-allowed line
+  | RESULT: CLEAN - 0 finding(s) in 1 file(s) skipped: none -> exit 0
+PASS pragma-allowed commit accepted (rc=0)
+== 5. old finding on an unchanged line does not block an unrelated change
+  | RESULT: CLEAN - 0 finding(s) in 1 file(s) skipped: none -> exit 0
+PASS unrelated change accepted (rc=0)
+== 6. hook fails closed when the scanner errors
+  | pft-pubscan: unknown rule(s) in config: nosuchrule
+  | pft-pubscan hook: scanner error (rc=2); commit blocked.
+PASS commit blocked on scanner error (rc=1)
+PASS hook reports scanner error rc=2
+git log: 5 commits (touch legacy,legacy (pre-hook) content,doc with allowed value,redacted,clean,)
+RESULT: PASS - 11 passed, 0 failed
+[rc=0]

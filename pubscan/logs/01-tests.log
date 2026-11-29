@@ -1,0 +1,105 @@
+# pubscan full suite - 2026-11-29T02:27:36Z - Linux 5.15.0-204-generic, Python 3.10.12
+# repo c0b2677a1819a29a97d9895829a0e9edfdc64cda (pubscan code at c0b2677a1819a29a97d9895829a0e9edfdc64cda)
+$ git -C ~/work/postfiat-validator-installer status --short | wc -l
+0
+[rc=0]
+$ bash ~/work/postfiat-validator-installer/pubscan/tests/run-tests.sh
+pubscan suite: Python 3.10.12, ruff 0.17.1, shellcheck 0.8.0
+e1c66138db56119a34359ff5be3560f9b8f094cac197bdb763327e753bac7bf8  pft_pubscan.py
+d1076084c61c355f7e3214cfbe9b3df5abcd8ce48609721514c32b0fd370e944  pft-pubscan
+e20928240d9f17fdb682db137d3aeccb21c8b1091b6d98c417ca4098745264b1  hooks/pre-commit
+fdc2198099dc8c095ee02528c70e9bef78ad4e15765c0cf1aa8b850cab82431a  tests/test_pubscan.py
+b2e307eaf1358cb4e2bcb474b1a602e5c0d5b16c64321ab9a5b04b0d723312b4  tests/mutate.py
+92c3861f4ea890d3ae74359de2de9544225391a75fc1b677ba9c71e5540697f0  tests/hook-demo.sh
+e1f168f839c7ac227b4577b0940f9e28cfb6b467e2f4c831c85598e877f3f210  tests/run-tests.sh
+== shellcheck: shellcheck pft-pubscan hooks/pre-commit tests/hook-demo.sh tests/run-tests.sh
+-- shellcheck rc=0
+== ruff-check: ruff check .
+All checks passed!
+-- ruff-check rc=0
+== ruff-format: ruff format --check .
+4 files already formatted
+-- ruff-format rc=0
+== pytest: python3 -m pytest -q -p no:cacheprovider tests/test_pubscan.py
+............................                                             [100%]
+28 passed in 0.97s
+-- pytest rc=0
+== mutants: python3 -I tests/mutate.py
+BASELINE rc=0 28 passed in 1.07s
+CAUGHT M01 - ipv4 rule off - killed by test_one_planted_value_per_rule
+CAUGHT M02 - version/section guard off - killed by test_clean_fixture_has_no_findings
+CAUGHT M03 - ipv6 2000::/3 limit off - killed by test_clean_fixture_has_no_findings
+CAUGHT M04 - ipv6 rule off - killed by test_ipv6_public_and_topic_literal
+CAUGHT M05 - [allow] ips ignored - killed by test_allowlist_forms
+CAUGHT M06 - fqdn prefix match off - killed by test_one_planted_value_per_rule
+CAUGHT M07 - host-name rule off - killed by test_one_planted_value_per_rule
+CAUGHT M08 - user-name rule off - killed by test_one_planted_value_per_rule
+CAUGHT M09 - home_users allow ignored - killed by test_clean_fixture_has_no_findings
+CAUGHT M10 - ntfy url rule off - killed by test_one_planted_value_per_rule
+CAUGHT M11 - ntfy topic allow ignored - killed by test_clean_fixture_has_no_findings
+CAUGHT M12 - ntfy topic literal off - killed by test_ipv6_public_and_topic_literal
+CAUGHT M13 - seed checksum ignored - killed by test_clean_fixture_has_no_findings
+CAUGHT M14 - seed rule off - killed by test_one_planted_value_per_rule
+CAUGHT M15 - hex key field off - killed by test_ed25519_seed_and_tokens
+CAUGHT M16 - PEM/GitHub/ntfy token off - killed by test_ed25519_seed_and_tokens
+CAUGHT M17 - offset validity off - killed by test_clean_fixture_has_no_findings
+CAUGHT M18 - zero offset not exempt - killed by test_clean_fixture_has_no_findings
+CAUGHT M19 - zone abbreviation off - killed by test_offsets_and_abbrevs
+CAUGHT M20 - time-range guard off - killed by test_clean_fixture_has_no_findings
+CAUGHT M21 - clock offset form off - killed by test_offsets_and_abbrevs
+CAUGHT M22 - pragma ignored - killed by test_allowlist_forms
+CAUGHT M23 - pragma over-allows - killed by test_allowlist_does_not_over_allow
+CAUGHT M24 - [allow-paths] ignored - killed by test_allowlist_forms
+CAUGHT M25 - [allow-paths] over-allows - killed by test_allowlist_does_not_over_allow
+CAUGHT M26 - sha256 allow ignored - killed by test_allowlist_forms
+CAUGHT M27 - validator-token off - killed by test_clean_fixture_has_no_findings
+CAUGHT M28 - token section reset off - killed by test_clean_fixture_has_no_findings
+CAUGHT M29 - padding compare off - killed by test_one_planted_value_per_rule
+CAUGHT M30 - padding window ignored - killed by test_padding_window_separates_tables
+CAUGHT M31 - staged added-line filter off - killed by test_staged_reports_added_lines_only
+CAUGHT M32 - single-line hunk count wrong - killed by test_staged_reports_added_lines_only
+CAUGHT M33 - history text privacy off - killed by test_tree_and_private_history
+CAUGHT M34 - history json privacy off - killed by test_tree_and_private_history
+CAUGHT M35 - fingerprint not keyed - killed by test_one_planted_value_per_rule
+CAUGHT M36 - binary skip off - killed by test_output_names_rule_file_line_only
+CAUGHT M37 - cache dirs scanned - killed by test_output_names_rule_file_line_only
+CAUGHT M38 - exit code always 0 - killed by test_output_names_rule_file_line_only
+CAUGHT M39 - unknown rule accepted - killed by test_usage_errors
+CAUGHT M40 - non-global ipv4 flagged - killed by test_clean_fixture_has_no_findings
+CAUGHT M41 - rule selection ignored - killed by test_usage_errors
+RESULT: PASS - mutants caught 41/41
+-- mutants rc=0
+== hook-demo: bash tests/hook-demo.sh
+hook: .git/hooks/pre-commit -> pubscan/hooks/pre-commit
+== 1. clean commit
+  | RESULT: CLEAN - 0 finding(s) in 2 file(s) skipped: none -> exit 0
+PASS clean commit accepted (rc=0)
+== 2. commit adding a planted public IP and ntfy URL
+  | status.log:2: public-ip fp=7d8e2e278c58
+  | status.log:3: ntfy fp=b643eae27c4c
+  | RESULT: FINDINGS - 2 finding(s) in 1 file(s) skipped: none -> exit 1
+  | pft-pubscan hook: commit blocked; fix or allowlist the lines above (values are not shown).
+PASS commit blocked (rc=1)
+PASS finding names rule + file:line (public-ip line 2)
+PASS finding names rule + file:line (ntfy line 3)
+PASS planted values not printed
+PASS HEAD unchanged after blocked commit
+== 3. fixed file
+  | RESULT: CLEAN - 0 finding(s) in 1 file(s) skipped: none -> exit 0
+PASS redacted commit accepted (rc=0)
+== 4. pragma-allowed line
+  | RESULT: CLEAN - 0 finding(s) in 1 file(s) skipped: none -> exit 0
+PASS pragma-allowed commit accepted (rc=0)
+== 5. old finding on an unchanged line does not block an unrelated change
+  | RESULT: CLEAN - 0 finding(s) in 1 file(s) skipped: none -> exit 0
+PASS unrelated change accepted (rc=0)
+== 6. hook fails closed when the scanner errors
+  | pft-pubscan: unknown rule(s) in config: nosuchrule
+  | pft-pubscan hook: scanner error (rc=2); commit blocked.
+PASS commit blocked on scanner error (rc=1)
+PASS hook reports scanner error rc=2
+git log: 5 commits (touch legacy,legacy (pre-hook) content,doc with allowed value,redacted,clean,)
+RESULT: PASS - 11 passed, 0 failed
+-- hook-demo rc=0
+RESULT: PASS - 0 stage(s) failed
+[rc=0]
