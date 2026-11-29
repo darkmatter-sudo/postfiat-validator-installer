@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Mutation controls for pft-roundwatch: each mutant breaks one piece of interval math, histogram bucketing, stall
-detection, counter monotonicity / restart safety, gap accounting, maintenance or quantile logic in a copy of
-roundwatch.py, or the endpoint policy in wsclient.py / pft-roundwatch.sh; tests/test_roundwatch.py must fail on every
-one. The unmutated copy must pass first (baseline), from the same scratch layout as the mutants (roundwatch/ +
-alerts/roundwatch.*). No test reaches the network, mutated or not (fake loopback node, pure URL checks).
+detection, counter monotonicity / restart safety, gap accounting, maintenance or quantile logic in roundwatch.py, the
+endpoint policy in wsclient.py / pft-roundwatch.sh, or install.sh idempotency; the pytest suite (tests/) must fail on
+every one. The unmutated copy must pass first (baseline), from the same scratch layout as the mutants (roundwatch/ +
+alerts/roundwatch.*). No test reaches the network, mutated or not (fake loopback node, pure URL checks, stubs).
 
 Usage: python3 -I tests/mutate.py [-j N]   (scratch under $TEST_TMPDIR or ~/.cache; exit 0 only if all CAUGHT)
 """
@@ -92,6 +92,18 @@ MUTANTS = [
         "pft-roundwatch.sh",
     ),
     ("M25", "default URL: admin port", 'default="wss://127.0.0.1:6005/"', 'default="ws://127.0.0.1:6006/"'),
+    # install.sh: idempotent install / uninstall
+    ("M26", "install: files always rewritten", 'if [ -f "$dst" ] && cmp -s', "if false && cmp -s", "install.sh"),
+    (
+        "M27",
+        "install: restart although unchanged",
+        'if [ "$changed" = 1 ]; then "$SYSTEMCTL" restart',
+        'if true; then "$SYSTEMCTL" restart',
+        "install.sh",
+    ),
+    ("M28", "install: rulecheck lines without a subscribed textfile", "$ok || {", "true || {", "install.sh"),
+    ("M29", "install: conf overwritten", 'if [ ! -e "$CONF" ]; then', "if true; then", "install.sh"),
+    ("M30", "uninstall: shared files removed while in use", 'if [ "$left" = 0 ]; then', "if true; then", "install.sh"),
 ]
 
 
@@ -117,7 +129,7 @@ def run(scratch: Path):
         "no:cacheprovider",
         "--basetemp",
         str(scratch / "pt"),
-        str(scratch / "roundwatch" / "tests" / "test_roundwatch.py"),
+        str(scratch / "roundwatch" / "tests"),
     ]
     p = subprocess.Popen(
         cmd,
