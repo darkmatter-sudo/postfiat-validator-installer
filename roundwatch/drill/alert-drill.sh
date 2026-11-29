@@ -40,7 +40,7 @@ R() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@" </dev/null; }
 RHN="$(R hostname 2>/dev/null)"; RHN="${RHN:-$HN}"
 W="$(mktemp -d -p "$HOME/.cache" rwdrill.XXXXXX)"; chmod 755 "$W"
 OPS="$W/ops"; : > "$OPS"; chmod 600 "$OPS"
-red() { sed -E "s#$HOME#~#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b127\.0\.0\.1\b#@LOOP@#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#@LOOP@#127.0.0.1#g; s#$TT#<throwaway-topic>#g; s#$W#<drilldir>#g"; }
+red() { sed -E "s#$W#<drilldir>#g; s#$HOME#~#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b127\.0\.0\.1\b#@LOOP@#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#@LOOP@#127.0.0.1#g; s#$TT#<throwaway-topic>#g"; }
 XRC=0; XOUT=""
 x() { echo "\$ $*" | red; XOUT="$( (eval "$*") 2>&1)"; XRC=$?; printf '%s\n' "$XOUT" | red | sed 's/^/  /'; echo "  (exit $XRC)"; }
 FAILS=0

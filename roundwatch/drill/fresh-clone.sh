@@ -11,7 +11,7 @@ export TZ=UTC
 W="$(mktemp -d -p "$HOME/.cache" rwclone.XXXXXX)"; chmod 755 "$W"; trap 'rm -rf "$W"' EXIT
 PROM_IMAGE="$(docker inspect -f '{{.Config.Image}}' pft-prometheus)"
 R() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@" </dev/null; }
-red() { sed -u -E "s#$HOME#~#g; s#\b$(id -un)\b#<user>#g; s#$W#<clonedir>#g"; }
+red() { sed -u -E "s#$W#<clonedir>#g; s#$HOME#~#g; s#\b$(id -un)\b#<user>#g"; }
 x() { echo "\$ $*" | red; ( eval "$*" ) 2>&1 | red; rc=${PIPESTATUS[0]}; echo "(exit $rc)"; return "$rc"; }
 FAILS=0; must() { x "$@" || FAILS=$((FAILS + 1)); }
 echo "OS: $(lsb_release -ds) | $(date -u +%FT%TZ) | roundwatch fresh-clone verification at $SHA | $(shellcheck --version | sed -n 's/^version: /shellcheck /p') | $(python3 --version) | ruff $(ruff --version | cut -d' ' -f2) | pytest $(python3 -m pytest --version 2>&1 | awk '{print $2}') | promtool image $PROM_IMAGE"

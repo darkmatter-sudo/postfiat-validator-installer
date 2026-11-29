@@ -22,6 +22,10 @@ its own blindness. Thresholds come from the 6 h two-host baseline in
 | `tests/gen_rule_tests.py` | generates `roundwatch.tests.yml` from hand-built histogram phases |
 | `tests/mutate.py` | 30 named mutants; the suite must fail on every one |
 | `tests/fixtures/stream-sentry-200.ndjson` | 200 recorded `ledgerClosed` arrivals from the sentry |
+| `drill/install-run.sh` | recorded two-host install (sentry first; `MODE=dry` installs and uninstalls, `MODE=live` also loads the rules) |
+| `drill/alert-drill.sh`, `drill/synthstream.py` | recorded drill of the three rules: synthetic streams, second roundwatch instances, throwaway Prometheus/Alertmanager/bridge -> throwaway ntfy topic |
+| `drill/metrics-run.sh` | recorded report of the first 2 h of real metrics vs the REPORT.md baseline |
+| `drill/fresh-clone.sh` | anonymous clone at a commit: installed-vs-clone sha256 on both hosts + the full test set |
 
 ## How it works
 
