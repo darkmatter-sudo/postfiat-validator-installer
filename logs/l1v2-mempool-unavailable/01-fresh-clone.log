@@ -1,0 +1,387 @@
+# l1v2-mempool-unavailable fresh public clone 2026-11-29T21:15:17Z
+$ git clone -q --branch mempool-pending-unavailable https://github.com/darkmatter-sudo/postfiatl1v2.git l1v2
+# exit=0
+$ git remote add upstream https://github.com/postfiatorg/postfiatl1v2.git
+# exit=0
+$ git fetch -q upstream main
+# exit=0
+# HEAD=1609fc567dccfc5cfbe720c89a1d2094e84857d5 expected=1609fc567dccfc5cfbe720c89a1d2094e84857d5 match=yes
+$ git merge-base --is-ancestor f6fd31608933bd58c95a4b2d659e0c48d71531ca HEAD
+# exit=0
+$ git log --format=%H\ parent=%P\ %s f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+1609fc567dccfc5cfbe720c89a1d2094e84857d5 parent=f6fd31608933bd58c95a4b2d659e0c48d71531ca monitor-snapshot: critical mempool_pending_unavailable for invalid pending_count (#340)
+# exit=0
+$ git diff --stat f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+ python/tests/test_monitor_snapshot.py | 77 +++++++++++++++++++++++++++++++++++
+ scripts/testnet-monitor-snapshot      | 12 +++---
+ 2 files changed, 83 insertions(+), 6 deletions(-)
+# exit=0
+$ git diff --numstat f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+77	0	python/tests/test_monitor_snapshot.py
+6	6	scripts/testnet-monitor-snapshot
+# exit=0
+$ git diff --name-only f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+python/tests/test_monitor_snapshot.py
+scripts/testnet-monitor-snapshot
+# exit=0
+# --- network is off for everything below
+$ [offline] python3 -c import\ socket\;\ socket.create_connection\(\(\"github.com\"\,\ 443\)\,\ 3\)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.10/socket.py", line 824, in create_connection
+    for res in getaddrinfo(host, port, 0, SOCK_STREAM):
+  File "/usr/lib/python3.10/socket.py", line 955, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+socket.gaierror: [Errno -3] Temporary failure in name resolution
+# exit=1
+$ python3 --version
+Python 3.10.12
+# exit=0
+$ python3 -m pytest --version
+pytest 9.1.1
+# exit=0
+# --- RED tree: base f6fd31608933bd58c95a4b2d659e0c48d71531ca with only the new test file from HEAD
+$ git worktree add -q --detach ../red f6fd31608933bd58c95a4b2d659e0c48d71531ca
+# exit=0
+$ git -C ../red checkout 1609fc567dccfc5cfbe720c89a1d2094e84857d5 -- python/tests/test_monitor_snapshot.py
+# exit=0
+$ git -C ../red rev-parse HEAD
+f6fd31608933bd58c95a4b2d659e0c48d71531ca
+# exit=0
+$ git -C ../red status --porcelain
+M  python/tests/test_monitor_snapshot.py
+# exit=0
+$ git -C ../red diff --stat f6fd31608933bd58c95a4b2d659e0c48d71531ca
+ python/tests/test_monitor_snapshot.py | 77 +++++++++++++++++++++++++++++++++++
+ 1 file changed, 77 insertions(+)
+# exit=0
+# script blob in RED tree 93b4759dbccf53c0b8f4b685a1ce78e547cc05ff == base 93b4759dbccf53c0b8f4b685a1ce78e547cc05ff
+# test blob in RED tree f2d394daed9f8ffcfa806429315037466397a3a8 == head f2d394daed9f8ffcfa806429315037466397a3a8
+$ [offline] python3 -m unittest discover -v -s python/tests -p test_monitor_snapshot.py
+test_alert_event_spool_is_private_durable_and_contains_semantics (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_alert_event_spool_rejects_symlink_directory (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_endpoint_monitor_reads_metrics_from_their_actual_sections (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_finite_ordered_latency_thresholds_reach_network_step (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_high_rpc_latency_alerts_with_valid_thresholds (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_mempool_pending_thresholds_unchanged_for_valid_readings (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds (test_monitor_snapshot.MonitorSnapshotTest) ... test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) ... test_mempool_section_missing_or_not_object_is_critical (test_monitor_snapshot.MonitorSnapshotTest) ... test_nonfinite_latency_thresholds_rejected_before_network (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_operational_thresholds_fail_closed (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_proof_latency_all_zero_no_history_stays_ok (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_proof_latency_distinguishes_no_history_from_unavailable (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_proof_latency_thresholds_apply_across_endpoints (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_proof_latency_unavailable_when_any_endpoint_lacks_valid_timing (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+
+======================================================================
+ERROR: test_mempool_section_missing_or_not_object_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 375, in test_mempool_section_missing_or_not_object_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 342, in mempool_checks
+    return self.module["monitor_checks"](
+  File "/tmp/l1v2-mempool.O5SROg/red/scripts/testnet-monitor-snapshot", line 603, in monitor_checks
+    pending_counts = [
+  File "/tmp/l1v2-mempool.O5SROg/red/scripts/testnet-monitor-snapshot", line 604, in <listcomp>
+    monitor.get("mempool", {}).get("pending_count") for monitor in monitors
+AttributeError: 'NoneType' object has no attribute 'get'
+
+======================================================================
+ERROR: test_mempool_section_missing_or_not_object_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool=[])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 375, in test_mempool_section_missing_or_not_object_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 342, in mempool_checks
+    return self.module["monitor_checks"](
+  File "/tmp/l1v2-mempool.O5SROg/red/scripts/testnet-monitor-snapshot", line 603, in monitor_checks
+    pending_counts = [
+  File "/tmp/l1v2-mempool.O5SROg/red/scripts/testnet-monitor-snapshot", line 604, in <listcomp>
+    monitor.get("mempool", {}).get("pending_count") for monitor in monitors
+AttributeError: 'list' object has no attribute 'get'
+
+======================================================================
+ERROR: test_mempool_section_missing_or_not_object_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool=3)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 375, in test_mempool_section_missing_or_not_object_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 342, in mempool_checks
+    return self.module["monitor_checks"](
+  File "/tmp/l1v2-mempool.O5SROg/red/scripts/testnet-monitor-snapshot", line 603, in monitor_checks
+    pending_counts = [
+  File "/tmp/l1v2-mempool.O5SROg/red/scripts/testnet-monitor-snapshot", line 604, in <listcomp>
+    monitor.get("mempool", {}).get("pending_count") for monitor in monitors
+AttributeError: 'int' object has no attribute 'get'
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds (test_monitor_snapshot.MonitorSnapshotTest) (endpoints=({'pending_count': 0}, {'pending_count': None}))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 382, in test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds
+    self.assert_mempool_unavailable(self.mempool_checks(*endpoints))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds (test_monitor_snapshot.MonitorSnapshotTest) (endpoints=({'pending_count': None}, {'pending_count': 0}))
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 382, in test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds
+    self.assert_mempool_unavailable(self.mempool_checks(*endpoints))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds (test_monitor_snapshot.MonitorSnapshotTest) (high={'pending_count': 101})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 385, in test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds
+    self.assert_mempool_unavailable(self.mempool_checks(high, {}))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'warning' != 'critical'
+- warning
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds (test_monitor_snapshot.MonitorSnapshotTest) (high={'pending_count': 1001})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 385, in test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds
+    self.assert_mempool_unavailable(self.mempool_checks(high, {}))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 354, in assert_mempool_unavailable
+    self.assertIn("mempool_pending_unavailable", report["criticals"])
+AssertionError: 'mempool_pending_unavailable' not found in ['mempool_pending_critical']
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool={})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 369, in test_mempool_pending_unavailable_or_invalid_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool={'pending_count': None})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 369, in test_mempool_pending_unavailable_or_invalid_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool={'pending_count': True})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 369, in test_mempool_pending_unavailable_or_invalid_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool={'pending_count': False})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 369, in test_mempool_pending_unavailable_or_invalid_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool={'pending_count': -1})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 369, in test_mempool_pending_unavailable_or_invalid_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool={'pending_count': '3'})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 369, in test_mempool_pending_unavailable_or_invalid_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool={'pending_count': 3.0})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 369, in test_mempool_pending_unavailable_or_invalid_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+======================================================================
+FAIL: test_mempool_section_missing_or_not_object_is_critical (test_monitor_snapshot.MonitorSnapshotTest) (mempool='<no mempool key>')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 375, in test_mempool_section_missing_or_not_object_is_critical
+    self.assert_mempool_unavailable(self.mempool_checks(broken))
+  File "/tmp/l1v2-mempool.O5SROg/red/python/tests/test_monitor_snapshot.py", line 353, in assert_mempool_unavailable
+    self.assertEqual(report["status"], "critical")
+AssertionError: 'ok' != 'critical'
+- ok
++ critical
+
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.088s
+
+FAILED (failures=12, errors=3)
+# exit=1
+$ [offline] python3 -m unittest discover -v -s python/tests -p test_monitor_snapshot.py -k test_endpoint_monitor_reads_metrics_from_their_actual_sections
+test_endpoint_monitor_reads_metrics_from_their_actual_sections (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.019s
+
+OK
+# exit=0
+$ [offline] python3 -I ../repro.py scripts/testnet-monitor-snapshot
+mempool={'pending_count': 0}         status=ok warnings=[] criticals=[]
+mempool={}                           status=ok warnings=[] criticals=[]
+mempool={'pending_count': None}      status=ok warnings=[] criticals=[]
+mempool={'pending_count': True}      status=ok warnings=[] criticals=[]
+mempool={'pending_count': -1}        status=ok warnings=[] criticals=[]
+# exit=0
+# --- GREEN: PR head
+$ [offline] python3 -m unittest discover -v -s python/tests -p test_monitor_snapshot.py
+test_alert_event_spool_is_private_durable_and_contains_semantics (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_alert_event_spool_rejects_symlink_directory (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_endpoint_monitor_reads_metrics_from_their_actual_sections (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_finite_ordered_latency_thresholds_reach_network_step (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_high_rpc_latency_alerts_with_valid_thresholds (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_mempool_pending_thresholds_unchanged_for_valid_readings (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_mempool_pending_unavailable_or_invalid_is_critical (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_mempool_section_missing_or_not_object_is_critical (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_nonfinite_latency_thresholds_rejected_before_network (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_operational_thresholds_fail_closed (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_proof_latency_all_zero_no_history_stays_ok (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_proof_latency_distinguishes_no_history_from_unavailable (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_proof_latency_thresholds_apply_across_endpoints (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+test_proof_latency_unavailable_when_any_endpoint_lacks_valid_timing (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.112s
+
+OK
+# exit=0
+$ [offline] python3 -m unittest discover -v -s python/tests -p test_monitor_snapshot.py -k test_endpoint_monitor_reads_metrics_from_their_actual_sections
+test_endpoint_monitor_reads_metrics_from_their_actual_sections (test_monitor_snapshot.MonitorSnapshotTest) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.021s
+
+OK
+# exit=0
+# CI runner (product-security-ci.yml runs pytest python/tests)
+$ [offline] python3 -m pytest -p no:cacheprovider -q -rA python/tests/test_monitor_snapshot.py
+...............        [100%]
+==================================== PASSES ====================================
+_ MonitorSnapshotTest.test_finite_ordered_latency_thresholds_reach_network_step _
+----------------------------- Captured stdout call -----------------------------
+uuuu
+_ MonitorSnapshotTest.test_mempool_pending_thresholds_unchanged_for_valid_readings _
+----------------------------- Captured stdout call -----------------------------
+uuuuuuuu
+_ MonitorSnapshotTest.test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds _
+----------------------------- Captured stdout call -----------------------------
+uuuu
+_ MonitorSnapshotTest.test_mempool_pending_unavailable_or_invalid_is_critical __
+----------------------------- Captured stdout call -----------------------------
+uuuuuuu
+__ MonitorSnapshotTest.test_mempool_section_missing_or_not_object_is_critical __
+----------------------------- Captured stdout call -----------------------------
+uuuu
+_ MonitorSnapshotTest.test_nonfinite_latency_thresholds_rejected_before_network _
+----------------------------- Captured stdout call -----------------------------
+uuuuuuuuuuuuuuuu
+_____ MonitorSnapshotTest.test_proof_latency_all_zero_no_history_stays_ok ______
+----------------------------- Captured stdout call -----------------------------
+uu
+_ MonitorSnapshotTest.test_proof_latency_unavailable_when_any_endpoint_lacks_valid_timing _
+----------------------------- Captured stdout call -----------------------------
+uuuuu
+=========================== short test summary info ============================
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_alert_event_spool_is_private_durable_and_contains_semantics
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_alert_event_spool_rejects_symlink_directory
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_endpoint_monitor_reads_metrics_from_their_actual_sections
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_finite_ordered_latency_thresholds_reach_network_step
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_high_rpc_latency_alerts_with_valid_thresholds
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_mempool_pending_thresholds_unchanged_for_valid_readings
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_mempool_pending_unavailable_on_any_endpoint_skips_thresholds
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_mempool_pending_unavailable_or_invalid_is_critical
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_mempool_section_missing_or_not_object_is_critical
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_nonfinite_latency_thresholds_rejected_before_network
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_operational_thresholds_fail_closed
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_proof_latency_all_zero_no_history_stays_ok
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_proof_latency_distinguishes_no_history_from_unavailable
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_proof_latency_thresholds_apply_across_endpoints
+PASSED python/tests/test_monitor_snapshot.py::MonitorSnapshotTest::test_proof_latency_unavailable_when_any_endpoint_lacks_valid_timing
+15 passed, 50 subtests passed in 0.25s
+# exit=0
+$ [offline] python3 -I ../repro.py scripts/testnet-monitor-snapshot
+mempool={'pending_count': 0}         status=ok warnings=[] criticals=[]
+mempool={}                           status=critical warnings=[] criticals=['mempool_pending_unavailable']
+mempool={'pending_count': None}      status=critical warnings=[] criticals=['mempool_pending_unavailable']
+mempool={'pending_count': True}      status=critical warnings=[] criticals=['mempool_pending_unavailable']
+mempool={'pending_count': -1}        status=critical warnings=[] criticals=['mempool_pending_unavailable']
+# exit=0
+# --- compile and lint (PR head)
+$ [offline] python3 -I -m py_compile scripts/testnet-monitor-snapshot python/tests/test_monitor_snapshot.py
+# exit=0
+$ ruff --version
+ruff 0.17.1
+# exit=0
+$ [offline] ruff check --isolated --no-cache --select E4\,E7\,E9\,F scripts/testnet-monitor-snapshot python/tests/test_monitor_snapshot.py
+All checks passed!
+# exit=0
+# pyflakes is not installed on this host (next line); ruff F rules above are the pyflakes checks
+$ [offline] python3 -I -m pyflakes --version
+/usr/bin/python3: No module named pyflakes
+# exit=1
+# HEAD after runs 1609fc567dccfc5cfbe720c89a1d2094e84857d5 tree clean: yes
+# done 2026-11-29T21:15:46Z
