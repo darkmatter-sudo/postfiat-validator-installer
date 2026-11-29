@@ -71,6 +71,9 @@ def test_no_interval_across_a_gap_or_a_reconnect():
     assert tr.gaps["reconnect"] == 0
     assert tr.on_ledger(105, 15.0) == pytest.approx(3.0)
     assert tr.count == 1
+    assert tr.on_ledger(107, 21.0) is None  # a single skipped ledger (106) is a gap too, not a 6 s round
+    assert tr.gaps["stream_skip"] == 3
+    assert tr.count == 1
 
 
 def test_reconnect_gap_and_restart_gap_reasons():
@@ -422,6 +425,20 @@ def test_end_to_end_stall_forces_reconnect(tmp_path):
     assert s[f"pft_roundwatch_stalls_total{{{L}}}"] == 1, out
     assert "no new ledger for 10 s" in out
     assert node.conns >= 2
+
+
+def test_end_to_end_steady_stream_never_stalls(tmp_path):
+    # ledgers keep arriving for longer than --stall-s after the connect: the stall clock is the last new ledger
+    node = FakeNode([(0.2, 3000)] + [(0.5, 3001 + i) for i in range(27)])
+    try:
+        rc, out, s = run_daemon(tmp_path, node.port, 14.5, ["--stall-s", "10", "--reconnect-s", "1"])
+    finally:
+        node.close()
+    assert rc == 0, out
+    assert s[f"pft_roundwatch_stalls_total{{{L}}}"] == 0, out
+    assert s[f"pft_roundwatch_reconnects_total{{{L}}}"] == 0, out
+    assert node.conns == 1
+    assert s[f"pft_roundwatch_last_ledger_index{{{L}}}"] >= 3025
 
 
 def test_cli_rejects_bad_arguments(tmp_path):
