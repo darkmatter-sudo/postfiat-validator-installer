@@ -152,6 +152,14 @@ python3 -m pytest -q fleet/tests/test_manifest_coverage.py
 python3 fleet/tests/test_manifest_coverage.py sentry inv.txt
 ```
 
+Live proof (2026-11-29, both hosts): [06](logs/06-coverage-tests.log) main-vs-fix test (main + the new test fails
+naming `pft-coredump` on both hosts and `postfiat-healthcheck` missing from OFFPKG_ALLOW; the fix passes), lint, the
+fleet/aptrust/coredump suites and the allowlist mutants; [07](logs/07-coverage-install.log) deploy through pft-fleet
+in one pft-maint window (fleet, aptrust, coredump; aptrust 1/2 WARN before -> exit 0 with 0 warn after on both hosts,
+live inventories 0 uncovered, skew rc 0 with coredump CURRENT, schedaudit/jobwatch/integrity clean, postfiatd IDs and
+StartedAt unchanged, 0 messages on both operator topics); [08](logs/08-coverage-order.log) read-only record of the
+write order (sentry before validator) from the backup stamps and integrity accept log.
+
 When a new add-on installs a file, add its manifest rows (or a `coverage.tsv` row with the reason), re-capture the
 fixture of each host it lands on, and sync `fleet` then `aptrust` (both read an installed copy of the manifest).
 

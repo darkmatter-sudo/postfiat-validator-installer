@@ -1,0 +1,228 @@
+fleet coverage install-run @0a887c9aca467f3515a242305cd60a48ccbdc08c - 2026-11-29T00:27:19Z
+$ git cat-file -t 0a887c9aca467f3515a242305cd60a48ccbdc08c && git fetch -q origin && git merge-base --is-ancestor 0a887c9aca467f3515a242305cd60a48ccbdc08c origin/main && echo ancestor-of-origin/main && [ "$(git rev-parse HEAD)" = 0a887c9aca467f3515a242305cd60a48ccbdc08c ] && git status --short -- fleet aptrust coredump | wc -l
+  commit
+  ancestor-of-origin/main
+  0
+  (exit 0)
+GATE PASS TO is pushed, checked out and the tree is clean
+$ git show 0a887c9aca467f3515a242305cd60a48ccbdc08c:fleet/manifest.tsv | grep -c '^coredump '; git show 0a887c9aca467f3515a242305cd60a48ccbdc08c:aptrust/pft-aptrust.sh | grep -c '^OFFPKG_ALLOW=.*/usr/local/bin/postfiat-healthcheck"'
+  1
+  1
+  (exit 0)
+GATE PASS TO has the coredump manifest row and the OFFPKG_ALLOW entry
+$ sudo -n pft-maint status | head -1
+  no maintenance window (alerting is live)
+  (exit 0)
+GATE PASS no pft-maint window open
+$ curl -s -m 10 http://<redacted-ip>:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'
+  0
+  (exit 0)
+GATE PASS no active Alertmanager silence
+$ alerts
+  firing PFTAlertPipelineWatchdog - notify=-
+  firing PFTUpstreamFeedQuiet sentry notify=digest
+  firing PFTUpstreamFeedQuiet validator notify=digest
+  (exit 0)
+GATE PASS Prometheus: only the watchdog and digest-only alerts (pending included)
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z
+  (exit 0)
+GATE PASS both postfiatd container IDs + StartedAt read
+$ curl -s -m 10 http://<redacted-ip>:5005 -d '{"method":"server_info"}' | jq -r .result.info.server_state
+  full
+  (exit 0)
+GATE PASS validator server_state full
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 305 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 182 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+GATE PASS integrity PASS both hosts
+== before: the gap this run closes
+$ sudo -n pft-aptrust audit | grep -E '^WARN|^RESULT'; R 'pft-aptrust audit | grep -E "^WARN|^RESULT"'
+  WARN  offpkg:/usr/local/bin/pft-coredump           not from a package and not a known add-on file (ALLOW_MANIFEST / OFFPKG_ALLOW): unknown provenance
+  RESULT: FINDINGS - 11 sources, 4 keys, 4 containers; 8 pass, 18 info, 1 warn, 0 fail -> exit 1
+  WARN  offpkg:/usr/local/bin/pft-coredump           not from a package and not a known add-on file (ALLOW_MANIFEST / OFFPKG_ALLOW): unknown provenance
+  WARN  offpkg:/usr/local/bin/postfiat-healthcheck   not from a package and not a known add-on file (ALLOW_MANIFEST / OFFPKG_ALLOW): unknown provenance
+  RESULT: FINDINGS - 10 sources, 2 keys, 1 containers; 4 pass, 16 info, 2 warn, 0 fail -> exit 1
+  (exit 0)
+$ sudo -n pft-fleet skew | grep -E ' (fleet|aptrust|coredump) |^SUMMARY'
+  sentry     aptrust     BEHIND     /usr/local/bin/pft-aptrust BEHIND @cc3ecf87cdd4 (-1); /usr/local/lib/pft-aptrust/manifest.tsv BEHIND @3b393c2c0022 (-1)
+  validator  aptrust     BEHIND     /usr/local/bin/pft-aptrust BEHIND @cc3ecf87cdd4 (-1); /usr/local/lib/pft-aptrust/manifest.tsv BEHIND @3b393c2c0022 (-1)
+  validator  fleet       BEHIND     /usr/local/lib/pft-fleet/manifest.tsv BEHIND @3b393c2c0022 (-1)
+  SUMMARY CURRENT=91 BEHIND=3 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  (exit 1)
+$ sudo -n pft-maint start --ttl 30m --reason 'pft-fleet sync fleet/aptrust/coredump (task_730a)'
+  window started: id m1795912152-1080221 until 2026-11-29T00:59:12Z | sentry copy: pushed
+  (exit 0)
+$ R 'pft-maint active && echo active'
+  active
+  (exit 0)
+GATE PASS window active on the sentry
+$ sudo -n pft-fleet sync --addon fleet --to 0a887c9aca467f3515a242305cd60a48ccbdc08c | tail -6
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 BEHIND e30d5287bf4e bd43f261c8d5 write
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2026-11-29T00:31:10Z] order: sentry validator
+  [2026-11-29T00:31:10Z] dry run (no --apply): nothing changed
+  (exit 0)
+$ sudo -n pft-fleet sync --addon fleet --to 0a887c9aca467f3515a242305cd60a48ccbdc08c --apply --reason 'task_730a540752b2c7bdbf8ed5270e46976a: fleet manifest coverage (pft-coredump rows, aptrust OFFPKG_ALLOW)' | tail -8
+  BACKUP validator /usr/local/lib/pft-fleet/manifest.tsv sha256 e30d5287bf4e -> /var/lib/pft-fleet/backup/20261129T003150Z-fleet-validator
+  WRITE validator /usr/local/lib/pft-fleet/manifest.tsv e30d5287bf4e -> bd43f261c8d5 mode 0644
+  GATE validator sha256 /usr/local/lib/pft-fleet/manifest.tsv = target bd43f261c8d5 PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync fleet@0a887c9aca46 (manifest.tsv)
+  [2026-11-29T00:32:39Z] SYNCED validator fleet -> 0a887c9aca46
+  [2026-11-29T00:32:39Z] sync complete
+  (exit 0)
+GATE PASS fleet sync fleet both hosts
+$ sudo -n pft-fleet sync --addon aptrust --to 0a887c9aca467f3515a242305cd60a48ccbdc08c | tail -6
+  PLAN validator validator /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.service 0644 CURRENT 25f018e00e72 25f018e00e72 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.timer 0644 CURRENT edf767945c09 edf767945c09 keep
+  [2026-11-29T00:33:14Z] order: sentry validator
+  [2026-11-29T00:33:14Z] dry run (no --apply): nothing changed
+  (exit 0)
+$ sudo -n pft-fleet sync --addon aptrust --to 0a887c9aca467f3515a242305cd60a48ccbdc08c --apply --reason 'task_730a540752b2c7bdbf8ed5270e46976a: fleet manifest coverage (pft-coredump rows, aptrust OFFPKG_ALLOW)' | tail -8
+  GATE validator sha256 /usr/local/bin/pft-aptrust = target 03984f8d084e PASS
+  GATE validator syntax /usr/local/bin/pft-aptrust bash -n PASS
+  GATE validator sha256 /usr/local/lib/pft-aptrust/manifest.tsv = target bd43f261c8d5 PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync aptrust@0a887c9aca46 (pft-aptrust,manifest.tsv)
+  [2026-11-29T00:34:56Z] SYNCED validator aptrust -> 0a887c9aca46
+  [2026-11-29T00:34:56Z] sync complete
+  (exit 0)
+GATE PASS fleet sync aptrust both hosts
+$ sudo -n pft-fleet sync --addon coredump --to 0a887c9aca467f3515a242305cd60a48ccbdc08c | tail -6
+  [2026-11-29T00:35:37Z] sync coredump to 0a887c9aca467f3515a242305cd60a48ccbdc08c (2026-11-29T00:27:09+00:00) REF main=0a887c9aca467f3515a242305cd60a48ccbdc08c
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-coredump 0755 CURRENT 07932bc36b6f 07932bc36b6f keep
+  PLAN validator validator /usr/local/bin/pft-coredump 0755 CURRENT 07932bc36b6f 07932bc36b6f keep
+  [2026-11-29T00:35:37Z] order: sentry validator
+  [2026-11-29T00:35:37Z] dry run (no --apply): nothing changed
+  (exit 0)
+$ sudo -n pft-fleet sync --addon coredump --to 0a887c9aca467f3515a242305cd60a48ccbdc08c --apply --reason 'task_730a540752b2c7bdbf8ed5270e46976a: fleet manifest coverage (pft-coredump rows, aptrust OFFPKG_ALLOW)' | tail -8
+  [2026-11-29T00:36:12Z] sync coredump to 0a887c9aca467f3515a242305cd60a48ccbdc08c (2026-11-29T00:27:09+00:00) REF main=0a887c9aca467f3515a242305cd60a48ccbdc08c
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-coredump 0755 CURRENT 07932bc36b6f 07932bc36b6f keep
+  PLAN validator validator /usr/local/bin/pft-coredump 0755 CURRENT 07932bc36b6f 07932bc36b6f keep
+  [2026-11-29T00:36:12Z] order: sentry validator
+  [2026-11-29T00:36:12Z] sentry: every coredump file already at 0a887c9aca46 - nothing to do
+  [2026-11-29T00:36:12Z] validator: every coredump file already at 0a887c9aca46 - nothing to do
+  [2026-11-29T00:36:12Z] sync complete
+  (exit 0)
+GATE PASS fleet sync coredump both hosts
+$ sha256sum /usr/local/lib/pft-fleet/manifest.tsv /usr/local/lib/pft-aptrust/manifest.tsv /usr/local/bin/pft-aptrust /usr/local/bin/pft-coredump; R 'sha256sum /usr/local/lib/pft-aptrust/manifest.tsv /usr/local/bin/pft-aptrust /usr/local/bin/pft-coredump'
+  bd43f261c8d5d7d2f8e05f19973cdde6024b5f2f2c785c868f09d0af52ef1e9e  /usr/local/lib/pft-fleet/manifest.tsv
+  bd43f261c8d5d7d2f8e05f19973cdde6024b5f2f2c785c868f09d0af52ef1e9e  /usr/local/lib/pft-aptrust/manifest.tsv
+  03984f8d084e697f3a8c63675476360d7a892742aacd17518f985f0e29cb75c9  /usr/local/bin/pft-aptrust
+  07932bc36b6f3a33387826a4028f22b6ff6f66b026009756e4e5de1211964f96  /usr/local/bin/pft-coredump
+  bd43f261c8d5d7d2f8e05f19973cdde6024b5f2f2c785c868f09d0af52ef1e9e  /usr/local/lib/pft-aptrust/manifest.tsv
+  03984f8d084e697f3a8c63675476360d7a892742aacd17518f985f0e29cb75c9  /usr/local/bin/pft-aptrust
+  07932bc36b6f3a33387826a4028f22b6ff6f66b026009756e4e5de1211964f96  /usr/local/bin/pft-coredump
+  (exit 0)
+  TO bytes: manifest.tsv bd43f261c8d5d7d2f8e05f19973cdde6024b5f2f2c785c868f09d0af52ef1e9e | pft-aptrust.sh 03984f8d084e697f3a8c63675476360d7a892742aacd17518f985f0e29cb75c9 | pft-coredump.sh 07932bc36b6f3a33387826a4028f22b6ff6f66b026009756e4e5de1211964f96
+GATE PASS installed bytes = TO's bytes on both hosts (3 manifest copies, 2 aptrust, 2 coredump)
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ R pft-aptrust audit | grep -E '^(WARN|FAIL)|^RESULT'; echo audit_rc=${PIPESTATUS[0]}
+  RESULT: PASS - 10 sources, 2 keys, 1 containers; 4 pass, 16 info, 0 warn, 0 fail -> exit 0
+  audit_rc=0
+  (exit 0)
+GATE PASS sentry: pft-aptrust audit exit 0, 0 warn, 0 fail
+$ inv sentry > ~/.cache/coverage-run.skLMcb/inventory-sentry.txt; wc -l < ~/.cache/coverage-run.skLMcb/inventory-sentry.txt; python3 fleet/tests/test_manifest_coverage.py sentry ~/.cache/coverage-run.skLMcb/inventory-sentry.txt
+  139
+  COVERAGE sentry: 139 paths, 127 manifest, 12 coverage.tsv, 0 uncovered
+  (exit 0)
+GATE PASS sentry: live install-target inventory fully covered (manifest + coverage.tsv)
+$ sudo -n pft-aptrust audit | grep -E '^(WARN|FAIL)|^RESULT'; echo audit_rc=${PIPESTATUS[0]}
+  RESULT: PASS - 11 sources, 4 keys, 4 containers; 8 pass, 18 info, 0 warn, 0 fail -> exit 0
+  audit_rc=0
+  (exit 0)
+GATE PASS validator: pft-aptrust audit exit 0, 0 warn, 0 fail
+$ inv validator > ~/.cache/coverage-run.skLMcb/inventory-validator.txt; wc -l < ~/.cache/coverage-run.skLMcb/inventory-validator.txt; python3 fleet/tests/test_manifest_coverage.py validator ~/.cache/coverage-run.skLMcb/inventory-validator.txt
+  234
+  COVERAGE validator: 234 paths, 220 manifest, 14 coverage.tsv, 0 uncovered
+  (exit 0)
+GATE PASS validator: live install-target inventory fully covered (manifest + coverage.tsv)
+$ sudo -n systemctl start pft-aptrust.service; systemctl show -p Result --value pft-aptrust.service; R 'systemctl start pft-aptrust.service; systemctl show -p Result --value pft-aptrust.service'; sudo -n systemctl start pft-aptrust-pull.service; systemctl show -p Result --value pft-aptrust-pull.service; grep -h '^pft_aptrust_checks' /var/lib/pft-exporter/textfile/pft_aptrust_*.prom
+  success
+  success
+  success
+  pft_aptrust_checks{host="sentry",result="pass"} 4
+  pft_aptrust_checks{host="sentry",result="info"} 16
+  pft_aptrust_checks{host="sentry",result="warn"} 0
+  pft_aptrust_checks{host="sentry",result="fail"} 0
+  pft_aptrust_checks{host="validator",result="pass"} 8
+  pft_aptrust_checks{host="validator",result="info"} 18
+  pft_aptrust_checks{host="validator",result="warn"} 0
+  pft_aptrust_checks{host="validator",result="fail"} 0
+  (exit 0)
+GATE PASS aptrust units + pull ran; textfiles show 0 warn/fail findings
+$ sudo -n pft-fleet skew | grep -E ' (fleet|aptrust|coredump) |DIVERGED|^SUMMARY'; echo skew_rc=${PIPESTATUS[0]}
+  sentry     aptrust     CURRENT    
+  sentry     coredump    CURRENT    
+  validator  aptrust     CURRENT    
+  validator  coredump    CURRENT    
+  validator  fleet       CURRENT    
+  SUMMARY CURRENT=96 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  skew_rc=0
+  (exit 0)
+GATE PASS fleet skew rc 0, coredump CURRENT on both hosts
+$ sudo -n pft-fleet skew --metrics >/dev/null; echo metrics_rc=$?
+  metrics_rc=0
+  (exit 0)
+$ sudo -n pft-schedaudit audit | grep ^SUMMARY; R 'pft-schedaudit audit | grep ^SUMMARY'
+  SUMMARY entries=121 enabled=108 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=80 enabled=67 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+GATE PASS schedaudit clean both hosts (no unexpected, new or removed entry)
+$ sudo -n pft-jobwatch collect; echo v_rc=$?; R 'pft-jobwatch collect; echo s_rc=$?'; grep -hE '^pft_jobwatch_job_(failed|disabled|missed)\{' /var/lib/pft-exporter/textfile/pft_jobwatch_*.prom | grep -vc ' 0$'
+  v_rc=0
+  s_rc=0
+  0
+  (exit 1)
+GATE PASS jobwatch collect clean both hosts (no failed/disabled/missed job)
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 305 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 182 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+GATE PASS integrity PASS both hosts (pft-fleet sync accepted its own writes)
+$ sudo -n pft-apparmor audit --since 3600 | tail -1; sudo -n pft-seccomp audit | tail -1; R 'pft-apparmor audit --since 3600 | tail -1; pft-seccomp audit | tail -1'
+  RESULT: PASS
+  RESULT: PASS
+  RESULT: PASS
+  RESULT: PASS
+  (exit 0)
+GATE PASS container AppArmor + seccomp: no denials (both hosts)
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z
+  (exit 0)
+GATE PASS postfiatd container IDs + StartedAt unchanged (both hosts)
+$ curl -s -m 10 http://<redacted-ip>:5005 -d '{"method":"server_info"}' | jq -r .result.info.server_state
+  full
+  (exit 0)
+GATE PASS validator server_state full
+$ alerts
+  firing PFTAlertPipelineWatchdog - notify=-
+  firing PFTUpstreamFeedQuiet sentry notify=digest
+  firing PFTUpstreamFeedQuiet validator notify=digest
+  (exit 0)
+GATE PASS Prometheus after the run: only the watchdog and digest-only alerts (pending included)
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1795912039' | jq -r 'select(.event == "message") | .title'
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+$ curl -s -m 15 'https://ntfy.sh/<redacted>/json?poll=1&since=1795912039' | jq -r 'select(.event == "message") | .title' | wc -l
+  0
+  (exit 0)
+GATE PASS operator monitor topic: 0 messages since the run started
+$ curl -s -m 15 'https://ntfy.sh/<redacted>/json?poll=1&since=1795912039' | jq -r 'select(.event == "message") | .title' | wc -l
+  0
+  (exit 0)
+GATE PASS operator alert-bridge topic: 0 messages since the run started
+RESULT: 0 gate(s) failed -> PASS

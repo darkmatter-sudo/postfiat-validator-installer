@@ -1,0 +1,35 @@
+coverage deploy order record (read-only) - 2026-11-29T00:41:33Z | run log: fleet/logs/07-coverage-install.log
+== pft-fleet backups written by run 04 (one dir per add-on and host, stamped at write time)
+$ sudo -n ls /var/lib/pft-fleet/backup | grep '^20261129T00'; R 'ls /var/lib/pft-fleet/backup | grep ^20261129T00'
+  20261129T003150Z-fleet-validator
+  20261129T003346Z-aptrust-validator
+  20261129T003346Z-aptrust-sentry
+  (exit 0)
+== pft-integrity accepts by run 04 (sentry first, then validator, per add-on)
+$ R 'grep task_730a /var/lib/pft-integrity/accept.log' | cut -f1,5 | sed 's/^/sentry    /'; sudo -n grep task_730a /var/lib/pft-integrity/accept.log | cut -f1,5 | sed 's/^/validator /'
+  sentry    2026-11-29T00:34:22Z	reason=pft-fleet sync aptrust@0a887c9aca46 on sentry: pft-aptrust,manifest.tsv (task_730a540752b2c7bdbf8ed5270e46976a: fleet manifest coverage (pft-coredump rows, aptrust OFFPKG_ALLOW)) 
+  validator 2026-11-29T00:32:39Z	reason=pft-fleet sync fleet@0a887c9aca46 on validator: manifest.tsv (task_730a540752b2c7bdbf8ed5270e46976a: fleet manifest coverage (pft-coredump rows, aptrust OFFPKG_ALLOW)) 
+  validator 2026-11-29T00:34:56Z	reason=pft-fleet sync aptrust@0a887c9aca46 on validator: pft-aptrust,manifest.tsv (task_730a540752b2c7bdbf8ed5270e46976a: fleet manifest coverage (pft-coredump rows, aptrust OFFPKG_ALLOW)) 
+  (exit 0)
+$ (R 'grep task_730a /var/lib/pft-integrity/accept.log' | cut -f1,5 | sed 's/^/sentry    /'; sudo -n grep task_730a /var/lib/pft-integrity/accept.log | cut -f1,5 | sed 's/^/validator /') | grep 'sync aptrust' | sort -k2
+  sentry    2026-11-29T00:34:22Z	reason=pft-fleet sync aptrust@0a887c9aca46 on sentry: pft-aptrust,manifest.tsv (task_730a540752b2c7bdbf8ed5270e46976a: fleet manifest coverage (pft-coredump rows, aptrust OFFPKG_ALLOW)) 
+  validator 2026-11-29T00:34:56Z	reason=pft-fleet sync aptrust@0a887c9aca46 on validator: pft-aptrust,manifest.tsv (task_730a540752b2c7bdbf8ed5270e46976a: fleet manifest coverage (pft-coredump rows, aptrust OFFPKG_ALLOW)) 
+  (exit 0)
+== state now
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 305 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 182 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ sudo -n pft-fleet skew | grep -E ' (fleet|aptrust|coredump) |^SUMMARY'; echo skew_rc=${PIPESTATUS[0]}
+  sentry     aptrust     CURRENT    
+  sentry     coredump    CURRENT    
+  validator  aptrust     CURRENT    
+  validator  coredump    CURRENT    
+  validator  fleet       CURRENT    
+  SUMMARY CURRENT=96 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  skew_rc=0
+  (exit 0)
+$ sudo -n pft-aptrust audit | tail -1; R 'pft-aptrust audit | tail -1'
+  RESULT: PASS - 11 sources, 4 keys, 4 containers; 8 pass, 18 info, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 10 sources, 2 keys, 1 containers; 4 pass, 16 info, 0 warn, 0 fail -> exit 0
+  (exit 0)

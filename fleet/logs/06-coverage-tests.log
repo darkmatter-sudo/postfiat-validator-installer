@@ -1,0 +1,141 @@
+coverage tests - 2026-11-29T00:20:25Z | MAIN e01578ffce84ce88478541790ed9f9e032c25f64 | AT 3b2ccecea2a489f275ca6e0398018fbb5e92973f | shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1
+$ [ "$(git rev-parse HEAD)" = 3b2ccecea2a489f275ca6e0398018fbb5e92973f ] && git status --short -- fleet aptrust coredump | wc -l
+  0
+  (exit 0)
+GATE PASS AT checked out, tree clean
+$ git diff --stat e01578ffce84ce88478541790ed9f9e032c25f64 3b2ccecea2a489f275ca6e0398018fbb5e92973f
+   aptrust/README.md                               |   7 +
+   aptrust/pft-aptrust.sh                          |   7 +-
+   aptrust/tests/mutate.py                         |  11 +-
+   aptrust/tests/run-tests.sh                      |   4 +
+   fleet/README.md                                 |  34 ++++
+   fleet/coverage.tsv                              |  28 +++
+   fleet/drill/coverage-install-run.sh             | 125 +++++++++++++
+   fleet/drill/coverage-tests.sh                   |  63 +++++++
+   fleet/manifest.tsv                              |   1 +
+   fleet/tests/fixtures/inventory-control-fail.txt |   7 +
+   fleet/tests/fixtures/inventory-control-pass.txt |   5 +
+   fleet/tests/fixtures/inventory-sentry.txt       | 139 ++++++++++++++
+   fleet/tests/fixtures/inventory-validator.txt    | 234 ++++++++++++++++++++++++
+   fleet/tests/test_manifest_coverage.py           | 195 ++++++++++++++++++++
+   14 files changed, 856 insertions(+), 4 deletions(-)
+  (exit 0)
+== 1. main vs fix
+$ git worktree add -q --detach <scratch>/main e01578ffce84ce88478541790ed9f9e032c25f64 && git -C <scratch>/main rev-parse HEAD
+  e01578ffce84ce88478541790ed9f9e032c25f64
+  (exit 0)
+$ cd <scratch>/main && for f in fleet/tests/test_manifest_coverage.py fleet/tests/fixtures/inventory-validator.txt fleet/tests/fixtures/inventory-sentry.txt fleet/tests/fixtures/inventory-control-fail.txt fleet/tests/fixtures/inventory-control-pass.txt fleet/coverage.tsv; do mkdir -p "$(dirname "$f")" && git -C ~/work/postfiat-validator-installer show 3b2ccecea2a489f275ca6e0398018fbb5e92973f:$f > $f; done && git status --short
+  ?? fleet/coverage.tsv
+  ?? fleet/tests/fixtures/
+  ?? fleet/tests/test_manifest_coverage.py
+  (exit 0)
+$ cd <scratch>/main && python3 -m pytest -q -p no:cacheprovider fleet/tests/test_manifest_coverage.py 2>&1 | command grep -E '^(FAILED|E  +(AssertionError|assert|Right|Left|At index))|passed|failed'
+  E           AssertionError: validator: install targets without manifest/coverage rows
+  E           assert ['/usr/local/...pft-coredump'] == []
+  E             Left contains one more item: '/usr/local/bin/pft-coredump'
+  E       AssertionError: assert ['/etc/system...ft-retention'] == ['/etc/system...ft-retention']
+  E         At index 1 diff: '/usr/local/bin/pft-coredump' != '/usr/local/bin/pft-dnsaudit-old'
+  E         Left contains one more item: '/usr/local/bin/pft-retention'
+  E       AssertionError: assert ['/usr/local/...pft-coredump'] == []
+  E         Left contains one more item: '/usr/local/bin/pft-coredump'
+  E       AssertionError: assert None == {'sentry', 'validator'}
+  E       AssertionError: coverage.tsv rows missing from pft-aptrust's default OFFPKG_ALLOW
+  E       assert ['/usr/local/...-healthcheck'] == []
+  E         Left contains one more item: '/usr/local/bin/postfiat-healthcheck'
+  FAILED fleet/tests/test_manifest_coverage.py::test_live_inventories_are_covered
+  FAILED fleet/tests/test_manifest_coverage.py::test_failing_control_names_each_uncovered_path
+  FAILED fleet/tests/test_manifest_coverage.py::test_passing_control_is_clean
+  FAILED fleet/tests/test_manifest_coverage.py::test_removing_a_row_is_detected
+  FAILED fleet/tests/test_manifest_coverage.py::test_coredump_is_a_manifest_row_for_both_roles
+  FAILED fleet/tests/test_manifest_coverage.py::test_offpkg_allow_matches_coverage
+  6 failed, 3 passed in 0.16s
+  (exit 1)
+GATE PASS main + new test: coverage and allowlist tests FAIL
+$ cd <scratch>/main && for r in validator sentry; do python3 fleet/tests/test_manifest_coverage.py $r fleet/tests/fixtures/inventory-$r.txt; echo "$r rc=$?"; done
+  UNCOVERED /usr/local/bin/pft-coredump
+  COVERAGE validator: 234 paths, 219 manifest, 14 coverage.tsv, 1 uncovered
+  validator rc=1
+  UNCOVERED /usr/local/bin/pft-coredump
+  COVERAGE sentry: 139 paths, 126 manifest, 12 coverage.tsv, 1 uncovered
+  sentry rc=1
+  (exit 0)
+GATE PASS main: pft-coredump UNCOVERED on both hosts (CLI exit 1)
+$ cd <scratch>/main && python3 -c 'import sys; sys.path.insert(0, "fleet/tests"); import test_manifest_coverage as t; print("missing from OFFPKG_ALLOW:", sorted({p for p, (k, _r) in t.coverage().items() if t.OFFPKG_DIRS.match(p) and k != "generated"} - t.offpkg_allow()))'
+  missing from OFFPKG_ALLOW: ['/usr/local/bin/postfiat-healthcheck']
+  (exit 0)
+GATE PASS main: postfiat-healthcheck missing from aptrust's default OFFPKG_ALLOW
+$ git worktree remove --force <scratch>/main && git worktree prune
+  
+  (exit 0)
+$ python3 -m pytest -q -p no:cacheprovider fleet/tests/test_manifest_coverage.py 2>&1 | tail -1
+  9 passed in 0.07s
+  (exit 0)
+GATE PASS fix: coverage test PASS
+$ for r in validator sentry; do python3 fleet/tests/test_manifest_coverage.py $r fleet/tests/fixtures/inventory-$r.txt; echo "$r rc=$?"; done
+  COVERAGE validator: 234 paths, 220 manifest, 14 coverage.tsv, 0 uncovered
+  validator rc=0
+  COVERAGE sentry: 139 paths, 127 manifest, 12 coverage.tsv, 0 uncovered
+  sentry rc=0
+  (exit 0)
+GATE PASS fix: both fixtures 0 uncovered (CLI exit 0)
+$ python3 fleet/tests/test_manifest_coverage.py sentry fleet/tests/fixtures/inventory-control-fail.txt
+  UNCOVERED /etc/systemd/system/pft-stray.service
+  UNCOVERED /usr/local/bin/pft-dnsaudit-old
+  UNCOVERED /usr/local/bin/pft-retention
+  COVERAGE sentry: 7 paths, 2 manifest, 2 coverage.tsv, 3 uncovered
+  (exit 1)
+GATE PASS fix: failing control fixture -> 3 UNCOVERED, exit 1
+== 2. lint
+$ shellcheck aptrust/pft-aptrust.sh aptrust/tests/run-tests.sh fleet/drill/coverage-install-run.sh fleet/drill/coverage-tests.sh coredump/pft-coredump.sh && echo shellcheck clean
+  shellcheck clean
+  (exit 0)
+GATE PASS shellcheck clean
+$ ruff check fleet/tests/test_manifest_coverage.py aptrust/tests/mutate.py && ruff format --check fleet/tests/test_manifest_coverage.py aptrust/tests/mutate.py
+  All checks passed!
+  2 files already formatted
+  (exit 0)
+GATE PASS ruff check + format clean
+== 3. suites
+$ bash fleet/tests/run-tests.sh 2>&1 | command grep -E '^(FAIL|RESULT)'
+  RESULT: 93 passed, 0 failed
+  (exit 0)
+GATE PASS fleet suite PASS
+$ bash aptrust/tests/run-tests.sh 2>&1 | command grep -E '^(FAIL|RESULT)'
+  RESULT: 155/155 passed
+  (exit 0)
+GATE PASS aptrust suite PASS
+$ bash coredump/tests/run-tests.sh 2>&1 | command grep -E '^(FAIL|RESULT)'
+  RESULT: 103 passed, 0 failed
+  (exit 0)
+GATE PASS coredump suite PASS
+$ find fleet aptrust coredump -name 'test_*.py' | sort; python3 -m pytest -q -p no:cacheprovider $(find fleet aptrust coredump -name 'test_*.py' | sort) 2>&1 | tail -1
+  fleet/tests/test_manifest_coverage.py
+  9 passed in 0.07s
+  (exit 0)
+GATE PASS pytest PASS
+== 4. aptrust mutants of the changed default allowlist line
+$ TMPDIR=$HOME/.cache TEST_TMPDIR=$HOME/.cache python3 -u aptrust/tests/mutate.py --jobs 2 --only O01,O02 2>&1
+  control suite (unmutated copy): PASS RESULT: 155/155 passed
+  control promtool (unmutated copy): PASS SUCCESS
+  O01 CAUGHT - default allowlist drops the installer files [2 failing: default allowlist: the installer's postfiat-health + postfiat-docker-user.sh are known (no; default allowlist: the guide's postfiat-healthcheck is known (no WARN)]
+  O02 CAUGHT - default allowlist drops the guide's postfiat-healthcheck [1 failing: default allowlist: the guide's postfiat-healthcheck is known (no WARN)]
+  orphan check: 0 process(es) still running from this run's mutant copies
+  RESULT: 2 caught, 0 survived, 0 not applied, 0 broken of 2 (--only subset of 92)
+  (exit 0)
+GATE PASS mutants O01 + O02 caught
+$ sha256sum fleet/manifest.tsv fleet/coverage.tsv fleet/tests/test_manifest_coverage.py fleet/tests/fixtures/*.txt aptrust/pft-aptrust.sh aptrust/tests/run-tests.sh aptrust/tests/mutate.py coredump/pft-coredump.sh fleet/drill/coverage-install-run.sh fleet/drill/coverage-tests.sh
+  bd43f261c8d5d7d2f8e05f19973cdde6024b5f2f2c785c868f09d0af52ef1e9e  fleet/manifest.tsv
+  23703be29f4c78f7aa1cc0484c03c814100eb8de16cd5217970ef6eaf2e13d80  fleet/coverage.tsv
+  378bd9d54be0fec8893a248df3e0aba80575ac0fe46b44a5dd16150f75f83046  fleet/tests/test_manifest_coverage.py
+  e44f8db613bd8a2d9ecfc6344ea5bd288d306cafa4be7d8355863d3c7aa97d7d  fleet/tests/fixtures/inventory-control-fail.txt
+  514aa0ef931168c01321794d533ea8b71b621be9f5101e563a28e626e227f491  fleet/tests/fixtures/inventory-control-pass.txt
+  a7323e7d780e251e5800e5197dfaeeecfd978f4d48e9bf054e9dd887c0620e21  fleet/tests/fixtures/inventory-sentry.txt
+  2ca01dc24c36861e6d67cdf8031cca668d942ce07c224aadf835867513f52f9b  fleet/tests/fixtures/inventory-validator.txt
+  03984f8d084e697f3a8c63675476360d7a892742aacd17518f985f0e29cb75c9  aptrust/pft-aptrust.sh
+  e44808f4a049ca29f0bfdb75f62c22877de8b86134a83f54abb7f2ed7fb2349f  aptrust/tests/run-tests.sh
+  a2bb895b05c02ae4db67f79f4d5f2bd09810bed7b2a9a3285e985b78033988a3  aptrust/tests/mutate.py
+  07932bc36b6f3a33387826a4028f22b6ff6f66b026009756e4e5de1211964f96  coredump/pft-coredump.sh
+  7cf4a32e33c42a5b6b9ef04bb3d302c393be70fe634c3d69201ea7c23f86275c  fleet/drill/coverage-install-run.sh
+  5df5cc77e21e4aba78f7c9ed29e2d8e5b3d5c506a995326ab7ccf59abd304936  fleet/drill/coverage-tests.sh
+  (exit 0)
+RESULT: 0 gate(s) failed -> PASS
