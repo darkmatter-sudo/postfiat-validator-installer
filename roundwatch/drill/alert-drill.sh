@@ -44,7 +44,7 @@ red() { sed -E "s#$HOME#~#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g
 XRC=0; XOUT=""
 x() { echo "\$ $*" | red; XOUT="$( (eval "$*") 2>&1)"; XRC=$?; printf '%s\n' "$XOUT" | red | sed 's/^/  /'; echo "  (exit $XRC)"; }
 FAILS=0
-check() { if [ "$2" = 0 ]; then echo "CHECK ok   $1"; else echo "CHECK FAIL $1"; FAILS=$((FAILS + 1)); fi; }
+check() { if [ "$2" = 0 ]; then echo "CHECK ok   $1" | red; else echo "CHECK FAIL $1" | red; FAILS=$((FAILS + 1)); fi; }
 stop_if_failed() { [ "$FAILS" = 0 ] || { echo "RESULT: stopped after a failed check ($1) - $FAILS failed -> FAIL"; exit 1; }; }
 since="$(date -u +%s)"
 PIDS=()
