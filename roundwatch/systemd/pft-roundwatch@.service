@@ -1,0 +1,47 @@
+[Unit]
+Description=pft-roundwatch: ledger-close cadence monitor for container %i
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/roundwatch
+After=docker.service
+Wants=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# root only for `docker inspect` (container PID) and nsenter -n into the container's network namespace
+# (CAP_SYS_ADMIN for setns, CAP_SYS_PTRACE for /proc/PID/ns/net); setpriv then empties the bounding and inheritable
+# sets (CAP_SETPCAP), so the collector runs with no capabilities. Nothing is executed inside the container.
+# The docker CLI cannot read /root/.docker under ProtectHome and warns on every run; an empty private /tmp silences it.
+Environment=DOCKER_CONFIG=/tmp
+ExecStart=/usr/local/bin/pft-roundwatch run --container %i
+Restart=always
+RestartSec=15
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pft-exporter/textfile /var/lib/pft-roundwatch
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=net
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallArchitectures=native
+SystemCallFilter=@system-service setns
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_PTRACE CAP_SETPCAP
+UMask=0022
+MemoryMax=96M
+CPUQuota=20%
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

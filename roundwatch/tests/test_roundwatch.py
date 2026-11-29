@@ -506,3 +506,45 @@ def test_exits_3_after_failed_connects(tmp_path):
     assert r.stdout.count("connect failed") == 3
     assert "exit 3 after 3 failed connects" in r.stdout
     assert series((tmp_path / "out.prom").read_text())[f"pft_roundwatch_up{{{L}}}"] == 0
+
+
+# ---- wrapper: textfile validation used by the sentry pull
+def _validate(path, name):
+    env = dict(os.environ, PFT_RW_CONF="/nonexistent")
+    return subprocess.run(
+        ["bash", os.path.join(ROOT, "pft-roundwatch.sh"), "validate", str(path), name],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        timeout=20,
+    )
+
+
+def test_wrapper_validate_accepts_rendered_and_refuses_bad_files(tmp_path):
+    tr = rw.Tracker()
+    tr.on_connect()
+    tr.on_ledger(1, 0.0)
+    tr.on_ledger(2, 3.0)
+    good = tmp_path / "good.prom"
+    good.write_text(tr.render("postfiatd-sentry", True, 1764400000.5, 1764399000.25, 5.0, 0.0, False))
+    assert _validate(good, "postfiatd-sentry").returncode == 0
+    cases = {
+        "other-name": (good.read_text(), "postfiatd", "first label is not"),
+        "bad-value": (good.read_text().replace("} 1\n", "} one\n", 1), "postfiatd-sentry", "malformed sample"),
+        "foreign-metric": (good.read_text() + 'node_x{container="postfiatd-sentry"} 1\n', "postfiatd-sentry", "not a"),
+        "no-up": (
+            "\n".join(x for x in good.read_text().splitlines() if "roundwatch_up{" not in x) + "\n",
+            "postfiatd-sentry",
+            "no pft_roundwatch_up",
+        ),
+        "empty": ("", "postfiatd-sentry", "empty"),
+        "too-big": (good.read_text() + "#" * 17000 + "\n", "postfiatd-sentry", "larger than"),
+    }
+    for case_id, (text, name, why) in cases.items():
+        p = tmp_path / f"{case_id}.prom"
+        p.write_text(text)
+        r = _validate(p, name)
+        assert r.returncode == 2, case_id
+        assert why in r.stdout, (case_id, r.stdout)
