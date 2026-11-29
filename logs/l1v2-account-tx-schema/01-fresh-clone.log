@@ -1,0 +1,289 @@
+# l1v2-account-tx-schema fresh public clone 2026-11-29T23:39:24Z
+$ git clone -q --branch account-tx-doc-schema-v6 https://github.com/darkmatter-sudo/postfiatl1v2.git l1v2
+# exit=0
+$ git remote add upstream https://github.com/postfiatorg/postfiatl1v2.git
+# exit=0
+$ git fetch -q upstream main
+# exit=0
+# HEAD=12234644a084617a8ed223676d61918c50a10820 expected=12234644a084617a8ed223676d61918c50a10820 match=yes
+$ git merge-base --is-ancestor f6fd31608933bd58c95a4b2d659e0c48d71531ca HEAD
+# exit=0
+$ git log --format=%H\ parent=%P\ %ad\ %s --date=iso f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+12234644a084617a8ed223676d61918c50a10820 parent=f6fd31608933bd58c95a4b2d659e0c48d71531ca 2026-11-29 22:40:45 +0000 docs: account-tx index schema is v6; test the docs against the constants (#305)
+# exit=0
+$ git diff --name-status f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+M	docs/rpc/account-history.md
+M	docs/runbooks/account-tx-index.md
+A	scripts/test_account_tx_doc_schemas.py
+# exit=0
+$ git diff --stat f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+ docs/rpc/account-history.md            |   7 +-
+ docs/runbooks/account-tx-index.md      |  17 ++--
+ scripts/test_account_tx_doc_schemas.py | 150 +++++++++++++++++++++++++++++++++
+ 3 files changed, 163 insertions(+), 11 deletions(-)
+# exit=0
+# v6 constants at HEAD (unchanged from base: yes)
+$ grep -n \^const\ ACCOUNT_TX_.\*_SCHEMA crates/node/src/account_tx_disk_index.rs
+28:const ACCOUNT_TX_INDEX_SCHEMA: &str = "postfiat-account-tx-index-v6";
+29:const ACCOUNT_TX_DISK_INDEX_SCHEMA: &str = "postfiat-account-tx-disk-index-v6";
+30:const ACCOUNT_TX_ACCOUNT_HEAD_SCHEMA: &str = "postfiat-account-tx-account-head-v6";
+31:const ACCOUNT_TX_ACCOUNT_CHUNK_SCHEMA: &str = "postfiat-account-tx-account-chunk-v6";
+# exit=0
+$ grep -n postfiat-account-tx-\[a-z-\]\*-v\[0-9\] docs/runbooks/account-tx-index.md docs/rpc/account-history.md
+docs/runbooks/account-tx-index.md:21:`unsupported account_tx index schema postfiat-account-tx-index-v3`: their
+docs/runbooks/account-tx-index.md:108:Index schema `postfiat-account-tx-index-v6` (disk index
+docs/runbooks/account-tx-index.md:109:`postfiat-account-tx-disk-index-v6`, account files
+docs/runbooks/account-tx-index.md:110:`postfiat-account-tx-account-head-v6` and `postfiat-account-tx-account-chunk-v6`)
+docs/runbooks/account-tx-index.md:172:jq -e '.schema == "postfiat-account-tx-index-v6"' "$DATA/account_tx_index.json"
+docs/runbooks/account-tx-index.md:173:jq -e '.schema == "postfiat-account-tx-disk-index-v6"' "$DATA/account_tx_index_meta.json"
+docs/rpc/account-history.md:232:Schema `postfiat-account-tx-index-v6` adds rows for confirmed FastPay v3
+# exit=0
+# --- network is off for the Python checks below (next check must fail: no network)
+$ [offline] python3 -c import\ socket\;\ socket.create_connection\(\(\"github.com\"\,\ 443\)\,\ 3\)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.10/socket.py", line 824, in create_connection
+    for res in getaddrinfo(host, port, 0, SOCK_STREAM):
+  File "/usr/lib/python3.10/socket.py", line 955, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+socket.gaierror: [Errno -3] Temporary failure in name resolution
+# exit=1
+$ python3 --version
+Python 3.10.12
+# exit=0
+$ python3 -m pytest --version
+pytest 9.1.1
+# exit=0
+# --- RED tree: base f6fd31608933bd58c95a4b2d659e0c48d71531ca with only the new test file from HEAD
+$ git worktree add -q --detach ../red f6fd31608933bd58c95a4b2d659e0c48d71531ca
+# exit=0
+$ git -C ../red checkout 12234644a084617a8ed223676d61918c50a10820 -- scripts/test_account_tx_doc_schemas.py
+# exit=0
+$ git -C ../red status --porcelain
+A  scripts/test_account_tx_doc_schemas.py
+# exit=0
+$ git -C ../red diff --cached --name-status f6fd31608933bd58c95a4b2d659e0c48d71531ca
+A	scripts/test_account_tx_doc_schemas.py
+# exit=0
+# docs blobs in RED tree == base: 9df78014e74c05af6ef9370fac99c0544854c552 9df78014e74c05af6ef9370fac99c0544854c552
+$ [offline] python3 -m unittest -v scripts/test_account_tx_doc_schemas.py
+test_rpc_doc_names_current_schema (scripts.test_account_tx_doc_schemas.DocSchemaTest) ... FAIL
+test_runbook_rebuild_versions (scripts.test_account_tx_doc_schemas.DocSchemaTest) ... FAIL
+test_runbook_upgrade_backfill_names_all_four (scripts.test_account_tx_doc_schemas.DocSchemaTest) ... FAIL
+test_runbook_verification_block_checks_current_schemas (scripts.test_account_tx_doc_schemas.DocSchemaTest) ... FAIL
+test_missing_constant_fails (scripts.test_account_tx_doc_schemas.ParseConstantsTest) ... ok
+test_mixed_versions_fail (scripts.test_account_tx_doc_schemas.ParseConstantsTest) ... ok
+test_parses_all_four (scripts.test_account_tx_doc_schemas.ParseConstantsTest) ... ok
+test_unparseable_constant_fails (scripts.test_account_tx_doc_schemas.ParseConstantsTest) ... ok
+
+======================================================================
+FAIL: test_rpc_doc_names_current_schema (scripts.test_account_tx_doc_schemas.DocSchemaTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-305.nTIZaM/red/scripts/test_account_tx_doc_schemas.py", line 142, in test_rpc_doc_names_current_schema
+    self.assertEqual(match.group(1), self.schemas["ACCOUNT_TX_INDEX_SCHEMA"])
+AssertionError: 'postfiat-account-tx-index-v5' != 'postfiat-account-tx-index-v6'
+- postfiat-account-tx-index-v5
+?                            ^
++ postfiat-account-tx-index-v6
+?                            ^
+
+
+======================================================================
+FAIL: test_runbook_rebuild_versions (scripts.test_account_tx_doc_schemas.DocSchemaTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-305.nTIZaM/red/scripts/test_account_tx_doc_schemas.py", line 134, in test_runbook_rebuild_versions
+    self.assertEqual(int(match.group(1)), self.version - 1)
+AssertionError: 4 != 5
+
+======================================================================
+FAIL: test_runbook_upgrade_backfill_names_all_four (scripts.test_account_tx_doc_schemas.DocSchemaTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-305.nTIZaM/red/scripts/test_account_tx_doc_schemas.py", line 126, in test_runbook_upgrade_backfill_names_all_four
+    self.assertEqual(list(match.groups()), list(self.schemas.values()))
+AssertionError: Lists differ: ['pos[19 chars]dex-v5', 'postfiat-account-tx-disk-index-v5', [73 chars]-v5'] != ['pos[19 chars]dex-v6', 'postfiat-account-tx-disk-index-v6', [73 chars]-v6']
+
+First differing element 0:
+'postfiat-account-tx-index-v5'
+'postfiat-account-tx-index-v6'
+
+- ['postfiat-account-tx-index-v5',
+?                              ^
+
++ ['postfiat-account-tx-index-v6',
+?                              ^
+
+-  'postfiat-account-tx-disk-index-v5',
+?                                   ^
+
++  'postfiat-account-tx-disk-index-v6',
+?                                   ^
+
+-  'postfiat-account-tx-account-head-v5',
+?                                     ^
+
++  'postfiat-account-tx-account-head-v6',
+?                                     ^
+
+-  'postfiat-account-tx-account-chunk-v5']
+?                                      ^
+
++  'postfiat-account-tx-account-chunk-v6']
+?                                      ^
+
+
+======================================================================
+FAIL: test_runbook_verification_block_checks_current_schemas (scripts.test_account_tx_doc_schemas.DocSchemaTest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/l1v2-305.nTIZaM/red/scripts/test_account_tx_doc_schemas.py", line 117, in test_runbook_verification_block_checks_current_schemas
+    self.assertEqual(match.group(1), self.schemas[name], file_name)
+AssertionError: 'postfiat-account-tx-index-v4' != 'postfiat-account-tx-index-v6'
+- postfiat-account-tx-index-v4
+?                            ^
++ postfiat-account-tx-index-v6
+?                            ^
+ : account_tx_index.json
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.010s
+
+FAILED (failures=4)
+# exit=1
+PASSED scripts/test_account_tx_doc_schemas.py::ParseConstantsTest::test_parses_all_four
+PASSED scripts/test_account_tx_doc_schemas.py::ParseConstantsTest::test_unparseable_constant_fails
+FAILED scripts/test_account_tx_doc_schemas.py::DocSchemaTest::test_rpc_doc_names_current_schema
+FAILED scripts/test_account_tx_doc_schemas.py::DocSchemaTest::test_runbook_rebuild_versions
+FAILED scripts/test_account_tx_doc_schemas.py::DocSchemaTest::test_runbook_upgrade_backfill_names_all_four
+FAILED scripts/test_account_tx_doc_schemas.py::DocSchemaTest::test_runbook_verification_block_checks_current_schemas
+4 failed, 4 passed, 3 subtests passed in 0.13s
+# exit=1
+# --- GREEN: PR head
+$ [offline] python3 -m unittest -v scripts/test_account_tx_doc_schemas.py
+test_rpc_doc_names_current_schema (scripts.test_account_tx_doc_schemas.DocSchemaTest) ... ok
+test_runbook_rebuild_versions (scripts.test_account_tx_doc_schemas.DocSchemaTest) ... ok
+test_runbook_upgrade_backfill_names_all_four (scripts.test_account_tx_doc_schemas.DocSchemaTest) ... ok
+test_runbook_verification_block_checks_current_schemas (scripts.test_account_tx_doc_schemas.DocSchemaTest) ... ok
+test_missing_constant_fails (scripts.test_account_tx_doc_schemas.ParseConstantsTest) ... ok
+test_mixed_versions_fail (scripts.test_account_tx_doc_schemas.ParseConstantsTest) ... ok
+test_parses_all_four (scripts.test_account_tx_doc_schemas.ParseConstantsTest) ... ok
+test_unparseable_constant_fails (scripts.test_account_tx_doc_schemas.ParseConstantsTest) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.007s
+
+OK
+# exit=0
+PASSED scripts/test_account_tx_doc_schemas.py::DocSchemaTest::test_runbook_verification_block_checks_current_schemas
+8 passed, 3 subtests passed in 0.07s
+# exit=0
+# --- control: an unparseable Rust constant must fail the test (scratch copy of HEAD)
+$ git worktree add -q --detach ../ctl 12234644a084617a8ed223676d61918c50a10820
+# exit=0
+$ sed -i s/\"postfiat-account-tx-disk-index-v6\"/\"postfiat-account-tx-disk-index-vX\"/ ../ctl/crates/node/src/account_tx_disk_index.rs
+# exit=0
+$ git -C ../ctl diff --stat
+ crates/node/src/account_tx_disk_index.rs | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+# exit=0
+$ [offline] python3 -m unittest -v scripts/test_account_tx_doc_schemas.py
+ERROR
+ERROR: setUpClass (scripts.test_account_tx_doc_schemas.DocSchemaTest)
+ValueError: ACCOUNT_TX_DISK_INDEX_SCHEMA: unparseable schema 'postfiat-account-tx-disk-index-vX'
+Ran 4 tests in 0.005s
+FAILED (errors=1)
+# exit=1
+# --- compile and lint (PR head)
+$ [offline] python3 -I -m py_compile scripts/test_account_tx_doc_schemas.py
+# exit=0
+$ ruff --version
+ruff 0.17.1
+# exit=0
+$ [offline] ruff check --isolated --no-cache --select E4\,E7\,E9\,F scripts/test_account_tx_doc_schemas.py
+All checks passed!
+# exit=0
+$ [offline] ruff format --isolated --check scripts/test_account_tx_doc_schemas.py
+1 file already formatted
+# exit=0
+# --- throwaway container build from this clone (target cache l1v2-target)
+$ docker image inspect --format \{\{.Id\}\} rust:1.95.0-bookworm pft-l1v2-repro:305
+sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1
+sha256:211e152abac62f33f5b44662bf1d5b7d6af3cff6a0290091c5af48aa8b456525
+# exit=0
+$ cargo build --locked -p postfiat-node -p postfiat-storage --bin postfiat-node --bin postfiat-storage-verify   # rust:1.95.0-bookworm --rm --cpus 2 --memory 4g, debuginfo 0, warm dependency cache
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+    Finished `dev` profile [unoptimized] target(s) in 4m 50s
+# exit=0
+# --- live repro in pft-l1v2-repro:305 (--network none, read-only mounts, uid 1001)
+$ docker run --rm --network none ... pft-l1v2-repro:305 bash /r/repro-305.sh /bin-l1v2/postfiat-node /bin-l1v2/postfiat-storage-verify /md/head.md /md/base.md
+# repro-305 start 2026-11-29T23:44:52Z
+$ sha256sum /bin-l1v2/postfiat-node /bin-l1v2/postfiat-storage-verify /md/head.md /md/base.md
+a8951801ba1059645b811be071910175e9c15415ed42139bc556b345fa1cff55  /bin-l1v2/postfiat-node
+65aa422f6d7b91e21e4fad1a55a7745b711493da84b626b3a31756a779f29e2d  /bin-l1v2/postfiat-storage-verify
+61d2adb361b7eeed1cf035acd8ff107e6cedd539aa18619b37398aafa1bf4547  /md/head.md
+ac191c95bd444c69bd8fd533c2cbae1d9290ae1228cc9293cec395e9a2b65fd6  /md/base.md
+# exit=0
+$ jq --version
+jq-1.6
+# exit=0
+# --- 1) issue reproduction
+{"index_usable":true,"disk_index_usable":true}
+# build exit=0
+$ jq -c \{schema\} /tmp/tmp.YhURGpRWNg/validator-0/account_tx_index.json /tmp/tmp.YhURGpRWNg/validator-0/account_tx_index_meta.json
+{"schema":"postfiat-account-tx-index-v6"}
+{"schema":"postfiat-account-tx-disk-index-v6"}
+# exit=0
+# base runbook literals (v4):
+$ jq -e .schema\ ==\ \"postfiat-account-tx-index-v4\" /tmp/tmp.YhURGpRWNg/validator-0/account_tx_index.json
+false
+# exit=1
+$ jq -e .schema\ ==\ \"postfiat-account-tx-disk-index-v4\" /tmp/tmp.YhURGpRWNg/validator-0/account_tx_index_meta.json
+false
+# exit=1
+# head runbook literals (v6):
+$ jq -e .schema\ ==\ \"postfiat-account-tx-index-v6\" /tmp/tmp.YhURGpRWNg/validator-0/account_tx_index.json
+true
+# exit=0
+$ jq -e .schema\ ==\ \"postfiat-account-tx-disk-index-v6\" /tmp/tmp.YhURGpRWNg/validator-0/account_tx_index_meta.json
+true
+# exit=0
+# --- 2) verbatim runbook block, head and base
+# extract head exit=0 lines=27
+# block-head sha256 a38647d5b367a761f91c15ca6854bc856caf59d919fd7eaa23718431537919a9
+16:jq -e '.schema == "postfiat-account-tx-index-v6"' "$DATA/account_tx_index.json"
+17:jq -e '.schema == "postfiat-account-tx-disk-index-v6"' "$DATA/account_tx_index_meta.json"
+{"block_height":1,"storage":{"backend":"redb","generation":"generation-00000001","transactional_active":true}}
+# env head: DATA=<fresh tmp>/validator-0 CHAIN=probe GENESIS=979d7b5a50e16a9bb5f2f21271e0eb431f912f3cdc448958de9b6a88db3328fbaa7e8d6cdf28e2a645c1ae4b422c26b6 VALIDATOR=validator-0
+$ env NODE=... VERIFY=... DATA=... EVIDENCE=... CHAIN=... GENESIS=... VALIDATOR=validator-0 bash block-head.sh
+true
+true
+true
+true
+# block-head exit=0
+after.json before.json end-utc executables.sha256 index-build.json index-status.json integrity.json start-utc 
+{"index_usable":true,"disk_index_usable":true,"index_lag_blocks":0,"disk_index_lag_blocks":0}
+{"schema":"postfiat-account-tx-index-v6"}
+{"schema":"postfiat-account-tx-disk-index-v6"}
+# extract base exit=0 lines=27
+# block-base sha256 2e41bbae97cd376aa5791f8ad98137d4b5de1353e31a1d17a0e84ba240666c39
+16:jq -e '.schema == "postfiat-account-tx-index-v4"' "$DATA/account_tx_index.json"
+17:jq -e '.schema == "postfiat-account-tx-disk-index-v4"' "$DATA/account_tx_index_meta.json"
+{"block_height":1,"storage":{"backend":"redb","generation":"generation-00000001","transactional_active":true}}
+# env base: DATA=<fresh tmp>/validator-0 CHAIN=probe GENESIS=979d7b5a50e16a9bb5f2f21271e0eb431f912f3cdc448958de9b6a88db3328fbaa7e8d6cdf28e2a645c1ae4b422c26b6 VALIDATOR=validator-0
+$ env NODE=... VERIFY=... DATA=... EVIDENCE=... CHAIN=... GENESIS=... VALIDATOR=validator-0 bash block-base.sh
+true
+false
+# block-base exit=1
+after.json before.json end-utc executables.sha256 index-build.json index-status.json integrity.json start-utc 
+{"index_usable":true,"disk_index_usable":true,"index_lag_blocks":0,"disk_index_lag_blocks":0}
+{"schema":"postfiat-account-tx-index-v6"}
+{"schema":"postfiat-account-tx-disk-index-v6"}
+# repro-305 done 2026-11-29T23:45:22Z
+# docker run exit=0
+# head runbook in container == clone: 61d2adb361b7eeed1cf035acd8ff107e6cedd539aa18619b37398aafa1bf4547
+# HEAD after runs 12234644a084617a8ed223676d61918c50a10820 tree clean: yes
+# done 2026-11-29T23:45:27Z
+exit=0
