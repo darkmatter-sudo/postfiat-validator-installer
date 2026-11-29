@@ -809,6 +809,8 @@ def main():
     )
     shutil.rmtree(ctl)
     if st != "PASS" or pst != "PASS":
+        for ln in [x for x in out.splitlines() if x.startswith("FAIL")][:20]:
+            print(f"  control {ln}")
         print("RESULT: control run failed, mutants not run")
         shutil.rmtree(work)
         return 2

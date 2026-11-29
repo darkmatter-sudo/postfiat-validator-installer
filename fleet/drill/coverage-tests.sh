@@ -54,7 +54,7 @@ x "find fleet aptrust coredump -name 'test_*.py' | sort; python3 -m pytest -q -p
 gate "$(command grep -qE '^[0-9]+ passed in' <<< "$XOUT" && echo 0 || echo 1)" "pytest PASS"
 
 echo "== 4. aptrust mutants of the changed default allowlist line"
-x "python3 -u aptrust/tests/mutate.py --jobs 2 --only O01,O02 2>&1 | command grep -vE '^  '"
+x "python3 -u aptrust/tests/mutate.py --jobs 2 --only O01,O02 2>&1"
 gate "$([ "$XRC" = 0 ] && command grep -q '^RESULT: 2 caught, 0 survived, 0 not applied, 0 broken of 2' <<< "$XOUT" && echo 0 || echo 1)" "mutants O01 + O02 caught"
 x "sha256sum fleet/manifest.tsv fleet/coverage.tsv fleet/tests/test_manifest_coverage.py fleet/tests/fixtures/*.txt aptrust/pft-aptrust.sh aptrust/tests/run-tests.sh aptrust/tests/mutate.py coredump/pft-coredump.sh fleet/drill/coverage-install-run.sh fleet/drill/coverage-tests.sh"
 echo "RESULT: $FAILS gate(s) failed -> $([ "$FAILS" = 0 ] && echo PASS || echo FAIL)"
