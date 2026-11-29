@@ -431,3 +431,18 @@ def test_cli_rejects_bad_arguments(tmp_path):
             base + extra, check=False, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=10
         )
         assert r.returncode == 2, extra
+
+
+# ---- generated promtool tests stay in sync with the rules
+def test_promtool_tests_file_is_generated_from_current_rules():
+    repo = os.path.dirname(ROOT)
+    gen = subprocess.run(
+        [sys.executable, os.path.join(HERE, "gen_rule_tests.py")],
+        check=True,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=60,
+    ).stdout
+    with open(os.path.join(repo, "alerts", "roundwatch.tests.yml"), encoding="utf-8") as fh:
+        assert fh.read() == gen
