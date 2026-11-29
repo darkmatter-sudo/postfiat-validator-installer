@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """pft-roundwatch: ledger-close cadence monitor for one Post Fiat node (Python 3 stdlib only).
 
-Subscribes to the `ledger` stream of the node's loopback WebSocket (one `subscribe` request per
-connection, reconnects no faster than RECONNECT_S, so far below one request per second) and stamps
+Subscribes to the `ledger` stream of the node's PUBLIC WebSocket port on loopback (wss, 6005; one
+`subscribe` request per connection, reconnects no faster than RECONNECT_S, so far below one request per second) and stamps
 every `ledgerClosed` frame with this process's monotonic clock. The interval between two
 consecutive ledgers (index N and N+1, same connection) is one round; it goes into a cumulative
 histogram. Every WRITE_S seconds a fixed set of series is written atomically to a Prometheus
@@ -30,7 +30,7 @@ Metrics (label container="NAME"):
   pft_roundwatch_state_resets_total               unreadable state.json files replaced by zeros
 
 Usage:
-  roundwatch.py run [--url ws://127.0.0.1:6006/] [--container NAME] [--textfile F] [--state-dir D]
+  roundwatch.py run [--url wss://127.0.0.1:6005/] [--container NAME] [--textfile F] [--state-dir D]
   roundwatch.py render [--state-dir D] [--container NAME]   print the textfile from saved state
   roundwatch.py status TEXTFILE                             human summary (quantiles estimated from the buckets)
   Exit codes: run 0 on SIGTERM/SIGINT, 3 after --max-failures failed connects in a row (systemd restarts it);
@@ -327,7 +327,7 @@ class Daemon:
         self.logf(f"connected #{self.tr.conn} ledger_index={msg[0].get('result', {}).get('ledger_index')}")
 
     def recv(self, timeout):
-        if not self.ws._buf:
+        if not self.ws.pending():
             r, _, _ = select.select([self.ws.sock], [], [], max(0.0, timeout))
             if not r:
                 return None
@@ -454,7 +454,7 @@ def main(argv=None):
         s.add_argument("--state-dir", default="/var/lib/pft-roundwatch")
         s.add_argument("--maint-flag", default=MAINT_FLAG)
     r = sub.choices["run"]
-    r.add_argument("--url", default="ws://127.0.0.1:6006/")
+    r.add_argument("--url", default="wss://127.0.0.1:6005/", help="the node's PUBLIC WebSocket port")
     r.add_argument("--textfile", default=None, help="default /var/lib/pft-exporter/textfile/pft_roundwatch_NAME.prom")
     r.add_argument("--write-s", type=float, default=WRITE_S)
     r.add_argument("--stall-s", type=float, default=STALL_S)

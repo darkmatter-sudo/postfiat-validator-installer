@@ -1,26 +1,46 @@
-"""Minimal RFC 6455 WebSocket client (Python 3 stdlib only), enough for a ws:// JSON stream.
+"""Minimal RFC 6455 WebSocket client (Python 3 stdlib only), enough for a ws:// or wss:// JSON stream.
 
 Text frames only (client frames masked), fragmented messages reassembled, pings answered,
-close frames reported as ConnectionError. No TLS: it is meant for the node's loopback port.
+close frames reported as ConnectionError. wss:// is for the node's PUBLIC WebSocket port on loopback, which serves
+a self-signed certificate: TLS without certificate or host-name checks, so only loopback hosts are accepted.
 """
 
 import base64
 import hashlib
+import ipaddress
 import os
 import socket
+import ssl
 import struct
 from urllib.parse import urlparse
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
+def check_url(url):
+    """(tls, host, port, path) for a ws:// or wss:// URL whose host is a loopback IP literal, else ValueError.
+    Pure: no name resolution, no connection."""
+    u = urlparse(url)
+    if u.scheme not in ("ws", "wss"):
+        raise ValueError("only ws:// and wss:// URLs are supported")
+    try:
+        loopback = ipaddress.ip_address(u.hostname or "").is_loopback
+    except ValueError:
+        loopback = False
+    if not loopback:
+        raise ValueError("only loopback hosts are supported")
+    return u.scheme == "wss", u.hostname, u.port or (443 if u.scheme == "wss" else 80), u.path or "/"
+
+
 class WsClient:
     def __init__(self, url, timeout=10):
-        u = urlparse(url)
-        if u.scheme != "ws":
-            raise ValueError("only ws:// URLs are supported")
-        self.host, self.port, self.path = u.hostname, u.port or 80, u.path or "/"
+        tls, self.host, self.port, self.path = check_url(url)
         self.sock = socket.create_connection((self.host, self.port), timeout=timeout)
+        if tls:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            ctx.check_hostname = False  # self-signed node certificate, loopback only (checked above)
+            ctx.verify_mode = ssl.CERT_NONE
+            self.sock = ctx.wrap_socket(self.sock)
         self._buf = b""
         self._handshake()
 
@@ -94,6 +114,10 @@ class WsClient:
             parts.append(data)
             if fin:
                 return b"".join(parts).decode()
+
+    def pending(self):
+        """True if a frame byte is already buffered here or inside TLS (select() on the socket would miss it)."""
+        return bool(self._buf) or (isinstance(self.sock, ssl.SSLSocket) and self.sock.pending() > 0)
 
     def settimeout(self, t):
         self.sock.settimeout(t)

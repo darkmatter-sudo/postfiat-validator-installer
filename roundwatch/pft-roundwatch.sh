@@ -3,7 +3,8 @@
 #   pft-roundwatch run [--container NAME]       pft-roundwatch@NAME.service: enters ONLY the container's network
 #        namespace (nsenter -n; nothing is executed inside the container, no docker exec), drops every capability
 #        (setpriv: empty bounding + inheritable sets, no_new_privs), then execs roundwatch.py run, which follows the
-#        node's loopback ledger stream and writes TEXTFILE_DIR/pft_roundwatch_NAME.prom every 15 s.
+#        ledger stream on the node's PUBLIC WebSocket port (wss://127.0.0.1:6005/, self-signed TLS; admin ports are
+#        refused) and writes TEXTFILE_DIR/pft_roundwatch_NAME.prom every 15 s.
 #   pft-roundwatch status [--container NAME]    human summary of that textfile (pulled copy for the sentry)
 #   pft-roundwatch pull [--container NAME]      validator: "$PULL_SSH cat -- REMOTE_DIR/pft_roundwatch_NAME.prom",
 #        validated all-or-nothing, renamed into TEXTFILE_DIR (pft-roundwatch-pull@NAME.timer, every minute)
@@ -20,7 +21,7 @@ DOCKER="${PFT_RW_DOCKER:-docker}"
 CONTAINER=postfiatd
 TEXTFILE_DIR=/var/lib/pft-exporter/textfile
 STATE_DIR=/var/lib/pft-roundwatch
-URL=ws://127.0.0.1:6006/
+URL=wss://127.0.0.1:6005/
 PULL_SSH=""
 REMOTE_DIR=/var/lib/pft-exporter/textfile
 PULL_TIMEOUT=20
@@ -53,7 +54,8 @@ name_arg() { # parses [--container NAME] into $name (default CONTAINER)
 run() {
   local name pid
   name_arg "$@"
-  [[ "$URL" =~ ^ws://127\.0\.0\.1:[0-9]+/$ ]] || die "URL must be ws://127.0.0.1:PORT/ (the node's own loopback)"
+  [[ "$URL" =~ ^wss?://127\.0\.0\.1:[0-9]+/$ ]] || die "URL must be wss://127.0.0.1:PORT/ (the node's own loopback)"
+  case "${URL##*:}" in 5005/|6006/|50051/) die "URL is an admin port; use the node's PUBLIC WebSocket port (6005)" ;; esac
   pid="$("$DOCKER" inspect -f '{{.State.Pid}}' -- "$name" 2>/dev/null)" || die "container $name not found" 1
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || die "container $name not running" 1
   mkdir -p -- "$STATE_DIR/$name" || die "cannot create $STATE_DIR/$name" 1

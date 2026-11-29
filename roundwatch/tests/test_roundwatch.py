@@ -565,3 +565,46 @@ def test_wrapper_validate_accepts_rendered_and_refuses_bad_files(tmp_path):
         r = _validate(p, name)
         assert r.returncode == 2, case_id
         assert why in r.stdout, (case_id, r.stdout)
+
+
+# ---- endpoint policy: public WebSocket port on loopback only
+def test_wsclient_refuses_non_loopback_hosts_and_other_schemes():
+    import wsclient
+
+    # check_url is pure (no DNS, no connect), so this test never reaches the network, even under mutation
+    for url in ("ws://192.0.2.1:6005/", "wss://example.org:6005/", "http://127.0.0.1:6005/", "wss://localhost:6005/"):
+        with pytest.raises(ValueError):
+            wsclient.check_url(url)
+    assert wsclient.check_url("wss://127.0.0.1:6005/") == (True, "127.0.0.1", 6005, "/")
+    assert wsclient.check_url("ws://127.0.0.1:6006/x") == (False, "127.0.0.1", 6006, "/x")
+
+
+def test_wrapper_run_refuses_admin_ports_and_non_loopback_urls(tmp_path):
+    conf = tmp_path / "rw.env"
+    for url, why in (
+        ("wss://127.0.0.1:6006/", "admin port"),
+        ("ws://127.0.0.1:5005/", "admin port"),
+        ("wss://10.0.0.1:6005/", "must be wss://127.0.0.1"),
+        ("https://127.0.0.1:6005/", "must be wss://127.0.0.1"),
+    ):
+        conf.write_text(f"URL={url}\nSTATE_DIR={tmp_path}/st\n")
+        conf.chmod(0o644)
+        r = subprocess.run(
+            ["bash", os.path.join(ROOT, "pft-roundwatch.sh"), "run", "--container", "c1"],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, PFT_RW_CONF=str(conf), PFT_RW_TEST="1", PFT_RW_DOCKER="/bin/false"),
+            stdin=subprocess.DEVNULL,
+            timeout=20,
+        )
+        assert r.returncode == 3, (url, r.stderr)
+        assert why in r.stderr, (url, r.stderr)
+    assert not (tmp_path / "st").exists()  # refused before touching anything
+
+
+def test_default_url_is_the_public_websocket_port():
+    with open(os.path.join(ROOT, "pft-roundwatch.sh"), encoding="utf-8") as fh:
+        assert "\nURL=wss://127.0.0.1:6005/\n" in fh.read()
+    with open(os.path.join(ROOT, "roundwatch.py"), encoding="utf-8") as fh:
+        assert 'default="wss://127.0.0.1:6005/"' in fh.read()

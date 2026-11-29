@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Mutation controls for pft-roundwatch: each mutant breaks one piece of interval math, histogram bucketing, stall
 detection, counter monotonicity / restart safety, gap accounting, maintenance or quantile logic in a copy of
-roundwatch.py; tests/test_roundwatch.py must fail on every one. The unmutated copy must pass first (baseline), from
-the same scratch layout as the mutants (roundwatch/ + alerts/roundwatch.*).
+roundwatch.py, or the endpoint policy in wsclient.py / pft-roundwatch.sh; tests/test_roundwatch.py must fail on every
+one. The unmutated copy must pass first (baseline), from the same scratch layout as the mutants (roundwatch/ +
+alerts/roundwatch.*). No test reaches the network, mutated or not (fake loopback node, pure URL checks).
 
 Usage: python3 -I tests/mutate.py [-j N]   (scratch under $TEST_TMPDIR or ~/.cache; exit 0 only if all CAUGHT)
 """
@@ -81,16 +82,26 @@ MUTANTS = [
     ("M20", "maint: TTL limit off", 'and j["expiry"] - j["start"] <= MAINT_MAX_TTL\n', "\n"),
     ("M21", "maint: expiry ignored", 'and now < j["expiry"]\n', "\n"),
     ("M22", "quantile: no interpolation inside the bucket", "lo, prev = ub, n", "prev = n"),
+    # endpoint policy (public WebSocket port on loopback only)
+    ("M23", "wsclient: non-loopback host accepted", "if not loopback:", "if False:", "wsclient.py"),
+    (
+        "M24",
+        "wrapper: admin ports accepted",
+        'case "${URL##*:}" in 5005/|6006/|50051/)',
+        'case "${URL##*:}" in none)',
+        "pft-roundwatch.sh",
+    ),
+    ("M25", "default URL: admin port", 'default="wss://127.0.0.1:6005/"', 'default="ws://127.0.0.1:6006/"'),
 ]
 
 
-def stage(scratch: Path, src_text: str):
-    """Private copy: scratch/roundwatch (+ mutated roundwatch.py) and scratch/alerts/roundwatch.*"""
+def stage(scratch: Path, target: str, src_text: str):
+    """Private copy: scratch/roundwatch (with the mutated target file) and scratch/alerts/roundwatch.*"""
     shutil.copytree(PKG, scratch / "roundwatch", ignore=shutil.ignore_patterns("__pycache__", ".ruff_cache", "logs"))
     (scratch / "alerts").mkdir()
     for f in ("roundwatch.rules.yml", "roundwatch.tests.yml"):
         shutil.copy(REPO / "alerts" / f, scratch / "alerts" / f)
-    (scratch / "roundwatch" / "roundwatch.py").write_text(src_text)
+    (scratch / "roundwatch" / target).write_text(src_text)
     (scratch / "tmp").mkdir()
 
 
@@ -134,14 +145,16 @@ def reason(out: str) -> str:
     return "?"
 
 
-def one(root: Path, src: str, m):
-    mid, desc, old, new = m
+def one(root: Path, m):
+    mid, desc, old, new = m[:4]
+    target = m[4] if len(m) > 4 else "roundwatch.py"
+    src = (PKG / target).read_text()
     n = src.count(old)
     if n != 1:
         return f"FAIL {mid} NOT APPLIED ({n} matches) - {desc}", False
     scratch = root / mid
     scratch.mkdir()
-    stage(scratch, src.replace(old, new))
+    stage(scratch, target, src.replace(old, new))
     rc, out = run(scratch)
     if rc is None:
         return f"FAIL {mid} TIMEOUT - {desc}", False
@@ -157,11 +170,10 @@ def main() -> int:
     base = Path(os.environ.get("TEST_TMPDIR", Path.home() / ".cache"))
     base.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="rwmut.", dir=base))
-    src = (PKG / "roundwatch.py").read_text()
     try:
         scratch = root / "base"
         scratch.mkdir()
-        stage(scratch, src)
+        stage(scratch, "roundwatch.py", (PKG / "roundwatch.py").read_text())
         rc, out = run(scratch)
         tail = out.strip().splitlines()[-1] if out.strip() else ""
         print(f"BASELINE rc={rc} {tail}", flush=True)
@@ -169,7 +181,7 @@ def main() -> int:
             print("FAIL baseline does not pass; mutants not run")
             return 1
         with ThreadPoolExecutor(max_workers=max(1, a.j)) as ex:
-            results = list(ex.map(lambda m: one(root, src, m), MUTANTS))
+            results = list(ex.map(lambda m: one(root, m), MUTANTS))
         for line, _ok in results:
             print(line)
         failures = sum(1 for _, ok in results if not ok)
