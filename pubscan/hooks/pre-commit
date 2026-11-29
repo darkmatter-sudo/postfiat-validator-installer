@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# pft-pubscan pre-commit hook: block a commit whose ADDED lines contain a finding.
+# Install: ln -s /path/to/pubscan/hooks/pre-commit .git/hooks/pre-commit  (or copy it and set PUBSCAN).
+# Bypass for one commit (after you checked the finding is a false positive): git commit --no-verify,
+# or better, add `pubscan:allow=<rule>` on that line or an [allow] entry in .pubscan.conf.
+set -uo pipefail
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+scanner=${PUBSCAN:-$here/../pft-pubscan}
+if [[ ! -x $scanner ]]; then
+  echo "pft-pubscan hook: scanner not found at $scanner (set PUBSCAN)" >&2
+  exit 1
+fi
+top=$(git rev-parse --show-toplevel) || exit 1
+"$scanner" --quiet staged --repo "$top"
+rc=$?
+case $rc in
+  0) exit 0 ;;
+  1) echo "pft-pubscan hook: commit blocked; fix or allowlist the lines above (values are not shown)." >&2 ;;
+  *) echo "pft-pubscan hook: scanner error (rc=$rc); commit blocked." >&2 ;;
+esac
+exit 1

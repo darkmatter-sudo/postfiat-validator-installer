@@ -142,6 +142,19 @@ Every check is documented in [`audit/README.md`](audit/README.md); FAIL-detectio
 sudo ./audit/pft-audit.sh            # or: --json | jq .
 ```
 
+## Pre-publish leak scanner (pubscan)
+
+[`pubscan/`](pubscan/README.md): `pft-pubscan` checks logs, evidence and repos before they go public. It flags
+public IPs, host/user names, `/home` paths, ntfy topics, `[validator_token]` blocks, checksum-valid seeds and
+private keys, local-timezone timestamps and redaction padding that leaks hidden lengths. Findings show only
+rule + file:line + a machine-id-keyed fingerprint, never the value. It has file, `tree`, staged-diff
+(pre-commit hook) and opt-in private `history` modes.
+
+```bash
+pubscan/pft-pubscan tree --repo .                                  # what is public at HEAD
+ln -s "$PWD/pubscan/hooks/pre-commit" .git/hooks/pre-commit         # block new leaks at commit time
+```
+
 ## Secrets and config-exposure check add-on
 
 [`secrets/`](secrets/README.md): `pft-secrets-check.sh` complements `audit/` with secret-leak and exposure checks.

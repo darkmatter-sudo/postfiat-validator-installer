@@ -1,0 +1,29 @@
+# pft-pubscan config. Files are read in order (every --config, else <repo>/.pubscan.conf and
+# /etc/pft-pubscan.conf); later files add to earlier ones. Lists are space- or comma-separated.
+# A committed .pubscan.conf must hold only public or synthetic values. Host names, user names and
+# ntfy topics go in a PRIVATE file (/etc/pft-pubscan.conf, mode 0600) as hmac: entries.
+
+[pubscan]
+# rules = all                       ; or a subset, e.g. public-ip secret-key validator-token
+# skip_paths = vendor/* *.min.js    ; fnmatch globs (repo-relative in tree/staged/history mode)
+# max_bytes = 5000000               ; larger files are skipped and counted
+# padding_window = 20               ; redaction-padding: rows further apart are separate tables
+# tz_abbrevs = CET CEST BST ...     ; zone abbreviations that count as non-UTC after a time
+# placeholders = <redacted[^>\s]*>|<accepted-risk>|<hidden>   ; regex for redaction placeholders
+
+[allow]
+# ips = 1.1.1.1 9.9.9.9 192.0.2.0/24            ; addresses or CIDRs, IPv4 and IPv6
+# values = sha256:<hex> hmac:<hex>              ; specific values, any rule (pft-pubscan hash VALUE)
+# home_users = alice acct-*                     ; /home/<name> names (globs) that are synthetic
+# ntfy_topics = my-public-demo-topic            ; ntfy topics that are meant to be public
+
+[allow-paths]
+# tests/fixtures/* = secret-key validator-token ; glob = rules allowed in those paths only
+
+[host]
+# auto = yes                                    ; add this host's name/FQDN, current+sudo user, $NTFY_TOPIC
+# hostnames = hmac:<hex> hmac:<hex>             ; pft-pubscan hash --lower <name>, on THIS host
+# usernames = hmac:<hex>                        ; pft-pubscan hash --lower <user>
+# topics = hmac:<hex>                           ; pft-pubscan hash <topic>
+# topic_env_files = /etc/pft-alert.env          ; read *TOPIC*= values from these env files
+# ntfy_hosts = ntfy.example.org                 ; self-hosted ntfy servers, in addition to ntfy.sh
