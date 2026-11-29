@@ -1,0 +1,50 @@
+roundwatch final state - 2026-11-29T18:22:02Z - Ubuntu 22.04.5 LTS
+== postfiatd containers (install log 01 lines 358-359: d658ad69... 2026-11-24T16:08:15.907959686Z / 923fcdc3... 2026-11-27T07:25:34.425256078Z)
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z restarts=0
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z restarts=0
+  (exit 0)
+$ ids | awk '{print $1, $2, $3}' | cmp - <(printf '%s\n' 'validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z' 'sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z') && echo 'IDs + StartedAt unchanged (both hosts)'
+  IDs + StartedAt unchanged (both hosts)
+  (exit 0)
+== collectors
+$ systemctl is-active pft-roundwatch@postfiatd.service pft-roundwatch-pull@postfiatd-sentry.timer; R 'systemctl is-active pft-roundwatch@postfiatd-sentry.service'
+  active
+  active
+  active
+  (exit 0)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=pft_roundwatch_up' | jq -r '.data.result[] | "\(.metric.container) up \(.value[1])"' | sort
+  postfiatd up 1
+  postfiatd-sentry up 1
+  (exit 0)
+== pft-integrity / pft-privesc
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 309 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 184 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ sudo -n pft-privesc audit | tail -1; R 'sudo -n pft-privesc audit | tail -1'
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  (exit 0)
+== attribution of the install run's operator-topic message (log 01 line 371-372): statewatch rule, not roundwatch
+$ sed -n '31,37p' alerts/statewatch.rules.yml
+        - alert: PFTNodeBriefFullExit
+          # the exit counter went up although every 1-minute sample of server_state in the window said full: an exit
+          # that scrape-time monitoring (PFTNodeNotFull) cannot see
+          expr: |
+            sum by (instance, job, container) (increase(pft_statewatch_full_exits_total[10m])) > 0
+            and on (instance, job, container)
+            min_over_time((sum by (instance, job, container) (pft_statewatch_server_state{state=~"full|validating|proposing"}))[10m:1m]) == 1
+  (exit 0)
+$ for t in 2026-11-29T13:05:00Z 2026-11-29T16:20:00Z; do curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=max_over_time(ALERTS{alertname="PFTNodeBriefFullExit",alertstate="firing"}[10m])' --data-urlencode time=$(date -u -d $t +%s) | jq -r --arg t $t '.data.result[] | "\($t) firing in the 10 min before: \(.metric.alertname) container=\(.metric.container) \(.value[1])"'; done
+  2026-11-29T13:05:00Z firing in the 10 min before: PFTNodeBriefFullExit container=postfiatd 1
+  2026-11-29T16:20:00Z firing in the 10 min before: PFTNodeBriefFullExit container=postfiatd 1
+  (exit 0)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=increase(pft_statewatch_full_exits_total[7d])' | jq -r '.data.result[] | "full exits 7d \(.metric.container): \(.value[1])"'
+  full exits 7d postfiatd: 10.000294453114451
+  full exits 7d postfiatd-sentry: 10.000294453114451
+  (exit 0)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query_range --data-urlencode 'query=pft_roundwatch_seconds_since_last_ledger{container="postfiatd"}' --data-urlencode start=$(date -u -d 2026-11-29T16:10:00Z +%s) --data-urlencode end=$(date -u -d 2026-11-29T16:20:00Z +%s) --data-urlencode step=15 | jq -r '[.data.result[].values[][1] | tonumber] | "roundwatch validator 16:10-16:20Z: max seconds since last ledger \(max)"'
+  roundwatch validator 16:10-16:20Z: max seconds since last ledger 3.01
+  (exit 0)
+RESULT: 0 check(s) failed -> PASS

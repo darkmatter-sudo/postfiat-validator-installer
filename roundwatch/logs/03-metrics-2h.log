@@ -1,0 +1,124 @@
+roundwatch 2h metrics report - 2026-11-29T18:18:48Z - install 2026-11-29T16:13:42Z, END 2026-11-29T18:18:48Z, RANGE 120m
+
+== baseline (REPORT.md at 7755810, line-numbered)
+$ curl -s -m 20 -o /dev/null -w '%{http_code}\n' 'https://raw.githubusercontent.com/darkmatter-sudo/pft-ledger-stats/7755810628bd01c6ccee003cce8b5904c64dbd54/roundtime/REPORT.md'; curl -s -m 20 'https://raw.githubusercontent.com/darkmatter-sudo/pft-ledger-stats/7755810628bd01c6ccee003cce8b5904c64dbd54/roundtime/REPORT.md' | sed -n '24,29{=;p}; 39,42{=;p}' | paste - - | sed 's/^/L/'
+  200
+  L24	| series | n | min | p50 | p90 | p95 | p99 | max | mean |
+  L25	|---|---|---|---|---|---|---|---|---|
+  L26	| validator arrival dm (s) | 7135 | 0.005 | 3.011 | 3.317 | 3.529 | 3.907 | 5.366 | 3.026 |
+  L27	| validator close_time dct (s) | 7135 | 1.000 | 1.000 | 8.000 | 8.000 | 8.000 | 9.000 | 3.027 |
+  L28	| sentry arrival dm (s) | 7136 | 0.720 | 3.014 | 3.325 | 3.514 | 3.888 | 5.428 | 3.026 |
+  L29	| sentry close_time dct (s) | 7136 | 1.000 | 1.000 | 8.000 | 8.000 | 8.000 | 9.000 | 3.026 |
+  L39	## Slow rounds (dm >= 1.5 x host median)
+  L40	
+  L41	- validator: threshold 4.517 s, slow rounds 5; >= 4 s: 39, >= 6 s: 0, >= 10 s: 0
+  L42	- sentry: threshold 4.521 s, slow rounds 4; >= 4 s: 34, >= 6 s: 0, >= 10 s: 0
+  (exit 0)
+CHECK ok   baseline REPORT.md fetched anonymously (HTTP 200)
+baseline p50 p95 p99: validator  3.011   3.529   3.907  | sentry  3.014   3.514   3.888 
+
+== coverage of the window
+$ q 'count_over_time(pft_roundwatch_up[120m])'
+  postfiatd 480
+  postfiatd-sentry 480
+  (exit 0)
+CHECK ok   both containers scraped >= 90 % of the window (15 s scrapes)
+$ q 'min_over_time(pft_roundwatch_up[120m])'
+  postfiatd 1
+  postfiatd-sentry 1
+  (exit 0)
+CHECK ok   collector subscribed at every scrape (min up 1, both)
+$ q 'max_over_time((timestamp(pft_roundwatch_write_timestamp_seconds) - pft_roundwatch_write_timestamp_seconds)[120m:15s])'
+  postfiatd 16.436000108718872
+  postfiatd-sentry 68.43300008773804
+  (exit 0)
+CHECK ok   textfile age at scrape <= 180 s (Down threshold) on both
+$ q 'max_over_time(pft_roundwatch_seconds_since_last_ledger[120m])'
+  postfiatd 3.273
+  postfiatd-sentry 3.024
+  (exit 0)
+CHECK ok   longest gap without a new ledger < 60 s (Stall threshold) on both
+
+== counters over the window
+$ q 'increase(pft_roundwatch_interval_seconds_count[120m])'
+  postfiatd 2377.9639998496864
+  postfiatd-sentry 2382.9744591835456
+  (exit 0)
+$ q 'increase(pft_roundwatch_ledgers_total[120m])'
+  postfiatd 2377.9639998496864
+  postfiatd-sentry 2382.9744591835456
+  (exit 0)
+$ q 'increase(pft_roundwatch_slow_rounds_total[120m])'
+  postfiatd 7.014643067403204
+  postfiatd-sentry 1.0003636758399828
+  (exit 0)
+$ q 'increase(pft_roundwatch_stalls_total[120m])'
+  postfiatd 0
+  postfiatd-sentry 0
+  (exit 0)
+$ q 'increase(pft_roundwatch_reconnects_total[120m])'
+  postfiatd 0
+  postfiatd-sentry 0
+  (exit 0)
+$ q 'increase(pft_roundwatch_duplicates_total[120m])'
+  postfiatd 0
+  postfiatd-sentry 0
+  (exit 0)
+$ q 'increase(pft_roundwatch_state_resets_total[120m])'
+  postfiatd 0
+  postfiatd-sentry 0
+  (exit 0)
+$ curl -s -m 20 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=increase(pft_roundwatch_gap_ledgers_total[120m])' --data-urlencode time=1795976328 | jq -r '.data.result[] | "\(.metric.container) \(.metric.reason) \(.value[1])"' | sort
+  postfiatd reconnect 0
+  postfiatd restart 0
+  postfiatd stream_skip 0
+  postfiatd-sentry reconnect 0
+  postfiatd-sentry restart 0
+  postfiatd-sentry stream_skip 0
+  (exit 0)
+CHECK ok   >= 2000 rounds per host in the window
+$ q 'count_over_time(ALERTS{alertname=~"PFTRoundSlow|PFTLedgerStreamStall|PFTRoundwatchDown"}[120m])' | grep -c . || true
+  0
+  (exit 0)
+CHECK ok   no roundwatch alert pending or firing in the window
+
+== quantiles vs baseline
+$ for qq in 0.5 0.9 0.95 0.99; do q "histogram_quantile($qq, sum by (container, le) (increase(pft_roundwatch_interval_seconds_bucket[120m])))" | sed "s/^/q$qq /"; done; q 'increase(pft_roundwatch_interval_seconds_sum[120m]) / increase(pft_roundwatch_interval_seconds_count[120m])' | sed 's/^/mean /'
+  q0.5 postfiatd 3.0591527655838453
+  q0.5 postfiatd-sentry 3.059634974533107
+  q0.9 postfiatd 3.360694444444445
+  q0.9 postfiatd-sentry 3.323243243243243
+  q0.95 postfiatd 3.579094827586207
+  q0.95 postfiatd-sentry 3.483918918918919
+  q0.99 postfiatd 3.9882327586206903
+  q0.99 postfiatd-sentry 3.9334374999999997
+  mean postfiatd 3.026368439106616
+  mean postfiatd-sentry 3.0263666366694704
+  (exit 0)
+container         q       estimate  baseline    delta tolerance verdict
+postfiatd         p50        3.059     3.011   +0.048     0.250 ok
+postfiatd         p95        3.579     3.529   +0.050     0.500 ok
+postfiatd         p99        3.988     3.907   +0.081     0.500 ok
+postfiatd: slow rounds (>= 4.5 s) 7 of 2378 = 0.295 % (baseline: 5 of 7135 = 0.070 %)
+postfiatd-sentry  p50        3.060     3.014   +0.046     0.250 ok
+postfiatd-sentry  p95        3.484     3.514   -0.030     0.500 ok
+postfiatd-sentry  p99        3.933     3.888   +0.045     0.500 ok
+postfiatd-sentry: slow rounds (>= 4.5 s) 1 of 2383 = 0.042 % (baseline: 4 of 7136 = 0.056 %)
+(quantile verdicts: ok = |estimate - baseline| <= width of the baseline value's bucket; a FAIL is counted)
+
+== status on each host (cumulative since the install)
+$ sudo -n pft-roundwatch status; R 'pft-roundwatch status --container postfiatd-sentry'; sudo -n pft-roundwatch status --container postfiatd-sentry
+  up 1  maintenance 0  textfile age 10 s
+  last ledger 8476685, 2.0 s since the last new ledger
+  rounds 2486  mean 3.026 s  p50=3.061 p90=3.354 p95=3.567 p99=3.992  (bucket estimate since the state was created)
+  slow_rounds 8 stalls 0 reconnects 0 duplicates 0 state_resets 0  gap ledgers: stream_skip 0 reconnect 0 restart 0
+  up 1  maintenance 0  textfile age 4 s
+  last ledger 8476687, 2.0 s since the last new ledger
+  rounds 2499  mean 3.026 s  p50=3.061 p90=3.323 p95=3.483 p99=3.935  (bucket estimate since the state was created)
+  slow_rounds 1 stalls 0 reconnects 0 duplicates 0 state_resets 0  gap ledgers: stream_skip 0 reconnect 0 restart 0
+  up 1  maintenance 0  textfile age 35 s
+  last ledger 8476677, 1.1 s since the last new ledger
+  rounds 2489  mean 3.026 s  p50=3.06 p90=3.324 p95=3.484 p99=3.936  (bucket estimate since the state was created)
+  slow_rounds 1 stalls 0 reconnects 0 duplicates 0 state_resets 0  gap ledgers: stream_skip 0 reconnect 0 restart 0
+  (exit 0)
+RESULT: 0 check(s) failed -> PASS

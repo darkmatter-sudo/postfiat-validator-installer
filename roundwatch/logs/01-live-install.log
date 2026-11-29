@@ -1,0 +1,373 @@
+roundwatch two-host install MODE=live - 2026-11-29T16:06:35Z - Ubuntu 22.04.5 LTS - HEAD 7e060ae9417d956f27925c08238c8727d22d4851
+
+== 0. preflight (read-only)
+$ git show -s --format='%H %ad %s' --date=iso-strict HEAD; sha256sum roundwatch/pft-roundwatch.sh roundwatch/roundwatch.py roundwatch/wsclient.py roundwatch/install.sh roundwatch/systemd/* roundwatch/drill/install-run.sh alerts/roundwatch.rules.yml
+  7e060ae9417d956f27925c08238c8727d22d4851 2026-11-29T16:06:14+00:00 roundwatch: README lists the drill runners; redact work dirs before HOME in drill/fresh-clone output
+  ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239  roundwatch/pft-roundwatch.sh
+  efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  roundwatch/roundwatch.py
+  c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  roundwatch/wsclient.py
+  02a580c6cf98ad2f0afb224be495148128312ca64eea1a72309618627f5f376d  roundwatch/install.sh
+  968d912b5b1144d70fe9a0fe2aa0e5ceb8dc99b5a46c680a6c9951572ad8ecf0  roundwatch/systemd/pft-roundwatch-pull@.service
+  6f19ededded63c32d96749a4f3b43f38f403dc1469ab585b7d3bd64d043ec8a9  roundwatch/systemd/pft-roundwatch-pull@.timer
+  11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e  roundwatch/systemd/pft-roundwatch@.service
+  1fe08710e7719b5cb98c9430b366dfdba63e3a9b5fc744df198388ef2b6f5234  roundwatch/drill/install-run.sh
+  aa98e593f112267cf7434e6a46b4fd947cc814fadaa8a0d60d63b5680f6ee956  alerts/roundwatch.rules.yml
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 305 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 182 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ sudo -n pft-privesc audit | tail -1; R 'pft-privesc audit | tail -1'
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  (exit 0)
+CHECK ok   pft-privesc PASS on both hosts
+$ state
+  full
+  (exit 0)
+CHECK ok   validator server_state full or proposing
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z
+  (exit 0)
+CHECK ok   both postfiatd container IDs + StartedAt read
+$ sudo -n pft-maint status | head -1; R 'pft-maint status | head -1'
+  no maintenance window (alerting is live)
+  no maintenance window (alerting is live)
+  (exit 0)
+CHECK ok   no pft-maint window open
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'
+  0
+  (exit 0)
+CHECK ok   no active Alertmanager silence
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.state) \(.labels.alertname) notify=\(.labels.notify // "-")"' | sort | uniq -c
+        1 firing PFTAlertPipelineWatchdog notify=-
+        2 firing PFTUpstreamFeedQuiet notify=digest
+        2 firing PFTValwatchValidatorLow notify=digest
+  (exit 0)
+CHECK ok   Prometheus: only the watchdog and digest-only alerts active
+$ ls /usr/local/bin/pft-roundwatch /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py /etc/systemd/system/pft-roundwatch@.service /etc/systemd/system/pft-roundwatch-pull@.service /etc/systemd/system/pft-roundwatch-pull@.timer /etc/pft-roundwatch.env 2>&1 | grep -c 'No such file'; R "ls /usr/local/bin/pft-roundwatch /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py /etc/systemd/system/pft-roundwatch@.service /etc/pft-roundwatch.env 2>&1 | grep -c 'No such file'"; ls /var/lib/pft-exporter/textfile | grep -c roundwatch; R 'ls /var/lib/pft-exporter/textfile | grep -c roundwatch'
+  7
+  5
+  0
+  0
+  (exit 1)
+CHECK ok   not installed on either host (no files, no textfile)
+$ sudo -n grep -c '^PULL_SSH=.' /etc/pft-valwatch.env; sudo -n bash -c 'c="$(sed -n "s/^PULL_SSH=//p" /etc/pft-valwatch.env | tr -d "\"")"; $c true' && echo pull-ssh-ok
+  1
+  pull-ssh-ok
+  (exit 0)
+CHECK ok   PULL_SSH from /etc/pft-valwatch.env reaches the sentry
+$ R 'command -v nsenter setpriv python3 | wc -l'; command -v nsenter setpriv python3 | wc -l
+  3
+  3
+  (exit 0)
+CHECK ok   nsenter, setpriv, python3 on both hosts
+$ grep -c '^roundwatch ' fleet/manifest.tsv; grep -c roundwatch.rules.yml alerts/prometheus.yml
+  6
+  1
+  (exit 0)
+CHECK ok   HEAD: 6 manifest rows, prometheus.yml lists the rules
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found (monitor + alert bridge at least)
+
+== 1. rollout silence + pft-maint window ([MAINT] to a throwaway topic)
+CHECK ok   Alertmanager rollout silence until 2026-11-29T16:52:56Z (not the watchdog)
+$ { [ 0 = 0 ] || sudo -n cp -p /etc/pft-maint/ntfy.env /etc/pft-maint/ntfy.env.pre-roundwatch; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-topic>' | sudo -n tee /etc/pft-maint/ntfy.env >/dev/null && sudo -n chmod 600 /etc/pft-maint/ntfy.env && sudo -n stat -c '%a %U' /etc/pft-maint/ntfy.env
+  600 root
+  (exit 0)
+CHECK ok   throwaway [MAINT] target installed
+$ sudo -n pft-maint start --ttl 40m --reason 'task_04e3d3e16a1594244b191076c13a51ae roundwatch install (live)'
+  window started: id m1795968477-3091549 until 2026-11-29T16:47:57Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window after 50s
+
+== 2. pft-fleet: installed manifest (fleet) + off-package allowlist copy (aptrust) at HEAD
+$ sudo -n pft-fleet sync --addon fleet --to 7e060ae9417d956f27925c08238c8727d22d4851 --apply --reason 'task_04e3d3e16a1594244b191076c13a51ae: pft-roundwatch install at 7e060ae (manifest rows)' | tail -4
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync fleet@7e060ae9417d (manifest.tsv)
+  [2026-11-29T16:10:18Z] SYNCED validator fleet -> 7e060ae9417d
+  [2026-11-29T16:10:18Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync fleet
+$ sudo -n pft-fleet sync --addon aptrust --to 7e060ae9417d956f27925c08238c8727d22d4851 --apply --reason 'task_04e3d3e16a1594244b191076c13a51ae: pft-roundwatch install at 7e060ae (manifest rows)' | tail -4
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync aptrust@7e060ae9417d (manifest.tsv)
+  [2026-11-29T16:12:36Z] SYNCED validator aptrust -> 7e060ae9417d
+  [2026-11-29T16:12:36Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync aptrust
+
+== 3. sentry: install.sh --container postfiatd-sentry from a root-owned copy of HEAD, twice
+$ git archive --format=tar 7e060ae9417d956f27925c08238c8727d22d4851 roundwatch | RIN 'rm -rf -- /usr/local/src/pft-roundwatch-7e060ae && install -d -o root -g root -m 755 /usr/local/src/pft-roundwatch-7e060ae && tar -x --no-same-owner -C /usr/local/src/pft-roundwatch-7e060ae && chown -R root:root /usr/local/src/pft-roundwatch-7e060ae && chmod -R go-w /usr/local/src/pft-roundwatch-7e060ae'
+  
+  (exit 0)
+$ R 'stat -c "%U %a" /usr/local/src/pft-roundwatch-7e060ae /usr/local/src/pft-roundwatch-7e060ae/roundwatch/install.sh; cd /usr/local/src/pft-roundwatch-7e060ae/roundwatch && sha256sum pft-roundwatch.sh roundwatch.py wsclient.py install.sh'
+  root 755
+  root 755
+  ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239  pft-roundwatch.sh
+  efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  roundwatch.py
+  c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  wsclient.py
+  02a580c6cf98ad2f0afb224be495148128312ca64eea1a72309618627f5f376d  install.sh
+  (exit 0)
+$ R 'bash /usr/local/src/pft-roundwatch-7e060ae/roundwatch/install.sh --container postfiatd-sentry'
+  2026-11-29T16:12:38Z installed /usr/local/bin/pft-roundwatch (sha256 ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239)
+  2026-11-29T16:12:38Z installed /usr/local/lib/pft-roundwatch/roundwatch.py (sha256 efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1)
+  2026-11-29T16:12:38Z installed /usr/local/lib/pft-roundwatch/wsclient.py (sha256 c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb)
+  2026-11-29T16:12:38Z created /etc/pft-roundwatch.env from pft-roundwatch.env.example
+  2026-11-29T16:12:38Z installed /etc/systemd/system/pft-roundwatch@.service (sha256 11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e)
+  Created symlink /etc/systemd/system/multi-user.target.wants/pft-roundwatch@postfiatd-sentry.service → /etc/systemd/system/pft-roundwatch@.service.
+  2026-11-29T16:12:40Z waiting for /var/lib/pft-exporter/textfile/pft_roundwatch_postfiatd-sentry.prom with up 1 and a ledger (up to 90 s)
+  pft_roundwatch_up{container="postfiatd-sentry"} 1
+  pft_roundwatch_last_ledger_index{container="postfiatd-sentry"} 8474192
+  pft_roundwatch_interval_seconds_count{container="postfiatd-sentry"} 4
+  pft_roundwatch_reconnects_total{container="postfiatd-sentry"} 0
+  2026-11-29T16:13:00Z added to /etc/pft-rulecheck.conf: textfile pft_roundwatch_*.prom   2m   pft_roundwatch_write_timestamp_seconds
+  2026-11-29T16:13:00Z added to /etc/pft-rulecheck.conf: require pft_roundwatch_postfiatd-sentry.prom
+  2026-11-29T16:13:00Z pft-roundwatch@postfiatd-sentry running (pft-roundwatch 1)
+  (exit 0)
+CHECK ok   sentry: install exit 0, subscribed textfile
+$ R 'bash /usr/local/src/pft-roundwatch-7e060ae/roundwatch/install.sh --container postfiatd-sentry'
+  2026-11-29T16:13:04Z unchanged /usr/local/bin/pft-roundwatch
+  2026-11-29T16:13:04Z unchanged /usr/local/lib/pft-roundwatch/roundwatch.py
+  2026-11-29T16:13:04Z unchanged /usr/local/lib/pft-roundwatch/wsclient.py
+  2026-11-29T16:13:04Z unchanged /etc/systemd/system/pft-roundwatch@.service
+  2026-11-29T16:13:05Z pft-roundwatch@postfiatd-sentry.service already running, files unchanged
+  2026-11-29T16:13:06Z waiting for /var/lib/pft-exporter/textfile/pft_roundwatch_postfiatd-sentry.prom with up 1 and a ledger (up to 90 s)
+  pft_roundwatch_up{container="postfiatd-sentry"} 1
+  pft_roundwatch_last_ledger_index{container="postfiatd-sentry"} 8474192
+  pft_roundwatch_interval_seconds_count{container="postfiatd-sentry"} 4
+  pft_roundwatch_reconnects_total{container="postfiatd-sentry"} 0
+  2026-11-29T16:13:11Z pft-roundwatch@postfiatd-sentry running (pft-roundwatch 1)
+  (exit 0)
+CHECK ok   sentry: re-run is a no-op (4 x unchanged, already running, no install)
+
+== 4. validator: install.sh (postfiatd) twice, then the sentry pull
+$ git archive --format=tar 7e060ae9417d956f27925c08238c8727d22d4851 roundwatch | sudo -n bash -c 'rm -rf -- /usr/local/src/pft-roundwatch-7e060ae && install -d -o root -g root -m 755 /usr/local/src/pft-roundwatch-7e060ae && tar -x --no-same-owner -C /usr/local/src/pft-roundwatch-7e060ae && chown -R root:root /usr/local/src/pft-roundwatch-7e060ae && chmod -R go-w /usr/local/src/pft-roundwatch-7e060ae' && sudo -n stat -c '%U %a' /usr/local/src/pft-roundwatch-7e060ae /usr/local/src/pft-roundwatch-7e060ae/roundwatch/install.sh
+  root 755
+  root 755
+  (exit 0)
+$ sudo -n bash /usr/local/src/pft-roundwatch-7e060ae/roundwatch/install.sh
+  2026-11-29T16:13:11Z installed /usr/local/bin/pft-roundwatch (sha256 ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239)
+  2026-11-29T16:13:11Z installed /usr/local/lib/pft-roundwatch/roundwatch.py (sha256 efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1)
+  2026-11-29T16:13:11Z installed /usr/local/lib/pft-roundwatch/wsclient.py (sha256 c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb)
+  2026-11-29T16:13:11Z created /etc/pft-roundwatch.env from pft-roundwatch.env.example
+  2026-11-29T16:13:11Z installed /etc/systemd/system/pft-roundwatch@.service (sha256 11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e)
+  Created symlink /etc/systemd/system/multi-user.target.wants/pft-roundwatch@postfiatd.service → /etc/systemd/system/pft-roundwatch@.service.
+  2026-11-29T16:13:13Z waiting for /var/lib/pft-exporter/textfile/pft_roundwatch_postfiatd.prom with up 1 and a ledger (up to 90 s)
+  pft_roundwatch_up{container="postfiatd"} 1
+  pft_roundwatch_last_ledger_index{container="postfiatd"} 8474204
+  pft_roundwatch_interval_seconds_count{container="postfiatd"} 5
+  pft_roundwatch_reconnects_total{container="postfiatd"} 0
+  2026-11-29T16:13:33Z added to /etc/pft-rulecheck.conf: textfile pft_roundwatch_*.prom   2m   pft_roundwatch_write_timestamp_seconds
+  2026-11-29T16:13:33Z added to /etc/pft-rulecheck.conf: require pft_roundwatch_postfiatd.prom
+  2026-11-29T16:13:33Z pft-roundwatch@postfiatd running (pft-roundwatch 1)
+  (exit 0)
+CHECK ok   validator: install exit 0, subscribed textfile
+$ sudo -n bash /usr/local/src/pft-roundwatch-7e060ae/roundwatch/install.sh
+  2026-11-29T16:13:33Z unchanged /usr/local/bin/pft-roundwatch
+  2026-11-29T16:13:33Z unchanged /usr/local/lib/pft-roundwatch/roundwatch.py
+  2026-11-29T16:13:33Z unchanged /usr/local/lib/pft-roundwatch/wsclient.py
+  2026-11-29T16:13:33Z unchanged /etc/systemd/system/pft-roundwatch@.service
+  2026-11-29T16:13:34Z pft-roundwatch@postfiatd.service already running, files unchanged
+  2026-11-29T16:13:35Z waiting for /var/lib/pft-exporter/textfile/pft_roundwatch_postfiatd.prom with up 1 and a ledger (up to 90 s)
+  pft_roundwatch_up{container="postfiatd"} 1
+  pft_roundwatch_last_ledger_index{container="postfiatd"} 8474204
+  pft_roundwatch_interval_seconds_count{container="postfiatd"} 5
+  pft_roundwatch_reconnects_total{container="postfiatd"} 0
+  2026-11-29T16:13:40Z pft-roundwatch@postfiatd running (pft-roundwatch 1)
+  (exit 0)
+CHECK ok   validator: re-run is a no-op (4 x unchanged, already running, no install)
+$ sudo -n bash -c 'grep -q "^PULL_SSH=." /etc/pft-roundwatch.env || { echo "# validator: pull the sentry textfile (same access path as pft-valwatch)"; grep "^PULL_SSH=" /etc/pft-valwatch.env; } >> /etc/pft-roundwatch.env'; sudo -n stat -c '%a %U' /etc/pft-roundwatch.env; sudo -n grep -c '^PULL_SSH=.' /etc/pft-roundwatch.env
+  644 root
+  1
+  (exit 0)
+$ sudo -n bash /usr/local/src/pft-roundwatch-7e060ae/roundwatch/install.sh --pull postfiatd-sentry
+  2026-11-29T16:13:40Z unchanged /usr/local/bin/pft-roundwatch
+  2026-11-29T16:13:40Z unchanged /usr/local/lib/pft-roundwatch/roundwatch.py
+  2026-11-29T16:13:40Z unchanged /usr/local/lib/pft-roundwatch/wsclient.py
+  2026-11-29T16:13:40Z installed /etc/systemd/system/pft-roundwatch-pull@.service (sha256 968d912b5b1144d70fe9a0fe2aa0e5ceb8dc99b5a46c680a6c9951572ad8ecf0)
+  2026-11-29T16:13:40Z installed /etc/systemd/system/pft-roundwatch-pull@.timer (sha256 6f19ededded63c32d96749a4f3b43f38f403dc1469ab585b7d3bd64d043ec8a9)
+  2026-11-29T16:13:41Z first pull (through the sandboxed unit):
+  pft_roundwatch_up{container="postfiatd-sentry"} 1
+  pft_roundwatch_last_ledger_index{container="postfiatd-sentry"} 8474203
+  pft_roundwatch_interval_seconds_count{container="postfiatd-sentry"} 15
+  Created symlink /etc/systemd/system/timers.target.wants/pft-roundwatch-pull@postfiatd-sentry.timer → /etc/systemd/system/pft-roundwatch-pull@.timer.
+  2026-11-29T16:13:42Z added to /etc/pft-rulecheck.conf: require pft_roundwatch_postfiatd-sentry.prom
+  2026-11-29T16:13:42Z enabled pft-roundwatch-pull@postfiatd-sentry.timer (every minute at :22)
+  (exit 0)
+CHECK ok   validator: first pull through the unit, timer enabled
+$ systemctl is-active pft-roundwatch@postfiatd.service pft-roundwatch-pull@postfiatd-sentry.timer; R 'systemctl is-active pft-roundwatch@postfiatd-sentry.service'
+  active
+  active
+  active
+  (exit 0)
+CHECK ok   collector active on both hosts, pull timer active
+
+== 5. installed bytes == HEAD (both hosts)
+$ for f in pft-roundwatch.sh roundwatch.py wsclient.py systemd/pft-roundwatch@.service systemd/pft-roundwatch-pull@.service systemd/pft-roundwatch-pull@.timer; do printf '%s  HEAD:roundwatch/%s\n' "$(git show 7e060ae9417d956f27925c08238c8727d22d4851:roundwatch/$f | sha256sum | cut -c1-64)" "$f"; done
+  ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239  HEAD:roundwatch/pft-roundwatch.sh
+  efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  HEAD:roundwatch/roundwatch.py
+  c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  HEAD:roundwatch/wsclient.py
+  11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e  HEAD:roundwatch/systemd/pft-roundwatch@.service
+  968d912b5b1144d70fe9a0fe2aa0e5ceb8dc99b5a46c680a6c9951572ad8ecf0  HEAD:roundwatch/systemd/pft-roundwatch-pull@.service
+  6f19ededded63c32d96749a4f3b43f38f403dc1469ab585b7d3bd64d043ec8a9  HEAD:roundwatch/systemd/pft-roundwatch-pull@.timer
+  (exit 0)
+$ sudo -n sha256sum /usr/local/bin/pft-roundwatch /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py /etc/systemd/system/pft-roundwatch@.service /etc/systemd/system/pft-roundwatch-pull@.service /etc/systemd/system/pft-roundwatch-pull@.timer | sed 's/^/validator /'; R 'sha256sum /usr/local/bin/pft-roundwatch /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py /etc/systemd/system/pft-roundwatch@.service' | sed 's/^/sentry /'
+  validator ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239  /usr/local/bin/pft-roundwatch
+  validator efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  /usr/local/lib/pft-roundwatch/roundwatch.py
+  validator c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  /usr/local/lib/pft-roundwatch/wsclient.py
+  validator 11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e  /etc/systemd/system/pft-roundwatch@.service
+  validator 968d912b5b1144d70fe9a0fe2aa0e5ceb8dc99b5a46c680a6c9951572ad8ecf0  /etc/systemd/system/pft-roundwatch-pull@.service
+  validator 6f19ededded63c32d96749a4f3b43f38f403dc1469ab585b7d3bd64d043ec8a9  /etc/systemd/system/pft-roundwatch-pull@.timer
+  sentry ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239  /usr/local/bin/pft-roundwatch
+  sentry efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  /usr/local/lib/pft-roundwatch/roundwatch.py
+  sentry c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  /usr/local/lib/pft-roundwatch/wsclient.py
+  sentry 11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e  /etc/systemd/system/pft-roundwatch@.service
+  (exit 0)
+CHECK ok   installed sha256 == HEAD: 6 files validator + 4 sentry (10/10)
+$ stat -c '%U:%G %a %n' /usr/local/bin/pft-roundwatch /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py /etc/systemd/system/pft-roundwatch@.service /etc/systemd/system/pft-roundwatch-pull@.service /etc/systemd/system/pft-roundwatch-pull@.timer /usr/local/lib/pft-roundwatch /var/lib/pft-roundwatch; R 'stat -c "%U:%G %a %n" /usr/local/bin/pft-roundwatch /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py /etc/systemd/system/pft-roundwatch@.service /usr/local/lib/pft-roundwatch /var/lib/pft-roundwatch'
+  root:root 755 /usr/local/bin/pft-roundwatch
+  root:root 644 /usr/local/lib/pft-roundwatch/roundwatch.py
+  root:root 644 /usr/local/lib/pft-roundwatch/wsclient.py
+  root:root 644 /etc/systemd/system/pft-roundwatch@.service
+  root:root 644 /etc/systemd/system/pft-roundwatch-pull@.service
+  root:root 644 /etc/systemd/system/pft-roundwatch-pull@.timer
+  root:root 755 /usr/local/lib/pft-roundwatch
+  root:root 750 /var/lib/pft-roundwatch
+  root:root 755 /usr/local/bin/pft-roundwatch
+  root:root 644 /usr/local/lib/pft-roundwatch/roundwatch.py
+  root:root 644 /usr/local/lib/pft-roundwatch/wsclient.py
+  root:root 644 /etc/systemd/system/pft-roundwatch@.service
+  root:root 755 /usr/local/lib/pft-roundwatch
+  root:root 750 /var/lib/pft-roundwatch
+  (exit 0)
+CHECK ok   every installed file and dir root-owned
+
+== 6. sandbox: no denials, collector without capabilities, one subscribe per connection
+$ sudo -n journalctl --utc -u pft-roundwatch@postfiatd.service -u pft-roundwatch-pull@postfiatd-sentry.service --since @1795968395 --no-pager | grep -cE 'Permission denied|Operation not permitted|Could not set|denied|Traceback'; R "journalctl --utc -u pft-roundwatch@postfiatd-sentry.service --since @1795968395 --no-pager | grep -cE 'Permission denied|Operation not permitted|Could not set|denied|Traceback'"
+  0
+  0
+  (exit 1)
+CHECK ok   no sandbox denial or traceback in either unit's journal
+$ p=$(systemctl show -p MainPID --value pft-roundwatch@postfiatd.service); grep -E '^(Cap(Inh|Prm|Eff|Bnd|Amb)|NoNewPrivs):' /proc/$p/status; tr '\0' ' ' < /proc/$p/cmdline; echo; R 'p=$(systemctl show -p MainPID --value pft-roundwatch@postfiatd-sentry.service); grep -E "^(CapEff|CapBnd|NoNewPrivs):" /proc/$p/status'
+  CapInh:	0000000000000000
+  CapPrm:	0000000000000000
+  CapEff:	0000000000000000
+  CapBnd:	0000000000000000
+  CapAmb:	0000000000000000
+  NoNewPrivs:	1
+  /usr/bin/python3 -I -u /usr/local/lib/pft-roundwatch/roundwatch.py run --container postfiatd --url wss://127.0.0.1:6005/ --state-dir /var/lib/pft-roundwatch/postfiatd --textfile /var/lib/pft-exporter/textfile/pft_roundwatch_postfiatd.prom 
+  CapEff:	0000000000000000
+  CapBnd:	0000000000000000
+  NoNewPrivs:	1
+  (exit 0)
+CHECK ok   collector processes: CapEff/CapBnd 0, NoNewPrivs 1 (both hosts)
+$ sudo -n journalctl --utc -u pft-roundwatch@postfiatd.service --since @1795968395 --no-pager -o cat | grep -cE '^20[0-9-]+T[0-9:]+Z connected #'; R "journalctl --utc -u pft-roundwatch@postfiatd-sentry.service --since @1795968395 --no-pager -o cat | grep -cE '^20[0-9-]+T[0-9:]+Z connected #'"
+  1
+  1
+  (exit 0)
+CHECK ok   one connection (one subscribe) per collector so far
+
+== 7. Prometheus: rules loaded now that both series exist; rulecheck clean
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 5 && curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess && for i in $(seq 24); do r="$(curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-roundwatch") | .rules[] | "\(.name) for=\(.duration) notify=\(.labels.notify // "-") health=\(.health)"')"; [ "$(grep -c health=ok <<<"$r")" = 3 ] && break; sleep 5; done; echo "$r"; echo "after $((i * 5)) s"
+  true
+  PFTRoundSlow for=900 notify=digest health=ok
+  PFTLedgerStreamStall for=120 notify=- health=ok
+  PFTRoundwatchDown for=300 notify=- health=ok
+  after 10 s
+  (exit 0)
+CHECK ok   reload ok; PFTRoundSlow (900 s, digest), PFTLedgerStreamStall (120 s), PFTRoundwatchDown (300 s) health ok
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=pft_roundwatch_up' | jq -r '.data.result[] | "\(.metric.container) \(.value[1])"' | sort
+  postfiatd 1
+  postfiatd-sentry 1
+  (exit 0)
+CHECK ok   Prometheus scrapes pft_roundwatch_up 1 for postfiatd and postfiatd-sentry
+$ sudo -n systemctl start pft-rulecheck.service; systemctl show -p Result --value pft-rulecheck.service; sudo -n pft-rulecheck check 2>&1 | grep -E 'roundwatch|^RESULT'
+  success
+  LIVE     pft-roundwatch/PFTRoundSlow                                    3/3         
+  LIVE     pft-roundwatch/PFTLedgerStreamStall                            2/2         
+  LIVE     pft-roundwatch/PFTRoundwatchDown                               3/3         
+  FRESH         pft_roundwatch_postfiatd-sentry.prom              52s    2m00s  pft_roundwatch_write_timestamp_seconds
+  FRESH         pft_roundwatch_postfiatd.prom                      2s    2m00s  mtime
+  RESULT OK - rules: LIVE 166 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 76 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   rulecheck: 3 roundwatch rules LIVE, nothing DEAD/STALE/MISSING/UNCONFIGURED
+$ R 'systemctl start pft-rulecheck.service; pft-rulecheck check 2>&1 | grep -E "roundwatch|^RESULT"'
+  FRESH         pft_roundwatch_postfiatd-sentry.prom               9s    2m00s  mtime
+  RESULT OK - rules: skipped | textfiles: FRESH 36 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   rulecheck clean on the sentry
+
+== 8. window ends; baselines
+$ sudo -n pft-maint end
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before)
+$ sudo -n systemctl start pft-keyescrow.service   (it fingerprints that env file)
+$ sudo -n pft-schedaudit audit | grep ^SUMMARY; R 'pft-schedaudit audit | grep ^SUMMARY'
+  SUMMARY entries=122 enabled=109 findings=1 allowed=1 unexpected_findings=0 new=1 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=80 enabled=67 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+$ sudo -n pft-schedaudit accept --reason 'task_04e3d3e16a1594244b191076c13a51ae: pft-roundwatch install at 7e060ae' && sudo -n pft-schedaudit collect; R "pft-schedaudit accept --reason 'task_04e3d3e16a1594244b191076c13a51ae roundwatch collector' && pft-schedaudit collect"
+  accepted 122 entries (+1 -0): task_04e3d3e16a1594244b191076c13a51ae: pft-roundwatch install at 7e060ae
+  accepted 80 entries (+0 -0): task_04e3d3e16a1594244b191076c13a51ae roundwatch collector
+  (exit 0)
+$ sudo -n pft-schedaudit audit | grep ^SUMMARY; R 'pft-schedaudit audit | grep ^SUMMARY'
+  SUMMARY entries=122 enabled=109 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=80 enabled=67 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+CHECK ok   schedaudit: no unexpected, new or removed entry (both hosts)
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL)' | head -20; R 'pft-integrity verify | grep -E "^(WARN|FAIL)" | head -20'
+  
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_04e3d3e16a1594244b191076c13a51ae: pft-roundwatch install at 7e060ae' | tail -1; R "pft-integrity accept --reason 'task_04e3d3e16a1594244b191076c13a51ae: pft-roundwatch install at 7e060ae' | tail -1"
+  manifest sha256: dc9b3d1e6dd466b88b41335d9fbb6ad63c4ca8cb230540b41ff42d3afc64a2c1 -> 012e48dd6e714c07ee03d7ab74d7fddac19cd8304432935a041cf9cd69dfbb24 (logged to accept.log)
+  manifest sha256: 34dd7e8ba0a7ff03d2562b8e3665baf480826dbd83fca40f70eba7425842c4fb -> fddddd2ab5bb68948d142bf52c57ca1c93784dd625840dedc397850dd5acb6d7 (logged to accept.log)
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 309 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 184 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ sudo -n pft-privesc audit | tail -1; R 'pft-privesc audit | tail -1'
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  (exit 0)
+CHECK ok   pft-privesc PASS on both hosts
+$ sudo -n pft-fleet skew | grep -E ' roundwatch |^SUMMARY'; echo skew_rc=${PIPESTATUS[0]}
+  sentry     roundwatch  CURRENT    
+  validator  roundwatch  CURRENT    
+  SUMMARY CURRENT=98 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  skew_rc=0
+  (exit 0)
+CHECK ok   pft-fleet skew rc 0 (roundwatch files = a committed version)
+$ sudo -n pft-aptrust audit | grep -E '^(WARN|FAIL)' | grep -c roundwatch; R 'pft-aptrust audit | grep -E "^(WARN|FAIL)" | grep -c roundwatch'
+  0
+  0
+  (exit 1)
+CHECK ok   aptrust: no WARN/FAIL for roundwatch files (both hosts)
+$ sudo -n pft-jobwatch collect >/dev/null && sudo -n pft-jobwatch inventory | grep roundwatch
+  pft-roundwatch-pull@postfiatd-sentry.timer	calendar	60	0	0	0	0	1	OnCalendar=*-*-* *:*:22
+  (exit 0)
+CHECK ok   jobwatch lists the pull timer
+
+== 9. postfiatd untouched, operator topics quiet
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z
+  (exit 0)
+CHECK ok   postfiatd container IDs + StartedAt unchanged (both hosts)
+$ state
+  full
+  (exit 0)
+CHECK ok   validator server_state full or proposing
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1795968395' | jq -r 'select(.event == "message") | .title'
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+CHECK ok   throwaway topic got the [MAINT] notices
+operator topics read back: 2, messages since the start: 1
+CHECK FAIL 0 messages on every operator topic since the run started
+RESULT: MODE=live - 1 check(s) failed -> FAIL

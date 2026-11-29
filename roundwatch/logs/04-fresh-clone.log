@@ -1,0 +1,107 @@
+OS: Ubuntu 22.04.5 LTS | 2026-11-29T18:09:11Z | roundwatch fresh-clone verification at 7e060ae9417d956f27925c08238c8727d22d4851 | shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1 | pytest 9.1.1 | promtool image prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+(exit 0)
+$ git checkout -q 7e060ae9417d956f27925c08238c8727d22d4851 && git rev-parse HEAD && git status --short | wc -l
+7e060ae9417d956f27925c08238c8727d22d4851
+0
+(exit 0)
+== installed files on both hosts vs the clone (sha256)
+$ sha256sum roundwatch/pft-roundwatch.sh roundwatch/roundwatch.py roundwatch/wsclient.py roundwatch/systemd/pft-roundwatch@.service roundwatch/systemd/pft-roundwatch-pull@.service roundwatch/systemd/pft-roundwatch-pull@.timer | tee <clonedir>/clone.txt
+ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239  roundwatch/pft-roundwatch.sh
+efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  roundwatch/roundwatch.py
+c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  roundwatch/wsclient.py
+11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e  roundwatch/systemd/pft-roundwatch@.service
+968d912b5b1144d70fe9a0fe2aa0e5ceb8dc99b5a46c680a6c9951572ad8ecf0  roundwatch/systemd/pft-roundwatch-pull@.service
+6f19ededded63c32d96749a4f3b43f38f403dc1469ab585b7d3bd64d043ec8a9  roundwatch/systemd/pft-roundwatch-pull@.timer
+(exit 0)
+$ sudo -n sha256sum /usr/local/bin/pft-roundwatch /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py /etc/systemd/system/pft-roundwatch@.service /etc/systemd/system/pft-roundwatch-pull@.service /etc/systemd/system/pft-roundwatch-pull@.timer | tee <clonedir>/validator.txt
+ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239  /usr/local/bin/pft-roundwatch
+efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  /usr/local/lib/pft-roundwatch/roundwatch.py
+c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  /usr/local/lib/pft-roundwatch/wsclient.py
+11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e  /etc/systemd/system/pft-roundwatch@.service
+968d912b5b1144d70fe9a0fe2aa0e5ceb8dc99b5a46c680a6c9951572ad8ecf0  /etc/systemd/system/pft-roundwatch-pull@.service
+6f19ededded63c32d96749a4f3b43f38f403dc1469ab585b7d3bd64d043ec8a9  /etc/systemd/system/pft-roundwatch-pull@.timer
+(exit 0)
+$ R 'sha256sum /usr/local/bin/pft-roundwatch /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py /etc/systemd/system/pft-roundwatch@.service' | tee <clonedir>/sentry.txt
+ec127f86bb669108cc9dabac4c4e2dedfe96895fe992d465bef7580c594cc239  /usr/local/bin/pft-roundwatch
+efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  /usr/local/lib/pft-roundwatch/roundwatch.py
+c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  /usr/local/lib/pft-roundwatch/wsclient.py
+11b77658a220afc46fae2579c4a6ca439f12f65104b18ea7f60bb5f56b41083e  /etc/systemd/system/pft-roundwatch@.service
+(exit 0)
+$ paste -d' ' <(cut -c1-64 <clonedir>/clone.txt) <(cut -c1-64 <clonedir>/validator.txt) <(awk '{print $2}' <clonedir>/clone.txt) | awk '{print ($1 == $2 ? "equal " : "DIFFERENT ") $3}' | tee <clonedir>/v.cmp; ! grep -q DIFFERENT <clonedir>/v.cmp && echo 'validator: 6/6 installed files == clone'
+equal roundwatch/pft-roundwatch.sh
+equal roundwatch/roundwatch.py
+equal roundwatch/wsclient.py
+equal roundwatch/systemd/pft-roundwatch@.service
+equal roundwatch/systemd/pft-roundwatch-pull@.service
+equal roundwatch/systemd/pft-roundwatch-pull@.timer
+validator: 6/6 installed files == clone
+(exit 0)
+$ paste -d' ' <(head -4 <clonedir>/clone.txt | cut -c1-64) <(cut -c1-64 <clonedir>/sentry.txt) <(head -4 <clonedir>/clone.txt | awk '{print $2}') | awk '{print ($1 == $2 ? "equal " : "DIFFERENT ") $3}' | tee <clonedir>/s.cmp; ! grep -q DIFFERENT <clonedir>/s.cmp && [ $(wc -l < <clonedir>/s.cmp) = 4 ] && echo 'sentry: 4/4 installed files == clone'
+equal roundwatch/pft-roundwatch.sh
+equal roundwatch/roundwatch.py
+equal roundwatch/wsclient.py
+equal roundwatch/systemd/pft-roundwatch@.service
+sentry: 4/4 installed files == clone
+(exit 0)
+== tests from the clone
+$ TMPDIR=<clonedir> python3 -m pytest -q -p no:cacheprovider tests
+............................................                             [100%]
+44 passed in 51.84s
+(exit 0)
+$ TEST_TMPDIR=<clonedir> python3 -I tests/mutate.py
+BASELINE rc=0 44 passed in 51.62s
+CAUGHT M01 - interval: reversed difference - killed by test_interval_is_monotonic_difference_of_consecutive_ledgers
+CAUGHT M02 - interval: measured across a one-ledger skip - killed by test_no_interval_across_a_gap_or_a_reconnect
+CAUGHT M03 - interval: stamp not advanced - killed by test_interval_is_monotonic_difference_of_consecutive_ledgers
+CAUGHT M04 - buckets: le exclusive - killed by test_bucket_boundaries_are_le_inclusive
+CAUGHT M05 - buckets: not cumulative - killed by test_bucket_boundaries_are_le_inclusive
+CAUGHT M06 - buckets: +Inf from last finite bucket - killed by test_bucket_boundaries_are_le_inclusive
+CAUGHT M07 - slow round: threshold exclusive - killed by test_slow_round_threshold_inclusive
+CAUGHT M08 - stall: never detected - killed by test_end_to_end_stall_forces_reconnect
+CAUGHT M09 - stall: counter not incremented - killed by test_counters_survive_restart_and_never_decrease
+CAUGHT M10 - stall: measured from connect only - killed by test_end_to_end_steady_stream_never_stalls
+CAUGHT M11 - stall gauge: since process start - killed by test_render_gauges_and_fixed_series_set
+CAUGHT M12 - restart: saved state ignored - killed by test_unreadable_state_file_restarts_from_zero_and_counts_reset
+CAUGHT M13 - restart: state never written - killed by test_end_to_end_intervals_gap_and_reconnect
+CAUGHT M14 - state: inconsistent histogram accepted - killed by test_bad_state_is_refused
+CAUGHT M15 - state: unreadable file not counted - killed by test_unreadable_state_file_restarts_from_zero_and_counts_reset
+CAUGHT M16 - reconnects: first connection counted - killed by test_end_to_end_intervals_gap_and_reconnect
+CAUGHT M17 - duplicates: equal index accepted - killed by test_duplicates_and_out_of_order_are_ignored_and_counted
+CAUGHT M18 - gap: off by one - killed by test_no_interval_across_a_gap_or_a_reconnect
+CAUGHT M19 - gap: restart reason never used - killed by test_reconnect_gap_and_restart_gap_reasons
+CAUGHT M20 - maint: TTL limit off - killed by test_maint_flag_rules
+CAUGHT M21 - maint: expiry ignored - killed by test_maint_flag_rules
+CAUGHT M22 - quantile: no interpolation inside the bucket - killed by test_hist_quantile_hand_computed
+CAUGHT M23 - wsclient: non-loopback host accepted - killed by test_wsclient_refuses_non_loopback_hosts_and_other_schemes
+CAUGHT M24 - wrapper: admin ports accepted - killed by test_wrapper_run_refuses_admin_ports_and_non_loopback_urls
+CAUGHT M25 - default URL: admin port - killed by test_default_url_is_the_public_websocket_port
+CAUGHT M26 - install: files always rewritten - killed by test_install_is_idempotent_and_restarts_only_after_a_change
+CAUGHT M27 - install: restart although unchanged - killed by test_install_is_idempotent_and_restarts_only_after_a_change
+CAUGHT M28 - install: rulecheck lines without a subscribed textfile - killed by test_rulecheck_lines_only_after_a_subscribed_textfile
+CAUGHT M29 - install: conf overwritten - killed by test_install_is_idempotent_and_restarts_only_after_a_change
+CAUGHT M30 - uninstall: shared files removed while in use - killed by test_uninstall_keeps_shared_files_while_used_and_purge_removes_state
+RESULT: PASS - mutants caught 30/30
+(exit 0)
+$ python3 tests/gen_rule_tests.py | cmp - ../alerts/roundwatch.tests.yml && echo 'roundwatch.tests.yml == generated'
+roundwatch.tests.yml == generated
+(exit 0)
+$ sudo -n docker run --rm -v "$PWD/../alerts:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 check rules roundwatch.rules.yml
+Checking roundwatch.rules.yml
+  SUCCESS: 3 rules found
+
+(exit 0)
+$ sudo -n docker run --rm -v "$PWD/../alerts:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 test rules roundwatch.tests.yml
+Processing test file: roundwatch.tests.yml
+  SUCCESS
+
+(exit 0)
+$ ruff check . && ruff format --check .
+All checks passed!
+8 files already formatted
+(exit 0)
+$ shellcheck pft-roundwatch.sh install.sh drill/*.sh && echo 'shellcheck: clean'
+shellcheck: clean
+(exit 0)
+
+fresh-clone done 2026-11-29T18:13:06Z: 0 check(s) failed -> PASS

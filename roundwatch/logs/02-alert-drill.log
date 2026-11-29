@@ -1,0 +1,228 @@
+roundwatch alert drill - 2026-11-29T16:28:09Z - Ubuntu 22.04.5 LTS - HEAD 7e060ae9417d956f27925c08238c8727d22d4851
+
+== 0. preflight (read-only)
+$ git show -s --format='%H %ad %s' --date=iso-strict HEAD; sha256sum roundwatch/drill/alert-drill.sh roundwatch/drill/synthstream.py alerts/roundwatch.rules.yml alerts/ntfy_bridge.py; sha256sum /usr/local/lib/pft-roundwatch/roundwatch.py /usr/local/lib/pft-roundwatch/wsclient.py; git show HEAD:roundwatch/roundwatch.py | sha256sum
+  7e060ae9417d956f27925c08238c8727d22d4851 2026-11-29T16:06:14+00:00 roundwatch: README lists the drill runners; redact work dirs before HOME in drill/fresh-clone output
+  262644a4f757bfee7c87e535b37560dfecd6ddcd6b2634f1dc4444527470dc19  roundwatch/drill/alert-drill.sh
+  0ef448cb72787a528583a5a64ae4697b37010ff84c5dda353f447dbb1b3a81a7  roundwatch/drill/synthstream.py
+  aa98e593f112267cf7434e6a46b4fd947cc814fadaa8a0d60d63b5680f6ee956  alerts/roundwatch.rules.yml
+  86035cd2b9acfd06d0ab478223c08c86460e1f11e08230ad0d6d3b42b92e4ddc  alerts/ntfy_bridge.py
+  efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  /usr/local/lib/pft-roundwatch/roundwatch.py
+  c5fa381aa2aa2b1122f339a4bfd62b306a523bf448a25866b244c865034683bb  /usr/local/lib/pft-roundwatch/wsclient.py
+  efe3b5a2550fc358dc9e96cb726a13cba25eed1a86ad6158568d5ba4e13988b1  -
+  (exit 0)
+CHECK ok   the drill instances run roundwatch.py byte-identical to HEAD (/usr/local/lib/pft-roundwatch)
+$ systemctl is-active pft-roundwatch@postfiatd.service pft-roundwatch-pull@postfiatd-sentry.timer; R 'systemctl is-active pft-roundwatch@postfiatd-sentry.service'
+  active
+  active
+  active
+  (exit 0)
+CHECK ok   installed collectors active (both hosts) + pull timer
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z
+  (exit 0)
+CHECK ok   both postfiatd container IDs + StartedAt read
+$ for p in 19181 19182 19183 19190 19290 19293 19295; do ss -Htln "sport = :$p"; done | wc -l; sudo -n docker ps -a --format '{{.Names}}' | grep -c '^pft-rwdrill-'
+  0
+  0
+  (exit 1)
+CHECK ok   drill ports free, no drill container
+$ echo prometheus=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 alertmanager=prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c bridge=python:3.12-alpine; sudo -n docker image inspect -f '{{.Id}}' prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c python:3.12-alpine | wc -l
+  prometheus=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 alertmanager=prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c bridge=python:3.12-alpine
+  3
+  (exit 0)
+CHECK ok   drill images = the live stack's images, present locally (nothing is pulled)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.state) \(.labels.alertname) notify=\(.labels.notify // "-")"' | sort | uniq -c
+        1 firing PFTAlertPipelineWatchdog notify=-
+        2 firing PFTUpstreamFeedQuiet notify=digest
+        2 firing PFTValwatchValidatorLow notify=digest
+  (exit 0)
+CHECK ok   live Prometheus: only the watchdog and digest-only alerts active
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+
+== 1. drill configs (throwaway target only) and the drill stack
+$ cat <drilldir>/prom/prometheus.yml <drilldir>/am/alertmanager.yml; stat -c '%a %U' <drilldir>/ntfy.env; cut -d/ -f1-3 <drilldir>/ntfy.env
+  # drill-only Prometheus: scrapes only the drill textfiles, alerts only to the drill Alertmanager
+  global: {scrape_interval: 15s, evaluation_interval: 15s}
+  rule_files: [/etc/rwdrill/roundwatch.rules.yml]
+  alerting: {alertmanagers: [{static_configs: [{targets: ["127.0.0.1:19293"]}]}]}
+  scrape_configs:
+    - job_name: rwdrill
+      fallback_scrape_protocol: PrometheusText0.0.4
+      static_configs: [{targets: ["127.0.0.1:19190"]}]
+  # drill-only Alertmanager: every alert (also notify="digest") to the drill bridge, which posts to a throwaway topic
+  route: {receiver: drill, group_by: [alertname, container], group_wait: 10s, group_interval: 30s, repeat_interval: 4h}
+  receivers:
+    - name: drill
+      webhook_configs: [{url: "http://127.0.0.1:19295/alert", send_resolved: true}]
+  600 <user>
+  NTFY_URL=https://ntfy.sh
+  (exit 0)
+$ sudo -n docker run --rm -v <drilldir>/prom:/w:ro -w /w --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 check config prometheus.yml; sudo -n docker run --rm -v <drilldir>/am:/w:ro -w /w --entrypoint amtool prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c check-config alertmanager.yml
+  Checking prometheus.yml
+    FAILED: "/etc/rwdrill/roundwatch.rules.yml" does not point to an existing file
+  
+  Checking 'alertmanager.yml'  SUCCESS
+  Found:
+   - global config
+   - route
+   - 0 inhibit rules
+   - 1 receivers
+   - 0 templates
+  (exit 0)
+CHECK ok   drill configs valid (promtool, amtool)
+$ sudo -n docker run -d --name pft-rwdrill-bridge --network host --read-only --security-opt no-new-privileges --cap-drop ALL --user 1001:1001 -e BRIDGE_PORT=19295 -e NTFY_URL_FILE=/run/secrets/ntfy.env -v <drilldir>/ntfy.env:/run/secrets/ntfy.env:ro -v ~/work/postfiat-validator-installer/alerts/ntfy_bridge.py:/app/ntfy_bridge.py:ro python:3.12-alpine python3 -u /app/ntfy_bridge.py >/dev/null && sudo -n docker run -d --name pft-rwdrill-alertmanager --network host --read-only --security-opt no-new-privileges --cap-drop ALL --user 65534:65534 --tmpfs /alertmanager:mode=1777 -v <drilldir>/am:/etc/rwdrill:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c --config.file=/etc/rwdrill/alertmanager.yml --web.listen-address=127.0.0.1:19293 --cluster.listen-address= --storage.path=/alertmanager >/dev/null && sudo -n docker run -d --name pft-rwdrill-prometheus --network host --read-only --security-opt no-new-privileges --cap-drop ALL --user 65534:65534 --tmpfs /prometheus:mode=1777 -v <drilldir>/prom:/etc/rwdrill:ro prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 --config.file=/etc/rwdrill/prometheus.yml --web.listen-address=127.0.0.1:19290 --storage.tsdb.path=/prometheus >/dev/null && sleep 8 && sudo -n docker ps --filter name=pft-rwdrill- --format '{{.Names}} {{.Status}}' | sort
+  pft-rwdrill-alertmanager Up 9 seconds
+  pft-rwdrill-bridge Up 10 seconds
+  pft-rwdrill-prometheus Up 8 seconds
+  (exit 0)
+CHECK ok   drill stack started (3 containers up)
+$ for p in 19290 19293 19295; do ss -Htln "sport = :$p" | awk '{print $4}'; done
+  127.0.0.1:19290
+  127.0.0.1:19293
+  127.0.0.1:19295
+  (exit 0)
+CHECK ok   drill stack listens on loopback only
+
+== 2. synthetic streams + second roundwatch instances (installed code, unprivileged)
+$ curl -s -m 10 http://127.0.0.1:19190/metrics | grep -E '^pft_roundwatch_(up|ledgers_total)\{' | sort
+  pft_roundwatch_ledgers_total{container="rwdrill-down"} 10
+  pft_roundwatch_ledgers_total{container="rwdrill-slow"} 10
+  pft_roundwatch_ledgers_total{container="rwdrill-stall"} 10
+  pft_roundwatch_up{container="rwdrill-down"} 1
+  pft_roundwatch_up{container="rwdrill-slow"} 1
+  pft_roundwatch_up{container="rwdrill-stall"} 1
+  (exit 0)
+CHECK ok   3 drill instances subscribed and counting ledgers
+$ curl -s -m 10 'http://127.0.0.1:19290/api/v1/query' --data-urlencode 'query=up{job="rwdrill"}' | jq -r '.data.result[].value[1]'; curl -s -m 10 http://127.0.0.1:19290/api/v1/rules | jq -r '.data.groups[].rules[] | "\(.name) \(.health)"'
+  1
+  PFTRoundSlow ok
+  PFTLedgerStreamStall ok
+  PFTRoundwatchDown ok
+  (exit 0)
+CHECK ok   drill Prometheus scrapes the textfiles and evaluates the 3 rules
+
+== 3. timeline (every 15 s: drill-Prometheus alert states; phase changes from the drill)
+t=+191s rwdrill-down collector stopped (SIGTERM)
+t=+222s 16:32:09Z alerts: PFTRoundwatchDown/rwdrill-down=pending 
+t=+267s 16:32:54Z alerts: PFTLedgerStreamStall/rwdrill-stall=pending PFTRoundwatchDown/rwdrill-down=pending PFTRoundwatchDown/rwdrill-stall=pending 
+t=+282s 16:33:09Z alerts: PFTLedgerStreamStall/rwdrill-stall=pending PFTRoundwatchDown/rwdrill-down=pending 
+t=+328s 16:33:55Z alerts: PFTLedgerStreamStall/rwdrill-stall=pending PFTRoundwatchDown/rwdrill-down=pending PFTRoundwatchDown/rwdrill-stall=pending 
+t=+343s 16:34:10Z alerts: PFTLedgerStreamStall/rwdrill-stall=pending PFTRoundwatchDown/rwdrill-down=pending 
+t=+358s 16:34:25Z alerts: PFTLedgerStreamStall/rwdrill-stall=pending PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=pending 
+t=+388s 16:34:55Z alerts: PFTLedgerStreamStall/rwdrill-stall=firing PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=pending 
+t=+403s 16:35:11Z alerts: PFTLedgerStreamStall/rwdrill-stall=firing PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=pending PFTRoundwatchDown/rwdrill-stall=pending 
+t=+419s 16:35:26Z alerts: PFTLedgerStreamStall/rwdrill-stall=firing PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=pending 
+t=+464s 16:36:11Z alerts: PFTLedgerStreamStall/rwdrill-stall=firing PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=pending PFTRoundwatchDown/rwdrill-stall=pending 
+t=+479s 16:36:26Z alerts: PFTLedgerStreamStall/rwdrill-stall=firing PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=pending 
+t=+524s 16:37:11Z alerts: PFTLedgerStreamStall/rwdrill-stall=firing PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=firing PFTRoundwatchDown/rwdrill-stall=pending 
+t=+539s 16:37:27Z alerts: PFTLedgerStreamStall/rwdrill-stall=firing PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=firing 
+t=+570s 16:37:57Z alerts: PFTRoundSlow/rwdrill-slow=pending PFTRoundwatchDown/rwdrill-down=firing 
+t=+660s rwdrill-down collector started again
+t=+706s 16:40:13Z alerts: PFTRoundSlow/rwdrill-slow=pending 
+t=+1253s 16:49:20Z alerts: PFTRoundSlow/rwdrill-slow=firing 
+t=+2281s 17:06:28Z alerts: none
+seen (pending or firing): PFTRoundwatchDown/rwdrill-stall PFTLedgerStreamStall/rwdrill-stall PFTRoundwatchDown/rwdrill-down PFTRoundSlow/rwdrill-slow
+fired: PFTLedgerStreamStall/rwdrill-stall PFTRoundwatchDown/rwdrill-down PFTRoundSlow/rwdrill-slow
+resolved: PFTLedgerStreamStall/rwdrill-stall PFTRoundwatchDown/rwdrill-down PFTRoundSlow/rwdrill-slow
+CHECK ok   PFTRoundSlow/rwdrill-slow fired and resolved
+CHECK ok   PFTLedgerStreamStall/rwdrill-stall fired and resolved
+CHECK ok   PFTRoundwatchDown/rwdrill-down fired and resolved
+pending only, never fired (expected: a stall reconnect can read up 0 for one scrape; Down needs 5m): PFTRoundwatchDown/rwdrill-stall
+CHECK ok   no other alert/instance pair fired (0)
+$ python3 -I /usr/local/lib/pft-roundwatch/roundwatch.py status <drilldir>/text/pft_roundwatch_rwdrill-slow.prom | sed 1d; grep -cE 'connected #|disconnected|stop:' <drilldir>/inst-slow.log
+  last ledger 9100720, 1.0 s since the last new ledger
+  rounds 718  mean 3.297 s  p50=3.031 p90=5.145 p95=5.573 p99=5.915  (bucket estimate since the state was created)
+  slow_rounds 85 stalls 0 reconnects 0 duplicates 0 state_resets 0  gap ledgers: stream_skip 0 reconnect 0 restart 0
+  1
+  (exit 0)
+$ python3 -I /usr/local/lib/pft-roundwatch/roundwatch.py status <drilldir>/text/pft_roundwatch_rwdrill-stall.prom | sed 1d; grep -cE 'connected #|disconnected|stop:' <drilldir>/inst-stall.log
+  last ledger 9200670, 0.0 s since the last new ledger
+  rounds 667  mean 3.000 s  p50=2.992 p90=3.202 p95=3.228 p99=3.249  (bucket estimate since the state was created)
+  slow_rounds 0 stalls 5 reconnects 5 duplicates 0 state_resets 0  gap ledgers: stream_skip 0 reconnect 0 restart 0
+  11
+  (exit 0)
+$ python3 -I /usr/local/lib/pft-roundwatch/roundwatch.py status <drilldir>/text/pft_roundwatch_rwdrill-down.prom | sed 1d; grep -cE 'connected #|disconnected|stop:' <drilldir>/inst-down.log
+  last ledger 9300791, 0.0 s since the last new ledger
+  rounds 632  mean 3.000 s  p50=2.998 p90=3.203 p95=3.229 p99=3.249  (bucket estimate since the state was created)
+  slow_rounds 0 stalls 0 reconnects 0 duplicates 0 state_resets 0  gap ledgers: stream_skip 0 reconnect 0 restart 156
+  3
+  (exit 0)
+$ cat <drilldir>/node-slow.log
+  2026-11-29T16:28:26Z node 127.0.0.1:19181 plan normal:120,slowmix:1500,normal:3600
+  2026-11-29T16:28:26Z phase 1/3 normal for 120 s (last phase: until stopped)
+  2026-11-29T16:28:27Z subscribe #1 (1 connection(s))
+  2026-11-29T16:30:26Z phase 2/3 slowmix for 1500 s (last phase: until stopped)
+  2026-11-29T16:55:26Z phase 3/3 normal for 3600 s (last phase: until stopped)
+  (exit 0)
+$ cat <drilldir>/node-stall.log
+  2026-11-29T16:28:27Z node 127.0.0.1:19182 plan normal:180,silent:360,normal:3600
+  2026-11-29T16:28:27Z phase 1/3 normal for 180 s (last phase: until stopped)
+  2026-11-29T16:28:27Z subscribe #1 (1 connection(s))
+  2026-11-29T16:31:27Z phase 2/3 silent for 360 s (last phase: until stopped)
+  2026-11-29T16:32:29Z subscribe #2 (2 connection(s))
+  2026-11-29T16:33:35Z subscribe #3 (3 connection(s))
+  2026-11-29T16:34:41Z subscribe #4 (4 connection(s))
+  2026-11-29T16:35:47Z subscribe #5 (5 connection(s))
+  2026-11-29T16:36:53Z subscribe #6 (6 connection(s))
+  2026-11-29T16:37:27Z phase 3/3 normal for 3600 s (last phase: until stopped)
+  (exit 0)
+$ cat <drilldir>/node-down.log
+  2026-11-29T16:28:27Z node 127.0.0.1:19183 plan normal:3600
+  2026-11-29T16:28:27Z phase 1/1 normal for 3600 s (last phase: until stopped)
+  2026-11-29T16:28:27Z subscribe #1 (1 connection(s))
+  2026-11-29T16:39:28Z subscribe #2 (1 connection(s))
+  (exit 0)
+
+== 4. throwaway topic: every [FIRING] and [RESOLVED] notice
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1795969689' | jq -r 'select(.event == "message") | "\(.time | todate) \(.title) prio=\(.priority // 3)"'
+  2026-11-29T16:34:56Z [FIRING] PFTLedgerStreamStall prio=4
+  2026-11-29T16:37:11Z [FIRING] PFTRoundwatchDown prio=3
+  2026-11-29T16:37:56Z [RESOLVED] PFTLedgerStreamStall prio=2
+  2026-11-29T16:40:11Z [RESOLVED] PFTRoundwatchDown prio=2
+  2026-11-29T16:49:26Z [FIRING] PFTRoundSlow prio=3
+  2026-11-29T17:06:26Z [RESOLVED] PFTRoundSlow prio=2
+  (exit 0)
+CHECK ok   throwaway topic: [FIRING] and [RESOLVED] PFTRoundSlow
+CHECK ok   throwaway topic: [FIRING] and [RESOLVED] PFTLedgerStreamStall
+CHECK ok   throwaway topic: [FIRING] and [RESOLVED] PFTRoundwatchDown
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1795969689' | jq -r 'select(.event == "message" and (.title | test("FIRING"))) | .message' | grep -oE 'container=rwdrill-[a-z]+|container: rwdrill-[a-z]+|rwdrill-[a-z]+' | sort | uniq -c
+        1 rwdrill-down
+        1 rwdrill-slow
+        1 rwdrill-stall
+  (exit 0)
+
+== 5. teardown, then the live hosts
+$ sudo -n docker ps -a --format '{{.Names}}' | grep -c '^pft-rwdrill-'; for p in 19181 19182 19183 19190 19290 19293 19295; do ss -Htln "sport = :$p"; done | wc -l; pgrep -u 1001 -fc 'synthstream[.]py|rwdrill-(slow|stall|down)'
+  0
+  0
+  0
+  (exit 1)
+CHECK ok   no drill container, listener or process left
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z
+  (exit 0)
+CHECK ok   postfiatd container IDs + StartedAt unchanged (both hosts)
+$ systemctl is-active pft-roundwatch@postfiatd.service; R 'systemctl is-active pft-roundwatch@postfiatd-sentry.service'; grep -E '^pft_roundwatch_(up|reconnects_total)\{' /var/lib/pft-exporter/textfile/pft_roundwatch_postfiatd.prom /var/lib/pft-exporter/textfile/pft_roundwatch_postfiatd-sentry.prom | sed 's#.*/##'
+  active
+  active
+  pft_roundwatch_postfiatd.prom:pft_roundwatch_up{container="postfiatd"} 1
+  pft_roundwatch_postfiatd.prom:pft_roundwatch_reconnects_total{container="postfiatd"} 0
+  pft_roundwatch_postfiatd-sentry.prom:pft_roundwatch_up{container="postfiatd-sentry"} 1
+  pft_roundwatch_postfiatd-sentry.prom:pft_roundwatch_reconnects_total{container="postfiatd-sentry"} 0
+  (exit 0)
+CHECK ok   installed collectors untouched (active, up 1 both)
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'; sudo -n pft-privesc audit | tail -1; R 'pft-privesc audit | tail -1'
+  RESULT: PASS - 309 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 184 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity + pft-privesc PASS on both hosts
+operator topics read back: 2, messages since the start: 0
+CHECK ok   0 messages on every operator topic since the drill started
+RESULT: 0 check(s) failed -> PASS
+exit=0
