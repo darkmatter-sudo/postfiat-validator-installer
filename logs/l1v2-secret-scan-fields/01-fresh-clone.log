@@ -1,0 +1,190 @@
+# l1v2-secret-scan-fields fresh public clone 2026-11-30T03:03:16Z
+$ git clone -q --branch secret-scan-seed-fields https://github.com/darkmatter-sudo/postfiatl1v2.git l1v2
+# exit=0
+$ git remote add upstream https://github.com/postfiatorg/postfiatl1v2.git
+# exit=0
+$ git fetch -q upstream
+# exit=0
+# upstream branches fetched: 103
+# HEAD=128c4a2f478bd24a44f157b82c2c267700653232 expected=128c4a2f478bd24a44f157b82c2c267700653232 match=yes
+$ git merge-base --is-ancestor f6fd31608933bd58c95a4b2d659e0c48d71531ca HEAD
+# exit=0
+$ git log --format=%H\ parent=%P\ %s f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+128c4a2f478bd24a44f157b82c2c267700653232 parent=bdf4dac523eb8c6c4876968ddf4ba4484fc1e550 public-secret-scan: the benchmark seed_hex allowlist entry is in the current tree too
+bdf4dac523eb8c6c4876968ddf4ba4484fc1e550 parent=f6fd31608933bd58c95a4b2d659e0c48d71531ca public-secret-scan: catch seed_hex, *_seed_hex and full_viewing_key_hex (#343)
+# exit=0
+$ git diff --stat f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+ scripts/public-secret-scan      | 20 ++++++++-
+ scripts/test-public-secret-scan | 99 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 118 insertions(+), 1 deletion(-)
+# exit=0
+$ git diff --numstat f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+19	1	scripts/public-secret-scan
+99	0	scripts/test-public-secret-scan
+# exit=0
+$ git diff --name-only f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+scripts/public-secret-scan
+scripts/test-public-secret-scan
+# exit=0
+$ git diff f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD -- scripts/public-secret-scan
+diff --git a/scripts/public-secret-scan b/scripts/public-secret-scan
+index 44c34c5c..a8d255f4 100755
+--- a/scripts/public-secret-scan
++++ b/scripts/public-secret-scan
+@@ -29,8 +29,10 @@ RULES = (
+     ),
+     (
+         "secret-field",
++        # The alternation is not anchored on the left, so seed_hex also covers
++        # every *_seed_hex key (validator_seed_hex, kem_seed_hex, ...).
+         re.compile(
+-            rb"(?i)[\"']?(?:api[_-]?key|access[_-]?token|auth[_-]?token|private_key_hex|secret_key|master_seed_hex|spending_key_hex|mnemonic|passphrase)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_./+= -]{20,}[\"']"
++            rb"(?i)[\"']?(?:api[_-]?key|access[_-]?token|auth[_-]?token|private_key_hex|secret_key|master_seed_hex|spending_key_hex|seed_hex|full_viewing_key_hex|mnemonic|passphrase)[\"']?\s*[:=]\s*[\"'][A-Za-z0-9_./+= -]{20,}[\"']"
+         ),
+     ),
+     (
+@@ -74,6 +76,22 @@ TEST_ONLY_ALLOWLIST = {
+         "secret-field",
+         "docs/governance/agent/fixtures/validator_evidence/invalid_private_collector_field.json",
+     ),
++    # Golden unified BIP-39 KDF vectors (pq-unified-bip39-kdf.json parity).
++    ("secret-field", "crates/wallet_wasm/src/w3_signing_tests.rs"),
++    # Published address vectors derived from fixed ML-DSA-65 test seeds.
++    ("secret-field", "docs/fixtures/addresses/pftl-address-vectors-v1.json"),
++    # Canonical message-protocol test vectors (V5 derived_kem_seed_hex).
++    ("secret-field", "docs/specs/message-protocol-v1.md"),
++    # Historical copies of the same V5 message-protocol vector.
++    ("secret-field", "python/tests/test_message_protocol.py"),
++    ("secret-field", "wallet-proxy/test_message_protocol.js"),
++    # Schedule-search RNG seed of a public benchmark, not key material.
++    ("secret-field", "benchmarks/cobalt-adversarial-verification/e2/campaign-manifest.json"),
++    # Bob's prototype wallet is generated from ChaCha20Rng([0x5A; 32]) by rust-prover.
++    ("secret-field", "tools/pft-binius-shielded-pq/payments/bob_wallet.json"),
++    # Historical synthetic ASIA...EXAMPLE literal, now split in the test source.
++    ("aws-access-key", "tools/nav-reserve-proof/schwab-tee/tests/test_nav_reading_entrypoint.py"),
++    ("aws-access-key", "tools/nav-reserve-proof/schwab-tee/tests/test_yolo_nitro_entrypoint.py"),
+ }
+ 
+ HISTORICAL_TEST_VECTOR_PATHS = {
+# exit=0
+# sha256 at HEAD
+$ sha256sum scripts/public-secret-scan scripts/test-public-secret-scan
+11c07603d36254d4668526853d4bba987dc40a6d9f8dc10c0daf05980f6fa78a  scripts/public-secret-scan
+d7d264ba8b9aecfd9d73b64d1b25d68ba8a3a805b2bd5246b67fba1ebb322f0d  scripts/test-public-secret-scan
+# exit=0
+# --- network is off for everything below
+$ [offline] python3 -c import\ socket\;\ socket.create_connection\(\(\"github.com\"\,\ 443\)\,\ 3\)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/lib/python3.10/socket.py", line 824, in create_connection
+    for res in getaddrinfo(host, port, 0, SOCK_STREAM):
+  File "/usr/lib/python3.10/socket.py", line 955, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+socket.gaierror: [Errno -3] Temporary failure in name resolution
+# exit=1
+$ python3 --version
+Python 3.10.12
+# exit=0
+$ git --version
+git version 2.34.1
+# exit=0
+# --- RED tree: base f6fd31608933bd58c95a4b2d659e0c48d71531ca with only the new test file from HEAD
+$ git worktree add -q --detach ../red f6fd31608933bd58c95a4b2d659e0c48d71531ca
+# exit=0
+$ git -C ../red checkout 128c4a2f478bd24a44f157b82c2c267700653232 -- scripts/test-public-secret-scan
+# exit=0
+$ git -C ../red rev-parse HEAD
+f6fd31608933bd58c95a4b2d659e0c48d71531ca
+# exit=0
+$ git -C ../red status --porcelain
+M  scripts/test-public-secret-scan
+# exit=0
+$ git -C ../red diff --stat f6fd31608933bd58c95a4b2d659e0c48d71531ca
+ scripts/test-public-secret-scan | 99 +++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 99 insertions(+)
+# exit=0
+# scanner blob in RED tree 44c34c5c4e34eaa30b5e60c93cf9f07cfeb20ce4 == base 44c34c5c4e34eaa30b5e60c93cf9f07cfeb20ce4
+# test blob in RED tree b8fa58a6a58900da90a0e0fd6918098fc84ebbf9 == head b8fa58a6a58900da90a0e0fd6918098fc84ebbf9
+$ [offline] scripts/test-public-secret-scan
+seed-field case name=seed_hex mode=tree MISSED
+seed-field case name=seed_hex mode=history MISSED
+seed-field case name=validator_seed_hex mode=tree MISSED
+seed-field case name=validator_seed_hex mode=history MISSED
+seed-field case name=full_viewing_key_hex mode=tree MISSED
+seed-field case name=full_viewing_key_hex mode=history MISSED
+seed-field allow-listed fixture passes tree and history
+Traceback (most recent call last):
+  File "~/.cache/l1v2-secscan.3FtQhx/red/scripts/test-public-secret-scan", line 224, in <module>
+    assert not missed, f"seed-field cases missed: {', '.join(missed)}"
+AssertionError: seed-field cases missed: seed_hex/tree, seed_hex/history, validator_seed_hex/tree, validator_seed_hex/history, full_viewing_key_hex/tree, full_viewing_key_hex/history
+# exit=1
+# --- GREEN: PR head
+$ [offline] scripts/test-public-secret-scan
+seed-field case name=seed_hex mode=tree caught
+seed-field case name=seed_hex mode=history caught
+seed-field case name=validator_seed_hex mode=tree caught
+seed-field case name=validator_seed_hex mode=history caught
+seed-field case name=full_viewing_key_hex mode=tree caught
+seed-field case name=full_viewing_key_hex mode=history caught
+seed-field allow-listed fixture passes tree and history
+public secret scan regression passed
+# exit=0
+# --- planted files: base scanner vs head scanner (values random, never printed)
+# planted: evidence/seed.json (validator_seed_hex, 64 hex) evidence/fvk.json (full_viewing_key_hex, 96 hex)
+# ../base-scan blob 44c34c5c4e34eaa30b5e60c93cf9f07cfeb20ce4 == base 44c34c5c4e34eaa30b5e60c93cf9f07cfeb20ce4
+$ [offline] POSTFIAT_SECRET_SCAN_ROOT=~/.cache/l1v2-secscan.3FtQhx/planted ../base-scan
+public secret scan passed mode=tracked-tree
+# exit=0
+# base tree value occurrences in output: 0
+$ [offline] POSTFIAT_SECRET_SCAN_ROOT=~/.cache/l1v2-secscan.3FtQhx/planted ./scripts/public-secret-scan
+SECRET_SCAN finding rule=secret-field location=evidence/fvk.json:1
+SECRET_SCAN finding rule=secret-field location=evidence/seed.json:1
+public secret scan FAILED mode=tracked-tree findings=2
+# exit=1
+# head tree value occurrences in output: 0
+$ [offline] POSTFIAT_SECRET_SCAN_ROOT=~/.cache/l1v2-secscan.3FtQhx/planted ../base-scan
+public secret scan passed mode=tracked-tree
+# exit=0
+# base tree after removal value occurrences in output: 0
+$ [offline] POSTFIAT_SECRET_SCAN_ROOT=~/.cache/l1v2-secscan.3FtQhx/planted ./scripts/public-secret-scan
+public secret scan passed mode=tracked-tree
+# exit=0
+# head tree after removal value occurrences in output: 0
+$ [offline] POSTFIAT_SECRET_SCAN_ROOT=~/.cache/l1v2-secscan.3FtQhx/planted ../base-scan --history
+public secret scan passed mode=history
+# exit=0
+# base history value occurrences in output: 0
+$ [offline] POSTFIAT_SECRET_SCAN_ROOT=~/.cache/l1v2-secscan.3FtQhx/planted ./scripts/public-secret-scan --history
+SECRET_SCAN finding rule=secret-field location=evidence/fvk.json:1
+SECRET_SCAN finding rule=secret-field location=evidence/seed.json:1
+public secret scan FAILED mode=history findings=2
+# exit=1
+# head history value occurrences in output: 0
+# --- head scanner on this clone (tracked tree, then every reachable diff)
+$ [offline] ./scripts/public-secret-scan
+public secret scan passed mode=tracked-tree
+# exit=0
+$ [offline] nice -n 15 ./scripts/public-secret-scan --history
+public secret scan passed mode=history
+# exit=0
+# --- same two modes with the base scanner on this clone (root passed explicitly: ../base-scan lives outside the clone)
+# expected: tree exit 0; history exit 1 = the 2 pre-existing aws-access-key literals on upstream/nav-tee/move-into-l1
+$ [offline] env POSTFIAT_SECRET_SCAN_ROOT=~/.cache/l1v2-secscan.3FtQhx/l1v2 ../base-scan
+public secret scan passed mode=tracked-tree
+# exit=0
+$ [offline] env POSTFIAT_SECRET_SCAN_ROOT=~/.cache/l1v2-secscan.3FtQhx/l1v2 nice -n 15 ../base-scan --history
+SECRET_SCAN finding rule=aws-access-key location=tools/nav-reserve-proof/schwab-tee/tests/test_nav_reading_entrypoint.py:36
+SECRET_SCAN finding rule=aws-access-key location=tools/nav-reserve-proof/schwab-tee/tests/test_yolo_nitro_entrypoint.py:34
+public secret scan FAILED mode=history findings=2
+# exit=1
+# --- compile and lint (PR head)
+$ [offline] python3 -c import\ sys\;\ \[compile\(open\(f\,\ \"rb\"\).read\(\)\,\ f\,\ \"exec\"\)\ for\ f\ in\ sys.argv\[1:\]\] scripts/public-secret-scan scripts/test-public-secret-scan
+# exit=0
+$ ruff --version
+ruff 0.17.1
+# exit=0
+$ [offline] ruff check --isolated --no-cache --select E4\,E7\,E9\,F scripts/public-secret-scan scripts/test-public-secret-scan
+All checks passed!
+# exit=0
+# HEAD after runs 128c4a2f478bd24a44f157b82c2c267700653232 tree clean: yes
+# done 2026-11-30T03:16:27Z
