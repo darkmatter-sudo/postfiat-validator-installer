@@ -8,7 +8,7 @@
 |---|---|
 | 01-fresh-clone.log | anonymous fresh clone of the PR branch + every upstream branch, recorded by `fresh-clone.sh`, unedited (2026-11-30 03:03:16Z-03:16:27Z UTC) |
 | 02-inspect-hits.log | hits of the new names WITHOUT the new allowlist entries, recorded by `inspect-hits.sh`, unedited (2026-11-30 03:03:16Z-03:10:39Z UTC) |
-| fresh-clone.sh, inspect-hits.sh | the recorders (committed in 697f889921e2b8f9eebf15785084a7fb9162022c at 03:03:06Z, before both runs) |
+| fresh-clone.sh, inspect-hits.sh | the recorders, unchanged since their commits before both runs: fresh-clone.sh in cb9fa1dd5ff6a804a6f0975306000d703d151d82 (02:43:11Z), inspect-hits.sh in 697f889921e2b8f9eebf15785084a7fb9162022c (03:03:06Z) |
 
 Everything after 01 L75 ran with networking disabled (`unshare -rn`, shown as `[offline]`; L76-L84 is the connection
 attempt failing). `~/.cache/l1v2-secscan.*` is the recorder's own `mktemp` scratch dir (fresh-clone.sh L16), home
@@ -51,5 +51,7 @@ Pre-existing, not caused by this PR (neither touches the two scanner files):
 - `rust-supply-chain` fails on RUSTSEC-2026-0620 (curve25519-dalek 4.1.3 in the unchanged `Cargo.lock`); the same job
   fails on open PRs #341 and #342. It passed on main on 2026-11-29 01:24Z, before that advisory.
 
-All other completed jobs pass, including `public-tree-hygiene` (which runs the scanner). The submission states the
-final job list.
+Final (all 16 check runs completed 2026-11-30 ~04:02Z): 13 success, 2 failure (the two above), 1 skipped
+(`official-mainnet-fork`). Success: build, check, evm-contracts, open-reserve-proof-kit, public-tree-hygiene (runs the
+scanner), python-sdk, release-node, test, test-node-orchard, test-pq, test-pq-local-chain, test-workspace,
+wallet-and-proxy.
