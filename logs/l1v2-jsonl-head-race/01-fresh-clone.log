@@ -1,0 +1,439 @@
+# l1v2-jsonl-head-race fresh public clone 2026-11-30T06:39:24Z
+$ git clone -q --branch jsonl-head-race-333 https://github.com/darkmatter-sudo/postfiatl1v2.git l1v2
+# exit=0
+$ git remote add upstream https://github.com/postfiatorg/postfiatl1v2.git
+# exit=0
+$ git fetch -q upstream main
+# exit=0
+# HEAD=70508152510c9ee7b51fbe9602bb054f0c37ef7e expected=70508152510c9ee7b51fbe9602bb054f0c37ef7e match=yes
+$ git merge-base --is-ancestor f6fd31608933bd58c95a4b2d659e0c48d71531ca HEAD
+# exit=0
+$ git log --format=%H\ parent=%P\ %ad\ %s --date=iso f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+70508152510c9ee7b51fbe9602bb054f0c37ef7e parent=f6fd31608933bd58c95a4b2d659e0c48d71531ca 2026-11-30 05:30:08 +0000 storage: re-read a JSONL log under its lock when the head disagrees (#333)
+# exit=0
+$ git diff --name-status f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+M	crates/storage/src/lib.rs
+# exit=0
+$ git diff --numstat f6fd31608933bd58c95a4b2d659e0c48d71531ca..HEAD
+387	21	crates/storage/src/lib.rs
+# exit=0
+# hunks base..head (zero context)
+@@ -7 +7 @@ use std::sync::Arc;
+@@ -67,0 +68,3 @@ const JSONL_LOCK_SUFFIX: &str = ".mutation.lock";
+@@ -1065,0 +1069,7 @@ impl NodeStore {
+@@ -1069,0 +1080,78 @@ impl NodeStore {
+@@ -1130,7 +1218,4 @@ impl NodeStore {
+@@ -1878,2 +1963 @@ impl NodeStore {
+@@ -1897,7 +1981,4 @@ impl NodeStore {
+@@ -1923,2 +2004 @@ impl NodeStore {
+@@ -1960,2 +2040 @@ impl NodeStore {
+@@ -2257,0 +2337,24 @@ pub struct StorageMutationLock {
+@@ -2569,0 +2673 @@ mod tests {
+@@ -3699,0 +3804,262 @@ mod tests {
+# mod tests line: base=2563 head=2666
+# reason-code occurrences in production code (above mod tests), base vs head
+#   'storage_legacy_jsonl_head_rollback' base=3 head=3
+#   'storage_legacy_jsonl_head_busy' base=0 head=1
+#   'unauthenticated partial JSONL suffix' base=1 head=1
+#   'unauthenticated trailing bytes' base=1 head=1
+# deleted lines inside mod tests base..head: 0
+# --- container constraints (same runner flags as every cargo step below)
+$ [container ., target l1v2-target-333-green] bash -c echo\ memory.max=\$\(cat\ /sys/fs/cgroup/memory.max\)\ memory.swap.max=\$\(cat\ /sys/fs/cgroup/memory.swap.max\)\ cpu.max=\"\$\(cat\ /sys/fs/cgroup/cpu.max\)\"\;\ echo\ net_ifaces=\$\(ls\ /sys/class/net\)\;\ echo\ uid=\$\(id\ -u\)\;\ \(exec\ 3\<\>/dev/tcp/github.com/443\)\ 2\>\&1\ \|\ head\ -1\ \|\|\ true
+memory.max=4294967296 memory.swap.max=0 cpu.max=200000 100000
+net_ifaces=lo
+uid=1001
+bash: line 1: github.com: Temporary failure in name resolution
+# exit=0
+$ [container ., target l1v2-target-333-green] rustc --version
+rustc 1.95.0 (59807616e 2026-04-14)
+# exit=0
+$ [container ., target l1v2-target-333-green] cargo --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+# --- RED tree: base f6fd31608933bd58c95a4b2d659e0c48d71531ca + only the test-module hunks (old start >= base 'mod tests {' line)
+$ git worktree add -q --detach ../red f6fd31608933bd58c95a4b2d659e0c48d71531ca
+# exit=0
+$ git -C ../red diff --numstat
+263	0	crates/storage/src/lib.rs
+# exit=0
+$ git -C ../red diff --stat
+ crates/storage/src/lib.rs | 263 ++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 263 insertions(+)
+# exit=0
+# RED diff hunks (zero context):
+@@ -2569,0 +2570 @@ mod tests {
+@@ -3699,0 +3701,262 @@ mod tests {
+# RED diff deletes 0 lines: yes
+# RED non-test part == base: yes
+# RED test module == PR head test module: yes
+# RED added lines == PR added lines inside mod tests: yes
+# RED tree sha256 crates/storage/src/lib.rs: 8b6dd877c1c3918d51e11e66d6f90c6add41d9276652237386c60cd9a3111a1e
+$ [container ../red, target l1v2-target-333-red] cargo test --offline --locked -p postfiat-storage --lib jsonl_ -- --nocapture --test-threads 4
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+    Finished `test` profile [unoptimized] target(s) in 1m 49s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_storage-2ec211447e3b8d81)
+
+running 20 tests
+test tests::bounded_jsonl_work_is_constant_through_height_5000 ... ignored, manual height-scaling evidence; builds authenticated JSONL fixtures through height 5000
+test tests::deleted_jsonl_head_is_rejected_when_log_remains ... ok
+test tests::deleted_jsonl_log_is_rejected_when_authenticated_head_remains ... ok
+test tests::complete_jsonl_crash_suffix_is_verified_once_and_checkpointed ... ok
+test tests::deleted_jsonl_tail_is_rejected_by_authenticated_head ... ok
+test tests::jsonl_checkpoint_cannot_be_substituted_between_log_kinds ... ok
+test tests::jsonl_crash_state_read_still_reports_rollback ... ok
+test tests::jsonl_read_keeps_the_rollback_error_without_a_usable_lock_file ... ok
+
+thread 'tests::jsonl_read_returns_head_busy_when_the_lock_outlives_the_timeout' (820) panicked at crates/storage/src/lib.rs:3830:9:
+assertion `left == right` failed: storage_legacy_jsonl_head_rollback: JSONL head `/tmp/postfiat-storage-jsonl-head-busy-test-1796020907753927224/receipts.append.jsonl.head` does not match the authenticated log tail; possible rollback
+  left: InvalidData
+ right: WouldBlock
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test tests::jsonl_read_returns_head_busy_when_the_lock_outlives_the_timeout ... FAILED
+
+thread 'tests::jsonl_read_during_append_waits_for_the_head_then_succeeds' (818) panicked at crates/storage/src/lib.rs:3759:14:
+a read racing an append must return the appended records: Custom { kind: InvalidData, error: "storage_legacy_jsonl_head_rollback: JSONL head `/tmp/postfiat-storage-jsonl-mid-append-test-1796020907709638322/receipts.append.jsonl.head` does not match the authenticated log tail; possible rollback" }
+test tests::jsonl_read_during_append_waits_for_the_head_then_succeeds ... FAILED
+warning: receipt append `/tmp/postfiat-storage-legacy-jsonl-test-1796020908084093238/receipts.append.jsonl` contains 1 untagged legacy record(s); re-writing with keyed MAC chain
+test tests::legacy_jsonl_log_loads_and_upgrades ... ok
+test tests::oversized_jsonl_append_fails_without_mutation ... ok
+test tests::read_only_jsonl_tail_recovery_refuses_without_truncating ... ok
+test tests::jsonl_stale_head_still_reports_rollback_after_the_locked_reread ... ok
+test tests::tampered_jsonl_record_is_rejected ... ok
+test tests::truncated_jsonl_chain_is_rejected ... ok
+test tests::v1_jsonl_head_is_scanned_once_then_upgraded_to_bounded_v2 ... ok
+test transactional::tests::canonical_jsonl_export_rejects_missing_corrupted_and_substituted_files_without_database_mutation ... ok
+test tests::bounded_jsonl_append_does_not_verify_the_accepted_prefix ... ok
+jsonl stress: 2000 appends, 212 concurrent reads, 180 failed, 0 busy, 0 busy retries succeeded
+
+thread 'tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy' (822) panicked at crates/storage/src/lib.rs:3953:9:
+180 of 212 reads failed; first: storage_legacy_jsonl_head_rollback: JSONL head `/tmp/postfiat-storage-jsonl-stress-test-1796020907811492772/receipts.append.jsonl.head` does not match the authenticated log tail; possible rollback
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy ... FAILED
+
+failures:
+
+failures:
+    tests::jsonl_read_during_append_waits_for_the_head_then_succeeds
+    tests::jsonl_read_returns_head_busy_when_the_lock_outlives_the_timeout
+    tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy
+
+test result: FAILED. 16 passed; 3 failed; 1 ignored; 0 measured; 101 filtered out; finished in 40.71s
+
+error: test failed, to rerun pass `-p postfiat-storage --lib`
+# exit=101
+# --- GREEN: PR head, jsonl_ tests x3
+# green repeat 1
+$ [container ., target l1v2-target-333-green] cargo test --offline --locked -p postfiat-storage --lib jsonl_ -- --nocapture --test-threads 4
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+    Finished `test` profile [unoptimized] target(s) in 1m 45s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_storage-2ec211447e3b8d81)
+
+running 20 tests
+test tests::bounded_jsonl_work_is_constant_through_height_5000 ... ignored, manual height-scaling evidence; builds authenticated JSONL fixtures through height 5000
+test tests::deleted_jsonl_log_is_rejected_when_authenticated_head_remains ... ok
+test tests::deleted_jsonl_head_is_rejected_when_log_remains ... ok
+test tests::complete_jsonl_crash_suffix_is_verified_once_and_checkpointed ... ok
+test tests::jsonl_checkpoint_cannot_be_substituted_between_log_kinds ... ok
+test tests::deleted_jsonl_tail_is_rejected_by_authenticated_head ... ok
+test tests::jsonl_crash_state_read_still_reports_rollback ... ok
+test tests::jsonl_read_keeps_the_rollback_error_without_a_usable_lock_file ... ok
+test tests::jsonl_read_during_append_waits_for_the_head_then_succeeds ... ok
+test tests::jsonl_stale_head_still_reports_rollback_after_the_locked_reread ... ok
+warning: receipt append `/tmp/postfiat-storage-legacy-jsonl-test-1796021056011483807/receipts.append.jsonl` contains 1 untagged legacy record(s); re-writing with keyed MAC chain
+test tests::legacy_jsonl_log_loads_and_upgrades ... ok
+test tests::oversized_jsonl_append_fails_without_mutation ... ok
+test tests::read_only_jsonl_tail_recovery_refuses_without_truncating ... ok
+test tests::tampered_jsonl_record_is_rejected ... ok
+test tests::truncated_jsonl_chain_is_rejected ... ok
+test tests::v1_jsonl_head_is_scanned_once_then_upgraded_to_bounded_v2 ... ok
+test transactional::tests::canonical_jsonl_export_rejects_missing_corrupted_and_substituted_files_without_database_mutation ... ok
+test tests::jsonl_read_returns_head_busy_when_the_lock_outlives_the_timeout ... ok
+test tests::bounded_jsonl_append_does_not_verify_the_accepted_prefix ... ok
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy has been running for over 60 seconds
+jsonl stress: 2000 appends, 102 concurrent reads, 0 failed, 0 busy, 0 busy retries succeeded
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy ... ok
+
+test result: ok. 19 passed; 0 failed; 1 ignored; 0 measured; 101 filtered out; finished in 75.09s
+
+# exit=0
+# green repeat 2
+$ [container ., target l1v2-target-333-green] cargo test --offline --locked -p postfiat-storage --lib jsonl_ -- --nocapture --test-threads 4
+    Finished `test` profile [unoptimized] target(s) in 0.86s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_storage-2ec211447e3b8d81)
+
+running 20 tests
+test tests::bounded_jsonl_work_is_constant_through_height_5000 ... ignored, manual height-scaling evidence; builds authenticated JSONL fixtures through height 5000
+test tests::deleted_jsonl_log_is_rejected_when_authenticated_head_remains ... ok
+test tests::deleted_jsonl_head_is_rejected_when_log_remains ... ok
+test tests::complete_jsonl_crash_suffix_is_verified_once_and_checkpointed ... ok
+test tests::deleted_jsonl_tail_is_rejected_by_authenticated_head ... ok
+test tests::jsonl_checkpoint_cannot_be_substituted_between_log_kinds ... ok
+test tests::jsonl_crash_state_read_still_reports_rollback ... ok
+test tests::jsonl_read_keeps_the_rollback_error_without_a_usable_lock_file ... ok
+test tests::jsonl_read_during_append_waits_for_the_head_then_succeeds ... ok
+test tests::jsonl_stale_head_still_reports_rollback_after_the_locked_reread ... ok
+warning: receipt append `/tmp/postfiat-storage-legacy-jsonl-test-1796021133156435936/receipts.append.jsonl` contains 1 untagged legacy record(s); re-writing with keyed MAC chain
+test tests::legacy_jsonl_log_loads_and_upgrades ... ok
+test tests::oversized_jsonl_append_fails_without_mutation ... ok
+test tests::read_only_jsonl_tail_recovery_refuses_without_truncating ... ok
+test tests::tampered_jsonl_record_is_rejected ... ok
+test tests::truncated_jsonl_chain_is_rejected ... ok
+test tests::v1_jsonl_head_is_scanned_once_then_upgraded_to_bounded_v2 ... ok
+test transactional::tests::canonical_jsonl_export_rejects_missing_corrupted_and_substituted_files_without_database_mutation ... ok
+test tests::bounded_jsonl_append_does_not_verify_the_accepted_prefix ... ok
+test tests::jsonl_read_returns_head_busy_when_the_lock_outlives_the_timeout ... ok
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy has been running for over 60 seconds
+jsonl stress: 2000 appends, 118 concurrent reads, 0 failed, 0 busy, 0 busy retries succeeded
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy ... ok
+
+test result: ok. 19 passed; 0 failed; 1 ignored; 0 measured; 101 filtered out; finished in 91.95s
+
+# exit=0
+# green repeat 3
+$ [container ., target l1v2-target-333-green] cargo test --offline --locked -p postfiat-storage --lib jsonl_ -- --nocapture --test-threads 4
+    Finished `test` profile [unoptimized] target(s) in 0.45s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_storage-2ec211447e3b8d81)
+
+running 20 tests
+test tests::bounded_jsonl_work_is_constant_through_height_5000 ... ignored, manual height-scaling evidence; builds authenticated JSONL fixtures through height 5000
+test tests::deleted_jsonl_head_is_rejected_when_log_remains ... ok
+test tests::deleted_jsonl_log_is_rejected_when_authenticated_head_remains ... ok
+test tests::complete_jsonl_crash_suffix_is_verified_once_and_checkpointed ... ok
+test tests::deleted_jsonl_tail_is_rejected_by_authenticated_head ... ok
+test tests::jsonl_checkpoint_cannot_be_substituted_between_log_kinds ... ok
+test tests::jsonl_crash_state_read_still_reports_rollback ... ok
+test tests::jsonl_read_keeps_the_rollback_error_without_a_usable_lock_file ... ok
+test tests::jsonl_read_during_append_waits_for_the_head_then_succeeds ... ok
+test tests::jsonl_stale_head_still_reports_rollback_after_the_locked_reread ... ok
+warning: receipt append `/tmp/postfiat-storage-legacy-jsonl-test-1796021226459235970/receipts.append.jsonl` contains 1 untagged legacy record(s); re-writing with keyed MAC chain
+test tests::legacy_jsonl_log_loads_and_upgrades ... ok
+test tests::oversized_jsonl_append_fails_without_mutation ... ok
+test tests::read_only_jsonl_tail_recovery_refuses_without_truncating ... ok
+test tests::tampered_jsonl_record_is_rejected ... ok
+test tests::truncated_jsonl_chain_is_rejected ... ok
+test tests::v1_jsonl_head_is_scanned_once_then_upgraded_to_bounded_v2 ... ok
+test transactional::tests::canonical_jsonl_export_rejects_missing_corrupted_and_substituted_files_without_database_mutation ... ok
+test tests::bounded_jsonl_append_does_not_verify_the_accepted_prefix ... ok
+test tests::jsonl_read_returns_head_busy_when_the_lock_outlives_the_timeout ... ok
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy has been running for over 60 seconds
+jsonl stress: 2000 appends, 109 concurrent reads, 0 failed, 0 busy, 0 busy retries succeeded
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy ... ok
+
+test result: ok. 19 passed; 0 failed; 1 ignored; 0 measured; 101 filtered out; finished in 62.53s
+
+# exit=0
+# --- full postfiat-storage suite at PR head (all targets incl. doc-tests)
+$ [container ., target l1v2-target-333-green] cargo test --offline --locked -p postfiat-storage
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+    Finished `test` profile [unoptimized] target(s) in 23.86s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_storage-2ec211447e3b8d81)
+
+running 121 tests
+test block_log_bound_tests::only_the_block_log_may_grow_past_the_state_file_bound ... ok
+test backend_mode::tests::missing_mode_defaults_to_transactional_and_records_are_authenticated ... ok
+test fastswap_store::legacy_migration::tests::migration_converts_legacy_store_so_normal_open_verifies_every_record ... ok
+test fastswap_store::legacy_migration::tests::migration_converts_a_legacy_checksum_snapshot_so_normal_open_verifies ... ok
+test fastswap_store::legacy_migration::tests::migration_dry_run_reports_without_writing ... ok
+test fastswap_store::legacy_migration::tests::migration_creates_a_missing_key_with_owner_only_mode ... ok
+test fastswap_store::legacy_migration::tests::migration_refuses_before_writing_when_the_backup_fails ... ok
+test fastswap_store::legacy_migration::tests::migration_refuses_while_the_store_lock_is_held ... ok
+test fastswap_store::legacy_migration::tests::migration_refuses_truncated_or_corrupt_records_and_leaves_the_original ... ok
+test fastswap_store::tests::anchored_checkpoint_burn_is_atomic_idempotent_and_replays ... ok
+test fastswap_store::tests::checkpoint_snapshot_survives_old_wal_prefix_and_preserves_sequence ... ok
+test fastswap_store::tests::cross_process_lock_fails_closed ... ok
+test fastswap_store::tests::injected_crash_after_sync_replays_complete_new_state ... ok
+test fastswap_store::tests::injected_storage_failure_before_append_leaves_complete_old_state ... ok
+test fastswap_store::legacy_migration::tests::migration_restores_original_bytes_and_removes_new_key_when_verification_fails ... ok
+test fastswap_store::tests::legacy_wal_loads_and_upgrades ... ok
+test fastswap_store::tests::nonempty_fastlane_base_state_uses_canonical_vector_file ... ok
+test fastswap_store::tests::legacy_snapshot_loads_and_upgrades ... ok
+test fastswap_store::tests::oversized_sparse_wal_is_rejected_before_allocation ... ok
+test fastswap_store::tests::reservation_is_synced_and_replays_exactly ... ok
+test fastswap_store::tests::stale_pid_file_does_not_block_restart ... ok
+test fastswap_store::tests::signed_vote_artifacts_survive_restart_and_replace_idempotently ... ok
+test fastswap_store::tests::store_drop_releases_a_descriptor_inherited_by_a_child ... ok
+test fastswap_store::tests::tampered_wal_mac_is_rejected_not_upgraded ... ok
+test fastswap_store::tests::tampered_snapshot_mac_is_rejected ... ok
+test fastswap_store::tests::torn_final_record_is_ignored_but_checksum_corruption_is_fatal ... ok
+test integrity::tests::hex_roundtrips ... ok
+test integrity::tests::hmac_is_key_sensitive_and_domain_sensitive ... ok
+test integrity::tests::hmac_matches_python_sha3_384_vector ... ok
+test integrity::tests::key_is_created_then_reloaded ... ok
+test integrity::tests::world_readable_key_is_rejected ... ok
+test fastswap_store::tests::torn_wal_suffix_property_truncates_before_the_next_durable_append ... ok
+test ordered_history::tests::index_publication_retains_previous_generation_until_summary_is_durable ... ok
+test ordered_history::tests::indexed_work_is_bounded_through_height_5000 ... ignored, manual height-scaling evidence; creates 6,650 authenticated index slots
+test ordered_history::tests::append_is_idempotent_and_advances_once ... ok
+test ordered_history::tests::missing_occupied_slot_fails_closed ... ok
+test ordered_history::tests::stale_context_rejects_then_explicit_bind_recovers ... ok
+test pq_archive::tests::prune_pq_bodies_reclaims_verified_proof_blobs_and_preserves_kept_ids ... ok
+test tests::atomic_write_checked_removes_temp_and_preserves_target_on_check_failure ... ok
+test tests::atomic_write_does_not_use_predictable_pid_temp_path ... ok
+test tests::batch_archive_append_log_is_visible_and_full_write_compacts_it ... ok
+test tests::block_append_log_is_visible_and_full_write_compacts_it ... ok
+test tests::block_append_repairs_trailing_partial_line_before_appending ... ok
+test tests::bounded_jsonl_append_does_not_verify_the_accepted_prefix ... ok
+test tests::bounded_jsonl_work_is_constant_through_height_5000 ... ignored, manual height-scaling evidence; builds authenticated JSONL fixtures through height 5000
+test tests::chain_tip_round_trips ... ok
+test tests::complete_jsonl_crash_suffix_is_verified_once_and_checkpointed ... ok
+test tests::concurrent_mempool_appends_do_not_lose_successful_writes ... ok
+test tests::conflicting_appended_block_fails_closed ... ok
+test tests::deleted_jsonl_head_is_rejected_when_log_remains ... ok
+test tests::deleted_jsonl_log_is_rejected_when_authenticated_head_remains ... ok
+test tests::deleted_jsonl_tail_is_rejected_by_authenticated_head ... ok
+test tests::filesystem_capacity_reports_checked_available_bytes ... ok
+test tests::init_and_read_back ... ok
+test tests::jsonl_checkpoint_cannot_be_substituted_between_log_kinds ... ok
+test tests::jsonl_crash_state_read_still_reports_rollback ... ok
+test tests::jsonl_read_during_append_waits_for_the_head_then_succeeds ... ok
+test tests::jsonl_read_keeps_the_rollback_error_without_a_usable_lock_file ... ok
+test tests::jsonl_read_returns_head_busy_when_the_lock_outlives_the_timeout ... ok
+test ordered_history::tests::rebuild_is_deterministic_and_membership_is_exact has been running for over 60 seconds
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy has been running for over 60 seconds
+test tests::jsonl_reads_concurrent_with_2000_appends_are_consistent_or_busy ... ok
+test tests::jsonl_stale_head_still_reports_rollback_after_the_locked_reread ... ok
+test tests::legacy_comparison_mode_rescans_the_accepted_prefix_on_every_append ... ok
+test tests::legacy_jsonl_log_loads_and_upgrades ... ok
+test tests::legacy_state_file_loads_and_upgrades ... ok
+test tests::ordered_batch_append_log_is_idempotent_and_compacts ... ok
+test tests::ordered_commit_lock_serializes_independent_store_handles ... ok
+test tests::oversized_jsonl_append_fails_without_mutation ... ok
+test tests::oversized_state_file_fails_before_allocation ... ok
+test tests::read_only_jsonl_tail_recovery_refuses_without_truncating ... ok
+test tests::receipt_append_log_allows_rejected_operation_to_reach_terminal_acceptance ... ok
+test tests::receipt_append_log_is_idempotent_and_conflicts_fail_closed ... ok
+test tests::state_file_size_property_rejects_overflow_and_counts_the_trailer ... ok
+test tests::state_value_size_check_includes_the_integrity_trailer ... ok
+test tests::tampered_jsonl_record_is_rejected ... ok
+test tests::tampered_state_file_is_rejected ... ok
+test tests::truncated_jsonl_chain_is_rejected ... ok
+test tests::v1_jsonl_head_is_scanned_once_then_upgraded_to_bounded_v2 ... ok
+test transactional::lease::tests::held_store_reuses_its_validated_pointer_binding_until_it_closes ... ok
+test transactional::lease::tests::rpc_reader_opens_the_database_between_two_operations ... ok
+test transactional::tests::atomic_commit_preserves_literal_receipts_and_is_idempotent ... ok
+test transactional::tests::authenticated_stale_metadata_tip_count_and_accumulator_fail_without_marker ... ok
+test transactional::tests::authenticated_values_reject_cross_table_and_cross_key_substitution ... ok
+test transactional::tests::big_endian_height_and_ordinal_keys_preserve_numeric_order ... ok
+test transactional::tests::block_window_equals_the_filtered_full_history ... ok
+test transactional::tests::canonical_jsonl_export_rejects_missing_corrupted_and_substituted_files_without_database_mutation ... ok
+test transactional::tests::corrupted_transactional_data_pages_reject_without_logical_state ... ok
+test transactional::tests::dropped_transaction_at_every_logical_write_cut_exposes_only_old_tip ... ok
+test transactional::tests::dropped_write_transaction_exposes_only_the_old_tip_after_reopen ... ok
+test transactional::tests::durable_commit_survives_close_and_restart ... ok
+test transactional::tests::fastpay_order_backfill_is_once_only_and_atomic ... ok
+test transactional::tests::fastpay_order_backfill_recovers_after_an_older_writer_advances_the_tip ... ok
+test transactional::tests::finalized_commit_indexes_fastpay_anchor_for_point_lookup ... ok
+test transactional::tests::generation_pointer_is_bound_to_the_verified_database_manifest ... ok
+test transactional::tests::inactive_shared_store_release_closes_redb_cleanly ... ok
+test transactional::tests::initialize_reopen_and_domain_binding ... ok
+test transactional::tests::injected_disk_permission_write_and_sync_failures_preserve_the_old_tip ... ok
+test transactional::tests::logical_scan_rejects_authenticated_conflicting_ordered_index ... ok
+test transactional::tests::logical_scan_rejects_deleted_hash_index_without_blessing_metadata ... ok
+test transactional::tests::logical_scan_rejects_forged_receipt_archive_and_state_values ... ok
+test transactional::tests::logical_scan_rejects_padded_reordered_duplicated_omitted_and_modified_history ... ok
+test transactional::tests::maintenance_cannot_initialize_an_empty_or_wrong_directory ... ok
+test transactional::tests::maintenance_verifies_only_the_selected_generation_and_preserves_its_binding ... ok
+test transactional::tests::missing_substituted_and_one_sided_indexes_fail_without_mutation ... ok
+test transactional::tests::missing_transactional_data_page_rejects_without_logical_state ... ok
+test transactional::tests::pq_archive_measures_and_recovers_authorized_records_at_the_wire_ceiling ... ok
+test transactional::tests::read_snapshot_remains_bound_to_one_finalized_tip_across_commit ... ok
+test transactional::tests::receipts_for_tx_id_equal_the_filtered_full_scan ... ok
+test transactional::tests::rejected_parent_or_commitment_leaves_genesis_tip ... ok
+test transactional::tests::rejected_receipt_retry_preserves_both_literal_occurrences ... ok
+test transactional::tests::retained_checkpoint_initialization_preserves_prefix_and_suffix_relations ... ok
+test transactional::tests::retained_history_prune_is_atomic_and_keeps_ordered_commitment ... ok
+test transactional::tests::retained_history_prune_rebuilds_fastpay_anchors_from_retained_suffix ... ok
+test transactional::tests::shared_store_registry_keeps_one_redb_owner_across_concurrent_reopens ... ok
+test transactional::tests::store_written_without_fastpay_order_rows_is_backfilled_at_open ... ok
+test transactional::tests::substituted_transactional_data_page_rejects_without_logical_state ... ok
+test transactional::tests::writer_lease_acquires_after_holder_releases ... ok
+test transactional::tests::writer_lease_contention_error_is_detected ... ok
+test transactional::tests::writer_lease_fails_closed_when_database_is_held ... ok
+test transactional::tests::writer_lease_is_shared_by_concurrent_callers_in_one_process ... ok
+test transactional::tests::writer_lease_releases_database_when_idle ... ok
+test ordered_history::tests::rebuild_is_deterministic_and_membership_is_exact ... ok
+
+test result: ok. 119 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 147.54s
+
+     Running unittests src/bin/postfiat-storage-verify.rs (/target/debug/deps/postfiat_storage_verify-77de5bc4d66f7bc7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/transactional_crash_fixture.rs (/target/debug/deps/transactional_crash_fixture-8dfed27a9abf4d3c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/transactional_process_crash.rs (/target/debug/deps/transactional_process_crash-73f50fbbd364c0ca)
+
+running 1 test
+test sigkill_before_during_and_after_commit_recovers_one_complete_tip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+
+   Doc-tests postfiat_storage
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# exit=0
+# --- quality gates at PR head
+$ [container ., target l1v2-target-333-green] cargo fmt -p postfiat-storage --check
+# exit=0
+$ [container ., target l1v2-target-333-green] cargo clippy --offline --locked -p postfiat-storage --all-targets -- -D warnings
+    Checking typenum v1.20.1
+    Checking cfg-if v1.0.5
+    Checking libc v0.2.191
+    Checking generic-array v0.14.7
+    Checking hybrid-array v0.4.15
+    Checking block-buffer v0.10.4
+    Checking crypto-common v0.1.7
+    Checking crypto-common v0.2.2
+    Checking digest v0.10.7
+    Checking block-buffer v0.12.1
+    Checking getrandom v0.2.17
+    Checking serde_core v1.0.229
+    Checking bytemuck v1.25.2
+    Checking cpufeatures v0.2.17
+    Checking keccak v0.1.6
+    Checking const-oid v0.10.3
+    Checking digest v0.11.3
+    Checking sha3 v0.10.9
+    Checking sha2 v0.10.9
+    Checking safe_arch v0.7.4
+    Checking zeroize v1.9.2
+    Checking rand_core v0.6.4
+    Checking keccak v0.2.2
+    Checking rand_core v0.9.5
+    Checking rand_xoshiro v0.7.0
+    Checking serde v1.0.229
+    Checking sha3 v0.11.0
+    Checking fips204 v0.4.6 (/src/third_party/fips204)
+    Checking wide v0.7.33
+    Checking zmij v1.0.23
+    Checking imbl-sized-chunks v0.2.0
+    Checking memchr v2.8.3
+    Checking archery v1.2.3
+    Checking equivalent v1.0.3
+    Checking itoa v1.0.19
+    Checking half v1.8.3
+    Checking serde_json v1.0.154
+    Checking serde_cbor v0.11.2
+    Checking imbl v7.0.2
+    Checking postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+    Checking solana-epoch-schedule v3.4.0
+    Checking base64 v0.22.1
+    Checking redb v4.2.0
+    Checking postfiat-types v0.1.0 (/src/crates/types)
+    Checking postfiat-storage v0.1.0 (/src/crates/storage)
+    Finished `dev` profile [unoptimized] target(s) in 1m 11s
+# exit=0
+# HEAD after runs 70508152510c9ee7b51fbe9602bb054f0c37ef7e tree clean: yes
+# done 2026-11-30T06:52:19Z
