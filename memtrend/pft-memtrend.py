@@ -45,7 +45,7 @@ Usage:
   pft-memtrend.py report [--prom URL | --history DIR [--at EPOCH]]     two-container Markdown report
   pft-memtrend.py backtest --history DIR [--start EPOCH] [--end EPOCH] [--json]
       replay the old PFTMemoryGrowthToLimit rule and the new rules over a saved query_range export
-      (files KEY-START.json, KEY in anon|current|max|up|uptime|alerts) and print firing counts and durations
+      (files KEY-START.json or .json.gz, KEY in anon|current|max|up|uptime|alerts) and print firing counts and durations
   pft-memtrend.py version
   Only loopback Prometheus URLs are accepted (127.0.0.1, ::1, localhost). Exit codes: 0 ok, 1 query failed,
   2 usage, 3 bad history directory.
@@ -54,6 +54,7 @@ Usage:
 import argparse
 import bisect
 import glob
+import gzip
 import json
 import math
 import os
@@ -479,11 +480,11 @@ def load_history(d):
     if not os.path.isdir(d):
         raise SystemExit(3)
     h = {k: {} for k in KEYS}
-    for f in sorted(glob.glob(os.path.join(d, "*.json"))):
-        m = re.fullmatch(r"([a-z]+)-(\d+)\.json", os.path.basename(f))
+    for f in sorted(glob.glob(os.path.join(d, "*.json")) + glob.glob(os.path.join(d, "*.json.gz"))):
+        m = re.fullmatch(r"([a-z]+)-(\d+)\.json(\.gz)?", os.path.basename(f))
         if not m or m.group(1) not in KEYS:
             continue
-        with open(f) as fh:
+        with gzip.open(f, "rt") if m.group(3) else open(f) as fh:
             doc = json.load(fh)
         if doc.get("status") != "success":
             print(f"pft-memtrend: {f}: status {doc.get('status')}", file=sys.stderr)

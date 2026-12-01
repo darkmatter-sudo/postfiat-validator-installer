@@ -380,6 +380,17 @@ def test_history_errors_exit_3(tmp_path):
     assert e.value.code == 3
 
 
+def test_history_loads_gzip_export_same_as_plain_json(tmp_path):
+    import gzip
+
+    src = os.path.join(FIX, "oldrule-1120")
+    for f in os.listdir(src):
+        with open(os.path.join(src, f), "rb") as fh:
+            (tmp_path / (f + ".gz")).write_bytes(gzip.compress(fh.read(), mtime=0))
+    (tmp_path / "notes-1.json.gz").write_bytes(gzip.compress(b"{}"))  # unknown key: ignored
+    assert mt.load_history(str(tmp_path)) == mt.load_history(src)
+
+
 def test_cli_isolated_mode_version_and_offline_backtest():
     r = subprocess.run(
         [sys.executable, "-I", TOOL, "version"], check=False, capture_output=True, text=True, stdin=subprocess.DEVNULL

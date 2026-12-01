@@ -7,10 +7,13 @@ by job="postfiat", instance="node:9877". Values and timestamps are unchanged (re
                  (validator restarts 11-24 10:00..16:10Z, sentry 08:25..16:07Z)
   oldrule-1120/  validator anon, current, max, up, uptime (60 s) + ALERTS, 2026-11-20T06:00Z..20:00Z
                  (PFTMemoryGrowthToLimit fired 09:44Z and 18:44Z on memory.current)
-Usage: make_fixtures.py EXPORT_DIR OUT_DIR
+With DATA_DIR, also writes the whole export (anon, current, max, up, uptime, alerts; both containers, 60 s) as one
+gzip file per key (KEY-START.json.gz, gzip mtime 0 so reruns are byte-identical) for the offline backtest.
+Usage: make_fixtures.py EXPORT_DIR OUT_DIR [DATA_DIR]
 """
 
 import glob
+import gzip
 import json
 import os
 import sys
@@ -18,7 +21,7 @@ import sys
 KEEP = ("__name__", "container", "item", "alertname", "alertstate")
 
 
-def cut(src, out, keys, a, b, containers, step):
+def cut(src, out, keys, a, b, containers, step, gz=False):
     os.makedirs(out, exist_ok=True)
     for k in keys:
         res = {}
@@ -48,9 +51,13 @@ def cut(src, out, keys, a, b, containers, step):
                 ],
             },
         }
-        with open(os.path.join(out, f"{k}-{a}.json"), "w") as fh:
-            json.dump(doc, fh, separators=(",", ":"))
-            fh.write("\n")
+        text = json.dumps(doc, separators=(",", ":")) + "\n"
+        if gz:
+            with open(os.path.join(out, f"{k}-{a}.json.gz"), "wb") as fh:
+                fh.write(gzip.compress(text.encode(), mtime=0))
+        else:
+            with open(os.path.join(out, f"{k}-{a}.json"), "w") as fh:
+                fh.write(text)
 
 
 def main():
@@ -68,6 +75,9 @@ def main():
         ("postfiatd",),
         60,
     )
+    if len(sys.argv) > 3:
+        a, b = 1794769200, 1796094540  # 2026-11-15T19:00Z .. 2026-12-01T03:09Z (whole export)
+        cut(src, sys.argv[3], ("anon", "current", "max", "up", "uptime", "alerts"), a, b, both, 60, gz=True)
 
 
 if __name__ == "__main__":

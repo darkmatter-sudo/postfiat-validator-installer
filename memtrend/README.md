@@ -110,6 +110,15 @@ retuned to anon, and the two new rules at the timer's 15-minute cadence. Prometh
 2026-11-15T19:00Z the oldest sample; the replay starts one hour later (the old rule's 1 h range). Recorded run:
 [`logs/02-backtest.log`](logs/02-backtest.log).
 
+The export is committed, redacted, in [`data/export-20261201/`](data/export-20261201/) (one `KEY-START.json.gz` per
+key, 60 s, 2026-11-15T19:00Z..12-01T03:09Z, both containers; labels other than `__name__`, `container`, `item`,
+`alertname`, `alertstate` replaced; `SHA256SUMS`), written by `tests/make_fixtures.py EXPORT OUT DATA`. The
+backtest over it is identical to the backtest over the raw export. Reproduce offline (about a minute):
+
+```bash
+python3 -I pft-memtrend.py backtest --history data/export-20261201
+```
+
 | container | rule | firings | firing hours |
 |---|---|---:|---:|
 | postfiatd | PFTMemoryGrowthToLimit, recorded `ALERTS` | 6 | 0.75 |
