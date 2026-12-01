@@ -39,8 +39,8 @@ sudo memtrend/install.sh --uninstall  # timer, binary, units, textfile and rulec
 
 The installer runs the service once through its sandbox before it enables the timer, and adds the
 `pft-rulecheck` lines (textfile age 45 m, `require pft_memtrend.prom`) only after that first textfile exists. Only
-then is `memtrend.rules.yml` listed in `../alerts/prometheus.yml` and Prometheus reloaded, so no rule ever selects
-a series that has not been written yet. Afterwards: `pft-integrity accept`, `pft-schedaudit accept` (new timer),
+then is Prometheus reloaded with `memtrend.rules.yml` (listed in `../alerts/prometheus.yml`, which the running
+Prometheus only reads on reload), so no rule ever selects a series that has not been written yet. Afterwards: `pft-integrity accept`, `pft-schedaudit accept` (new timer),
 `pft-jobwatch inventory`. Fleet manifest rows: `memtrend` (validator).
 
 The unit is a root oneshot (the textfile directory is root-owned) with an empty capability bounding set,

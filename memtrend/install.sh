@@ -9,8 +9,8 @@
 #   sudo ./install.sh --uninstall  disables the timer, removes the binary, units and the textfile.
 # pft-rulecheck: if /etc/pft-rulecheck.conf exists, the textfile age line (45m = 3 runs) and
 # `require pft_memtrend.prom` are added once AFTER the first textfile exists (uninstall removes both).
-# Alert rules: ../alerts/memtrend.rules.yml, listed in ../alerts/prometheus.yml only after this install has
-# written the first textfile (then reload Prometheus). Afterwards: pft-integrity accept, pft-schedaudit accept
+# Alert rules: ../alerts/memtrend.rules.yml (listed in ../alerts/prometheus.yml): reload Prometheus only after this
+# install has written the first textfile. Afterwards: pft-integrity accept, pft-schedaudit accept
 # (new timer), pft-jobwatch inventory.
 # Tests (tests/test_install.py) set PFT_MT_TEST=1 + PFT_MT_DESTDIR (path prefix) and stub systemctl/journalctl.
 set -euo pipefail
@@ -46,7 +46,7 @@ if $uninstall; then
     done
   fi
   "$SYSTEMCTL" daemon-reload
-  log "pft-memtrend removed (binary, units, textfile, rulecheck lines); remove memtrend.rules.yml from prometheus.yml"
+  log "pft-memtrend removed (binary, units, textfile, rulecheck lines); unlist memtrend.rules.yml in prometheus.yml"
   exit 0
 fi
 
@@ -79,4 +79,4 @@ if [ -f "$RC_CONF" ]; then
     grep -qxF "$l" "$RC_CONF" || { echo "$l" >> "$RC_CONF"; log "added to $RC_CONF: $l"; }
   done
 fi
-log "pft-memtrend.timer enabled ($("$BIN" version)); next: list memtrend.rules.yml in ../alerts/prometheus.yml, reload"
+log "pft-memtrend.timer enabled ($("$BIN" version)); next: reload Prometheus (memtrend.rules.yml)"
