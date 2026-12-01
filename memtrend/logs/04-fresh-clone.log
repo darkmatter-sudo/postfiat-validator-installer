@@ -1,0 +1,292 @@
+memtrend fresh public clone - 2026-12-01T04:34:53Z - SHA 44f3b11b1fa5358e2e09cbedce3e80496a876e5b
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_CONFIG_GLOBAL=/dev/null git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <scratch>/pvi && git -C <scratch>/pvi checkout -q 44f3b11b1fa5358e2e09cbedce3e80496a876e5b
+  HEAD 44f3b11b1fa5358e2e09cbedce3e80496a876e5b
+
+== tests
+memtrend tests - 2026-12-01T04:34:58Z - Ubuntu 22.04.5 LTS - Python 3.10.12
+$ git log -1 --format=%H\ %cI\ %s
+  44f3b11b1fa5358e2e09cbedce3e80496a876e5b 2026-12-01T04:13:08+00:00 memtrend: list memtrend.rules.yml in alerts/prometheus.yml (loaded at the post-install reload); installer/README wording (task_f8c7)
+  (exit 0)
+$ git status --short
+  (exit 0)
+$ ruff --version
+  ruff 0.17.1
+  (exit 0)
+$ shellcheck --version
+  ShellCheck - shell script analysis tool
+  version: 0.8.0
+  license: GNU General Public License, version 3
+  website: https://www.shellcheck.net
+  (exit 0)
+$ ruff check pft-memtrend.py tests/test_memtrend.py tests/test_install.py tests/make_fixtures.py
+  All checks passed!
+  (exit 0)
+$ ruff format --check pft-memtrend.py tests/test_memtrend.py tests/test_install.py tests/make_fixtures.py
+  4 files already formatted
+  (exit 0)
+$ shellcheck install.sh
+  (exit 0)
+$ env TEST_TMPDIR=~/.cache python3 -m pytest -v -p no:cacheprovider tests
+  ============================= test session starts ==============================
+  platform linux -- Python 3.10.12, pytest-9.1.1, pluggy-1.7.0 -- /usr/bin/python3
+  rootdir: <clone>/memtrend
+  collecting ... collected 37 items
+  
+  tests/test_install.py::test_install_files_first_run_then_timer_and_rulecheck PASSED [  2%]
+  tests/test_install.py::test_rerun_is_idempotent PASSED                   [  5%]
+  tests/test_install.py::test_failed_first_run_does_not_enable_timer_or_rulecheck PASSED [  8%]
+  tests/test_install.py::test_uninstall_removes_everything_it_added PASSED [ 10%]
+  tests/test_install.py::test_unknown_argument_and_missing_textfile_dir PASSED [ 13%]
+  tests/test_memtrend.py::test_median_odd_even PASSED                      [ 16%]
+  tests/test_memtrend.py::test_theil_sen_exact_on_a_line PASSED            [ 18%]
+  tests/test_memtrend.py::test_theil_sen_ignores_cache_flush_outliers_least_squares_does_not PASSED [ 21%]
+  tests/test_memtrend.py::test_theil_sen_needs_two_times PASSED            [ 24%]
+  tests/test_memtrend.py::test_epochs_split_where_uptime_decreases PASSED  [ 27%]
+  tests/test_memtrend.py::test_epochs_stale_gauge_repeating_its_value_does_not_split PASSED [ 29%]
+  tests/test_memtrend.py::test_epochs_split_on_boot_jump_hidden_in_a_gap PASSED [ 32%]
+  tests/test_memtrend.py::test_epochs_split_on_restarts_closer_than_tol PASSED [ 35%]
+  tests/test_memtrend.py::test_epochs_skip_samples_without_uptime PASSED   [ 37%]
+  tests/test_memtrend.py::test_forecast_ok_hours_to_limit PASSED           [ 40%]
+  tests/test_memtrend.py::test_forecast_not_growing_is_inf_and_shrinking_too PASSED [ 43%]
+  tests/test_memtrend.py::test_forecast_at_or_over_limit_is_zero PASSED    [ 45%]
+  tests/test_memtrend.py::test_forecast_uses_only_the_window PASSED        [ 48%]
+  tests/test_memtrend.py::test_forecast_insufficient_after_restart_ignores_previous_epoch PASSED [ 51%]
+  tests/test_memtrend.py::test_forecast_insufficient_by_sample_count PASSED [ 54%]
+  tests/test_memtrend.py::test_forecast_stale_nolimit_error PASSED         [ 56%]
+  tests/test_memtrend.py::test_render_one_hot_and_forecast_only_when_ok PASSED [ 59%]
+  tests/test_memtrend.py::test_render_inf_and_up0 PASSED                   [ 62%]
+  tests/test_memtrend.py::test_fixture_restart_1124_current_epoch_and_warmup PASSED [ 64%]
+  tests/test_memtrend.py::test_fixture_oldrule_1120_replay_matches_recorded_alerts PASSED [ 67%]
+  tests/test_memtrend.py::test_old_rule_needs_the_50_percent_floor_and_up PASSED [ 70%]
+  tests/test_memtrend.py::test_firings_for_semantics PASSED                [ 72%]
+  tests/test_memtrend.py::test_backtest_constants_match_rule_files PASSED  [ 75%]
+  tests/test_memtrend.py::test_refuses_non_loopback_prometheus[http://<redacted-ip>:9090] PASSED [ 78%]
+  tests/test_memtrend.py::test_refuses_non_loopback_prometheus[https://127.0.0.1:9090] PASSED [ 81%]
+  tests/test_memtrend.py::test_refuses_non_loopback_prometheus[http://example.com:9090] PASSED [ 83%]
+  tests/test_memtrend.py::test_refuses_non_loopback_prometheus[http://<redacted-ip>:9090] PASSED [ 86%]
+  tests/test_memtrend.py::test_run_against_stub_prometheus_writes_ok_textfile PASSED [ 89%]
+  tests/test_memtrend.py::test_run_with_prometheus_unreachable_writes_up0_and_exits_1 PASSED [ 91%]
+  tests/test_memtrend.py::test_history_errors_exit_3 PASSED                [ 94%]
+  tests/test_memtrend.py::test_history_loads_gzip_export_same_as_plain_json PASSED [ 97%]
+  tests/test_memtrend.py::test_cli_isolated_mode_version_and_offline_backtest PASSED [100%]
+  
+  ============================== 37 passed in 6.60s ==============================
+  (exit 0)
+$ docker run --rm --network none -v <clone>/alerts:/etc/pft-alerts:ro -v <clone>/slo:/etc/pft-slo:ro -w /etc/pft-alerts --entrypoint promtool prom/prometheus:v3.16.0 --version
+  promtool, version 3.16.0 (branch: HEAD, revision: e2e28adeee2c5883d000fc82aca6008cfbf7e96d)
+    build user:       root@880187fc0808
+    build date:       20261105-15:13:16
+    go version:       go1.27.3
+    platform:         linux/amd64
+    tags:             netgo,builtinassets
+  (exit 0)
+$ docker run --rm --network none -v <clone>/alerts:/etc/pft-alerts:ro -v <clone>/slo:/etc/pft-slo:ro -w /etc/pft-alerts --entrypoint promtool prom/prometheus:v3.16.0 check rules memtrend.rules.yml resources.rules.yml
+  Checking memtrend.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking resources.rules.yml
+    SUCCESS: 10 rules found
+  
+  (exit 0)
+$ docker run --rm --network none -v <clone>/alerts:/etc/pft-alerts:ro -v <clone>/slo:/etc/pft-slo:ro -w /etc/pft-alerts --entrypoint promtool prom/prometheus:v3.16.0 test rules memtrend.tests.yml resources.tests.yml
+  Processing test file: memtrend.tests.yml
+    SUCCESS
+  
+  Processing test file: resources.tests.yml
+    SUCCESS
+  
+  (exit 0)
+$ docker run --rm --network none -v <clone>/alerts:/etc/pft-alerts:ro -v <clone>/slo:/etc/pft-slo:ro -w /etc/pft-alerts --entrypoint promtool prom/prometheus:v3.16.0 check config /etc/pft-alerts/prometheus.yml
+  Checking /etc/pft-alerts/prometheus.yml
+    SUCCESS: 42 rule files found
+   SUCCESS: /etc/pft-alerts/prometheus.yml is valid prometheus config file syntax
+  
+  Checking /etc/pft-alerts/postfiat.rules.yml
+    SUCCESS: 16 rules found
+  
+  Checking /etc/pft-alerts/divergence.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/logship.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/resources.rules.yml
+    SUCCESS: 10 rules found
+  
+  Checking /etc/pft-alerts/alertpath.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/timesync.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/statewatch.rules.yml
+    SUCCESS: 7 rules found
+  
+  Checking /etc/pft-alerts/peerwatch.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/internals.rules.yml
+    SUCCESS: 6 rules found
+  
+  Checking /etc/pft-alerts/selfheal.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/fwaudit.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/vulnscan.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/fleet.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/rulecheck.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/sshcrypto.rules.yml
+    SUCCESS: 6 rules found
+  
+  Checking /etc/pft-alerts/authwatch.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/feewatch.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/privesc.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/peertls.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/mounts.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/upgradewatch.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/apparmor.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/cluster.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/backfill.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/keyescrow.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/kernwatch.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/seccomp.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/jobwatch.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/schedaudit.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/backupwatch.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/kmod.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/histarchive.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/aptrust.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/alertstats.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/budget.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/valwatch.rules.yml
+    SUCCESS: 8 rules found
+  
+  Checking /etc/pft-alerts/imagescan.rules.yml
+    SUCCESS: 6 rules found
+  
+  Checking /etc/pft-alerts/upstreamwatch.rules.yml
+    SUCCESS: 7 rules found
+  
+  Checking /etc/pft-alerts/dnsaudit.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/roundwatch.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/memtrend.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-slo/slo.rules.yml
+    SUCCESS: 17 rules found
+  
+  (exit 0)
+$ bash -c grep\ -c\ \"\^memtrend\ \"\ fleet/manifest.tsv\;\ grep\ -n\ memtrend.rules.yml\ alerts/prometheus.yml
+  3
+  46:  - /etc/pft-alerts/memtrend.rules.yml     # ../memtrend (anon-memory 24 h forecast: limit within 48 h warning, within 12 h critical; stale collector)
+  (exit 0)
+$ bash -c cd\ fleet\ \&\&\ python3\ -m\ pytest\ -q\ -p\ no:cacheprovider\ tests\ 2\>\&1\ \|\ tail\ -3
+  .........                                                                [100%]
+  9 passed in 0.08s
+  (exit 0)
+RESULT: tests - 0 command(s) failed -> PASS
+
+== backtest
+memtrend backtest - 2026-12-01T04:35:16Z - Ubuntu 22.04.5 LTS - Python 3.10.12
+$ git log -1 --format=%H\ %cI\ %s
+  44f3b11b1fa5358e2e09cbedce3e80496a876e5b 2026-12-01T04:13:08+00:00 memtrend: list memtrend.rules.yml in alerts/prometheus.yml (loaded at the post-install reload); installer/README wording (task_f8c7)
+  (exit 0)
+$ git status --short
+  (exit 0)
+$ bash -c cd\ data/export-20261201\ \&\&\ sha256sum\ --strict\ -c\ SHA256SUMS
+  alerts-1794769200.json.gz: OK
+  anon-1794769200.json.gz: OK
+  current-1794769200.json.gz: OK
+  max-1794769200.json.gz: OK
+  up-1794769200.json.gz: OK
+  uptime-1794769200.json.gz: OK
+  (exit 0)
+$ python3 -I pft-memtrend.py version
+  pft-memtrend 1
+  (exit 0)
+$ python3 -I pft-memtrend.py backtest --history data/export-20261201
+  # pft-memtrend backtest 11-15T20:00Z .. 12-01T03:09Z (UTC)
+  
+  | container | rule | firings | firing hours | intervals (start..end UTC) |
+  |---|---|---:|---:|---|
+  | postfiatd | PFTMemoryGrowthToLimit (recorded ALERTS) | 6 | 0.75 | 11-20T09:44Z..11-20T09:55Z, 11-20T18:44Z..11-20T18:51Z, 11-29T03:47Z..11-29T03:50Z, 11-29T21:39Z..11-29T21:51Z, 11-30T15:47Z..11-30T15:48Z, 12-01T00:42Z..12-01T00:53Z |
+  | postfiatd | PFTMemoryGrowthToLimit (replayed, 60 s samples) | 6 | 0.75 | 11-20T09:44Z..11-20T09:55Z, 11-20T18:44Z..11-20T18:51Z, 11-29T03:46Z..11-29T03:49Z, 11-29T21:39Z..11-29T21:51Z, 11-30T15:47Z..11-30T15:48Z, 12-01T00:42Z..12-01T00:53Z |
+  | postfiatd | PFTMemoryGrowthToLimit retuned: same fit on anon (replayed, 60 s samples) | 0 | 0.0 | - |
+  | postfiatd | PFTMemoryAnonToLimit (< 48 h for 60m) | 0 | 0.0 | - |
+  | postfiatd | PFTMemoryAnonToLimitSoon (< 12 h for 15m) | 0 | 0.0 | - |
+  | postfiatd-sentry | PFTMemoryGrowthToLimit (recorded ALERTS) | 0 | 0.0 | - |
+  | postfiatd-sentry | PFTMemoryGrowthToLimit (replayed, 60 s samples) | 0 | 0.0 | - |
+  | postfiatd-sentry | PFTMemoryGrowthToLimit retuned: same fit on anon (replayed, 60 s samples) | 0 | 0.0 | - |
+  | postfiatd-sentry | PFTMemoryAnonToLimit (< 48 h for 60m) | 0 | 0.0 | - |
+  | postfiatd-sentry | PFTMemoryAnonToLimitSoon (< 12 h for 15m) | 0 | 0.0 | - |
+  
+  | container | evaluations | states | min hours_to_limit | uptime epochs (first..last sample) |
+  |---|---:|---|---:|---|
+  | postfiatd | 1468 | insufficient 116, ok 1352 | 73.4 | 11-15T19:00Z..11-21T01:43Z, 11-21T01:45Z..11-21T08:50Z, 11-21T08:55Z..11-24T09:59Z, 11-24T10:00Z..11-24T11:22Z, 11-24T11:23Z..11-24T11:27Z, 11-24T11:28Z..11-24T11:31Z, 11-24T11:32Z..11-24T14:48Z, 11-24T14:50Z..11-24T14:52Z, 11-24T14:53Z..11-24T14:56Z, 11-24T14:57Z..11-24T16:08Z, 11-24T16:10Z..12-01T03:09Z |
+  | postfiatd-sentry | 1468 | insufficient 162, ok 1306 | 55.6 | 11-15T19:00Z..11-20T05:56Z, 11-20T05:57Z..11-24T08:23Z, 11-24T08:25Z..11-24T11:13Z, 11-24T11:14Z..11-24T11:16Z, 11-24T11:17Z..11-24T11:20Z, 11-24T11:21Z..11-24T13:35Z, 11-24T13:36Z..11-24T13:37Z, 11-24T13:38Z..11-24T13:38Z, 11-24T13:39Z..11-24T13:40Z, 11-24T13:42Z..11-24T14:43Z, 11-24T14:44Z..11-24T14:44Z, 11-24T14:45Z..11-24T14:46Z, 11-24T14:47Z..11-24T16:05Z, 11-24T16:07Z..11-26T17:55Z, 11-26T17:56Z..11-26T18:16Z, 11-26T18:17Z..11-26T18:17Z, 11-26T18:18Z..11-26T18:19Z, 11-26T18:20Z..11-26T18:20Z, 11-26T18:22Z..11-26T18:49Z, 11-26T18:50Z..11-26T18:50Z, 11-26T18:51Z..11-26T18:52Z, 11-26T18:53Z..11-26T21:46Z, 11-26T21:47Z..11-27T07:27Z, 11-27T07:28Z..12-01T03:09Z |
+  (exit 0)
+$ python3 -I pft-memtrend.py report --history data/export-20261201
+  # pft-memtrend report 2026-12-01T03:05:00Z
+  
+  Source: saved export export-20261201. Window 24 h, step 300 s, minimum epoch span 6 h.
+  
+  | container | state | anon MiB | limit MiB | slope MiB/day | hours to limit | fit span h | samples | epoch start |
+  |---|---|---:|---:|---:|---:|---:|---:|---|
+  | postfiatd | ok | 1769 | 2304 | 175.0 | 73.3 | 24.0 | 289 | 2026-11-24T16:08Z |
+  | postfiatd-sentry | ok | 1251 | 2048 | 176.2 | 108.8 | 24.0 | 289 | 2026-11-27T07:27Z |
+  (exit 0)
+RESULT: backtest - 0 command(s) failed -> PASS
+
+RESULT: fresh clone at 44f3b11b1fa5358e2e09cbedce3e80496a876e5b -> PASS

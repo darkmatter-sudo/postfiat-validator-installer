@@ -1,0 +1,331 @@
+memtrend guarded live install - 2026-12-01T04:21:21Z - Ubuntu 22.04.5 LTS - SHA 44f3b11b1fa5358e2e09cbedce3e80496a876e5b
+
+== 0. preflight (read-only)
+$ git -C ~/work/postfiat-validator-installer status --short | wc -l; git -C ~/work/postfiat-validator-installer rev-parse HEAD origin/main origin/task-f8c7-memtrend; git -C ~/work/postfiat-validator-installer merge-base --is-ancestor HEAD 44f3b11b1fa5358e2e09cbedce3e80496a876e5b && echo ff-possible
+  0
+  024950f835e83451a364f4cc62576ebc6a94c1e7
+  024950f835e83451a364f4cc62576ebc6a94c1e7
+  44f3b11b1fa5358e2e09cbedce3e80496a876e5b
+  ff-possible
+  (exit 0)
+CHECK ok   live main tree clean, task-f8c7-memtrend pushed at SHA, fast-forward possible
+$ git show -s --format='%H %cI %s' 44f3b11b1fa5358e2e09cbedce3e80496a876e5b; git show 44f3b11b1fa5358e2e09cbedce3e80496a876e5b:memtrend/pft-memtrend.py | sha256sum; git show 44f3b11b1fa5358e2e09cbedce3e80496a876e5b:alerts/memtrend.rules.yml | sha256sum; sha256sum ~/work/scripts/memtrend-install-run.sh
+  44f3b11b1fa5358e2e09cbedce3e80496a876e5b 2026-12-01T04:13:08+00:00 memtrend: list memtrend.rules.yml in alerts/prometheus.yml (loaded at the post-install reload); installer/README wording (task_f8c7)
+  f7198828996fb81eb36c4e4b3a13a285cb54ca42433b21b03bdbb13e6325e5f8  -
+  a018970bcd4d92282966649d8bdeb73a1bcde5df4093fd7ba094bd879cd7ced5  -
+  d24bd75f6df2a1f67786f86efd1b9fcfe0595764d1ba81dfdf5977f53cc6567e  ~/work/scripts/memtrend-install-run.sh
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 310 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 184 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ sudo -n pft-privesc audit | tail -1; R 'pft-privesc audit | tail -1'
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  (exit 0)
+CHECK ok   pft-privesc PASS on both hosts
+$ state
+  full
+  (exit 0)
+CHECK ok   validator server_state full or proposing
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z restarts=0
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z restarts=0
+  (exit 0)
+CHECK ok   both postfiatd container IDs + StartedAt read
+$ sudo -n pft-maint status | head -1; R 'pft-maint status | head -1'
+  no maintenance window (alerting is live)
+  no maintenance window (alerting is live)
+  (exit 0)
+CHECK ok   no pft-maint window open
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'
+  0
+  (exit 0)
+CHECK ok   no active Alertmanager silence
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.state) \(.labels.alertname) notify=\(.labels.notify // "-")"' | sort | uniq -c
+        1 firing PFTAlertPipelineWatchdog notify=-
+        2 firing PFTUpstreamFeedQuiet notify=digest
+        2 firing PFTValwatchValidatorLow notify=digest
+        2 pending PFTUpstreamFeedLagging notify=digest
+  (exit 0)
+CHECK ok   Prometheus: only the watchdog and digest-only alerts active
+$ ls /usr/local/bin/pft-memtrend /etc/systemd/system/pft-memtrend.service /etc/systemd/system/pft-memtrend.timer 2>&1 | grep -c 'No such file'; ls /var/lib/pft-exporter/textfile | grep -c memtrend; sudo -n grep -c memtrend /etc/pft-rulecheck.conf; curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '[.data.groups[] | select(.name == "pft-memtrend")] | length'
+  3
+  0
+  0
+  0
+  (exit 0)
+CHECK ok   not installed (3 files missing, no textfile, no rulecheck line, no loaded group)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[].rules[] | select(.name == "PFTMemoryGrowthToLimit") | .query'
+  predict_linear(pft_resources_memory_current_bytes[1h], 6 * 3600) > pft_resources_memory_max_bytes and pft_resources_memory_current_bytes / pft_resources_memory_max_bytes > 0.5 and pft_resources_up == 1
+  (exit 0)
+CHECK ok   loaded PFTMemoryGrowthToLimit is still the old memory.current rule
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found (monitor + alert bridge at least)
+
+== 1. rollout silence (audit alerts a new unit/timer/textfile can trip; not the watchdog, not the memory alerts) + pft-maint window
+silence: {"matchers":[{"name":"alertname","value":"PFTMemtrendDown|PFTRuleDead|PFTTextfileStale|PFTRulecheck.*|PFTFleet.*|PFTSchedEntryUnexpected|PFTSchedFinding.*|PFTJob.*|PFTIntegrity.*|PFTPrivesc.*|PFTAptrust.*","isRegex":true,"isEqual":true}],"startsAt":"2026-12-01T04:22:42Z","endsAt":"2026-12-01T05:02:42Z","createdBy":"memtrend-install","comment":"task_f8c73f8ca80dbed8caa6c1100002c76c memtrend rollout 44f3b11"}
+CHECK ok   Alertmanager rollout silence until 2026-12-01T05:02:42Z
+$ { [ 0 = 0 ] || sudo -n cp -p /etc/pft-maint/ntfy.env /etc/pft-maint/ntfy.env.pre-memtrend; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-topic>' | sudo -n tee /etc/pft-maint/ntfy.env >/dev/null && sudo -n chmod 600 /etc/pft-maint/ntfy.env && sudo -n stat -c '%a %U' /etc/pft-maint/ntfy.env
+  600 root
+  (exit 0)
+CHECK ok   throwaway [MAINT] target installed
+$ sudo -n pft-maint start --ttl 35m --reason 'task_f8c73f8ca80dbed8caa6c1100002c76c memtrend install'
+  window started: id m1796098962-3184963 until 2026-12-01T04:57:42Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window after 20s
+
+== 2. fast-forward the live main tree to SHA (files on disk only; the running Prometheus has not reloaded)
+$ git -C ~/work/postfiat-validator-installer merge --ff-only 44f3b11b1fa5358e2e09cbedce3e80496a876e5b | tail -2 && git -C ~/work/postfiat-validator-installer push -q origin main && git -C ~/work/postfiat-validator-installer rev-parse HEAD origin/main
+   create mode 100644 memtrend/tests/test_install.py
+   create mode 100644 memtrend/tests/test_memtrend.py
+  44f3b11b1fa5358e2e09cbedce3e80496a876e5b
+  44f3b11b1fa5358e2e09cbedce3e80496a876e5b
+  (exit 0)
+CHECK ok   main == origin/main == SHA
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '[.data.groups[] | select(.name == "pft-memtrend")] | length'
+  0
+  (exit 0)
+CHECK ok   no memtrend rule group loaded yet
+
+== 3. pft-fleet: installed manifest (fleet, validator) + aptrust manifest copy (both hosts) at SHA
+$ sudo -n pft-fleet sync --addon fleet --to 44f3b11b1fa5358e2e09cbedce3e80496a876e5b --apply --reason 'task_f8c73f8ca80dbed8caa6c1100002c76c: pft-memtrend install at 44f3b11 (manifest rows)' | tail -4
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync fleet@44f3b11b1fa5 (manifest.tsv)
+  [2026-12-01T04:24:26Z] SYNCED validator fleet -> 44f3b11b1fa5
+  [2026-12-01T04:24:26Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync fleet
+$ sudo -n pft-fleet sync --addon aptrust --to 44f3b11b1fa5358e2e09cbedce3e80496a876e5b --apply --reason 'task_f8c73f8ca80dbed8caa6c1100002c76c: pft-memtrend install at 44f3b11 (manifest rows)' | tail -4
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync aptrust@44f3b11b1fa5 (manifest.tsv)
+  [2026-12-01T04:27:17Z] SYNCED validator aptrust -> 44f3b11b1fa5
+  [2026-12-01T04:27:17Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync aptrust
+
+== 4. validator: install.sh from a root-owned copy of SHA, twice
+$ git archive --format=tar 44f3b11b1fa5358e2e09cbedce3e80496a876e5b memtrend | sudo -n bash -c 'rm -rf -- /usr/local/src/pft-memtrend-44f3b11 && install -d -o root -g root -m 755 /usr/local/src/pft-memtrend-44f3b11 && tar -x --no-same-owner -C /usr/local/src/pft-memtrend-44f3b11 && chown -R root:root /usr/local/src/pft-memtrend-44f3b11 && chmod -R go-w /usr/local/src/pft-memtrend-44f3b11' && sudo -n stat -c '%U %a %n' /usr/local/src/pft-memtrend-44f3b11 /usr/local/src/pft-memtrend-44f3b11/memtrend/install.sh
+  root 755 /usr/local/src/pft-memtrend-44f3b11
+  root 755 /usr/local/src/pft-memtrend-44f3b11/memtrend/install.sh
+  (exit 0)
+$ sudo -n bash /usr/local/src/pft-memtrend-44f3b11/memtrend/install.sh
+  2026-12-01T04:27:17Z installed /usr/local/bin/pft-memtrend (sha256 f7198828996fb81eb36c4e4b3a13a285cb54ca42433b21b03bdbb13e6325e5f8)
+  2026-12-01T04:27:17Z installed /etc/systemd/system/pft-memtrend.service (sha256 f275cf39e1cb84bc2d2f68d5f325daee2d7c3bdcca9673ba564576bf877d8f4d)
+  2026-12-01T04:27:17Z installed /etc/systemd/system/pft-memtrend.timer (sha256 4ee992badc08f20e7edac2506f16a706af54f9592bc3b0fb0321e540d1ba4e4d)
+  2026-12-01T04:27:19Z first run (through the sandboxed unit):
+  pft_memtrend_up 1
+  pft_memtrend_state{container="postfiatd",state="ok"} 1
+  pft_memtrend_state{container="postfiatd-sentry",state="ok"} 1
+  pft_memtrend_hours_to_limit{container="postfiatd"} 71.791168
+  pft_memtrend_hours_to_limit{container="postfiatd-sentry"} 106.856896
+  Created symlink /etc/systemd/system/timers.target.wants/pft-memtrend.timer → /etc/systemd/system/pft-memtrend.timer.
+  2026-12-01T04:27:21Z added to /etc/pft-rulecheck.conf: textfile pft_memtrend.prom      45m  pft_memtrend_write_timestamp_seconds
+  2026-12-01T04:27:21Z added to /etc/pft-rulecheck.conf: require pft_memtrend.prom
+  2026-12-01T04:27:21Z pft-memtrend.timer enabled (pft-memtrend 1); next: reload Prometheus (memtrend.rules.yml)
+  (exit 0)
+CHECK ok   install exit 0, first sandboxed run wrote up 1 + a state for both containers
+$ sudo -n bash /usr/local/src/pft-memtrend-44f3b11/memtrend/install.sh
+  2026-12-01T04:27:21Z unchanged /usr/local/bin/pft-memtrend
+  2026-12-01T04:27:21Z unchanged /etc/systemd/system/pft-memtrend.service
+  2026-12-01T04:27:21Z unchanged /etc/systemd/system/pft-memtrend.timer
+  2026-12-01T04:27:22Z first run (through the sandboxed unit):
+  pft_memtrend_up 1
+  pft_memtrend_state{container="postfiatd",state="ok"} 1
+  pft_memtrend_state{container="postfiatd-sentry",state="ok"} 1
+  pft_memtrend_hours_to_limit{container="postfiatd"} 71.791168
+  pft_memtrend_hours_to_limit{container="postfiatd-sentry"} 106.856896
+  2026-12-01T04:27:24Z pft-memtrend.timer enabled (pft-memtrend 1); next: reload Prometheus (memtrend.rules.yml)
+  (exit 0)
+CHECK ok   re-run is idempotent (3 x unchanged, no install, no new rulecheck line)
+$ sudo -n grep -n memtrend /etc/pft-rulecheck.conf; systemctl is-enabled pft-memtrend.timer; systemctl is-active pft-memtrend.timer; systemctl list-timers pft-memtrend.timer --no-pager | head -2
+  136:textfile pft_memtrend.prom      45m  pft_memtrend_write_timestamp_seconds
+  137:require pft_memtrend.prom
+  enabled
+  active
+  NEXT                        LEFT      LAST PASSED UNIT               ACTIVATES
+  Tue 2026-12-01 04:34:00 UTC 6min left n/a  n/a    pft-memtrend.timer pft-memtrend.service
+  (exit 141)
+CHECK ok   timer enabled + active, 2 rulecheck lines
+
+== 5. installed bytes == SHA; owners; sandbox
+$ for f in pft-memtrend.py systemd/pft-memtrend.service systemd/pft-memtrend.timer; do printf '%s  %s:memtrend/%s\n' "$(git show 44f3b11b1fa5358e2e09cbedce3e80496a876e5b:memtrend/$f | sha256sum | cut -c1-64)" 44f3b11 "$f"; done; sha256sum /usr/local/bin/pft-memtrend /etc/systemd/system/pft-memtrend.service /etc/systemd/system/pft-memtrend.timer
+  f7198828996fb81eb36c4e4b3a13a285cb54ca42433b21b03bdbb13e6325e5f8  44f3b11:memtrend/pft-memtrend.py
+  f275cf39e1cb84bc2d2f68d5f325daee2d7c3bdcca9673ba564576bf877d8f4d  44f3b11:memtrend/systemd/pft-memtrend.service
+  4ee992badc08f20e7edac2506f16a706af54f9592bc3b0fb0321e540d1ba4e4d  44f3b11:memtrend/systemd/pft-memtrend.timer
+  f7198828996fb81eb36c4e4b3a13a285cb54ca42433b21b03bdbb13e6325e5f8  /usr/local/bin/pft-memtrend
+  f275cf39e1cb84bc2d2f68d5f325daee2d7c3bdcca9673ba564576bf877d8f4d  /etc/systemd/system/pft-memtrend.service
+  4ee992badc08f20e7edac2506f16a706af54f9592bc3b0fb0321e540d1ba4e4d  /etc/systemd/system/pft-memtrend.timer
+  (exit 0)
+CHECK ok   installed sha256 == 44f3b11 for 3/3 files (3)
+$ stat -c '%U:%G %a %n' /usr/local/bin/pft-memtrend /etc/systemd/system/pft-memtrend.service /etc/systemd/system/pft-memtrend.timer /var/lib/pft-exporter/textfile/pft_memtrend.prom
+  root:root 755 /usr/local/bin/pft-memtrend
+  root:root 644 /etc/systemd/system/pft-memtrend.service
+  root:root 644 /etc/systemd/system/pft-memtrend.timer
+  root:root 644 /var/lib/pft-exporter/textfile/pft_memtrend.prom
+  (exit 0)
+CHECK ok   installed files and textfile root-owned
+$ systemctl show pft-memtrend.service -p User -p ProtectSystem -p ReadWritePaths -p ProtectHome -p PrivateTmp -p PrivateDevices -p NoNewPrivileges -p CapabilityBoundingSet -p AmbientCapabilities -p IPAddressDeny -p IPAddressAllow -p RestrictAddressFamilies -p RestrictNamespaces -p SystemCallFilter -p MemoryDenyWriteExecute -p MemoryMax -p ProtectKernelTunables -p ProtectControlGroups -p ProtectProc | sed 's/^SystemCallFilter=\(.\{60\}\).*/SystemCallFilter=\1... (truncated)/'
+  MemoryMax=67108864
+  IPAddressAllow=<redacted-ip>/8 ::1/128
+  IPAddressDeny=<redacted-ip>/0 ::/0
+  CapabilityBoundingSet=
+  AmbientCapabilities=
+  User=
+  ReadWritePaths=/var/lib/pft-exporter/textfile
+  PrivateTmp=yes
+  PrivateDevices=yes
+  ProtectKernelTunables=yes
+  ProtectControlGroups=yes
+  ProtectHome=yes
+  ProtectSystem=strict
+  NoNewPrivileges=yes
+  SystemCallFilter=_llseek _newselect accept accept4 access add_key alarm arch_... (truncated)
+  RestrictAddressFamilies=AF_INET AF_INET6
+  MemoryDenyWriteExecute=yes
+  RestrictNamespaces=yes
+  ProtectProc=invisible
+  (exit 0)
+CHECK ok   sandbox: ProtectSystem=strict, NoNewPrivileges, empty capability sets, IPAddressDeny any
+$ sudo -n journalctl --utc -u pft-memtrend.service --since @1796098881 --no-pager | grep -cE 'Permission denied|Operation not permitted|denied|Traceback|SECCOMP'; systemctl show -p Result --value pft-memtrend.service
+  0
+  success
+  (exit 0)
+CHECK ok   no sandbox denial or traceback; last run success
+
+== 6. Prometheus reload (textfile exists since step 4), rules health, live metrics, rulecheck
+$ grep -E '^pft_memtrend_(up|write_timestamp_seconds)' /var/lib/pft-exporter/textfile/pft_memtrend.prom; for i in $(seq 24); do s="$(curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=pft_memtrend_up' | jq -r '.data.result[] | "scraped pft_memtrend_up \(.value[1])"')"; [ -n "$s" ] && break; sleep 5; done; echo "$s (after $(((i - 1) * 5)) s)"
+  pft_memtrend_up 1
+  pft_memtrend_write_timestamp_seconds 1796099243
+  scraped pft_memtrend_up 1 (after 5 s)
+  (exit 0)
+CHECK ok   textfile written and already scraped BEFORE the reload
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 5 && curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess && for i in $(seq 24); do r="$(curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-memtrend") | .rules[] | "\(.name) for=\(.duration) severity=\(.labels.severity) health=\(.health) state=\(.state)"')"; [ "$(grep -c health=ok <<<"$r")" = 3 ] && break; sleep 5; done; echo "$r"; echo "after $((i * 5)) s"; curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[].rules[] | select(.name == "PFTMemoryGrowthToLimit") | "\(.name) health=\(.health) state=\(.state) query=\(.query)"'
+  true
+  PFTMemoryAnonToLimit for=3600 severity=warning health=ok state=inactive
+  PFTMemoryAnonToLimitSoon for=900 severity=critical health=ok state=inactive
+  PFTMemtrendDown for=900 severity=warning health=ok state=inactive
+  after 15 s
+  PFTMemoryGrowthToLimit health=ok state=inactive query=predict_linear(pft_resources_memory_stat_bytes{item="anon"}[1h], 6 * 3600) > ignoring (item) pft_resources_memory_max_bytes and ignoring (item) pft_resources_memory_stat_bytes{item="anon"} / ignoring (item) pft_resources_memory_max_bytes > 0.5 and ignoring (item) pft_resources_up == 1
+  (exit 0)
+CHECK ok   reload ok; 3 memtrend rules health ok + inactive; PFTMemoryGrowthToLimit now on anon
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query={__name__=~"pft_memtrend_(state|hours_to_limit|anon_slope_bytes_per_second|anon_bytes|limit_bytes|up)"}' | jq -r '.data.result[] | select(.metric.__name__ != "pft_memtrend_state" or .value[1] == "1") | "\(.metric.__name__){container=\"\(.metric.container // "")\",state=\"\(.metric.state // "")\"} \(.value[1])"' | sort
+  pft_memtrend_anon_bytes{container="postfiatd",state=""} 1865560064
+  pft_memtrend_anon_bytes{container="postfiatd-sentry",state=""} 1320890368
+  pft_memtrend_anon_slope_bytes_per_second{container="postfiatd",state=""} 2128.852627
+  pft_memtrend_anon_slope_bytes_per_second{container="postfiatd-sentry",state=""} 2149.558025
+  pft_memtrend_hours_to_limit{container="postfiatd",state=""} 71.791168
+  pft_memtrend_hours_to_limit{container="postfiatd-sentry",state=""} 106.856896
+  pft_memtrend_limit_bytes{container="postfiatd",state=""} 2415919104
+  pft_memtrend_limit_bytes{container="postfiatd-sentry",state=""} 2147483648
+  pft_memtrend_state{container="postfiatd",state="ok"} 1
+  pft_memtrend_state{container="postfiatd-sentry",state="ok"} 1
+  pft_memtrend_up{container="",state=""} 1
+  (exit 0)
+CHECK ok   live: pft_memtrend_state ok for postfiatd and postfiatd-sentry, hours_to_limit for both
+$ sudo -n pft-memtrend report
+  # pft-memtrend report 2026-12-01T04:25:00Z
+  
+  Source: loopback Prometheus. Window 24 h, step 300 s, minimum epoch span 6 h.
+  
+  | container | state | anon MiB | limit MiB | slope MiB/day | hours to limit | fit span h | samples | epoch start |
+  |---|---|---:|---:|---:|---:|---:|---:|---|
+  | postfiatd | ok | 1779 | 2304 | 175.4 | 71.8 | 24.0 | 289 | 2026-11-24T16:08Z |
+  | postfiatd-sentry | ok | 1260 | 2048 | 177.1 | 106.9 | 24.0 | 289 | 2026-11-27T07:27Z |
+  (exit 0)
+$ sudo -n systemctl start pft-rulecheck.service; systemctl show -p Result --value pft-rulecheck.service; sudo -n pft-rulecheck check 2>&1 | grep -E 'memtrend|PFTMemoryGrowthToLimit|^RESULT'
+  success
+  LIVE     pft-memtrend/PFTMemoryAnonToLimit                              1/1         
+  LIVE     pft-memtrend/PFTMemoryAnonToLimitSoon                          1/1         
+  LIVE     pft-memtrend/PFTMemtrendDown                                   2/2         
+  LIVE     pft-resources/PFTMemoryGrowthToLimit                           3/3         
+  FRESH         pft_memtrend.prom                                 27s   45m00s  pft_memtrend_write_timestamp_seconds
+  RESULT OK - rules: LIVE 169 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 77 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   rulecheck: memtrend rules + PFTMemoryGrowthToLimit LIVE, textfile fresh, nothing DEAD/STALE/MISSING/UNCONFIGURED
+$ R 'systemctl start pft-rulecheck.service; pft-rulecheck check 2>&1 | grep -E "^RESULT"'
+  RESULT OK - rules: skipped | textfiles: FRESH 36 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   rulecheck clean on the sentry
+
+== 7. window ends; baselines
+$ sudo -n pft-maint end
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before)
+$ sudo -n systemctl start pft-keyescrow.service   (it fingerprints that env file)
+$ sudo -n pft-schedaudit audit | grep ^SUMMARY; R 'pft-schedaudit audit | grep ^SUMMARY'
+  SUMMARY entries=123 enabled=110 findings=1 allowed=1 unexpected_findings=0 new=1 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=80 enabled=67 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+$ sudo -n pft-schedaudit accept --reason 'task_f8c73f8ca80dbed8caa6c1100002c76c: pft-memtrend install at 44f3b11' && sudo -n pft-schedaudit collect
+  accepted 123 entries (+1 -0): task_f8c73f8ca80dbed8caa6c1100002c76c: pft-memtrend install at 44f3b11
+  (exit 0)
+$ sudo -n pft-schedaudit audit | grep ^SUMMARY; R 'pft-schedaudit audit | grep ^SUMMARY'
+  SUMMARY entries=123 enabled=110 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=80 enabled=67 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+CHECK ok   schedaudit: no unexpected, new or removed entry (both hosts)
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL)' | head -20; R 'pft-integrity verify | grep -E "^(WARN|FAIL)" | head -20'
+  
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_f8c73f8ca80dbed8caa6c1100002c76c: pft-memtrend install at 44f3b11' | tail -1
+  manifest sha256: d30d2209eeedf4f34d450b2b4e84c1e5d10ca2ea8111737311c657fc3a7f4a1e -> c4e1bfec822d1dde51323f3291520b27957628f53892020b2d4c3b9dcdcb2f19 (logged to accept.log)
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 313 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 184 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ sudo -n pft-privesc audit | tail -1; R 'pft-privesc audit | tail -1'
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  (exit 0)
+CHECK ok   pft-privesc PASS on both hosts
+$ sudo -n pft-fleet skew | grep -E ' (memtrend|fleet|aptrust) |^SUMMARY'; echo skew_rc=${PIPESTATUS[0]}
+  sentry     aptrust     CURRENT    
+  validator  aptrust     CURRENT    
+  validator  fleet       CURRENT    
+  validator  memtrend    CURRENT    
+  SUMMARY CURRENT=99 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  skew_rc=0
+  (exit 0)
+CHECK ok   pft-fleet skew rc 0 (memtrend files = a committed version)
+$ sudo -n pft-aptrust audit | grep -E '^(WARN|FAIL)' | grep -c memtrend; R 'pft-aptrust audit | grep -E "^(WARN|FAIL)" | grep -c memtrend'
+  0
+  0
+  (exit 1)
+CHECK ok   aptrust: no WARN/FAIL for memtrend files (both hosts)
+$ sudo -n pft-jobwatch collect >/dev/null && sudo -n pft-jobwatch inventory | grep -E 'memtrend|^SUMMARY'
+  pft-memtrend.timer	calendar	900	0	0	0	0	1	OnCalendar=*-*-* *:04/15:00
+  (exit 0)
+CHECK ok   jobwatch lists pft-memtrend.timer
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.state) \(.labels.alertname) notify=\(.labels.notify // "-")"' | sort | uniq -c
+        1 firing PFTAlertPipelineWatchdog notify=-
+        2 firing PFTUpstreamFeedQuiet notify=digest
+        2 firing PFTValwatchValidatorLow notify=digest
+        2 pending PFTUpstreamFeedLagging notify=digest
+  (exit 0)
+CHECK ok   no new alert vs preflight except digest-only
+
+== 8. postfiatd untouched, operator topics
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-11-24T16:08:15.907959686Z restarts=0
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z restarts=0
+  (exit 0)
+CHECK ok   postfiatd container IDs + StartedAt + RestartCount unchanged (both hosts)
+$ state
+  full
+  (exit 0)
+CHECK ok   validator server_state full or proposing
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1796098881' | jq -r 'select(.event == "message") | .title'
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+CHECK ok   throwaway topic got the [MAINT] notices
+operator topic #1: 0 message(s) since the start, 0 self-caused
+operator topic #2: 0 message(s) since the start, 0 self-caused
+operator topics read back: 2, messages since the start: 0, self-caused: 0
+CHECK ok   0 self-caused messages on every operator topic since the run started
+RESULT: 0 check(s) failed -> PASS

@@ -1,0 +1,234 @@
+memtrend tests - 2026-12-01T04:13:53Z - Ubuntu 22.04.5 LTS - Python 3.10.12
+$ git log -1 --format=%H\ %cI\ %s
+  44f3b11b1fa5358e2e09cbedce3e80496a876e5b 2026-12-01T04:13:08+00:00 memtrend: list memtrend.rules.yml in alerts/prometheus.yml (loaded at the post-install reload); installer/README wording (task_f8c7)
+  (exit 0)
+$ git status --short
+  (exit 0)
+$ ruff --version
+  ruff 0.17.1
+  (exit 0)
+$ shellcheck --version
+  ShellCheck - shell script analysis tool
+  version: 0.8.0
+  license: GNU General Public License, version 3
+  website: https://www.shellcheck.net
+  (exit 0)
+$ ruff check pft-memtrend.py tests/test_memtrend.py tests/test_install.py tests/make_fixtures.py
+  All checks passed!
+  (exit 0)
+$ ruff format --check pft-memtrend.py tests/test_memtrend.py tests/test_install.py tests/make_fixtures.py
+  4 files already formatted
+  (exit 0)
+$ shellcheck install.sh
+  (exit 0)
+$ env TEST_TMPDIR=~/.cache python3 -m pytest -v -p no:cacheprovider tests
+  ============================= test session starts ==============================
+  platform linux -- Python 3.10.12, pytest-9.1.1, pluggy-1.7.0 -- /usr/bin/python3
+  rootdir: ~/work/pvi-memtrend/memtrend
+  collecting ... collected 37 items
+  
+  tests/test_install.py::test_install_files_first_run_then_timer_and_rulecheck PASSED [  2%]
+  tests/test_install.py::test_rerun_is_idempotent PASSED                   [  5%]
+  tests/test_install.py::test_failed_first_run_does_not_enable_timer_or_rulecheck PASSED [  8%]
+  tests/test_install.py::test_uninstall_removes_everything_it_added PASSED [ 10%]
+  tests/test_install.py::test_unknown_argument_and_missing_textfile_dir PASSED [ 13%]
+  tests/test_memtrend.py::test_median_odd_even PASSED                      [ 16%]
+  tests/test_memtrend.py::test_theil_sen_exact_on_a_line PASSED            [ 18%]
+  tests/test_memtrend.py::test_theil_sen_ignores_cache_flush_outliers_least_squares_does_not PASSED [ 21%]
+  tests/test_memtrend.py::test_theil_sen_needs_two_times PASSED            [ 24%]
+  tests/test_memtrend.py::test_epochs_split_where_uptime_decreases PASSED  [ 27%]
+  tests/test_memtrend.py::test_epochs_stale_gauge_repeating_its_value_does_not_split PASSED [ 29%]
+  tests/test_memtrend.py::test_epochs_split_on_boot_jump_hidden_in_a_gap PASSED [ 32%]
+  tests/test_memtrend.py::test_epochs_split_on_restarts_closer_than_tol PASSED [ 35%]
+  tests/test_memtrend.py::test_epochs_skip_samples_without_uptime PASSED   [ 37%]
+  tests/test_memtrend.py::test_forecast_ok_hours_to_limit PASSED           [ 40%]
+  tests/test_memtrend.py::test_forecast_not_growing_is_inf_and_shrinking_too PASSED [ 43%]
+  tests/test_memtrend.py::test_forecast_at_or_over_limit_is_zero PASSED    [ 45%]
+  tests/test_memtrend.py::test_forecast_uses_only_the_window PASSED        [ 48%]
+  tests/test_memtrend.py::test_forecast_insufficient_after_restart_ignores_previous_epoch PASSED [ 51%]
+  tests/test_memtrend.py::test_forecast_insufficient_by_sample_count PASSED [ 54%]
+  tests/test_memtrend.py::test_forecast_stale_nolimit_error PASSED         [ 56%]
+  tests/test_memtrend.py::test_render_one_hot_and_forecast_only_when_ok PASSED [ 59%]
+  tests/test_memtrend.py::test_render_inf_and_up0 PASSED                   [ 62%]
+  tests/test_memtrend.py::test_fixture_restart_1124_current_epoch_and_warmup PASSED [ 64%]
+  tests/test_memtrend.py::test_fixture_oldrule_1120_replay_matches_recorded_alerts PASSED [ 67%]
+  tests/test_memtrend.py::test_old_rule_needs_the_50_percent_floor_and_up PASSED [ 70%]
+  tests/test_memtrend.py::test_firings_for_semantics PASSED                [ 72%]
+  tests/test_memtrend.py::test_backtest_constants_match_rule_files PASSED  [ 75%]
+  tests/test_memtrend.py::test_refuses_non_loopback_prometheus[http://<redacted-ip>:9090] PASSED [ 78%]
+  tests/test_memtrend.py::test_refuses_non_loopback_prometheus[https://127.0.0.1:9090] PASSED [ 81%]
+  tests/test_memtrend.py::test_refuses_non_loopback_prometheus[http://example.com:9090] PASSED [ 83%]
+  tests/test_memtrend.py::test_refuses_non_loopback_prometheus[http://<redacted-ip>:9090] PASSED [ 86%]
+  tests/test_memtrend.py::test_run_against_stub_prometheus_writes_ok_textfile PASSED [ 89%]
+  tests/test_memtrend.py::test_run_with_prometheus_unreachable_writes_up0_and_exits_1 PASSED [ 91%]
+  tests/test_memtrend.py::test_history_errors_exit_3 PASSED                [ 94%]
+  tests/test_memtrend.py::test_history_loads_gzip_export_same_as_plain_json PASSED [ 97%]
+  tests/test_memtrend.py::test_cli_isolated_mode_version_and_offline_backtest PASSED [100%]
+  
+  ============================== 37 passed in 2.47s ==============================
+  (exit 0)
+$ docker run --rm --network none -v ~/work/pvi-memtrend/alerts:/etc/pft-alerts:ro -v ~/work/pvi-memtrend/slo:/etc/pft-slo:ro -w /etc/pft-alerts --entrypoint promtool prom/prometheus:v3.16.0 --version
+  promtool, version 3.16.0 (branch: HEAD, revision: e2e28adeee2c5883d000fc82aca6008cfbf7e96d)
+    build user:       root@880187fc0808
+    build date:       20261105-15:13:16
+    go version:       go1.27.3
+    platform:         linux/amd64
+    tags:             netgo,builtinassets
+  (exit 0)
+$ docker run --rm --network none -v ~/work/pvi-memtrend/alerts:/etc/pft-alerts:ro -v ~/work/pvi-memtrend/slo:/etc/pft-slo:ro -w /etc/pft-alerts --entrypoint promtool prom/prometheus:v3.16.0 check rules memtrend.rules.yml resources.rules.yml
+  Checking memtrend.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking resources.rules.yml
+    SUCCESS: 10 rules found
+  
+  (exit 0)
+$ docker run --rm --network none -v ~/work/pvi-memtrend/alerts:/etc/pft-alerts:ro -v ~/work/pvi-memtrend/slo:/etc/pft-slo:ro -w /etc/pft-alerts --entrypoint promtool prom/prometheus:v3.16.0 test rules memtrend.tests.yml resources.tests.yml
+  Processing test file: memtrend.tests.yml
+    SUCCESS
+  
+  Processing test file: resources.tests.yml
+    SUCCESS
+  
+  (exit 0)
+$ docker run --rm --network none -v ~/work/pvi-memtrend/alerts:/etc/pft-alerts:ro -v ~/work/pvi-memtrend/slo:/etc/pft-slo:ro -w /etc/pft-alerts --entrypoint promtool prom/prometheus:v3.16.0 check config /etc/pft-alerts/prometheus.yml
+  Checking /etc/pft-alerts/prometheus.yml
+    SUCCESS: 42 rule files found
+   SUCCESS: /etc/pft-alerts/prometheus.yml is valid prometheus config file syntax
+  
+  Checking /etc/pft-alerts/postfiat.rules.yml
+    SUCCESS: 16 rules found
+  
+  Checking /etc/pft-alerts/divergence.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/logship.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/resources.rules.yml
+    SUCCESS: 10 rules found
+  
+  Checking /etc/pft-alerts/alertpath.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/timesync.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/statewatch.rules.yml
+    SUCCESS: 7 rules found
+  
+  Checking /etc/pft-alerts/peerwatch.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/internals.rules.yml
+    SUCCESS: 6 rules found
+  
+  Checking /etc/pft-alerts/selfheal.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/fwaudit.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/vulnscan.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/fleet.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/rulecheck.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/sshcrypto.rules.yml
+    SUCCESS: 6 rules found
+  
+  Checking /etc/pft-alerts/authwatch.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/feewatch.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/privesc.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/peertls.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/mounts.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/upgradewatch.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/apparmor.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/cluster.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/backfill.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/keyescrow.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/kernwatch.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/seccomp.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/jobwatch.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/schedaudit.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/backupwatch.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/kmod.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/histarchive.rules.yml
+    SUCCESS: 4 rules found
+  
+  Checking /etc/pft-alerts/aptrust.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/alertstats.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/budget.rules.yml
+    SUCCESS: 2 rules found
+  
+  Checking /etc/pft-alerts/valwatch.rules.yml
+    SUCCESS: 8 rules found
+  
+  Checking /etc/pft-alerts/imagescan.rules.yml
+    SUCCESS: 6 rules found
+  
+  Checking /etc/pft-alerts/upstreamwatch.rules.yml
+    SUCCESS: 7 rules found
+  
+  Checking /etc/pft-alerts/dnsaudit.rules.yml
+    SUCCESS: 1 rules found
+  
+  Checking /etc/pft-alerts/roundwatch.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-alerts/memtrend.rules.yml
+    SUCCESS: 3 rules found
+  
+  Checking /etc/pft-slo/slo.rules.yml
+    SUCCESS: 17 rules found
+  
+  (exit 0)
+$ bash -c grep\ -c\ \"\^memtrend\ \"\ fleet/manifest.tsv\;\ grep\ -n\ memtrend.rules.yml\ alerts/prometheus.yml
+  3
+  46:  - /etc/pft-alerts/memtrend.rules.yml     # ../memtrend (anon-memory 24 h forecast: limit within 48 h warning, within 12 h critical; stale collector)
+  (exit 0)
+$ bash -c cd\ fleet\ \&\&\ python3\ -m\ pytest\ -q\ -p\ no:cacheprovider\ tests\ 2\>\&1\ \|\ tail\ -3
+  .........                                                                [100%]
+  9 passed in 0.07s
+  (exit 0)
+RESULT: tests - 0 command(s) failed -> PASS
