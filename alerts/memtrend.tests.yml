@@ -1,0 +1,124 @@
+# promtool unit tests for memtrend.rules.yml. The timer rewrites the textfile every 15 min and the exporter is scraped
+# continuously, so inputs are 1-minute samples in 15-minute constant segments ("Vx14" = 15 samples of V).
+# Run: promtool test rules memtrend.tests.yml
+# Every alert has a firing case and a non-firing control on nearby data.
+rule_files:
+  - memtrend.rules.yml
+evaluation_interval: 1m
+tests:
+  - name: live-like values (73 h and 109 h, the 2026-12-01 report) fire nothing for 3 h
+    interval: 1m
+    input_series:
+      - series: 'pft_memtrend_up{job="postfiat", instance="node:9877"}'
+        values: "1x194"
+      - series: 'pft_memtrend_write_timestamp_seconds{job="postfiat", instance="node:9877"}'
+        values: "0x14 900x14 1800x14 2700x14 3600x14 4500x14 5400x14 6300x14 7200x14 8100x14 9000x14 9900x14 10800x14"
+      - series: 'pft_memtrend_hours_to_limit{job="postfiat", instance="node:9877", container="postfiatd"}'
+        values: "73.2x14 72.95x14 72.7x14 72.45x14 72.2x14 71.95x14 71.7x14 71.45x14 71.2x14 70.95x14 70.7x14 70.45x14"
+      - series: 'pft_memtrend_hours_to_limit{job="postfiat", instance="node:9877", container="postfiatd-sentry"}'
+        values: "108.7x179"
+    alert_rule_test:
+      - {eval_time: 3h, alertname: PFTMemoryAnonToLimit, exp_alerts: []}
+      - {eval_time: 3h, alertname: PFTMemoryAnonToLimitSoon, exp_alerts: []}
+      - {eval_time: 3h, alertname: PFTMemtrendDown, exp_alerts: []}
+
+  - name: below 48 h fires after 1 h held, not before; a +Inf (not growing) container never fires
+    interval: 1m
+    input_series:
+      - series: 'pft_memtrend_up{job="postfiat", instance="node:9877"}'
+        values: "1x194"
+      - series: 'pft_memtrend_write_timestamp_seconds{job="postfiat", instance="node:9877"}'
+        values: "0x14 900x14 1800x14 2700x14 3600x14 4500x14 5400x14 6300x14 7200x14 8100x14 9000x14 9900x14 10800x14"
+      - series: 'pft_memtrend_hours_to_limit{job="postfiat", instance="node:9877", container="leak"}'
+        values: "50x14 47x14 46.75x14 46.5x14 46.25x14 46x14 45.75x14 45.5x14 45.25x14 45x14 44.75x14 44.5x14 44.25x14"
+      - series: 'pft_memtrend_hours_to_limit{job="postfiat", instance="node:9877", container="flat"}'
+        values: "+Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf +Inf"
+    alert_rule_test:
+      - {eval_time: 74m, alertname: PFTMemoryAnonToLimit, exp_alerts: []}
+      - eval_time: 75m
+        alertname: PFTMemoryAnonToLimit
+        exp_alerts:
+          - exp_labels: {job: postfiat, instance: "node:9877", container: leak, severity: warning}
+            exp_annotations:
+              summary: "leak anon memory reaches its limit in 46 h"
+              description: "The 24 h Theil-Sen trend of anon memory in the current uptime epoch reaches memory.max in under 48 h (held for 1h). Plan a restart in a maintenance window before the kernel OOM-kills the node; `sudo pft-memtrend report` shows slope and epoch."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"
+      - {eval_time: 3h, alertname: PFTMemoryAnonToLimitSoon, exp_alerts: []}
+
+  - name: below 12 h fires after 15 min held; a single dip below 12 h does not
+    interval: 1m
+    input_series:
+      - series: 'pft_memtrend_up{job="postfiat", instance="node:9877"}'
+        values: "1x134"
+      - series: 'pft_memtrend_write_timestamp_seconds{job="postfiat", instance="node:9877"}'
+        values: "0x14 900x14 1800x14 2700x14 3600x14 4500x14 5400x14 6300x14 7200x14"
+      - series: 'pft_memtrend_hours_to_limit{job="postfiat", instance="node:9877", container="fast"}'
+        values: "13x14 11.5x14 11.25x14 11x14 10.75x14 10.5x14 10.25x14 10x14 9.75x14"
+      - series: 'pft_memtrend_hours_to_limit{job="postfiat", instance="node:9877", container="dip"}'
+        values: "13x14 11.9x14 13x14 13x14 13x14 13x14 13x14 13x14 13x14"
+    alert_rule_test:
+      - {eval_time: 29m, alertname: PFTMemoryAnonToLimitSoon, exp_alerts: []}
+      - eval_time: 30m
+        alertname: PFTMemoryAnonToLimitSoon
+        exp_alerts:
+          - exp_labels: {job: postfiat, instance: "node:9877", container: fast, severity: critical}
+            exp_annotations:
+              summary: "fast anon memory reaches its limit in 11.25 h"
+              description: "The 24 h Theil-Sen trend of anon memory reaches memory.max in under 12 h (held for 15m). Restart the node in a maintenance window now, or it will be OOM-killed; `sudo pft-memtrend report` shows slope and epoch."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"
+      - {eval_time: 2h, alertname: PFTMemoryAnonToLimitSoon, exp_alerts: [{exp_labels: {job: postfiat, instance: "node:9877", container: fast, severity: critical}, exp_annotations: {summary: "fast anon memory reaches its limit in 9.75 h", description: "The 24 h Theil-Sen trend of anon memory reaches memory.max in under 12 h (held for 15m). Restart the node in a maintenance window now, or it will be OOM-killed; `sudo pft-memtrend report` shows slope and epoch.", runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"}}]}
+
+  - name: collector up 0 fires after 15 min; a stale textfile fires; fresh writes do not
+    interval: 1m
+    input_series:
+      - series: 'pft_memtrend_up{job="postfiat", instance="a:9877"}'
+        values: "1x14 0x14 0x14 0x14 0x14 0x14"
+      - series: 'pft_memtrend_write_timestamp_seconds{job="postfiat", instance="a:9877"}'
+        values: "0x14 900x14 1800x14 2700x14 3600x14 4500x14"
+      - series: 'pft_memtrend_up{job="postfiat", instance="b:9877"}'
+        values: "1x119"
+      - series: 'pft_memtrend_write_timestamp_seconds{job="postfiat", instance="b:9877"}'
+        values: "0x119"
+      - series: 'pft_memtrend_up{job="postfiat", instance="c:9877"}'
+        values: "1x119"
+      - series: 'pft_memtrend_write_timestamp_seconds{job="postfiat", instance="c:9877"}'
+        values: "0x14 900x14 1800x14 2700x14 3600x14 4500x14 5400x14 6300x14"
+    alert_rule_test:
+      - {eval_time: 29m, alertname: PFTMemtrendDown, exp_alerts: []}
+      - eval_time: 30m
+        alertname: PFTMemtrendDown
+        exp_alerts:
+          - exp_labels: {job: postfiat, instance: "a:9877", severity: warning}
+            exp_annotations:
+              summary: "pft-memtrend forecasts are not current"
+              description: "pft-memtrend could not query Prometheus (up 0) or its textfile is older than 45 min or missing, so the anon-memory forecast alerts are blind. Check `systemctl status pft-memtrend.timer pft-memtrend.service`."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"
+      - eval_time: 75m
+        alertname: PFTMemtrendDown
+        exp_alerts:
+          - exp_labels: {job: postfiat, instance: "a:9877", severity: warning}
+            exp_annotations:
+              summary: "pft-memtrend forecasts are not current"
+              description: "pft-memtrend could not query Prometheus (up 0) or its textfile is older than 45 min or missing, so the anon-memory forecast alerts are blind. Check `systemctl status pft-memtrend.timer pft-memtrend.service`."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"
+          - exp_labels: {job: postfiat, instance: "b:9877", severity: warning}
+            exp_annotations:
+              summary: "pft-memtrend forecasts are not current"
+              description: "pft-memtrend could not query Prometheus (up 0) or its textfile is older than 45 min or missing, so the anon-memory forecast alerts are blind. Check `systemctl status pft-memtrend.timer pft-memtrend.service`."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"
+
+  - name: no memtrend series at all fires after 15 min
+    interval: 1m
+    input_series:
+      - series: 'pft_resources_up{job="postfiat", instance="node:9877", container="postfiatd"}'
+        values: "1x20"
+    alert_rule_test:
+      - {eval_time: 14m, alertname: PFTMemtrendDown, exp_alerts: []}
+      - eval_time: 15m
+        alertname: PFTMemtrendDown
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "pft-memtrend forecasts are not current"
+              description: "pft-memtrend could not query Prometheus (up 0) or its textfile is older than 45 min or missing, so the anon-memory forecast alerts are blind. Check `systemctl status pft-memtrend.timer pft-memtrend.service`."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"

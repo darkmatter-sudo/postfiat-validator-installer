@@ -1,0 +1,44 @@
+# Alert rules for pft-memtrend (../memtrend). pft-memtrend.timer (validator, every 15 min) reads the loopback
+# Prometheus and writes pft_memtrend_*{container="..."} for both containers: a 24 h Theil-Sen fit of anon memory
+# over the current uptime epoch (>= 6 h of it) and the hours until that line reaches memory.max.
+#  1. PFTMemoryAnonToLimit (warning): anon memory reaches the limit within 48 h, held for 1 h (4 timer runs).
+#     Two days is enough to plan a restart in a maintenance window instead of an OOM kill.
+#  2. PFTMemoryAnonToLimitSoon (critical): within 12 h, held for 15 min (one more timer run).
+#  3. PFTMemtrendDown (warning): the collector could not query Prometheus, or its textfile is older than 45 min
+#     (3 missed runs) or missing, so 1 and 2 are blind.
+# hours_to_limit only exists while the forecast state is ok, so a restarted node (insufficient) cannot fire 1 or 2.
+# Thresholds were chosen with the 2026-11-15..12-01 backtest in ../memtrend/README.md (validator minimum 73 h:
+# no firing). Tests: memtrend.tests.yml (promtool test rules memtrend.tests.yml).
+groups:
+  - name: pft-memtrend
+    rules:
+      - alert: PFTMemoryAnonToLimit
+        expr: pft_memtrend_hours_to_limit < 48
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.container }} anon memory reaches its limit in {{ $value | humanize }} h"
+          description: "The 24 h Theil-Sen trend of anon memory in the current uptime epoch reaches memory.max in under 48 h (held for 1h). Plan a restart in a maintenance window before the kernel OOM-kills the node; `sudo pft-memtrend report` shows slope and epoch."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"
+      - alert: PFTMemoryAnonToLimitSoon
+        expr: pft_memtrend_hours_to_limit < 12
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.container }} anon memory reaches its limit in {{ $value | humanize }} h"
+          description: "The 24 h Theil-Sen trend of anon memory reaches memory.max in under 12 h (held for 15m). Restart the node in a maintenance window now, or it will be OOM-killed; `sudo pft-memtrend report` shows slope and epoch."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"
+      - alert: PFTMemtrendDown
+        expr: |
+          pft_memtrend_up == 0
+          or time() - pft_memtrend_write_timestamp_seconds > 2700
+          or absent(pft_memtrend_write_timestamp_seconds)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "pft-memtrend forecasts are not current"
+          description: "pft-memtrend could not query Prometheus (up 0) or its textfile is older than 45 min or missing, so the anon-memory forecast alerts are blind. Check `systemctl status pft-memtrend.timer pft-memtrend.service`."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/memtrend/README.md#alerts"

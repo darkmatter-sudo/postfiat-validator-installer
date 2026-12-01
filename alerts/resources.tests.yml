@@ -113,7 +113,7 @@ tests:
               description: "memory.current has been above 90% of memory.max (or of host RAM without a limit) for 5m (95% at the last check). The kernel OOM-kills the container at 100%."
               runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/resources/README.md#alerts"
 
-  - name: memory growing toward the limit within 6h fires after 30m; same growth with 10x the limit and a fast startup ramp below 50% do not
+  - name: anon memory growing toward the limit within 6h fires after 30m; same growth with 10x the limit, a fast startup ramp below 50% and page-cache-only growth do not
     interval: 1m
     input_series:
       # 600 MB -> +2 MB/min: reaches 1000 MB in 200 min (< 6h), above 50% of the limit
@@ -121,12 +121,16 @@ tests:
         values: "1x150"
       - series: 'pft_resources_memory_current_bytes{job="postfiat", instance="node:9877", container="leak"}'
         values: "600000000+2000000x150"
+      - series: 'pft_resources_memory_stat_bytes{job="postfiat", instance="node:9877", container="leak", item="anon"}'
+        values: "600000000+2000000x150"
       - series: 'pft_resources_memory_max_bytes{job="postfiat", instance="node:9877", container="leak"}'
         values: "1000000000x150"
       # same slope, 10x larger limit: predict_linear stays below the limit and usage is far below 50%
       - series: 'pft_resources_up{job="postfiat", instance="node:9877", container="roomy"}'
         values: "1x150"
       - series: 'pft_resources_memory_current_bytes{job="postfiat", instance="node:9877", container="roomy"}'
+        values: "600000000+2000000x150"
+      - series: 'pft_resources_memory_stat_bytes{job="postfiat", instance="node:9877", container="roomy", item="anon"}'
         values: "600000000+2000000x150"
       - series: 'pft_resources_memory_max_bytes{job="postfiat", instance="node:9877", container="roomy"}'
         values: "10000000000x150"
@@ -136,7 +140,18 @@ tests:
         values: "1x150"
       - series: 'pft_resources_memory_current_bytes{job="postfiat", instance="node:9877", container="ramp"}'
         values: "100000000+3000000x150"
+      - series: 'pft_resources_memory_stat_bytes{job="postfiat", instance="node:9877", container="ramp", item="anon"}'
+        values: "100000000+3000000x150"
       - series: 'pft_resources_memory_max_bytes{job="postfiat", instance="node:9877", container="ramp"}'
+        values: "1000000000x150"
+      # page cache only: memory.current grows like leak, anon stays flat at 60% -> no alert (the 2026-12-01 retune)
+      - series: 'pft_resources_up{job="postfiat", instance="node:9877", container="cache"}'
+        values: "1x150"
+      - series: 'pft_resources_memory_current_bytes{job="postfiat", instance="node:9877", container="cache"}'
+        values: "600000000+2000000x150"
+      - series: 'pft_resources_memory_stat_bytes{job="postfiat", instance="node:9877", container="cache", item="anon"}'
+        values: "600000000x150"
+      - series: 'pft_resources_memory_max_bytes{job="postfiat", instance="node:9877", container="cache"}'
         values: "1000000000x150"
     alert_rule_test:
       - {eval_time: 20m, alertname: PFTMemoryGrowthToLimit, exp_alerts: []}
@@ -146,7 +161,7 @@ tests:
           - exp_labels: {job: postfiat, instance: "node:9877", container: leak, severity: warning}
             exp_annotations:
               summary: "leak memory on course to reach its limit within 6h"
-              description: "A linear fit over the last hour reaches memory.max within 6h, and usage is already above 50% of the limit (steady for 30m). Look for a leak or a cache that keeps growing before it ends in an OOM kill."
+              description: "A linear fit of anon memory over the last hour reaches memory.max within 6h, and anon is already above 50% of the limit (steady for 30m). Page cache is not counted: it is reclaimed before an OOM kill. Look for a fast leak; `sudo pft-memtrend report` shows the 24 h trend."
               runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/resources/README.md#alerts"
 
   - name: oom_kill counter increase fires at once and clears 10m later (main process lives, docker OOMKilled stays 1)
