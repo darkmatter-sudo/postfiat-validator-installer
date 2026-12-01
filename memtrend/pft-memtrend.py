@@ -547,7 +547,7 @@ def main(argv=None):
     if a.cmd == "backtest":
         h = load_history(a.history)
         ts = sorted(t for d in h["anon"].values() for t in d)
-        start = a.start if a.start is not None else ts[0] + WINDOW // 4
+        start = a.start if a.start is not None else ts[0] + OLD_RANGE  # first full 1 h range of the old rule
         end = a.end if a.end is not None else ts[-1]
         res = backtest(h, start, end, containers)
         print(

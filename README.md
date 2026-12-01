@@ -533,3 +533,18 @@ valkeys/pft-valkeys.sh keys create --dir DIR        # offline machine; prints th
 valkeys/pft-valkeys.sh token rotate --dir DIR       # DIR/token-seq<N>.cfg, 0600
 sudo valkeys/pft-valkeys.sh check --state FILE      # validator; exit 0 OK, 1 WARN, 2 FAIL (e.g. sequence regression)
 ```
+
+## Anon-memory forecasts (memtrend)
+
+[`memtrend/`](memtrend/README.md): `pft-memtrend` (validator, 15-minute sandboxed timer) reads the loopback
+Prometheus, splits each node container's samples into restart-bounded uptime epochs and fits a 24 h Theil-Sen line
+to **anon** memory (page cache excluded) in the current epoch (at least 6 h of it). It writes
+`pft_memtrend_hours_to_limit` and a one-hot state per container; `PFTMemoryAnonToLimit` (< 48 h) and
+`PFTMemoryAnonToLimitSoon` (< 12 h) alert on it. A replay of 2026-11-15..12-01 showed the old 1 h
+`memory.current` rule firing 6 times on page cache alone; `PFTMemoryGrowthToLimit` now fits anon (0 firings).
+
+```bash
+sudo memtrend/install.sh                               # one sandboxed run (must write up 1), then the timer
+pft-memtrend report                                    # two-container table: slope, hours to limit, epoch start
+pft-memtrend backtest --history DIR                    # replay old vs new rules over a saved query_range export
+```

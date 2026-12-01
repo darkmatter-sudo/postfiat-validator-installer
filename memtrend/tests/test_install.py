@@ -1,10 +1,13 @@
 """Tests for install.sh: files installed with modes, first run must succeed with up 1 before the timer is enabled,
 rulecheck lines added once and only after the first textfile, idempotent re-run, uninstall. systemctl and
-journalctl are stubs; every path is under a temporary PFT_MT_DESTDIR."""
+journalctl are stubs; every path is under a temporary PFT_MT_DESTDIR. Scratch goes under TEST_TMPDIR (default
+~/.cache): /tmp is noexec on a host hardened by ../mounts, and the stubs must run."""
 
 import os
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -30,7 +33,17 @@ esac
 
 
 @pytest.fixture()
-def env(tmp_path):
+def scratch():
+    base = os.environ.get("TEST_TMPDIR") or os.path.expanduser("~/.cache")
+    os.makedirs(base, exist_ok=True)
+    d = tempfile.mkdtemp(prefix="pft-memtrend-test.", dir=base)
+    yield Path(d)
+    shutil.rmtree(d, ignore_errors=True)
+
+
+@pytest.fixture()
+def env(scratch):
+    tmp_path = scratch
     dest, stub, src = tmp_path / "dest", tmp_path / "stub", tmp_path / "src"
     for d in (dest / "etc", dest / "var/lib/pft-exporter/textfile", stub):
         d.mkdir(parents=True)
