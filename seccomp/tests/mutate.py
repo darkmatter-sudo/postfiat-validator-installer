@@ -497,6 +497,30 @@ LIB_MUTANTS = [
         "",
     ),
     (
+        "L07",
+        "pre state: written world-readable",
+        "(umask 077 && printf",
+        "(printf",
+    ),
+    (
+        "L08",
+        "pre state: empty field saved",
+        '[ -n "$2" ] && [ -n "$3" ] || return 1',
+        "",
+    ),
+    (
+        "L09",
+        "pre state: missing file not reported",
+        '[ -r "$1" ] || return 1\n  l="$(head -n 1 "$1")"',
+        '[ -r "$1" ] || return 0\n  l="$(head -n 1 "$1")"',
+    ),
+    (
+        "L10",
+        "pre state: malformed line accepted",
+        "]+)$'\\t'([^[:space:]]+)$ ]] || return 1",
+        "]+)(.*)$ ]] || return 1",
+    ),
+    (
         "S01",
         "stop accept: container accepted while not under the profile",
         '"container:$2") [ "$3" = 1 ] &&',

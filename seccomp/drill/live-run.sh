@@ -95,10 +95,45 @@ warm_silence() {
   [ -n "$SIL3" ] || return 1
   echo "  warm-up silence alertname=PFTRuleDead,group=pft-memtrend until $(date -u -d "@$wend" +%TZ) (last node start + 6 h 30 min); expires by itself"
 }
+# what may still be active when the catch-all goes: the dead-man switch, digest-only alerts (never page), the two
+# alerts the narrow silence keeps covering, PFTRuleDead{group="pft-memtrend"} while every node's memtrend is still
+# warming up (re-created nodes; covered by its own silence in restore) and, on a stopped run, PFTSeccompDrift once its
+# hold silence exists (OK_EXTRA). Anything else (pending included) blocks the expiry. Fails closed.
+OK_EXTRA=""; DRAINED=0
+outside() {
+  local j; j="$(curl -s --max-time 10 "$PROM/api/v1/alerts")"
+  [ -n "$j" ] && jq -e '.status == "success"' >/dev/null 2>&1 <<<"$j" || { echo query-error; return; }
+  jq -r --arg re "^(PFTAlertPipelineWatchdog|PFTContainerRestarted|PFTHistarchiveIntegrity$OK_EXTRA)\$" \
+    '.data.alerts[] | .labels.alertname as $n | select($n | test($re) | not)
+    | select((.labels.notify // "") != "digest") | "\($n){host=\(.labels.host // .labels.node // "-"),group=\(.labels.group // "-")} \(.state)"' <<<"$j" \
+    | drop_warm "$(WARM)" | sort -u
+}
+# step 9 and restore() on a stopped run both drain (live-02 2026-12-02: the stop path expired the catch-all with no
+# drain, and 2 self-caused alerts of the sentry re-creates, PFTJobFailed + PFTValwatchReconnecting, paged the operator)
+drain() {
+  local t_dr O; t_dr="$(date -u +%s)"; DRAINED=1
+  while :; do O="$(outside)"; [ -z "$O" ] && break; [ $(( $(date -u +%s) - t_dr )) -ge "$DRAIN" ] && break; sleep 30; done
+  echo "  outside the expected set after $(( $(date -u +%s) - t_dr ))s: ${O:-none}" | red
+  check "drain: no pending/firing alert besides watchdog, digest-only, PFTContainerRestarted, PFTHistarchiveIntegrity, memtrend warm-up PFTRuleDead${OK_EXTRA:+, PFTSeccompDrift (held)}" "$(ok_if '[ -z "$O" ]')"
+  [ -z "$O" ] || KEEP_SIL=1
+}
 restore() {
   [ "$RESTORED" -eq 1 ] && return 0
   RESTORED=1
   local k h f now_sha left nb SIL2
+  if [ -n "$SIL" ] && [ "$INSTALLED" = 1 ] && [ "$ENFORCED_ALL" = 0 ]; then
+    # stopped after install, before both nodes were enforced: the hourly audit on both hosts now grades a node on
+    # Docker's default FAIL, and PFTSeccompDrift would page once the catch-all goes (live run 11). Keep the audit
+    # (uninstalling leaves the rulecheck line -> PFTTextfileStale) and hold that one alert until a fixed re-run.
+    nb="$(jq -nc --arg s "$(ts)" --arg e "$(date -u -d "+$DRIFT_HOLD hours" +%FT%TZ)" --arg c "$TASK stopped run: audit installed, nodes not enforced; re-run or uninstall" \
+      '{matchers: [{name: "alertname", value: "PFTSeccompDrift", isRegex: false, isEqual: true}], startsAt: $s, endsAt: $e, createdBy: "seccomp-live", comment: $c}')"
+    if [ -n "$(curl -s --max-time 10 -H 'Content-Type: application/json' -X POST "$AM/api/v2/silences" -d "$nb" | jq -r '.silenceID // empty')" ]; then
+      echo "  stopped before both nodes were enforced: silence alertname=PFTSeccompDrift for ${DRIFT_HOLD}h (audit stays installed; re-run or uninstall)"
+      OK_EXTRA="|PFTSeccompDrift"
+    else echo "  PFTSeccompDrift hold silence FAILED"; RESTORE_OK=false; fi
+  fi
+  # a stopped run drains like step 9 does: before the window ends and the notifiers go back to the operator topics
+  if [ -n "$SIL" ] && [ "$DRAINED" = 0 ]; then echo "  stopped run: drain before the catch-all goes (max ${DRAIN}s)"; drain; fi
   if [ "$MAINT_STARTED" = 1 ]; then echo "  \$ sudo -n pft-maint end"; sudo -n pft-maint end 2>&1 | red | sed 's/^/    /'; fi
   if [ "$MAINT_ENV_MADE" = 1 ]; then
     sudo -n rm -f "$MAINT_ENV" && echo "  removed $MAINT_ENV (absent before the run)" || { echo "  remove $MAINT_ENV FAILED"; RESTORE_OK=false; }
@@ -114,16 +149,6 @@ restore() {
     DOCKER="sudo -n docker" NTFY_ENV_FILE="$BRIDGE_ENV" "$RUNSTACK" bridge 2>&1 | red | sed 's/^/  /'
     if [ "$(bridge_src)" = "$BRIDGE_ENV" ]; then echo "  restored bridge: mounts the operator env file again: yes"
     else echo "  restored bridge: mounts the operator env file again: NO"; RESTORE_OK=false; fi
-  fi
-  if [ -n "$SIL" ] && [ "$INSTALLED" = 1 ] && [ "$ENFORCED_ALL" = 0 ]; then
-    # stopped after install, before both nodes were enforced: the hourly audit on both hosts now grades a node on
-    # Docker's default FAIL, and PFTSeccompDrift would page once the catch-all goes (live run 11). Keep the audit
-    # (uninstalling leaves the rulecheck line -> PFTTextfileStale) and hold that one alert until a fixed re-run.
-    nb="$(jq -nc --arg s "$(ts)" --arg e "$(date -u -d "+$DRIFT_HOLD hours" +%FT%TZ)" --arg c "$TASK stopped run: audit installed, nodes not enforced; re-run or uninstall" \
-      '{matchers: [{name: "alertname", value: "PFTSeccompDrift", isRegex: false, isEqual: true}], startsAt: $s, endsAt: $e, createdBy: "seccomp-live", comment: $c}')"
-    if [ -n "$(curl -s --max-time 10 -H 'Content-Type: application/json' -X POST "$AM/api/v2/silences" -d "$nb" | jq -r '.silenceID // empty')" ]; then
-      echo "  stopped before both nodes were enforced: silence alertname=PFTSeccompDrift for ${DRIFT_HOLD}h (audit stays installed; re-run or uninstall)"
-    else echo "  PFTSeccompDrift hold silence FAILED"; RESTORE_OK=false; fi
   fi
   if [ -n "$SIL" ] && [ "$KEEP_SIL" = 1 ]; then echo "  catch-all silence KEPT (alerts outside the expected set were still active; it ends at $ends)"
   elif [ -n "$SIL" ] && [ "$(WARM)" = 1 ] && ! warm_silence; then
@@ -319,8 +344,8 @@ check "profile copied from the pinned tree, sha256 identical on both hosts and i
 
 stage_run() { # STAGE: steps 3-6 on one host
 STAGE="$1"; local F0="$FAILS"
-if [ "$STAGE" = sentry ]; then SH=relay; DRILLF=--drill; HR="R 'sudo -n bash $RDIR/seccomp/drill/host-run.sh sentry"
-else SH=local; DRILLF=""; HR="L 'sudo -n bash seccomp/drill/host-run.sh validator"; fi
+if [ "$STAGE" = sentry ]; then SH=relay; DRILLF=--drill; HR="R 'sudo -n env TASK=$TASK bash $RDIR/seccomp/drill/host-run.sh sentry"
+else SH=local; DRILLF=""; HR="L 'sudo -n env TASK=$TASK bash seccomp/drill/host-run.sh validator"; fi
 echo; echo "== 3. $STAGE: host-run pre"
 started
 x "$HR pre --profile $P1 $DRILLF'"
@@ -432,22 +457,7 @@ x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tai
 check "pft-integrity PASS on both hosts after accept" "$(ok_if '[ "$(grep -c "RESULT: PASS" <<<"$XOUT")" = 2 ]')"
 
 echo; echo "== 9. drain, restore, read back"
-# what may still be active when the catch-all goes: the dead-man switch, digest-only alerts (never page), and the two
-# alerts the narrow silence keeps covering, and PFTRuleDead{group="pft-memtrend"} while every node's memtrend is still
-# warming up (re-created nodes; covered by its own silence in restore). Anything else (pending included) blocks the
-# expiry. Fails closed.
-outside() {
-  local j; j="$(curl -s --max-time 10 "$PROM/api/v1/alerts")"
-  [ -n "$j" ] && jq -e '.status == "success"' >/dev/null 2>&1 <<<"$j" || { echo query-error; return; }
-  jq -r '.data.alerts[] | .labels.alertname as $n | select($n | test("^(PFTAlertPipelineWatchdog|PFTContainerRestarted|PFTHistarchiveIntegrity)$") | not)
-    | select((.labels.notify // "") != "digest") | "\($n){host=\(.labels.host // .labels.node // "-"),group=\(.labels.group // "-")} \(.state)"' <<<"$j" \
-    | drop_warm "$(WARM)" | sort -u
-}
-t_dr="$(date -u +%s)"
-while :; do O="$(outside)"; [ -z "$O" ] && break; [ $(( $(date -u +%s) - t_dr )) -ge "$DRAIN" ] && break; sleep 30; done
-echo "  outside the expected set after $(( $(date -u +%s) - t_dr ))s: ${O:-none}" | red
-check "drain: no pending/firing alert besides watchdog, digest-only, PFTContainerRestarted, PFTHistarchiveIntegrity, memtrend warm-up PFTRuleDead" "$(ok_if '[ -z "$O" ]')"
-[ -z "$O" ] || KEEP_SIL=1
+drain
 restore
 check "env files byte-identical, bridge back on the operator env, pft-maint env removed, window ended" \
   "$(ok_if '[ "$RESTORE_OK" = true ] && ! sudo -n pft-maint active >/dev/null 2>&1 && ! sudo -n test -e "$MAINT_ENV"')"

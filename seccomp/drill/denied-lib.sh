@@ -26,3 +26,23 @@ count_records() {
       if (match($0, /audit\([0-9]+/) && substr($0, RSTART + 6, RLENGTH - 6) + 0 >= t + 0) c++ }
     END { print c + 0 }'
 }
+
+# pre and post are separate processes (live-run.sh runs the alert drill between them), so the step-0 state that post's
+# step 9 expects back after the explicit rollback is handed over in a root-only file (live-02 2026-12-02: post read
+# PRE_ST unset and aborted after the rollback, before the re-apply).
+# FILE STORED PF_STATE -> one line "STORED<TAB>PF_STATE", mode 0600; rc 1 if a field is empty or the write fails
+save_pre() {
+  [ -n "$2" ] && [ -n "$3" ] || return 1
+  (umask 077 && printf '%s\t%s\n' "$2" "$3" > "$1")
+}
+
+# FILE -> sets PRE_ST and PRE_PF from save_pre's line; rc 1 (both left empty) if the file is missing or malformed
+# shellcheck disable=SC2034  # PRE_ST / PRE_PF are read by host-run.sh, which sources this file
+load_pre() {
+  local l
+  PRE_ST=""; PRE_PF=""
+  [ -r "$1" ] || return 1
+  l="$(head -n 1 "$1")"
+  [[ "$l" =~ ^([^[:space:]]+)$'\t'([^[:space:]]+)$ ]] || return 1
+  PRE_ST="${BASH_REMATCH[1]}"; PRE_PF="${BASH_REMATCH[2]}"
+}

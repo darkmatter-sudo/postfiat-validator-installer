@@ -426,6 +426,28 @@ n="$(count_records "$T2" pft-postfiatd "" "$SK" "$T/drill-window.txt")"
 [ "$n" = 0 ] && ok "drill lib: run 16 drill window (only a clone3 record) -> 0 denials" || ko "drill lib: drill window $n"
 n="$(count_records "$T2" pft-postfiatd "" "" "$T/drill-window.txt")"
 [ "$n" = 1 ] && ok "drill lib: same window with nothing skipped -> 1 (the run 16 FAIL reproduced: control)" || ko "drill lib: control $n"
+# pre -> post hand-over of the step-0 state (live-02 2026-12-02: post's step 9 read PRE_ST unset and aborted after the
+# explicit rollback, before the re-apply). Values as host-run.sh records them (stored option, profile file sha / none).
+PF1="$T/pre.state"; ST0="sha256:b636b6b80255cd5d50cb79ed0b11a4d8a1d0fd8a2f7f9a5c7e2b3d4c5e6f7a8b"; PF0="44958496e7bf0e5b3c9a1d2f4e6a8b0c1d3e5f7a9b2c4d6e8f0a1b3c5d7e9f1a"
+save_pre "$PF1" "$ST0" "$PF0" && [ "$(stat -c %a "$PF1")" = 600 ] && ok "drill lib: save_pre writes the state file 0600" || ko "drill lib: save_pre mode/rc"
+PRE_ST=x; PRE_PF=x; load_pre "$PF1" && [ "$PRE_ST" = "$ST0" ] && [ "$PRE_PF" = "$PF0" ] \
+  && ok "drill lib: load_pre returns exactly what save_pre wrote" || ko "drill lib: load_pre round trip" "$PRE_ST $PRE_PF"
+save_pre "$PF1" default none && load_pre "$PF1" && [ "$PRE_ST" = default ] && [ "$PRE_PF" = none ] \
+  && ok "drill lib: first-apply state (default, none) round-trips" || ko "drill lib: default/none round trip"
+PRE_ST=x; ! load_pre "$T/absent.state" && [ -z "$PRE_ST" ] && ok "drill lib: load_pre without pre's file -> rc 1, nothing set (step 9 skipped)" || ko "drill lib: missing file accepted"
+printf 'sha256:abc\n' > "$T/bad.state"; ! load_pre "$T/bad.state" && ok "drill lib: load_pre refuses a line without both fields" || ko "drill lib: malformed accepted"
+! save_pre "$T/empty.state" "" none && [ ! -e "$T/empty.state" ] && ok "drill lib: save_pre refuses an empty field" || ko "drill lib: empty field saved"
+HRS="$HERE/../drill/host-run.sh"
+lp="$(grep -n 'load_pre "\$PREF"' "$HRS" | head -1 | cut -d: -f1)"; s9="$(grep -n '== 9. explicit rollback, then re-apply' "$HRS" | cut -d: -f1)"
+grep -qF 'save_pre "$PREF" "$PRE_ST" "$PRE_PF"' "$HRS" && [ -n "$lp" ] && [ -n "$s9" ] && [ "$lp" -lt "$s9" ] \
+  && grep -qF '[ "$DRILL" = 1 ] && [ "$LOADED" != 0 ]' "$HRS" \
+  && ok "drill lib: host-run.sh pre saves, post loads before step 9 and skips the rollback without it (static check)" || ko "drill lib: host-run hand-over wiring"
+LRS="$HERE/../drill/live-run.sh"
+ol="$(grep -n '^outside() {' "$LRS" | cut -d: -f1)"; dl="$(grep -n '^drain() {' "$LRS" | cut -d: -f1)"; rl="$(grep -n '^restore() {' "$LRS" | cut -d: -f1)"
+sd="$(grep -n 'stopped run: drain before the catch-all goes' "$LRS" | cut -d: -f1)"; me="$(grep -n 'sudo -n pft-maint end"; sudo -n pft-maint end' "$LRS" | cut -d: -f1)"
+[ -n "$ol" ] && [ -n "$dl" ] && [ -n "$rl" ] && [ "$ol" -lt "$rl" ] && [ "$dl" -lt "$rl" ] && [ -n "$sd" ] && [ -n "$me" ] && [ "$sd" -lt "$me" ] \
+  && grep -qF '[ "$DRAINED" = 0 ]' "$LRS" \
+  && ok "live-run: outside()/drain() defined before restore(); a stopped run drains before the window ends (static check)" || ko "live-run: stop-path drain wiring"
 n="$(count_records "$T2" pft-postfiatd "" "$SK" "$DA")"
 [ "$n" = 3 ] && ok "drill lib: whole run 16 capture -> 3 denials (the negative controls), clone3 x3 not counted" || ko "drill lib: whole $n"
 for sc in clone3:3 symlinkat:1 linkat:1 inotify_init:1 inotify_init1:0; do

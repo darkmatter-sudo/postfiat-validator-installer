@@ -65,6 +65,7 @@ o = (json.load(sys.stdin)[0].get("HostConfig") or {}).get("SecurityOpt") or []
 print(json.dumps(["seccomp=<inline profile, sha256 " + hashlib.sha256(x[8:].encode()).hexdigest() + ">" if x.startswith("seccomp=") and x != "seccomp=unconfined" else x for x in o]))'
 }
 pf_state() { if [ -e "$PF" ]; then sha256sum < "$PF" | cut -c1-64; else echo none; fi; }
+PREF="/run/pft-seccomp-host-run.$C.pre"   # step-0 state handed from pre to post (save_pre / load_pre)
 init_mode() { local p; p="$(docker inspect -f '{{.State.Pid}}' "$C" 2>/dev/null)"; awk '$1 == "Seccomp:" { print $2 }' "/proc/$p/status" 2>/dev/null; }
 # shellcheck source-path=SCRIPTDIR source=denied-lib.sh
 . "$(dirname "$0")/denied-lib.sh"
@@ -95,6 +96,7 @@ if [ "$PHASE" = pre ]; then
   echo; echo "== 0. before"
   PRE_ST="$(stored)"; PRE_PF="$(pf_state)"
   echo "  previous state: stored seccomp ${PRE_ST:0:19}, $PF ${PRE_PF:0:12}"
+  save_pre "$PREF" "$PRE_ST" "$PRE_PF"; res "previous state saved for post ($PREF, 0600)" "$?"
   x "$SC audit; echo audit-exit=\$?"
   if [ "$PRE_ST" = default ]; then
     res "before: container on Docker's default seccomp profile -> audit FAIL" \
@@ -168,11 +170,13 @@ if [ "$PHASE" = pre ]; then
   res "audit sees the denials (WARN denials, no FAIL)" "$(ok_if 'grep -qE "\[WARN\] denials " <<<"$XOUT" && ! grep -q "\[FAIL\]" <<<"$XOUT"')"
   date +%s > /var/lib/pft-seccomp/hostrun-neg-until
 else
+  if load_pre "$PREF"; then echo "  previous state (from pre): stored seccomp ${PRE_ST:0:19}, $PF ${PRE_PF:0:12}"; LOADED=0; else LOADED=1; fi
+  res "previous state from pre loaded ($PREF)" "$LOADED"
   echo; echo "== 6. acknowledge the negative controls"
   u="$(cat /var/lib/pft-seccomp/hostrun-neg-until 2>/dev/null)"
   [[ "$u" =~ ^[0-9]+$ ]] || { echo "RESULT: FAIL - no pre phase marker"; exit 1; }
   st="$(stored)"; res "container still under the profile" "$(ok_if '[ "$st" = "$WANT" ]')" "$st"
-  x "$SC ack-denials --until $u --reason 'task_d4a0a82d live drill: deliberate negative controls on $HOST (symlinkat, linkat, inotify_init)' --yes"
+  x "$SC ack-denials --until $u --reason '${TASK:-task_d4a0a82d} live drill: deliberate negative controls on $HOST (symlinkat, linkat, inotify_init)' --yes"
   res "ack-denials up to the end of the negative controls" "$XRC"
   x "$SC audit; echo audit-exit=\$?"
   res "audit after ack: RESULT PASS" "$(ok_if 'grep -qx "audit-exit=0" <<<"$XOUT"')"
@@ -209,7 +213,9 @@ else
     "$(ok_if '[ "$before" != "$after" ] && [ "$st" = "$WANT" ] && [ "$m" = 2 ] && [ "$s" = full ]')" "$s"
   sleep 5; d="$(denied "$t8")"; res "0 denials since the restart" "$(ok_if '[ "$d" = 0 ]')" "$d$(expected_seen "$t8")"
 
-  if [ "$DRILL" = 1 ]; then
+  if [ "$DRILL" = 1 ] && [ "$LOADED" != 0 ]; then
+    echo; echo "== 9. explicit rollback NOT run: the state it must restore is unknown (pre's state file missing)"
+  elif [ "$DRILL" = 1 ]; then
     echo; echo "== 9. explicit rollback, then re-apply"
     x "$SC rollback --yes"
     s="$(wait_full)"; st="$(stored)"
@@ -231,7 +237,7 @@ fi
 
 echo; echo "== final"
 x "$SC audit; echo audit-exit=\$?"
-if [ "$PHASE" = post ]; then res "final audit RESULT PASS" "$(ok_if 'grep -qx "audit-exit=0" <<<"$XOUT"')"; fi
+if [ "$PHASE" = post ]; then res "final audit RESULT PASS" "$(ok_if 'grep -qx "audit-exit=0" <<<"$XOUT"')"; rm -f "$PREF"; fi
 echo "  denied_events (24h, acknowledged excluded): $(audit_denied 86400)"
 echo "host-run $HOST $PHASE done $(ts) ($(( $(date +%s) - T_START ))s): $NPASS PASS, $FAILS FAIL"
 if [ "$FAILS" = 0 ]; then echo "RESULT: PASS"; exit 0; fi
