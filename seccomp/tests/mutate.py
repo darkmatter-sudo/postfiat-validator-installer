@@ -185,9 +185,9 @@ MUTANTS = [
     ),
     (
         "M28",
-        "apply: last-apply-in-place check removed",
-        '[ -f "$STATE_FILE" ] && [ "$(jq -r \'.rolled_back // false\' "$STATE_FILE" 2>/dev/null)" != true ] \\',
-        "false \\",
+        "apply: an apply in place not detected (no update: its state overwritten, not archived)",
+        'if [ -f "$STATE_FILE" ] && [ "$(jq -r \'.rolled_back // false\' "$STATE_FILE" 2>/dev/null)" != true ]; then',
+        "if false; then",
     ),
     # health gate
     (
@@ -419,6 +419,36 @@ MUTANTS = [
         "ack-denials: profile not passed to denials (expected answers acknowledged as denials)",
         'a="$(denials "$((prev + 1))" "$subj" "$PROFILE_FILE")"',
         'a="$(denials "$((prev + 1))" "$subj")"',
+    ),
+    (
+        "M68",
+        "rollback: drift guard ignores a changed container/.env",
+        '[ -z "$drift" ] || { echo "$(ts) rollback: REFUSED',
+        'true || { echo "$(ts) rollback: REFUSED',
+    ),
+    (
+        "M69",
+        "rollback: a state without a post-apply fingerprint is rolled back",
+        '[ -n "$fp0" ] || { echo "$(ts) rollback: REFUSED',
+        'true || { echo "$(ts) rollback: REFUSED',
+    ),
+    (
+        "M70",
+        "rollback of an update: the replaced apply's state not put back",
+        'if [ -n "$ps" ] && [ -f "$ps" ]; then # an update rolled back',
+        "if false; then # an update rolled back",
+    ),
+    (
+        "M71",
+        "post-apply fingerprint without the container id",
+        "jq -cn --arg c \"$id\" --arg e \"$env\"",
+        "jq -cn --arg c - --arg e \"$env\"",
+    ),
+    (
+        "M72",
+        "post-apply fingerprint without the .env sha256",
+        '[ -f "$R$3/.env" ] && env="$(sha "$R$3/.env")"',
+        ": .env",
     ),
 ]
 # Mutants of the live drill's libs: drill/denied-lib.sh (host-run.sh's own denial counter, env DRILL_LIB) and

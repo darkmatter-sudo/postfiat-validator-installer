@@ -6,10 +6,12 @@
 #   sudo bash host-run.sh sentry|validator pre --profile FILE [--drill]
 #   sudo bash host-run.sh sentry|validator post --profile FILE [--drill]
 # pre:
-#   0 before: audit (container on Docker's default -> exit 1), node full, init Seccomp 2 (Docker's default filter)
+#   0 before: the container's stored profile and the profile file are recorded as the PREVIOUS state. Docker's default
+#     (first apply): audit exit 1. An older tailored profile (update, pft-seccomp apply over an apply in place):
+#     audit exit 0 and the stored profile differs from FILE. Node full, init Seccomp 2
 #   1 profile: check, canonical sha256 (= what Docker will store)
 #   2 (--drill) automatic rollback drill: apply with PFT_SC_INJECT=health (gate fails on purpose) -> exit 1, previous
-#     profile state restored (Docker's default, profile file removed), node full
+#     profile state restored (the stored profile and the profile file recorded in step 0), node full
 #   3 apply -> PASS; docker inspect SecurityOpt (inline profile shown as its sha256) = canonical sha256 of FILE
 #   4 positive controls (RPC, peers, cron identity switch, cron.hourly, logrotate -d, volumes, ps): 0 denials
 #   5 negative controls: syscalls Docker's default allows and the tailored profile does not (symlinkat, linkat,
@@ -20,7 +22,8 @@
 #   7 host add-ons that docker exec into the node, run by hand under the profile (+ one real pft-retention tick on
 #     the validator); 0 denials
 #   8 enforced restart: same stored profile, Seccomp 2, full, 0 denials since the restart
-#   9 (--drill) explicit rollback -> Docker's default restored, audit shows the finding; re-apply -> PASS
+#   9 (--drill) explicit rollback -> the step-0 state restored (first apply: audit shows the finding again; update:
+#     audit PASS on the older profile); re-apply -> PASS
 #   final audit PASS
 # Exit 0 only if every check passed. Probe files live in the container's /tmp tmpfs and are removed.
 # shellcheck disable=SC2016,SC2034,SC2015  # ok_if conditions are evaluated later; A && B || C only reports
@@ -61,6 +64,7 @@ secopt_shown() { # SecurityOpt with the inline profile replaced by its sha256 (p
 o = (json.load(sys.stdin)[0].get("HostConfig") or {}).get("SecurityOpt") or []
 print(json.dumps(["seccomp=<inline profile, sha256 " + hashlib.sha256(x[8:].encode()).hexdigest() + ">" if x.startswith("seccomp=") and x != "seccomp=unconfined" else x for x in o]))'
 }
+pf_state() { if [ -e "$PF" ]; then sha256sum < "$PF" | cut -c1-64; else echo none; fi; }
 init_mode() { local p; p="$(docker inspect -f '{{.State.Pid}}' "$C" 2>/dev/null)"; awk '$1 == "Seccomp:" { print $2 }' "/proc/$p/status" 2>/dev/null; }
 # shellcheck source-path=SCRIPTDIR source=denied-lib.sh
 . "$(dirname "$0")/denied-lib.sh"
@@ -89,9 +93,16 @@ T_START="$(date +%s)"
 
 if [ "$PHASE" = pre ]; then
   echo; echo "== 0. before"
+  PRE_ST="$(stored)"; PRE_PF="$(pf_state)"
+  echo "  previous state: stored seccomp ${PRE_ST:0:19}, $PF ${PRE_PF:0:12}"
   x "$SC audit; echo audit-exit=\$?"
-  res "before: container on Docker's default seccomp profile -> audit FAIL" \
-    "$(ok_if 'grep -qx "audit-exit=1" <<<"$XOUT" && grep -qE "\[FAIL\] container .*Docker.s default" <<<"$XOUT"')"
+  if [ "$PRE_ST" = default ]; then
+    res "before: container on Docker's default seccomp profile -> audit FAIL" \
+      "$(ok_if 'grep -qx "audit-exit=1" <<<"$XOUT" && grep -qE "\[FAIL\] container .*Docker.s default" <<<"$XOUT"')"
+  else
+    res "before: container on an older tailored profile (update) -> audit PASS, stored profile != the new one" \
+      "$(ok_if 'grep -qx "audit-exit=0" <<<"$XOUT" && [ "${PRE_ST#sha256:}" != "$PRE_ST" ] && [ "$PRE_ST" != "$WANT" ]')" "${PRE_ST:0:19}"
+  fi
   echo "  SecurityOpt: $(secopt_shown)"
   s="$(state)"; m="$(init_mode)"
   res "before: $C full, init Seccomp $m (Docker's default filter)" "$(ok_if '[ "$s" = full ] && [ "$m" = 2 ]')" "$s"
@@ -108,8 +119,8 @@ if [ "$PHASE" = pre ]; then
     res "injected gate failure -> apply exit 1 (automatic rollback, its gate passed)" \
       "$(ok_if '[ "$XRC" = 1 ] && grep -q "injected failure" <<<"$XOUT" && grep -q "rollback RESULT: PASS" <<<"$XOUT"')"
     s="$(wait_full)"; st="$(stored)"; m="$(init_mode)"
-    res "previous profile state restored: Docker's default, $PF removed, init Seccomp 2, full" \
-      "$(ok_if '[ "$st" = default ] && [ ! -e "$PF" ] && [ "$m" = 2 ] && [ "$s" = full ]')" "$st, $s"
+    res "previous profile state restored: stored ${PRE_ST:0:19}, $PF ${PRE_PF:0:12}, init Seccomp 2, full" \
+      "$(ok_if '[ "$st" = "$PRE_ST" ] && [ "$(pf_state)" = "$PRE_PF" ] && [ "$m" = 2 ] && [ "$s" = full ]')" "${st:0:19}, $s"
     echo "  SecurityOpt: $(secopt_shown)"
     d="$(denied "$t2")"; res "0 denials during the drill" "$(ok_if '[ "$d" = 0 ]')" "$d$(expected_seen "$t2")"
   fi
@@ -202,10 +213,14 @@ else
     echo; echo "== 9. explicit rollback, then re-apply"
     x "$SC rollback --yes"
     s="$(wait_full)"; st="$(stored)"
-    res "rollback -> PASS, Docker's default restored, $PF removed, full" \
-      "$(ok_if 'grep -q "rollback RESULT: PASS" <<<"$XOUT" && [ "$st" = default ] && [ ! -e "$PF" ] && [ "$s" = full ]')" "$st, $s"
+    res "rollback -> PASS, previous state restored (stored ${PRE_ST:0:19}, $PF ${PRE_PF:0:12}), full" \
+      "$(ok_if 'grep -q "rollback RESULT: PASS" <<<"$XOUT" && [ "$st" = "$PRE_ST" ] && [ "$(pf_state)" = "$PRE_PF" ] && [ "$s" = full ]')" "${st:0:19}, $s"
     echo "  SecurityOpt: $(secopt_shown)"
-    x "$SC audit | grep -E '\[FAIL\]|RESULT'"; res "audit after rollback shows the finding again" "$(ok_if 'grep -q "\[FAIL\] container" <<<"$XOUT"')"
+    if [ "$PRE_ST" = default ]; then
+      x "$SC audit | grep -E '\[FAIL\]|RESULT'"; res "audit after rollback shows the finding again" "$(ok_if 'grep -q "\[FAIL\] container" <<<"$XOUT"')"
+    else
+      x "$SC audit; echo audit-exit=\$?"; res "audit after rollback PASS (back on the older profile)" "$(ok_if 'grep -qx "audit-exit=0" <<<"$XOUT"')"
+    fi
     t9="$(date +%s)"
     x "$SC apply --profile-file '$PROF' --yes"
     res "re-apply -> PASS" "$(ok_if '[ "$XRC" = 0 ] && grep -q "apply RESULT: PASS" <<<"$XOUT"')"

@@ -51,8 +51,10 @@
 #                         --since s (default 86400), minus an ack-denials range. WARN with the top three syscalls.
 #  apply     refuses (exit 4, nothing changed) without --yes, without an active pft-maint window holding
 #            2*HEALTH_BUDGET+MAINT_MARGIN s and no data-collection lock, when the node is not full, not confined, has
-#            no AppArmor label (denials could not be attributed), when FILE fails check, already runs FILE, or the
-#            last apply is still in place. Then: backs up PROFILE_FILE, installs FILE there and re-creates the
+#            no AppArmor label (denials could not be attributed), when FILE fails check or already runs FILE. If the
+#            last apply is still in place, this apply is an UPDATE: its state is archived (apply-C.json.<old id>) and
+#            every backup below is taken from the CURRENT container/.env, so other add-ons' later changes are kept
+#            and a rollback of the update returns to the config running now. Then: backs up PROFILE_FILE, installs FILE there and re-creates the
 #            container with seccomp=PROFILE_FILE: compose = docker-compose.seccomp.yml + COMPOSE_FILE in .env
 #            (backed up), `docker compose up -d`; docker run = stop, rename to NAME-presc-<id> (kept, restart=no),
 #            `docker run` with the old container's own arguments. Gate (HEALTH_BUDGET s, every POLL_SEC s):
@@ -61,10 +63,15 @@
 #            running pft-* service still active; then the live exercise (RPC, cron identity switch, hourly cron,
 #            the add-ons' docker exec commands) and 0 denials since T0. Any failure, a failed step or SIGINT/SIGTERM
 #            -> automatic rollback. Finally pft-integrity accept, only if every changed item is the container or its
-#            compose files.
+#            compose files, and the post-apply fingerprint (container id; compose: sha256 of .env and override) goes
+#            into the state file.
 #  rollback  restores the previous profile file (or removes it), then the previous container (compose: .env
 #            byte-identical, override removed; run: the kept NAME-presc-<id>) and runs the same gate for the
-#            previous seccomp state. Exit 5 if the rollback gate does not pass.
+#            previous seccomp state. Exit 5 if the rollback gate does not pass. A manual rollback of a completed apply
+#            refuses (exit 4, nothing changed) unless the container and its compose files still match the
+#            post-apply fingerprint: after a later re-create or .env edit by another add-on, the apply-time backups are
+#            stale and restoring them would drop that change (use apply --profile-file to move to another profile).
+#            Rolling back an UPDATE puts the archived state of the apply it replaced back in place.
 #  pull / validate / ack-denials: as in apparmor/ (textfile pull from the sentry, strict file check, ack file).
 #
 # Exit codes: 0 ok, 1 findings / check failed / gate failed and rolled back, 2 error, 3 usage, 4 refused,
@@ -597,6 +604,18 @@ confine_sig() { # INSPECT0
 sig_diff() { # SIG_A SIG_B -> names of the keys that differ (values are not printed: env may hold secrets)
   jq -rn --argjson a "$1" --argjson b "$2" '[($a + $b) | keys[] | select($a[.] != $b[.])] | join(",")'
 }
+# What a completed apply left behind. A manual rollback restores apply-time backups, so it is only safe while
+# nothing else has re-created the container or edited its compose files since (2026-12-02: a rollback of 11-06
+# applies dropped later resources/shutdown overlays from .env and the sentry's StopTimeout).
+post_fp() { # CONTAINER KIND WORKING_DIR -> {"container":ID,"env":SHA|"-","override":SHA|"-"}
+  local id env="-" ov="-"
+  id="$(inspect0 "$1" | jq -r '.Id // "-"' 2>/dev/null)"; [ -n "$id" ] || id="-"
+  if [ "$2" = compose ]; then
+    [ -f "$R$3/.env" ] && env="$(sha "$R$3/.env")"
+    [ -f "$R$3/docker-compose.seccomp.yml" ] && ov="$(sha "$R$3/docker-compose.seccomp.yml")"
+  fi
+  jq -cn --arg c "$id" --arg e "$env" --arg o "$ov" '{container:$c, env:$e, override:$o}'
+}
 # docker run arguments that re-create a `docker run` container exactly with seccomp=FILE instead of its current
 # seccomp option (SECCOMP = default: no seccomp option, i.e. Docker's default profile). Image + cmd last.
 run_args() { # INSPECT0 IMAGE_ENV_JSON SECCOMP(FILE|default)
@@ -723,7 +742,7 @@ integrity_accept() { # CONTAINER REASON: accept a new baseline only if every cha
 }
 
 do_apply() { # PROFILE_SRC
-  local src="$1" c ins sig before daemons gate id rs wd svc cfgs files eb ov pb pre want iimg ienv old rp t0 d
+  local src="$1" c ins sig before daemons gate id rs wd svc cfgs files eb ov pb pre want iimg ienv old rp t0 d prev="" ps=""
   [ "$(id -u)" = 0 ] || [ -n "$R" ] || die "apply needs root" 4
   [ "$YES" = 1 ] || { echo "$(ts) apply: REFUSED - apply re-creates the container; re-run with --yes"; return 4; }
   [ -r "$src" ] || die "cannot read --profile-file $src" 2
@@ -738,8 +757,10 @@ do_apply() { # PROFILE_SRC
     || { echo "$(ts) apply: REFUSED - $c is not confined (confine/ first: cap_drop ALL + no-new-privileges)"; return 4; }
   [ -n "$(subj_of "$ins")" ] || { echo "$(ts) apply: REFUSED - $c has no AppArmor label: denials could not be attributed"; return 4; }
   [ "$pre" = "$want" ] && { echo "$(ts) apply: REFUSED - $c already runs under this profile; nothing changed"; return 4; }
-  [ -f "$STATE_FILE" ] && [ "$(jq -r '.rolled_back // false' "$STATE_FILE" 2>/dev/null)" != true ] \
-    && { echo "$(ts) apply: REFUSED - the last apply ($(jq -r .id "$STATE_FILE" 2>/dev/null)) is still in place; rollback first"; return 4; }
+  if [ -f "$STATE_FILE" ] && [ "$(jq -r '.rolled_back // false' "$STATE_FILE" 2>/dev/null)" != true ]; then
+    prev="$(jq -r '.id // empty' "$STATE_FILE" 2>/dev/null)"
+    [ -n "$prev" ] || { echo "$(ts) apply: REFUSED - $STATE_FILE is unreadable; nothing changed"; return 4; }
+  fi
   id="$(date -u -d "@$(now)" +%Y%m%dT%H%M%SZ)"; t0="$(now)"
   sig="$(confine_sig "$ins")"; before="$(jq -r '.State.StartedAt // ""' <<<"$ins")"; daemons="$(daemon_units)"
   mkdir -p "$STATE_DIR/backup" "$(dirname "$PROFILE_FILE")" && chmod 0700 "$STATE_DIR" || die "cannot create $STATE_DIR" 2
@@ -748,8 +769,14 @@ do_apply() { # PROFILE_SRC
   # 1. the profile file Docker reads at create time (compose override / docker run point at it)
   pb=""
   if [ -f "$PROFILE_FILE" ]; then pb="$STATE_DIR/backup/$PROFILE_NAME.json.$id"; cp -p "$PROFILE_FILE" "$pb" || die "backup of $PROFILE_FILE failed" 2; fi
+  if [ -n "$prev" ]; then # update: never roll the old apply back (its backups predate later changes); start from now
+    ps="$STATE_FILE.$prev"; mv -f "$STATE_FILE" "$ps" || die "cannot archive $STATE_FILE" 2
+    echo "$(ts) apply: update over apply $prev (still in place): its state archived as $(basename "$ps"); backups are taken from the current container/.env"
+  fi
   jq -n --arg id "$id" --arg c "$c" --arg pf "$PROFILE_FILE" --arg pb "$pb" --arg pre "$pre" --arg want "$want" --arg sig "$sig" \
-    '{id:$id, container:$c, profile_file:$pf, profile_backup:$pb, pre_state:$pre, want_state:$want, sig:$sig, phase:"profile"}' > "$STATE_FILE"
+    --arg prev "$prev" --arg ps "$ps" \
+    '{id:$id, container:$c, profile_file:$pf, profile_backup:$pb, pre_state:$pre, want_state:$want, sig:$sig, phase:"profile"}
+     + (if $prev != "" then {supersedes:$prev, supersedes_state:$ps} else {} end)' > "$STATE_FILE"
   install -m 0644 "$src" "$PROFILE_FILE" || { do_rollback auto; return 5; }
   echo "$(ts) apply: installed $PROFILE_FILE (sha256 $(sha "$PROFILE_FILE" | cut -c1-12))${pb:+; previous file kept as backup/$(basename "$pb")}"
   # 2. re-create the container with seccomp=PROFILE_FILE
@@ -793,7 +820,9 @@ do_apply() { # PROFILE_SRC
     [ "$rc" = 0 ] && return 1; return "$rc"
   fi
   trap - INT TERM
-  jq --arg t "$(ts)" '. + {phase:"applied", applied_at:$t, rolled_back:false}' "$STATE_FILE" > "$STATE_FILE.tmp" && mv -f "$STATE_FILE.tmp" "$STATE_FILE"
+  jq --arg t "$(ts)" --argjson fp "$(post_fp "$c" "$(jq -r '.kind // ""' "$STATE_FILE")" "${wd:-}")" \
+    '. + {phase:"applied", applied_at:$t, rolled_back:false, post:$fp}' "$STATE_FILE" > "$STATE_FILE.tmp" && mv -f "$STATE_FILE.tmp" "$STATE_FILE" \
+    || { echo "$(ts) apply: ERROR - $c runs under the new profile but $STATE_FILE could not be updated (phase/post-apply fingerprint)"; return 2; }
   integrity_accept "$c" "pft-seccomp apply $id: $c re-created with seccomp=$PROFILE_PATH" || true
   echo "$(ts) apply RESULT: PASS - $c runs under $PROFILE_FILE (${want:0:19}), node full (state $STATE_FILE)"
 }
@@ -803,6 +832,14 @@ do_rollback() { # auto|manual: undo the last apply from the state file
   [ -f "$STATE_FILE" ] || { echo "$(ts) rollback: no apply state ($STATE_FILE)"; return 2; }
   s="$(cat "$STATE_FILE")"; c="$(jq -r .container <<<"$s")"; kind="$(jq -r '.kind // ""' <<<"$s")"
   [ "$(jq -r '.rolled_back // false' <<<"$s")" = true ] && { echo "$(ts) rollback: apply $(jq -r .id <<<"$s") already rolled back"; return 0; }
+  if [ "$how" = manual ] && [ "$(jq -r '.phase // ""' <<<"$s")" = applied ]; then # drift guard, before any change
+    local fp0 fp1 drift
+    fp0="$(jq -c '.post // empty' <<<"$s")"
+    [ -n "$fp0" ] || { echo "$(ts) rollback: REFUSED - apply $(jq -r .id <<<"$s") has no post-apply fingerprint (older pft-seccomp): its backups may predate later changes to $c; nothing changed (move to another profile with apply --profile-file)"; return 4; }
+    fp1="$(post_fp "$c" "$kind" "$(jq -r '.working_dir // ""' <<<"$s")")"
+    drift="$(sig_diff "$fp0" "$fp1")"
+    [ -z "$drift" ] || { echo "$(ts) rollback: REFUSED - $c changed since apply $(jq -r .id <<<"$s") ($drift): restoring its backups would drop that change; nothing changed (move to another profile with apply --profile-file)"; return 4; }
+  fi
   pre="$(jq -r '.pre_state' <<<"$s")"; pf="$(jq -r .profile_file <<<"$s")"; pb="$(jq -r '.profile_backup // ""' <<<"$s")"; sig="$(jq -r .sig <<<"$s")"
   echo "$(ts) rollback ($how) of apply $(jq -r .id <<<"$s") on $c: back to seccomp ${pre:0:19}"
   ins="$(inspect0 "$c")"; before="$(jq -r '.State.StartedAt // ""' <<<"${ins:-$NOJ}")"; daemons="$(daemon_units)"
@@ -843,6 +880,11 @@ do_rollback() { # auto|manual: undo the last apply from the state file
     health_gate rollback "$c" "$before" "$pre" "$sig" "$daemons" 0 || return 5
   fi
   jq --arg t "$(ts)" --arg h "$how" '. + {rolled_back:true, rolled_back_at:$t, rollback:$h}' <<<"$s" > "$STATE_FILE"
+  local ps; ps="$(jq -r '.supersedes_state // ""' <<<"$s")"
+  if [ -n "$ps" ] && [ -f "$ps" ]; then # an update rolled back: the apply it replaced is in place again
+    mv -f "$STATE_FILE" "$STATE_FILE.$(jq -r .id <<<"$s")" && mv -f "$ps" "$STATE_FILE" \
+      && echo "$(ts) rollback: apply $(jq -r .supersedes <<<"$s") is in place again (state restored from $(basename "$ps"))"
+  fi
   integrity_accept "$c" "pft-seccomp rollback ($how) of apply $(jq -r .id <<<"$s"): $c back to seccomp ${pre:0:19}" || true
   echo "$(ts) rollback RESULT: PASS - $c back under seccomp ${pre:0:19}"
 }

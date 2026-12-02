@@ -239,9 +239,15 @@ run audit
 [ "$RC" = 0 ] && ok "apply run: audit afterwards PASS" || ko "apply run: audit rc=$RC" "$OUT"
 run apply --profile-file "$PROFILE" --yes
 [ "$RC" = 4 ] && grep -q 'already runs under this profile' <<<"$OUT" && ok "apply run: same profile again refused" || ko "re-apply: rc=$RC" "$OUT"
-jq '.syscalls[0].names -= ["mremap"]' "$PROFILE" > "$A/p2"; run apply --profile-file "$A/p2" --yes
-[ "$RC" = 4 ] && grep -q 'still in place; rollback first' <<<"$OUT" && ok "apply run: other profile while applied refused" || ko "apply other: rc=$RC" "$OUT"
 run rollback; [ "$RC" = 4 ] && ok "rollback without --yes: exit 4" || ko "rollback no --yes: rc=$RC" "$OUT"
+[ "$(stf .post.container)" = "$(cj "$CN" .Id)" ] && [ "$(stf .post.env)" = - ] && ok "apply run: post-apply fingerprint = container id" || ko "apply run: post" "$(stf .post)"
+# drift guard: another add-on re-created the container after the apply (pft-shutdown: StopTimeout 60)
+cp "$A/d/containers/$CN.json" "$A/keep.json"; cset '.Id = "drift0001" | .Config.StopTimeout = 60'; : > "$A/d/calls"
+run rollback --yes
+[ "$RC" = 4 ] && grep -q 'rollback: REFUSED - postfiatd-sentry changed since apply .* (container)' <<<"$OUT" && [ "$(cj "$CN" .Config.StopTimeout)" = 60 ] \
+  && ! grep -qE '^docker (stop|run|rename|rm|start)' "$A/d/calls" && [ "$(stf .rolled_back)" = false ] \
+  && ok "rollback run: container re-created since apply -> refused, nothing changed" || ko "drift run: rc=$RC" "$OUT"
+cp "$A/keep.json" "$A/d/containers/$CN.json"
 run rollback --yes
 [ "$RC" = 0 ] && grep -q 'rollback RESULT: PASS' <<<"$OUT" && ok "rollback run: PASS" || ko "rollback run: rc=$RC" "$OUT"
 [ "$(scopt)" = none ] && [ "$(cj "$CN" .HostConfig.RestartPolicy.Name)" = unless-stopped ] && [ "$(cj "$CN" .AppArmorProfile)" = pft-postfiatd ] \
@@ -252,6 +258,19 @@ run rollback --yes
 run rollback --yes; [ "$RC" = 0 ] && grep -q 'already rolled back' <<<"$OUT" && ok "rollback twice: no-op" || ko "rollback twice: rc=$RC" "$OUT"
 run apply --profile-file "$PROFILE" --yes
 [ "$RC" = 0 ] && [ "$(scopt)" = "$WANT" ] && ok "re-apply after rollback: PASS" || ko "re-apply: rc=$RC" "$OUT"
+# update: another profile while an apply is in place, after another add-on re-created the container
+ID1="$(stf .id)"; cset '.Id = "later0001" | .Config.StopTimeout = 60'
+jq '.syscalls[0].names -= ["mremap"]' "$PROFILE" > "$A/p2"; PFT_SC_NOW=$((NOW + 60)) run apply --profile-file "$A/p2" --yes
+[ "$RC" = 0 ] && grep -q "apply: update over apply $ID1 (still in place)" <<<"$OUT" && [ "$(scopt)" = "seccomp=$(compact "$A/p2")" ] \
+  && ok "update run: other profile while applied -> update PASS" || ko "update run: rc=$RC" "$OUT"
+[ "$(cj "$CN" .Config.StopTimeout)" = 60 ] && ok "update run: later StopTimeout 60 kept (built from the current container)" || ko "update run: StopTimeout" "$(cj "$CN" .Config.StopTimeout)"
+[ "$(stf .supersedes)" = "$ID1" ] && [ -f "$A/root/var/lib/pft-seccomp/apply-$CN.json.$ID1" ] && ok "update run: previous state archived" || ko "update run: state" "$(stf .)"
+PFT_SC_NOW=$((NOW + 60)) run rollback --yes
+[ "$RC" = 0 ] && [ "$(scopt)" = "$WANT" ] && [ "$(cj "$CN" .Config.StopTimeout)" = 60 ] && [ "$(stf .id)" = "$ID1" ] && [ "$(stf .rolled_back)" = false ] \
+  && grep -q "apply $ID1 is in place again" <<<"$OUT" \
+  && ok "update rollback: back to the profile and container running before the update (StopTimeout 60), apply $ID1 in place again" || ko "update rollback: rc=$RC" "$OUT"
+run rollback --yes
+[ "$RC" = 4 ] && grep -q "changed since apply $ID1 (container)" <<<"$OUT" && ok "update rollback: the older apply's stale rollback is still refused" || ko "stale after update: rc=$RC" "$OUT"
 mk run; jq '.Config.StopTimeout = 60' "$A/d/containers/$CN.json" > "$A/st.json" && mv "$A/st.json" "$A/d/containers/$CN.json"
 run apply --profile-file "$PROFILE" --yes
 [ "$RC" = 0 ] && [ "$(cj "$CN" .Config.StopTimeout)" = 60 ] && grep -q -- '--stop-timeout=60' "$A/d/calls" \
@@ -267,6 +286,15 @@ res() { cj "$CN" '"\(.HostConfig.CpuShares // 0) \(.HostConfig.MemoryReservation
 [ "$(res)" = "8192 1342177280" ] && grep -q 'resources: postfiatd had cpu_shares/memory_reservation .0 0., restored --cpu-shares=8192 --memory-reservation=1342177280' <<<"$OUT" \
   && ok "apply compose: cpu_shares + memory_reservation (not in the compose files) restored after compose up" || ko "apply compose: resources '$(res)'" "$OUT"
 run audit; [ "$RC" = 0 ] && expect "apply compose: audit recreate PASS" recreate PASS "compose file sets" || ko "apply compose audit: rc=$RC" "$OUT"
+cp -p "$A/root/opt/postfiatd/.env" "$A/env.keep"; sed -i 's/:docker-compose.seccomp.yml$/:docker-compose.seccomp.yml:docker-compose.shutdown.yml/' "$A/root/opt/postfiatd/.env"
+cp -p "$A/root/opt/postfiatd/.env" "$A/env.later"; : > "$A/d/calls"; run rollback --yes
+[ "$RC" = 4 ] && grep -q 'changed since apply .* (env)' <<<"$OUT" && cmp -s "$A/env.later" "$A/root/opt/postfiatd/.env" && ! grep -q '^docker compose up' "$A/d/calls" \
+  && ok "rollback compose: .env edited since apply (later overlay) -> refused, .env untouched" || ko "drift compose: rc=$RC" "$OUT"
+cp -p "$A/env.keep" "$A/root/opt/postfiatd/.env"
+SF="$A/root/var/lib/pft-seccomp/apply-$CN.json"; cp -p "$SF" "$A/sf.keep"; jq 'del(.post)' "$A/sf.keep" > "$SF"; : > "$A/d/calls"; run rollback --yes
+[ "$RC" = 4 ] && grep -q 'has no post-apply fingerprint' <<<"$OUT" && ! grep -q '^docker compose up' "$A/d/calls" && [ "$(stf .rolled_back)" = false ] \
+  && ok "rollback compose: an apply without a post-apply fingerprint (older pft-seccomp) -> refused, nothing changed" || ko "legacy state: rc=$RC" "$OUT"
+cp -p "$A/sf.keep" "$SF"
 run rollback --yes
 [ "$(res)" = "8192 1342177280" ] && grep -q 'resources: postfiatd had' <<<"$OUT" && ok "rollback compose: cpu_shares + memory_reservation restored too" || ko "rollback compose: resources '$(res)'" "$OUT"
 [ "$RC" = 0 ] && [ "$(cat "$A/root/opt/postfiatd/.env")" = "$ENV0" ] && [ ! -e "$A/root/opt/postfiatd/docker-compose.seccomp.yml" ] && [ "$(scopt)" = none ] \

@@ -15,7 +15,9 @@
 #    bridge on the operator env; both nodes full; pft-integrity PASS on both; redaction control.
 # 1  redirect notifiers + the Alertmanager bridge to a throwaway topic; silence alertname=~".+" except
 #    PFTAlertPipelineWatchdog (dead-man switch) and PFTSeccompDenied (under test); pft-maint window (sentry gets it).
-# 1b reset: an apply left in place by an earlier run is rolled back first (both hosts).
+# 1b no reset: an apply left in place by an earlier run is NOT rolled back (its apply-time backups predate later
+#    add-on changes: live-01 2026-12-02). Step 3's apply runs over it as an UPDATE from the current container/.env;
+#    host-run.sh records the state it finds and its rollback checks expect exactly that state back.
 # 2  install on both hosts + pull; Prometheus loads the pft-seccomp group; profile copied from the pinned tree.
 # 3..6 per host, sentry first: host-run.sh HOST pre; alert drill (the host's audit exports the unacknowledged
 #    negative-control denials -> PFTSeccompDenied{host=HOST} firing -> [FIRING] on the throwaway topic);
@@ -270,15 +272,13 @@ until R "sudo -n pft-maint active" >/dev/null 2>&1; do w=$((w + 10)); [ "$w" -le
 R "sudo -n pft-maint active" >/dev/null 2>&1; check "sentry has the window (via the watchdog channel) after ${w}s" "$?"
 [ "$FAILS" = 0 ] || exit 4
 
-echo; echo "== 1b. reset: an apply an earlier run left in place is rolled back first"
+echo; echo "== 1b. apply state found (no reset: step 3 updates an apply in place from the current container/.env)"
 for h in relay local; do
   sf="/var/lib/pft-seccomp/apply-$(cn "$h").json"
   if on "$h" "command -v pft-seccomp >/dev/null && sudo -n test -f $sf" && [ "$(on "$h" "sudo -n jq -r '.rolled_back // false' $sf")" = false ]; then
-    x "on $h 'sudo -n pft-seccomp rollback --yes'"; started
-    check "$(lb "$h"): rollback of the earlier apply -> PASS" "$(ok_if '[ "$XRC" = 0 ]')"
-  else echo "  $(lb "$h"): no apply in place (nothing to reset)"; fi
+    echo "  $(lb "$h"): apply $(on "$h" "sudo -n jq -r .id $sf") in place -> step 3 is an update"
+  else echo "  $(lb "$h"): no apply in place -> step 3 is a first apply"; fi
 done
-[ "$FAILS" = 0 ] || { echo "  reset failed - stopping"; exit 4; }
 
 echo; echo "== 2. install (sentry, validator, the validator's pull of the sentry file)"
   x "git archive $SHA_HEAD seccomp | R 'rm -rf $RDIR && mkdir -m 700 $RDIR && tar -x -C $RDIR'"

@@ -87,6 +87,7 @@ def start(c):
 
 
 def after_create(c):
+    c["Id"] = os.urandom(32).hex()  # a new container id per create, as Docker does
     k = knob("drop_on_recreate")
     if k:
         c["HostConfig"].pop(k, None)

@@ -271,8 +271,9 @@ installed (a rule without series is graded dead by pft-rulecheck).
 
 `apply` refuses (exit 4, nothing changed) without `--yes`, outside an active pft-maint window holding
 2×`HEALTH_BUDGET`+`MAINT_MARGIN` s, while a data-collection lock is held, when the node is not `full`, not confined,
-has no AppArmor label, when the candidate fails `check` or is already applied, or when the last apply is still in
-place. Then it installs the file to `/etc/pft-seccomp/` (the previous one backed up) and re-creates the container with
+has no AppArmor label, or when the candidate fails `check` or is already applied. If the last apply is still in place,
+the new apply is an **update**: that apply's state is archived as `apply-<container>.json.<id>` (never rolled back)
+and every backup is taken from the container and `.env` running now. Then it installs the file to `/etc/pft-seccomp/` (the previous one backed up) and re-creates the container with
 `seccomp=/etc/pft-seccomp/pft-postfiatd.json`: compose = `docker-compose.seccomp.yml` appended to `COMPOSE_FILE` in
 `.env` (both backed up); docker run = the old container stopped, renamed `NAME-presc-<id>`, kept with restart=no, and
 a new one run from the old one's own arguments. The gate polls until the container is new, its stored profile equals
@@ -289,6 +290,15 @@ signature, so a re-create that loses either one fails the gate and rolls back.
 override (or removes ours), or the kept container, and runs the same gate for the previous seccomp state (exit 5 if
 that gate fails). pft-integrity's baseline is accepted only if every changed item is the container or its compose
 files.
+Rollback drift guard (found 2026-12-02, fixed in this folder): rollback restores **apply-time** backups, so rolling back
+an old apply after other add-ons changed the same container (a later `docker update`/re-create, an extra overlay in
+`COMPOSE_FILE`) would silently drop those changes. An apply now ends by writing a post-apply fingerprint (container id;
+compose: sha256 of `.env` and the override) into its state, and a manual `rollback` refuses (exit 4, nothing changed)
+when the container or those files no longer match it, or when the state has no fingerprint (written by an older
+pft-seccomp). To move away from an old apply, `apply` the wanted profile (an update). Rolling back an update returns to
+the profile and container that ran before it and puts the replaced apply's state back in place. Tests: the `update
+run`, `drift`, `rollback compose: .env edited since apply` and `older pft-seccomp` checks in `tests/run-tests.sh`;
+mutants M28, M68-M72.
 
 ## Tests
 
