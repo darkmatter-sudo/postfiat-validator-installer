@@ -1,0 +1,61 @@
+# resolvers/ — move a node host to DNSSEC-validating resolvers (pft-resolvers)
+
+`pft-resolvers` replaces the DNS resolvers a cloud provider hands a Post Fiat validator or sentry host (static in the
+cloud-init netplan file on Ubuntu 22.04) with DNSSEC-validating public resolvers — Quad9 (`9.9.9.9`,
+`149.112.112.112`) and Cloudflare (`1.1.1.1`, `1.0.0.1`) — and can put the host back byte for byte. It never restarts,
+execs into or reconfigures the `postfiatd` container; the container's `StartedAt` must be the same before and after,
+or apply rolls itself back.
+
+```
+pft-resolvers plan                    # read-only: current state, the exact files apply would write
+sudo pft-resolvers apply --yes        # inside an active pft-maint window; verify, auto-rollback on FAIL
+sudo pft-resolvers verify             # PASS/FAIL per check, exit 0 only if nothing FAILs
+sudo pft-resolvers rollback --yes     # inside a pft-maint window; restores every file, then verify --expect old
+```
+
+## What apply changes
+
+| Path | Content | Why |
+|---|---|---|
+| `/etc/systemd/resolved.conf.d/90-pft-resolvers.conf` | `DNS=<4 resolvers>`, `FallbackDNS=` (none), `Domains=~.`, `DNSSEC=no` | global resolvers for every lookup; validation is done by the upstreams, whose SERVFAIL for bogus answers the stub passes on |
+| `/etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf` | `DNS=` (empty) | clears the per-link provider resolvers in netplan's generated unit |
+| container `resolv.conf` (`docker inspect .ResolvConfPath`) | nameserver lines only | **only** for a container on Docker's default bridge (direct nameservers, e.g. a sentry); rewritten in place, same inode — the container's glibc reloads it, no restart |
+| `/var/lib/pft-egress/<container>.json` + `PFT-EGRESS` chain | DNS allowlist = the 4 resolvers | same case; moved through `pft-egress reapply` (its own drift path) |
+
+A container on a user-defined network uses Docker's embedded DNS; when its `ExtServers` is `host(127.0.0.53)` its
+lookups go through the host stub and follow the host change with no container change (the validator case).
+
+Why a networkd drop-in and not a netplan override: netplan **appends** nameserver lists from later files, so an
+override keeps the provider resolvers. `bash resolvers/tests/netplan-merge.sh` proves it offline (6 `DNS=` values).
+
+Every touched path is backed up first to `/var/lib/pft-resolvers/backup` with its sha256, mode and owner (and absent
+paths are recorded as absent). Rollback restores in place, removes what apply created, reloads networkd, restarts
+resolved, re-runs `pft-egress reapply`, then `verify --expect old` requires every path byte-identical and the
+pre-apply resolver set back. The backup is then archived as `rolled-back-<time>`.
+
+## Checks (`verify`)
+
+| Check | PASS when |
+|---|---|
+| `files` | both drop-ins exist with exactly the rendered content |
+| `resolvers` | resolved knows exactly the 4 configured resolvers (global + every link) |
+| `fallback` | no fallback DNS servers |
+| `ad:N` | resolver N answers `ietf.org` with AD (DO set) |
+| `bogus:N` | resolver N returns SERVFAIL for `dnssec-failed.org` |
+| `stub:good` / `stub:bogus` | the host path (glibc → 127.0.0.53) resolves `ietf.org` / refuses `dnssec-failed.org` |
+| `name:NAME` | every node/tooling name from `pft-dnsaudit names` (+ `EXTRA_NAMES`) resolves |
+| `container` | embedded DNS via the host stub, or direct nameservers == the 4 resolvers |
+| `cpath:good` / `cpath:bogus` | the container's own resolver path (host `dig` in its netns via `nsenter -n`) |
+| `egress` | `PFT-EGRESS` permits port 53 only to the 4 resolvers (embedded mode: no DNS rule at all) |
+
+## Tests
+
+```
+bash resolvers/tests/run-tests.sh      # stubbed: no root, network, docker or host file touched
+bash resolvers/tests/netplan-merge.sh  # offline netplan merge proof
+```
+
+`run-tests.sh` runs plan (read-only), the refusals (no `--yes`, no pft-maint window, unknown container mode), a full
+sentry-shaped apply → verify → rollback → old-state verify → re-apply cycle, a validator-shaped apply, automatic
+rollback on verify failure / StartedAt change / tool failure, and one negative control per check that must make
+exactly that check FAIL with its reason. Set `TEST_TMPDIR` if `$HOME/.cache` is not usable (`/tmp` may be noexec).
