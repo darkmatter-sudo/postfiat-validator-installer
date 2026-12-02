@@ -1,0 +1,107 @@
+OS: Ubuntu 22.04.5 LTS | 2026-12-02T04:20:25Z | resolvers fresh-clone verification at 825cb03f021c290011e3c78a8f5765b262189e7a | shellcheck 0.8.0 | netplan present
+(work dir: a new mktemp dir under ~/.cache, mode 755)
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+(exit 0)
+$ git checkout -q 825cb03f021c290011e3c78a8f5765b262189e7a && git rev-parse HEAD
+825cb03f021c290011e3c78a8f5765b262189e7a
+(exit 0)
+$ [ "$(git rev-parse HEAD)" = 825cb03f021c290011e3c78a8f5765b262189e7a ]
+(exit 0)
+$ git status --short | wc -l
+0
+(exit 0)
+$ sha256sum resolvers/pft-resolvers.sh resolvers/tests/run-tests.sh resolvers/tests/netplan-merge.sh resolvers/drill/run.sh resolvers/drill/red.pl resolvers/drill/fresh-clone.sh
+b67c5c149828f9fd93793bfa892f34a61d71f79ab55883a21571af7c56b2d293  resolvers/pft-resolvers.sh
+6767a8cb53ab580d0f8d3ddfb5ece47083afd67fe86f53b4864c0119031e7f9d  resolvers/tests/run-tests.sh
+e930378d797f5851dc8f906e3ef1b52538ddd55233bc031b2f9fd2be067f3e85  resolvers/tests/netplan-merge.sh
+6ab0ffd85067362770f0593077b2062c0dfbc0f214a8aba0a2cba2831894a205  resolvers/drill/run.sh
+6bf2f5e869e59a593e1b0622047c7eb18b64e0086e4548d65c6fb3d870c9acf0  resolvers/drill/red.pl
+3b0c7cebdbf3f9abc5d2e9afba1221b5db9c0480094f0ba31af91471054b1dea  resolvers/drill/fresh-clone.sh
+(exit 0)
+$ shellcheck resolvers/pft-resolvers.sh resolvers/tests/run-tests.sh resolvers/tests/netplan-merge.sh resolvers/drill/run.sh resolvers/drill/fresh-clone.sh  && echo 'shellcheck: clean'
+shellcheck: clean
+(exit 0)
+$ TEST_TMPDIR=~/.cache/tmp.YhUH4n060V bash resolvers/tests/run-tests.sh > ~/.cache/tmp.YhUH4n060V/tests.out 2>&1; rc=$?; cat ~/.cache/tmp.YhUH4n060V/tests.out; exit $rc
+ok   plan: shows current state and rendered files
+ok   plan: read-only (tree unchanged, only read calls)
+ok   apply without --yes: REFUSED exit 4
+ok   apply outside a pft-maint window: REFUSED exit 4, nothing written
+ok   rollback outside a pft-maint window: REFUSED exit 4
+ok   rollback without a backup: exit 2, nothing done
+ok   apply refuses when the egress chain has no pft-egress state
+ok   apply refuses an embedded resolver without ExtServers host(127.0.0.53)
+ok   apply refuses without a running node container
+ok   sentry apply: exit 0 (RESULT: PASS)
+ok   sentry apply: RESULT line names unchanged StartedAt
+ok   sentry apply: both drop-ins written
+ok   sentry apply: container resolv.conf rewritten in place (same inode, other lines kept)
+ok   sentry apply: egress allowlist moved via pft-egress reapply
+ok   sentry apply: docker used for inspect only (no exec/restart/stop)
+ok   sentry apply: networkctl reload + restart systemd-resolved
+ok   verify after apply: resolvers PASS
+ok   verify after apply: egress PASS
+ok   verify after apply: container PASS
+ok   apply twice: no change
+ok   sentry rollback: exit 0
+ok   sentry rollback: every file and directory byte-identical to before apply (drop-in dirs removed)
+ok   sentry rollback: container resolv.conf restored in place (same inode)
+ok   rollback: old-state resolvers PASS
+ok   rollback: verify --expect old checks the container resolv.conf
+ok   sentry rollback: egress restored via a second pft-egress reapply
+ok   rollback: backup archived, re-apply possible
+ok   sentry re-apply after rollback: PASS
+ok   validator apply: exit 0
+ok   validator apply: container resolv.conf and egress untouched
+ok   validator verify: container PASS (embedded)
+ok   validator verify: egress PASS (no DNS rule)
+ok   apply: verify FAIL -> automatic rollback, tree byte-identical
+ok   apply: container StartedAt change -> rollback
+ok   apply: pft-egress reapply failure -> rollback
+ok   apply: networkctl failure -> rollback
+ok   apply: provider resolver still listed -> [FAIL] resolvers, rolled back
+ok   apply: sticky resolver rollback byte-identical
+ok   apply refuses over an earlier backup when verify fails
+ok   control files -> [FAIL] files
+ok   control extra-resolver -> [FAIL] resolvers
+ok   control missing-resolver -> [FAIL] resolvers
+ok   control fallback -> [FAIL] fallback
+ok   control no-ad -> [FAIL] ad:2
+ok   control bogus-accepted -> [FAIL] bogus:4
+ok   control stub-good -> [FAIL] stub:good
+ok   control stub-bogus -> [FAIL] stub:bogus
+ok   control required-name -> [FAIL] name:ntfy.sh
+ok   control no-names -> [FAIL] names
+ok   control container-ns -> [FAIL] container
+ok   control cpath-good -> [FAIL] cpath:good
+ok   control cpath-timeout -> [FAIL] cpath:good
+ok   control cpath-bogus -> [FAIL] cpath:bogus
+ok   control egress-extra -> [FAIL] egress
+ok   control egress-absent -> [FAIL] egress
+ok   transient timeout (1x) -> [PASS] ad:1 on try 2
+ok   transient timeout (2x) -> [PASS] bogus:1 on try 3
+ok   transient timeouts: 2 and 3 queries sent
+ok   control persistent timeout -> [FAIL] ad:2 after 3 tries
+ok   persistent timeout: exactly 3 queries
+ok   wrong answers are not retried (1 query each)
+ok   control embedded-egress-dns -> [FAIL] egress
+ok   control embedded-without-host-stub -> [FAIL] container
+ok   verify --expect old after rollback: PASS against the archived rolled-back-* backup
+ok   control old-state drift -> [FAIL] restored:
+ok   control verify --expect old without any backup -> FAIL (no manifest)
+RESULT: 66 passed, 0 failed
+(exit 0)
+$ grep -c '^ok ' ~/.cache/tmp.YhUH4n060V/tests.out; ! grep -q '^FAIL ' ~/.cache/tmp.YhUH4n060V/tests.out
+66
+(exit 0)
+$ TEST_TMPDIR=~/.cache/tmp.YhUH4n060V bash resolvers/tests/netplan-merge.sh
+netplan: 0.107.1-3ubuntu0.22.04.5
+--- generated 10-netplan-eth0.network [Network] DNS lines:
+8:DNS=192.0.2.53
+9:DNS=192.0.2.54
+10:DNS=9.9.9.9
+11:DNS=149.112.112.112
+12:DNS=1.1.1.1
+13:DNS=1.0.0.1
+RESULT: APPENDED - 6 DNS= values, provider resolvers kept
+(exit 0)
+RESULT: PASS - 0 failed
