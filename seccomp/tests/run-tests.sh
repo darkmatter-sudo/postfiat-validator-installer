@@ -276,6 +276,17 @@ run apply --profile-file "$PROFILE" --yes
 [ "$RC" = 0 ] && [ "$(cj "$CN" .Config.StopTimeout)" = 60 ] && grep -q -- '--stop-timeout=60' "$A/d/calls" \
   && ok "apply run: StopTimeout 60 carried into the re-created container (shutdown/ F3)" || ko "apply run: StopTimeout rc=$RC $(cj "$CN" .Config.StopTimeout)" "$OUT"
 
+# update on a compose host (live-03 2026-12-02): the override path does not change, only the profile bytes, so the
+# compose model is the same and a plain `compose up -d` leaves the running container as it is (stub = Compose's
+# config hash) -> apply and its rollback must force the re-create of the service
+mk compose; run apply --profile-file "$PROFILE" --yes; ID1="$(stf .id)"
+jq '.syscalls[0].names -= ["mremap"]' "$PROFILE" > "$A/p2"; : > "$A/d/calls"; PFT_SC_NOW=$((NOW + 60)) run apply --profile-file "$A/p2" --yes
+[ "$RC" = 0 ] && grep -q "apply: update over apply $ID1 (still in place)" <<<"$OUT" && [ "$(scopt)" = "seccomp=$(compact "$A/p2")" ] \
+  && grep -qx 'docker compose up -d --force-recreate postfiatd' "$A/d/calls" && [ "$(stf .service)" = postfiatd ] \
+  && ok "update compose: same override, other profile bytes -> service force-re-created, update PASS" || ko "update compose: rc=$RC" "$OUT"
+: > "$A/d/calls"; PFT_SC_NOW=$((NOW + 60)) run rollback --yes
+[ "$RC" = 0 ] && [ "$(scopt)" = "$WANT" ] && [ "$(stf .id)" = "$ID1" ] && grep -qx 'docker compose up -d --force-recreate postfiatd' "$A/d/calls" \
+  && ok "update compose rollback: force-re-created on the previous profile bytes, apply $ID1 in place again" || ko "update compose rollback: rc=$RC" "$OUT"
 mk compose; ENV0="$(cat "$A/root/opt/postfiatd/.env")"; run apply --profile-file "$PROFILE" --yes
 [ "$RC" = 0 ] && ok "apply compose: PASS" || ko "apply compose: rc=$RC" "$OUT"
 grep -qx 'COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:docker-compose.confine.yml:docker-compose.apparmor.yml:docker-compose.seccomp.yml' "$A/root/opt/postfiatd/.env" \

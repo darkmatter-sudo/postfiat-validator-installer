@@ -18,6 +18,7 @@ node's own thread creation, answered ENOSYS by the profile's clone3 rule and log
 reproduce the old container (a lost flag shows up as a confine signature change).
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -232,6 +233,7 @@ def compose(args):
         print("Error response from daemon: stub compose up failure")
         return 1
     cwd = os.getcwd()
+    force = "--force-recreate" in args
     files = []
     with open(os.path.join(cwd, ".env")) as f:
         for line in f:
@@ -239,6 +241,7 @@ def compose(args):
                 files = line.strip().split("=", 1)[1].split(":")
     with open(os.path.join(D, "compose_base.json")) as f:
         c = json.load(f)
+    opts = []
     for fn in files:
         p = os.path.join(cwd, fn)
         if not os.path.exists(p):
@@ -248,6 +251,7 @@ def compose(args):
             for line in f:
                 s = line.strip().strip("-").strip().strip('"')
                 if s.startswith("seccomp="):
+                    opts.append(s)
                     try:
                         c["HostConfig"]["SecurityOpt"].append(seccomp_opt(s))
                     except OSError:
@@ -262,6 +266,19 @@ def compose(args):
         for fn in files
     )
     name = c["Name"][1:]
+    # like Compose: the config hash covers the compose model (files, "seccomp=PATH" strings), not the bytes of the
+    # profile file Docker reads at create time -> an unchanged model + running container is left as it is
+    h = hashlib.sha256(json.dumps([files, opts]).encode()).hexdigest()
+    c["Config"]["Labels"]["com.docker.compose.config-hash"] = h
+    old = load(name)
+    if (
+        not force
+        and old is not None
+        and old["State"]["Running"]
+        and old["Config"]["Labels"].get("com.docker.compose.config-hash") == h
+    ):
+        print(f" Container {name}  Running")
+        return 0
     print(f" Container {name}  Recreated")
     save(name, after_create(c))
     return 0

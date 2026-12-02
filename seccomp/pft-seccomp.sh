@@ -790,7 +790,8 @@ do_apply() { # PROFILE_SRC
     eb="$STATE_DIR/backup/env.$id"; ov="$R$wd/docker-compose.seccomp.yml"; ob=""
     touch "$R$wd/.env"; cp -p "$R$wd/.env" "$eb" || { do_rollback auto; die "cannot back up .env" 2; }
     if [ -f "$ov" ]; then ob="$STATE_DIR/backup/docker-compose.seccomp.yml.$id"; cp -p "$ov" "$ob" || { do_rollback auto; die "cannot back up $ov" 2; }; fi
-    jq --arg wd "$wd" --arg eb "$eb" --arg ov "$ov" --arg ob "$ob" '. + {kind:"compose", working_dir:$wd, env_backup:$eb, override:$ov, override_backup:$ob, phase:"container"}' \
+    jq --arg wd "$wd" --arg svc "$svc" --arg eb "$eb" --arg ov "$ov" --arg ob "$ob" \
+      '. + {kind:"compose", working_dir:$wd, service:$svc, env_backup:$eb, override:$ov, override_backup:$ob, phase:"container"}' \
       "$STATE_FILE" > "$STATE_FILE.tmp" && mv -f "$STATE_FILE.tmp" "$STATE_FILE"
     printf '# written by pft-seccomp apply; remove with: sudo pft-seccomp rollback --yes\nservices:\n  %s:\n    security_opt:\n      - "seccomp=%s"\n' \
       "$svc" "$PROFILE_PATH" > "$ov"
@@ -798,7 +799,9 @@ do_apply() { # PROFILE_SRC
     chmod --reference="$eb" "$R$wd/.env" 2>/dev/null
     echo "$(ts) apply: wrote $wd/docker-compose.seccomp.yml; .env backed up, COMPOSE_FILE=$files:docker-compose.seccomp.yml"
     ( cd "$R$wd" && "$DOCKER" compose config -q ) || { echo "$(ts) apply: compose config invalid -> automatic rollback"; do_rollback auto && return 1; return 5; }
-    ( cd "$R$wd" && "$DOCKER" compose up -d 2>&1 ) | sed 's/^/  | /'
+    # --force-recreate: the compose config does not change on an update (same override path), only the profile
+    # bytes Docker reads at create time, so a plain `up -d` leaves the container as it is (live-03 2026-12-02)
+    ( cd "$R$wd" && "$DOCKER" compose up -d --force-recreate "$svc" 2>&1 ) | sed 's/^/  | /'
     [ "${PIPESTATUS[0]}" = 0 ] || { echo "$(ts) apply: compose up failed -> automatic rollback"; do_rollback auto && return 1; return 5; }
     keep_resources "$c" "$sig" || { echo "$(ts) apply: resources not restored -> automatic rollback"; do_rollback auto && return 1; return 5; }
   else
@@ -850,7 +853,10 @@ do_rollback() { # auto|manual: undo the last apply from the state file
   fi
   case "$kind" in
     compose)
-      local wd ob; wd="$(jq -r .working_dir <<<"$s")"; ob="$(jq -r '.override_backup // ""' <<<"$s")"
+      local wd ob svc; wd="$(jq -r .working_dir <<<"$s")"; ob="$(jq -r '.override_backup // ""' <<<"$s")"
+      svc="$(jq -r '.service // ""' <<<"$s")" # states from before 2026-12-02 lack it: the container's compose label
+      [ -n "$svc" ] || svc="$(jq -r '.Config.Labels["com.docker.compose.service"] // ""' <<<"${ins:-$NOJ}")"
+      [ -n "$svc" ] || { echo "$(ts) ROLLBACK FAILED: compose service unknown"; return 5; }
       if [ -n "$ob" ]; then # an override existed before this apply (re-apply over an older profile): put it back
         cp -p -- "$(jq -r .env_backup <<<"$s")" "$R$wd/.env" && cp -p -- "$ob" "$(jq -r .override <<<"$s")" \
           || { echo "$(ts) ROLLBACK FAILED: cannot restore .env / override"; return 5; }
@@ -860,7 +866,7 @@ do_rollback() { # auto|manual: undo the last apply from the state file
           || { echo "$(ts) ROLLBACK FAILED: cannot restore .env / remove override"; return 5; }
         echo "$(ts) rollback: .env restored, docker-compose.seccomp.yml removed"
       fi
-      ( cd "$R$wd" && "$DOCKER" compose up -d 2>&1 ) | sed 's/^/  | /'
+      ( cd "$R$wd" && "$DOCKER" compose up -d --force-recreate "$svc" 2>&1 ) | sed 's/^/  | /'
       [ "${PIPESTATUS[0]}" = 0 ] || { echo "$(ts) ROLLBACK FAILED: compose up"; return 5; }
       keep_resources "$c" "$sig" || { echo "$(ts) ROLLBACK FAILED: resources"; return 5; } ;;
     run)

@@ -450,6 +450,24 @@ MUTANTS = [
         '[ -f "$R$3/.env" ] && env="$(sha "$R$3/.env")"',
         ": .env",
     ),
+    (
+        "M73",
+        "apply's compose up without --force-recreate (live-03: same model -> container left as it is)",
+        '"$DOCKER" compose up -d --force-recreate "$svc" 2>&1 ) | sed \'s/^/  | /\'\n    [ "${PIPESTATUS[0]}" = 0 ] || { echo "$(ts) apply',
+        '"$DOCKER" compose up -d 2>&1 ) | sed \'s/^/  | /\'\n    [ "${PIPESTATUS[0]}" = 0 ] || { echo "$(ts) apply',
+    ),
+    (
+        "M74",
+        "rollback's compose up without --force-recreate",
+        '"$DOCKER" compose up -d --force-recreate "$svc" 2>&1 ) | sed \'s/^/  | /\'\n      [ "${PIPESTATUS[0]}" = 0 ] || { echo "$(ts) ROLLBACK',
+        '"$DOCKER" compose up -d 2>&1 ) | sed \'s/^/  | /\'\n      [ "${PIPESTATUS[0]}" = 0 ] || { echo "$(ts) ROLLBACK',
+    ),
+    (
+        "M75",
+        "apply state without the compose service (rollback falls back to the container label)",
+        "service:$svc, env_backup",
+        "env_backup",
+    ),
 ]
 # Mutants of the live drill's libs: drill/denied-lib.sh (host-run.sh's own denial counter, env DRILL_LIB) and
 # drill/stop-lib.sh (what live-run.sh's stop path may accept, env STOP_LIB), both sourced by the suite. Each is applied
