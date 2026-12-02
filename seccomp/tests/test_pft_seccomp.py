@@ -309,7 +309,9 @@ class TestCensus(Base):
 class TestShippedProfile(unittest.TestCase):
     # Syscalls of in-container jobs that no learn run saw. pselect6: the image's cron.daily runs
     # `run-parts --report`, which died "select: Operation not permitted" daily without it (2026-11-06).
-    NEEDED = ("pselect6",)
+    # dup: cron.daily logrotate's error path runs logger(1), which died "write error: Operation not
+    # permitted" when the monthly rotations failed on the read-only rootfs (2026-12-01T06:25Z).
+    NEEDED = ("pselect6", "dup")
     PROFILE = os.environ.get(
         "SC_SHIPPED_PROFILE", os.path.join(HERE, "..", "profile", "pft-postfiatd.json")
     )
