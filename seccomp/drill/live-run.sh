@@ -23,7 +23,10 @@
 # 7  hold HOLD min: both nodes polled every POLL min (state, peers, stored profile, unacknowledged denials).
 # 8  metrics + baselines (integrity, fleet, rulecheck).  9 restore + read-back of every operator topic.
 # Env: RELAY (relay) NTFY (https://ntfy.sh) AM PROM LOCAL_ENVS REMOTE_ENVS BRIDGE_ENV TTL (4h) SIL_TTL (230 min)
-#      HOLD (60) POLL (5) FIRE_WAIT (420 s) NTFY_WAIT (300 s)
+#      HOLD (60) POLL (5) FIRE_WAIT (420 s) NTFY_WAIT (300 s) TASK (task id in reasons/comments)
+#      HIST_RPC (https://rpc.testnet.postfiat.org/): source for pft-histarchive fill-gap after the validator re-creates
+#      DRAIN (1200 s): step 9 waits this long for no pending/firing alert besides the expected set before it
+#      expires the catch-all silence; if alerts remain, the catch-all is kept (ends at SIL_TTL) and the check FAILs.
 #      PREFLIGHT_ONLY=1: step 0 only, nothing changed; exit 0 = ready, 4 = not ready.
 # shellcheck disable=SC2016,SC2034,SC2015  # ok_if conditions are evaluated later; A && B || C only reports
 set -uo pipefail
@@ -37,8 +40,10 @@ REMOTE_ENVS="${REMOTE_ENVS:-/etc/pft-watchdog/ntfy.env /etc/pft-integrity.env /e
 BRIDGE_ENV="${BRIDGE_ENV:-$HOME/.config/pft-alerts/ntfy.env}"; AGENT_ENV="${AGENT_ENV:-/opt/pft-agent/config.env}"
 MAINT_ENV=/etc/pft-maint/ntfy.env
 TTL="${TTL:-4h}"; SIL_TTL="${SIL_TTL:-230}"; HOLD="${HOLD:-60}"; POLL="${POLL:-5}"
+HIST_RPC="${HIST_RPC:-https://rpc.testnet.postfiat.org/}"; VSTART=0
+DRAIN="${DRAIN:-1200}"; KEEP_SIL=0
 FIRE_WAIT="${FIRE_WAIT:-420}"; NTFY_WAIT="${NTFY_WAIT:-300}"; PREFLIGHT_ONLY="${PREFLIGHT_ONLY:-0}"; NOT_READY=0
-TASK=task_d4a0a82d
+TASK="${TASK:-task_d4a0a82d}"   # task id for silences, window reasons and baseline accepts
 SUF=.pre-seccomp-live
 SHA_HEAD="$(git rev-parse HEAD)"; SHORT="$(git rev-parse --short HEAD)"
 RDIR="/var/tmp/pft-seccomp-live-$SHORT"   # sentry copy of the tree (run with bash, never executed from a noexec mount)
@@ -68,7 +73,7 @@ info() { on "$1" "sudo -n docker exec $(cn "$1") curl -s -m 10 -d '{\"method\":\
 node_state() { info "$1" | jq -r '.result.info.server_state // "down"' 2>/dev/null; }
 node_peers() { info "$1" | jq -r '.result.info.peers // 0' 2>/dev/null; }
 node_key() { info "$1" | jq -r '.result.info.pubkey_node // empty' 2>/dev/null; }
-started() { LAST_START="$(date -u +%s)"; } # every node (re)start pushes the silence end out
+started() { LAST_START="$(date -u +%s)"; if [ "${STAGE:-}" = validator ]; then VSTART="$LAST_START"; fi; } # every node (re)start pushes the silence end out
 pq() { curl -s --max-time 10 "$PROM/api/v1/query" --data-urlencode "query=$1" | jq -r '.data.result[] | "\(.metric | to_entries | map("\(.key)=\(.value)") | join(",")) \(.value[1])"'; }
 topic_msgs() { curl -s --max-time 20 "$NTFY/$1/json?poll=1&since=$since" | jq -c 'select(.event == "message")' 2>/dev/null; }
 
@@ -107,15 +112,18 @@ restore() {
       echo "  stopped before both nodes were enforced: silence alertname=PFTSeccompDrift for ${DRIFT_HOLD}h (audit stays installed; re-run or uninstall)"
     else echo "  PFTSeccompDrift hold silence FAILED"; RESTORE_OK=false; fi
   fi
-  if [ -n "$SIL" ]; then
-    left=$(( LAST_START + 25 * 60 - $(date -u +%s) ))
+  if [ -n "$SIL" ] && [ "$KEEP_SIL" = 1 ]; then echo "  catch-all silence KEPT (alerts outside the expected set were still active; it ends at $ends)"
+  elif [ -n "$SIL" ]; then
+    # keep only what the restarts still need, never the catch-all: PFTContainerRestarted looks back 15 min (+10);
+    # PFTHistarchiveIntegrity is delta(follow_gaps[1h]) > 0, so a validator re-create (gap filled in 6b) needs 70 min
+    nend=$(( LAST_START + 25 * 60 )); [ "$VSTART" -gt 0 ] && [ $(( VSTART + 70 * 60 )) -gt "$nend" ] && nend=$(( VSTART + 70 * 60 ))
+    left=$(( nend - $(date -u +%s) ))
     if [ "$left" -gt 0 ]; then
-      # keep only what the restarts still need (PFTContainerRestarted looks back 15 min), never the catch-all
-      nb="$(jq -nc --arg s "$(ts)" --arg e "$(date -u -d "@$(( LAST_START + 25 * 60 ))" +%FT%TZ)" --arg c "$TASK post-run: PFTContainerRestarted only" \
-        '{matchers: [{name: "alertname", value: "PFTContainerRestarted", isRegex: false, isEqual: true}], startsAt: $s, endsAt: $e, createdBy: "seccomp-live", comment: $c}')"
+      nb="$(jq -nc --arg s "$(ts)" --arg e "$(date -u -d "@$nend" +%FT%TZ)" --arg c "$TASK post-run: PFTContainerRestarted|PFTHistarchiveIntegrity only" \
+        '{matchers: [{name: "alertname", value: "PFTContainerRestarted|PFTHistarchiveIntegrity", isRegex: true, isEqual: true}], startsAt: $s, endsAt: $e, createdBy: "seccomp-live", comment: $c}')"
       SIL2="$(curl -s --max-time 10 -H 'Content-Type: application/json' -X POST "$AM/api/v2/silences" -d "$nb" | jq -r '.silenceID // empty')"
       if [ -n "$SIL2" ]; then
-        echo "  narrow silence alertname=PFTContainerRestarted until last node start $(date -u -d "@$LAST_START" +%TZ) + 25 min (${left}s); expires by itself"
+        echo "  narrow silence alertname=~PFTContainerRestarted|PFTHistarchiveIntegrity until $(date -u -d "@$nend" +%TZ) (last node start + 25 min, last validator start + 70 min; ${left}s); expires by itself"
         curl -s --max-time 10 -o /dev/null -w "  catch-all silence expired: HTTP %{http_code}\n" -X DELETE "$AM/api/v2/silence/$SIL"
       else echo "  narrow silence FAILED: catch-all kept until its end time"; RESTORE_OK=false; fi
     else curl -s --max-time 10 -o /dev/null -w "  silence expired: HTTP %{http_code}\n" -X DELETE "$AM/api/v2/silence/$SIL"; fi
@@ -349,6 +357,21 @@ stage_run sentry || { echo "  sentry canary did not pass - validator NOT changed
 stage_run validator || { echo "  validator stage did not pass - stopping"; exit 1; }
 ENFORCED_ALL=1
 
+echo; echo "== 6b. histarchive: fill the gap(s) the validator re-creates left (the node prunes before the follower resumes)"
+sleep 60
+x "sudo -n pft-histarchive gaps --json | jq -r '.gaps[]? | select(.state != \"filled\") | \"\(.from)-\(.to)\"'"
+GAPS="$XOUT"; [ "$XRC" = 0 ] || GAPS=""
+for g in $GAPS; do
+  x "sudo -n pft-histarchive fill-gap $g --rpc $HIST_RPC --dry-run | tail -3"
+  check "fill-gap $g dry run exit 0" "$XRC"
+  [ "$XRC" = 0 ] || continue
+  x "sudo -n pft-histarchive fill-gap $g --rpc $HIST_RPC | tail -4"
+  check "fill-gap $g filled" "$XRC"
+done
+[ -n "$GAPS" ] || echo "  no open gap recorded"
+x "sudo -n pft-histarchive gaps --json | jq -r '[.gaps[]? | select(.state != \"filled\")] | length'"
+check "no open histarchive gap" "$(ok_if '[ "$XRC" = 0 ] && [ "$XOUT" = 0 ]')"
+
 echo; echo "== 7. hold: $HOLD min under enforcement, both nodes polled every $POLL min"
 echo "  columns: time | per host: state peers container-check unacknowledged-denials(24h)"
 t_hold="$(date -u +%s)"; HBAD=0; NPOLL=0
@@ -390,7 +413,20 @@ check "sentry pft-rulecheck RESULT OK" "$(ok_if 'grep -q "^RESULT OK " <<<"$XOUT
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
 check "pft-integrity PASS on both hosts after accept" "$(ok_if '[ "$(grep -c "RESULT: PASS" <<<"$XOUT")" = 2 ]')"
 
-echo; echo "== 9. restore, read back"
+echo; echo "== 9. drain, restore, read back"
+# what may still be active when the catch-all goes: the dead-man switch, digest-only alerts (never page), and the two
+# alerts the narrow silence keeps covering. Anything else (pending included) blocks the expiry. Fails closed.
+outside() {
+  local j; j="$(curl -s --max-time 10 "$PROM/api/v1/alerts")"
+  [ -n "$j" ] && jq -e '.status == "success"' >/dev/null 2>&1 <<<"$j" || { echo query-error; return; }
+  jq -r '.data.alerts[] | .labels.alertname as $n | select($n | test("^(PFTAlertPipelineWatchdog|PFTContainerRestarted|PFTHistarchiveIntegrity)$") | not)
+    | select((.labels.notify // "") != "digest") | "\($n){host=\(.labels.host // .labels.node // "-")} \(.state)"' <<<"$j" | sort -u
+}
+t_dr="$(date -u +%s)"
+while :; do O="$(outside)"; [ -z "$O" ] && break; [ $(( $(date -u +%s) - t_dr )) -ge "$DRAIN" ] && break; sleep 30; done
+echo "  outside the expected set after $(( $(date -u +%s) - t_dr ))s: ${O:-none}" | red
+check "drain: no pending/firing alert besides watchdog, digest-only, PFTContainerRestarted, PFTHistarchiveIntegrity" "$(ok_if '[ -z "$O" ]')"
+[ -z "$O" ] || KEEP_SIL=1
 restore
 check "env files byte-identical, bridge back on the operator env, pft-maint env removed, window ended" \
   "$(ok_if '[ "$RESTORE_OK" = true ] && ! sudo -n pft-maint active >/dev/null 2>&1 && ! sudo -n test -e "$MAINT_ENV"')"
