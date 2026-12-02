@@ -1,0 +1,518 @@
+pft-resolvers two-host migration (final) - 2026-12-02T03:30:15Z - Ubuntu 22.04.5 LTS - SHA 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa
+
+== 0. preflight (read-only)
+$ git -C ~/work/pvi-resolvers rev-parse HEAD origin/task-fa00-resolvers; git -C ~/work/pvi-resolvers status --short | wc -l; git -C ~/work/postfiat-validator-installer status --short | wc -l; git -C ~/work/postfiat-validator-installer merge-base --is-ancestor main 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa && echo ff-possible
+  47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa
+  47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa
+  0
+  0
+  ff-possible
+  (exit 0)
+CHECK ok   worktree clean at SHA, task-fa00-resolvers pushed at SHA, live main clean and fast-forwardable
+$ git -C ~/work/pvi-resolvers show -s --format='%H %cI %s' 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa; for f in resolvers/pft-resolvers.sh resolvers/tests/run-tests.sh resolvers/tests/netplan-merge.sh resolvers/drill/run.sh resolvers/drill/red.pl dnsaudit/pft-dnsaudit.sh; do printf '%s  %s:%s\n' "$(git -C ~/work/pvi-resolvers show 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa:$f | sha256sum | cut -c1-64)" 47e6a94 $f; done; sha256sum $0 | sed 's|  .*|  running resolvers/drill/run.sh|'
+  47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa 2026-12-02T03:15:54+00:00 dnsaudit 1.0.1: re-send a dig probe only after a TIMEOUT (DIG_ATTEMPTS=3) + 11 tests, mutants M47-M49; resolvers drill: MODE=revert, final run syncs dnsaudit (task_fa00)
+  b67c5c149828f9fd93793bfa892f34a61d71f79ab55883a21571af7c56b2d293  47e6a94:resolvers/pft-resolvers.sh
+  6767a8cb53ab580d0f8d3ddfb5ece47083afd67fe86f53b4864c0119031e7f9d  47e6a94:resolvers/tests/run-tests.sh
+  e930378d797f5851dc8f906e3ef1b52538ddd55233bc031b2f9fd2be067f3e85  47e6a94:resolvers/tests/netplan-merge.sh
+  6ab0ffd85067362770f0593077b2062c0dfbc0f214a8aba0a2cba2831894a205  47e6a94:resolvers/drill/run.sh
+  6bf2f5e869e59a593e1b0622047c7eb18b64e0086e4548d65c6fb3d870c9acf0  47e6a94:resolvers/drill/red.pl
+  9dafc5698f7b9f50108e4701227f9d7a2c243b1f5fa97cfdeea18cdaeadb42d7  47e6a94:dnsaudit/pft-dnsaudit.sh
+  6ab0ffd85067362770f0593077b2062c0dfbc0f214a8aba0a2cba2831894a205  running resolvers/drill/run.sh
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 314 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ sudo -n pft-privesc audit | tail -1; R 'sudo -n pft-privesc audit | tail -1'
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  (exit 0)
+CHECK ok   pft-privesc PASS on both hosts
+$ health
+  validator server_state=full peers=15 validated=8544740
+  sentry server_state=full peers=22
+  (exit 0)
+CHECK ok   validator full/proposing with peers > 0
+CHECK ok   sentry full/proposing with peers > 0
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-12-01T19:11:16.04078426Z restarts=0
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z restarts=0
+  (exit 0)
+CHECK ok   both postfiatd container IDs + StartedAt read
+$ sudo -n pft-maint status | head -1; R 'sudo -n pft-maint status | head -1'
+  no maintenance window (alerting is live)
+  no maintenance window (alerting is live)
+  (exit 0)
+CHECK ok   no pft-maint window open
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'
+  0
+  (exit 0)
+CHECK ok   no active Alertmanager silence
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.state) \(.labels.alertname) notify=\(.labels.notify // "-")"' | sort | uniq -c
+        1 firing PFTAlertPipelineWatchdog notify=-
+        2 firing PFTUpstreamFeedLagging notify=digest
+        2 firing PFTUpstreamFeedQuiet notify=digest
+  (exit 0)
+CHECK ok   Prometheus: only the watchdog and digest-only alerts active
+$ ls /etc/systemd/resolved.conf.d/90-pft-resolvers.conf /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf /var/lib/pft-resolvers/backup 2>&1 | grep -c 'No such file'; R 'ls /etc/systemd/resolved.conf.d/90-pft-resolvers.conf /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf /var/lib/pft-resolvers/backup 2>&1 | grep -c "No such file"'
+  3
+  3
+  (exit 0)
+CHECK ok   not applied on either host (no drop-ins, no live backup)
+$ sudo -n pft-dnsaudit audit | tail -1; R 'sudo -n pft-dnsaudit audit | tail -1'
+  RESULT: PASS - 27 checks: 24 pass, 3 info, 0 warn, 0 fail; 8 critical names, 2 upstream resolvers, 2 accepted -> exit 0
+  RESULT: PASS - 26 checks: 23 pass, 3 info, 0 warn, 0 fail; 7 critical names, 2 upstream resolvers, 2 accepted -> exit 0
+  (exit 0)
+CHECK ok   pft-dnsaudit PASS on both hosts (2 accepted before the migration)
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found (monitor + alert bridge at least)
+
+== 1. silences + throwaway [MAINT] target + pft-maint window
+silence sentry-host: [{"name":"host","value":"sentry","isRegex":false,"isEqual":true},{"name":"alertname","value":"PFTAlertPipelineWatchdog","isRegex":false,"isEqual":false}]
+CHECK ok   silence sentry-host created
+silence sentry-container: [{"name":"container","value":"postfiatd-sentry","isRegex":false,"isEqual":true},{"name":"alertname","value":"PFTAlertPipelineWatchdog","isRegex":false,"isEqual":false}]
+CHECK ok   silence sentry-container created
+silence dns-and-audit-alerts: [{"name":"alertname","value":"PFTDNSAudit.*|PFTIntegrity.*|PFTAptrust.*|PFTFleet.*|PFTEgress.*|PFTPrivesc.*|PFTTextfileStale|PFTRuleDead|PFTAlertPath.*","isRegex":true,"isEqual":true},{"name":"alertname","value":"PFTAlertPipelineWatchdog","isRegex":false,"isEqual":false}]
+CHECK ok   silence dns-and-audit-alerts created
+$ { [ 0 = 0 ] || sudo -n cp -p /etc/pft-maint/ntfy.env /etc/pft-maint/ntfy.env.pre-resolvers; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-topic>' | sudo -n tee /etc/pft-maint/ntfy.env >/dev/null && sudo -n chmod 600 /etc/pft-maint/ntfy.env && sudo -n stat -c '%a %U' /etc/pft-maint/ntfy.env
+  600 root
+  (exit 0)
+CHECK ok   throwaway [MAINT] target installed
+$ sudo -n pft-maint start --ttl 50m --reason 'task_fa00cbe360bc54137178afd1d439856f resolver migration (final)'
+  window started: id m1796182337-2087450 until 2026-12-02T04:22:17Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open on the validator
+CHECK ok   sentry has the window after 20s
+
+== 2. install pft-resolvers (final) at 47e6a94
+$ git -C ~/work/postfiat-validator-installer merge --ff-only 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa | tail -2 && git -C ~/work/postfiat-validator-installer push -q origin main && git -C ~/work/postfiat-validator-installer rev-parse HEAD origin/main
+   resolvers/drill/run.sh            | 49 ++++++++++++++++++++++++++++++++-------
+   8 files changed, 121 insertions(+), 21 deletions(-)
+  47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa
+  47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa
+  (exit 0)
+CHECK ok   main == origin/main == SHA
+$ sudo -n pft-fleet sync --addon fleet --to 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa --apply --reason 'task_fa00cbe360bc54137178afd1d439856f: pft-resolvers install at 47e6a94' | tail -4
+  [2026-12-02T03:33:22Z] order: sentry validator
+  [2026-12-02T03:33:22Z] sentry: every fleet file already at 47e6a94e5d3d - nothing to do
+  [2026-12-02T03:33:22Z] validator: every fleet file already at 47e6a94e5d3d - nothing to do
+  [2026-12-02T03:33:22Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync fleet
+$ sudo -n pft-fleet sync --addon aptrust --to 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa --apply --reason 'task_fa00cbe360bc54137178afd1d439856f: pft-resolvers install at 47e6a94' | tail -4
+  [2026-12-02T03:33:53Z] order: sentry validator
+  [2026-12-02T03:33:53Z] sentry: every aptrust file already at 47e6a94e5d3d - nothing to do
+  [2026-12-02T03:33:53Z] validator: every aptrust file already at 47e6a94e5d3d - nothing to do
+  [2026-12-02T03:33:53Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync aptrust
+$ sudo -n pft-fleet sync --addon dnsaudit --to 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa --apply --reason 'task_fa00cbe360bc54137178afd1d439856f: pft-resolvers install at 47e6a94' | tail -4
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync dnsaudit@47e6a94e5d3d (pft-dnsaudit)
+  [2026-12-02T03:35:52Z] SYNCED validator dnsaudit -> 47e6a94e5d3d
+  [2026-12-02T03:35:52Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync dnsaudit
+$ sudo -n pft-fleet sync --addon resolvers --to 47e6a94e5d3d7f4e1e1a53d55e25bfc74420f4fa --apply --reason 'task_fa00cbe360bc54137178afd1d439856f: pft-resolvers install at 47e6a94' | tail -4
+  [2026-12-02T03:36:28Z] order: sentry validator
+  [2026-12-02T03:36:28Z] sentry: every resolvers file already at 47e6a94e5d3d - nothing to do
+  [2026-12-02T03:36:28Z] validator: every resolvers file already at 47e6a94e5d3d - nothing to do
+  [2026-12-02T03:36:28Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync resolvers
+$ echo "b67c5c149828f9fd93793bfa892f34a61d71f79ab55883a21571af7c56b2d293  47e6a94:resolvers/pft-resolvers.sh"; sudo -n sha256sum /usr/local/bin/pft-resolvers; R 'sudo -n sha256sum /usr/local/bin/pft-resolvers; stat -c "%U:%G %a %n" /usr/local/bin/pft-resolvers'; stat -c '%U:%G %a %n' /usr/local/bin/pft-resolvers
+  b67c5c149828f9fd93793bfa892f34a61d71f79ab55883a21571af7c56b2d293  47e6a94:resolvers/pft-resolvers.sh
+  b67c5c149828f9fd93793bfa892f34a61d71f79ab55883a21571af7c56b2d293  /usr/local/bin/pft-resolvers
+  b67c5c149828f9fd93793bfa892f34a61d71f79ab55883a21571af7c56b2d293  /usr/local/bin/pft-resolvers
+  root:root 755 /usr/local/bin/pft-resolvers
+  root:root 755 /usr/local/bin/pft-resolvers
+  (exit 0)
+CHECK ok   installed sha256 == 47e6a94 on both hosts, root-owned 755
+$ sudo -n pft-privesc audit | tail -1; R 'sudo -n pft-privesc audit | tail -1'
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  (exit 0)
+CHECK ok   pft-privesc PASS on both hosts after install
+
+== 3. sentry: plan -> apply -> verify -> rollback -> verify --expect old -> re-apply -> verify
+$ on sentry 'sudo -n /usr/local/bin/pft-resolvers plan'
+  host resolvers now: 2 (not the configured set)
+  configured resolvers: 9.9.9.9 149.112.112.112 1.1.1.1 1.0.0.1
+  container: postfiatd-sentry mode=direct StartedAt=2026-11-27T07:25:34.425256078Z
+  applied: no
+  --- would write /etc/systemd/resolved.conf.d/90-pft-resolvers.conf
+  # pft-resolvers 1.0.0: DNSSEC-validating upstreams (validation happens there; rollback: pft-resolvers rollback)
+  [Resolve]
+  DNS=9.9.9.9 149.112.112.112 1.1.1.1 1.0.0.1
+  FallbackDNS=
+  Domains=~.
+  DNSSEC=no
+  --- would write /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf
+  # pft-resolvers 1.0.0: drop the per-link resolvers netplan generated for eth0 (global DNS= applies)
+  [Network]
+  DNS=
+  --- container: rewrite the 2 nameserver line(s) of postfiatd-sentry's resolv.conf in place; move the PFT-EGRESS DNS allowlist via pft-egress reapply
+  then: networkctl reload; systemctl restart systemd-resolved; verify --expect new (auto-rollback on FAIL)
+  (exit 0)
+CHECK ok   sentry: plan (read-only): not yet the configured set
+$ on sentry 'sudo -n pft-maint active && sudo -n /usr/local/bin/pft-resolvers apply --yes'
+  2026-12-02T03:37:08Z apply: backup of 6 path(s) in /var/lib/pft-resolvers/backup; pre-apply resolvers: 2
+  2026-12-02T03:37:09Z apply: wrote /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf
+  2026-12-02T03:37:12Z apply: networkd reloaded, systemd-resolved restarted
+  2026-12-02T03:37:12Z apply: postfiatd-sentry resolv.conf nameservers rewritten in place (same file, no restart)
+  [2026-12-02T03:37:12Z] reapply: drift found (chain changed, jump missing/moved/duplicated, or container IP now <redacted-ip>) - reloading
+  [2026-12-02T03:37:13Z] reapply: done
+  2026-12-02T03:37:13Z apply: pft-egress allowlist for postfiatd-sentry moved to the new resolvers (pft-egress reapply)
+  2026-12-02T03:37:13Z apply: verify --expect new
+  [PASS] files                        /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf match the rendered content
+  [PASS] resolvers                    exactly the 4 configured resolvers: 1.0.0.1 1.1.1.1 149.112.112.112 9.9.9.9
+  [PASS] fallback                     no fallback DNS servers
+  [PASS] ad:1                         9.9.9.9: AD on ietf.org
+  [PASS] bogus:1                      9.9.9.9: SERVFAIL for dnssec-failed.org
+  [PASS] ad:2                         149.112.112.112: AD on ietf.org
+  [PASS] bogus:2                      149.112.112.112: SERVFAIL for dnssec-failed.org
+  [PASS] ad:3                         1.1.1.1: AD on ietf.org
+  [PASS] bogus:3                      1.1.1.1: SERVFAIL for dnssec-failed.org
+  [PASS] ad:4                         1.0.0.1: AD on ietf.org
+  [PASS] bogus:4                      1.0.0.1: SERVFAIL for dnssec-failed.org
+  [PASS] stub:good                    host path resolves ietf.org
+  [PASS] stub:bogus                   host path refuses dnssec-failed.org
+  [PASS] name:archive.ubuntu.com      host path: 4 address(es)
+  [PASS] name:auth.docker.io          host path: 4 address(es)
+  [PASS] name:ntfy.sh                 host path: 6 address(es)
+  [PASS] name:postfiat.org            host path: 4 address(es)
+  [PASS] name:registry-1.docker.io    host path: 16 address(es)
+  [PASS] name:rpc.testnet.postfiat.org host path: 1 address(es)
+  [PASS] name:security.ubuntu.com     host path: 4 address(es)
+  [PASS] container                    postfiatd-sentry: direct nameservers are exactly the configured resolvers
+  [PASS] cpath:good                   container path: ietf.org NOERROR
+  [PASS] cpath:bogus                  container path: dnssec-failed.org SERVFAIL
+  [PASS] egress                       PFT-EGRESS permits 53 only to the configured resolvers
+  [INFO] started                      postfiatd-sentry StartedAt 2026-11-27T07:25:34.425256078Z
+  RESULT: PASS - 24 checks passed, 0 failed
+  2026-12-02T03:37:18Z apply RESULT: PASS (postfiatd-sentry StartedAt unchanged: 2026-11-27T07:25:34.425256078Z)
+  (exit 0)
+CHECK ok   sentry: apply inside the pft-maint window: PASS
+$ on sentry 'sudo -n /usr/local/bin/pft-resolvers verify'
+  [PASS] files                        /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf match the rendered content
+  [PASS] resolvers                    exactly the 4 configured resolvers: 1.0.0.1 1.1.1.1 149.112.112.112 9.9.9.9
+  [PASS] fallback                     no fallback DNS servers
+  [PASS] ad:1                         9.9.9.9: AD on ietf.org
+  [PASS] bogus:1                      9.9.9.9: SERVFAIL for dnssec-failed.org
+  [PASS] ad:2                         149.112.112.112: AD on ietf.org
+  [PASS] bogus:2                      149.112.112.112: SERVFAIL for dnssec-failed.org
+  [PASS] ad:3                         1.1.1.1: AD on ietf.org
+  [PASS] bogus:3                      1.1.1.1: SERVFAIL for dnssec-failed.org
+  [PASS] ad:4                         1.0.0.1: AD on ietf.org
+  [PASS] bogus:4                      1.0.0.1: SERVFAIL for dnssec-failed.org
+  [PASS] stub:good                    host path resolves ietf.org
+  [PASS] stub:bogus                   host path refuses dnssec-failed.org
+  [PASS] name:archive.ubuntu.com      host path: 4 address(es)
+  [PASS] name:auth.docker.io          host path: 4 address(es)
+  [PASS] name:ntfy.sh                 host path: 6 address(es)
+  [PASS] name:postfiat.org            host path: 4 address(es)
+  [PASS] name:registry-1.docker.io    host path: 16 address(es)
+  [PASS] name:rpc.testnet.postfiat.org host path: 1 address(es)
+  [PASS] name:security.ubuntu.com     host path: 4 address(es)
+  [PASS] container                    postfiatd-sentry: direct nameservers are exactly the configured resolvers
+  [PASS] cpath:good                   container path: ietf.org NOERROR
+  [PASS] cpath:bogus                  container path: dnssec-failed.org SERVFAIL
+  [PASS] egress                       PFT-EGRESS permits 53 only to the configured resolvers
+  [INFO] started                      postfiatd-sentry StartedAt 2026-11-27T07:25:34.425256078Z
+  RESULT: PASS - 24 checks passed, 0 failed
+  (exit 0)
+CHECK ok   sentry: verify --expect new: PASS
+$ on sentry 'sudo -n pft-maint active && sudo -n /usr/local/bin/pft-resolvers rollback --yes'
+  [2026-12-02T03:37:31Z] reapply: drift found (chain changed, jump missing/moved/duplicated, or container IP now <redacted-ip>) - reloading
+  [2026-12-02T03:37:31Z] reapply: done
+  2026-12-02T03:37:31Z rollback: restored 6 path(s); verify --expect old
+  [INFO] backup                       /var/lib/pft-resolvers/backup
+  [PASS] restored:/etc/systemd/resolved.conf.d absent, as before apply
+  [PASS] restored:/etc/systemd/network/10-netplan-eth0.network.d absent, as before apply
+  [PASS] restored:/etc/systemd/resolved.conf.d/90-pft-resolvers.conf absent, as before apply
+  [PASS] restored:/etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf absent, as before apply
+  [PASS] restored:/var/lib/docker/containers/923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e/resolv.conf byte-identical to the pre-apply copy (sha256 9c5453968d2dd33c...)
+  [PASS] restored:/var/lib/pft-egress/postfiatd-sentry.json byte-identical to the pre-apply copy (sha256 529d16897f0da775...)
+  [PASS] resolvers                    the 2 pre-apply resolvers are back
+  [PASS] stub:good                    host path resolves ietf.org
+  [PASS] name:archive.ubuntu.com      host path: 4 address(es)
+  [PASS] name:auth.docker.io          host path: 4 address(es)
+  [PASS] name:ntfy.sh                 host path: 6 address(es)
+  [PASS] name:postfiat.org            host path: 4 address(es)
+  [PASS] name:registry-1.docker.io    host path: 16 address(es)
+  [PASS] name:rpc.testnet.postfiat.org host path: 1 address(es)
+  [PASS] name:security.ubuntu.com     host path: 4 address(es)
+  [PASS] cpath:good                   container path: ietf.org NOERROR
+  [INFO] started                      postfiatd-sentry StartedAt 2026-11-27T07:25:34.425256078Z
+  RESULT: PASS - 16 checks passed, 0 failed
+  2026-12-02T03:37:33Z rollback RESULT: PASS (backup kept as /var/lib/pft-resolvers/rolled-back-20261202T033733Z)
+  (exit 0)
+CHECK ok   sentry: rollback inside the pft-maint window: PASS
+$ on sentry 'sudo -n /usr/local/bin/pft-resolvers verify --expect old'
+  [INFO] backup                       /var/lib/pft-resolvers/rolled-back-20261202T033733Z
+  [PASS] restored:/etc/systemd/resolved.conf.d absent, as before apply
+  [PASS] restored:/etc/systemd/network/10-netplan-eth0.network.d absent, as before apply
+  [PASS] restored:/etc/systemd/resolved.conf.d/90-pft-resolvers.conf absent, as before apply
+  [PASS] restored:/etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf absent, as before apply
+  [PASS] restored:/var/lib/docker/containers/923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e/resolv.conf byte-identical to the pre-apply copy (sha256 9c5453968d2dd33c...)
+  [PASS] restored:/var/lib/pft-egress/postfiatd-sentry.json byte-identical to the pre-apply copy (sha256 529d16897f0da775...)
+  [PASS] resolvers                    the 2 pre-apply resolvers are back
+  [PASS] stub:good                    host path resolves ietf.org
+  [PASS] name:archive.ubuntu.com      host path: 4 address(es)
+  [PASS] name:auth.docker.io          host path: 4 address(es)
+  [PASS] name:ntfy.sh                 host path: 6 address(es)
+  [PASS] name:postfiat.org            host path: 4 address(es)
+  [PASS] name:registry-1.docker.io    host path: 16 address(es)
+  [PASS] name:rpc.testnet.postfiat.org host path: 1 address(es)
+  [PASS] name:security.ubuntu.com     host path: 4 address(es)
+  [PASS] cpath:good                   container path: ietf.org NOERROR
+  [INFO] started                      postfiatd-sentry StartedAt 2026-11-27T07:25:34.425256078Z
+  RESULT: PASS - 16 checks passed, 0 failed
+  (exit 0)
+CHECK ok   sentry: verify --expect old after rollback: PASS
+$ on sentry 'sudo -n pft-maint active && sudo -n /usr/local/bin/pft-resolvers apply --yes'
+  2026-12-02T03:37:35Z apply: backup of 6 path(s) in /var/lib/pft-resolvers/backup; pre-apply resolvers: 2
+  2026-12-02T03:37:35Z apply: wrote /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf
+  2026-12-02T03:37:39Z apply: networkd reloaded, systemd-resolved restarted
+  2026-12-02T03:37:39Z apply: postfiatd-sentry resolv.conf nameservers rewritten in place (same file, no restart)
+  [2026-12-02T03:37:39Z] reapply: drift found (chain changed, jump missing/moved/duplicated, or container IP now <redacted-ip>) - reloading
+  [2026-12-02T03:37:39Z] reapply: done
+  2026-12-02T03:37:39Z apply: pft-egress allowlist for postfiatd-sentry moved to the new resolvers (pft-egress reapply)
+  2026-12-02T03:37:39Z apply: verify --expect new
+  [PASS] files                        /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf match the rendered content
+  [PASS] resolvers                    exactly the 4 configured resolvers: 1.0.0.1 1.1.1.1 149.112.112.112 9.9.9.9
+  [PASS] fallback                     no fallback DNS servers
+  [PASS] ad:1                         9.9.9.9: AD on ietf.org
+  [PASS] bogus:1                      9.9.9.9: SERVFAIL for dnssec-failed.org
+  [PASS] ad:2                         149.112.112.112: AD on ietf.org
+  [PASS] bogus:2                      149.112.112.112: SERVFAIL for dnssec-failed.org
+  [PASS] ad:3                         1.1.1.1: AD on ietf.org
+  [PASS] bogus:3                      1.1.1.1: SERVFAIL for dnssec-failed.org
+  [PASS] ad:4                         1.0.0.1: AD on ietf.org
+  [PASS] bogus:4                      1.0.0.1: SERVFAIL for dnssec-failed.org
+  [PASS] stub:good                    host path resolves ietf.org
+  [PASS] stub:bogus                   host path refuses dnssec-failed.org
+  [PASS] name:archive.ubuntu.com      host path: 4 address(es)
+  [PASS] name:auth.docker.io          host path: 4 address(es)
+  [PASS] name:ntfy.sh                 host path: 6 address(es)
+  [PASS] name:postfiat.org            host path: 4 address(es)
+  [PASS] name:registry-1.docker.io    host path: 16 address(es)
+  [PASS] name:rpc.testnet.postfiat.org host path: 1 address(es)
+  [PASS] name:security.ubuntu.com     host path: 4 address(es)
+  [PASS] container                    postfiatd-sentry: direct nameservers are exactly the configured resolvers
+  [PASS] cpath:good                   container path: ietf.org NOERROR
+  [PASS] cpath:bogus                  container path: dnssec-failed.org SERVFAIL
+  [PASS] egress                       PFT-EGRESS permits 53 only to the configured resolvers
+  [INFO] started                      postfiatd-sentry StartedAt 2026-11-27T07:25:34.425256078Z
+  RESULT: PASS - 24 checks passed, 0 failed
+  2026-12-02T03:38:22Z apply RESULT: PASS (postfiatd-sentry StartedAt unchanged: 2026-11-27T07:25:34.425256078Z)
+  (exit 0)
+CHECK ok   sentry: re-apply: PASS
+$ on sentry 'sudo -n /usr/local/bin/pft-resolvers verify'
+  [PASS] files                        /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf match the rendered content
+  [PASS] resolvers                    exactly the 4 configured resolvers: 1.0.0.1 1.1.1.1 149.112.112.112 9.9.9.9
+  [PASS] fallback                     no fallback DNS servers
+  [PASS] ad:1                         9.9.9.9: AD on ietf.org
+  [PASS] bogus:1                      9.9.9.9: SERVFAIL for dnssec-failed.org
+  [PASS] ad:2                         149.112.112.112: AD on ietf.org
+  [PASS] bogus:2                      149.112.112.112: SERVFAIL for dnssec-failed.org
+  [PASS] ad:3                         1.1.1.1: AD on ietf.org
+  [PASS] bogus:3                      1.1.1.1: SERVFAIL for dnssec-failed.org
+  [PASS] ad:4                         1.0.0.1: AD on ietf.org
+  [PASS] bogus:4                      1.0.0.1: SERVFAIL for dnssec-failed.org
+  [PASS] stub:good                    host path resolves ietf.org
+  [PASS] stub:bogus                   host path refuses dnssec-failed.org
+  [PASS] name:archive.ubuntu.com      host path: 4 address(es)
+  [PASS] name:auth.docker.io          host path: 4 address(es)
+  [PASS] name:ntfy.sh                 host path: 6 address(es)
+  [PASS] name:postfiat.org            host path: 4 address(es)
+  [PASS] name:registry-1.docker.io    host path: 16 address(es)
+  [PASS] name:rpc.testnet.postfiat.org host path: 1 address(es)
+  [PASS] name:security.ubuntu.com     host path: 4 address(es)
+  [PASS] container                    postfiatd-sentry: direct nameservers are exactly the configured resolvers
+  [PASS] cpath:good                   container path: ietf.org NOERROR
+  [PASS] cpath:bogus                  container path: dnssec-failed.org SERVFAIL
+  [PASS] egress                       PFT-EGRESS permits 53 only to the configured resolvers
+  [INFO] started                      postfiatd-sentry StartedAt 2026-11-27T07:25:34.425256078Z
+  RESULT: PASS - 24 checks passed, 0 failed
+  (exit 0)
+CHECK ok   sentry: verify after re-apply: PASS
+$ health
+  validator server_state=full peers=15 validated=8544895
+  sentry server_state=full peers=22
+  (exit 0)
+CHECK ok   sentry full/proposing with peers > 0 after its stage
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-12-01T19:11:16.04078426Z restarts=0
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z restarts=0
+  (exit 0)
+CHECK ok   both containers: same ID + StartedAt + RestartCount as preflight
+
+== 4. validator: plan -> apply -> verify
+silence validator: [{"name":"alertname","value":".+","isRegex":true,"isEqual":true},{"name":"alertname","value":"PFTAlertPipelineWatchdog","isRegex":false,"isEqual":false}]
+CHECK ok   silence validator (all alerts but the watchdog) created
+$ on validator 'sudo -n /usr/local/bin/pft-resolvers plan'
+  host resolvers now: 2 (not the configured set)
+  configured resolvers: 9.9.9.9 149.112.112.112 1.1.1.1 1.0.0.1
+  container: postfiatd mode=embedded StartedAt=2026-12-01T19:11:16.04078426Z
+  applied: no
+  --- would write /etc/systemd/resolved.conf.d/90-pft-resolvers.conf
+  # pft-resolvers 1.0.0: DNSSEC-validating upstreams (validation happens there; rollback: pft-resolvers rollback)
+  [Resolve]
+  DNS=9.9.9.9 149.112.112.112 1.1.1.1 1.0.0.1
+  FallbackDNS=
+  Domains=~.
+  DNSSEC=no
+  --- would write /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf
+  # pft-resolvers 1.0.0: drop the per-link resolvers netplan generated for eth0 (global DNS= applies)
+  [Network]
+  DNS=
+  --- container: embedded DNS via the host stub - no container change
+  then: networkctl reload; systemctl restart systemd-resolved; verify --expect new (auto-rollback on FAIL)
+  (exit 0)
+CHECK ok   validator: plan (read-only): not yet the configured set
+$ on validator 'sudo -n pft-maint active && sudo -n /usr/local/bin/pft-resolvers apply --yes'
+  2026-12-02T03:39:45Z apply: backup of 4 path(s) in /var/lib/pft-resolvers/backup; pre-apply resolvers: 2
+  2026-12-02T03:39:45Z apply: wrote /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf
+  2026-12-02T03:39:48Z apply: networkd reloaded, systemd-resolved restarted
+  2026-12-02T03:39:48Z apply: verify --expect new
+  [PASS] files                        /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf match the rendered content
+  [PASS] resolvers                    exactly the 4 configured resolvers: 1.0.0.1 1.1.1.1 149.112.112.112 9.9.9.9
+  [PASS] fallback                     no fallback DNS servers
+  [PASS] ad:1                         9.9.9.9: AD on ietf.org
+  [PASS] bogus:1                      9.9.9.9: SERVFAIL for dnssec-failed.org
+  [PASS] ad:2                         149.112.112.112: AD on ietf.org
+  [PASS] bogus:2                      149.112.112.112: SERVFAIL for dnssec-failed.org
+  [PASS] ad:3                         1.1.1.1: AD on ietf.org
+  [PASS] bogus:3                      1.1.1.1: SERVFAIL for dnssec-failed.org
+  [PASS] ad:4                         1.0.0.1: AD on ietf.org
+  [PASS] bogus:4                      1.0.0.1: SERVFAIL for dnssec-failed.org
+  [PASS] stub:good                    host path resolves ietf.org
+  [PASS] stub:bogus                   host path refuses dnssec-failed.org
+  [PASS] name:archive.ubuntu.com      host path: 4 address(es)
+  [PASS] name:auth.docker.io          host path: 4 address(es)
+  [PASS] name:cli.github.com          host path: 8 address(es)
+  [PASS] name:ntfy.sh                 host path: 6 address(es)
+  [PASS] name:postfiat.org            host path: 4 address(es)
+  [PASS] name:registry-1.docker.io    host path: 16 address(es)
+  [PASS] name:rpc.testnet.postfiat.org host path: 1 address(es)
+  [PASS] name:security.ubuntu.com     host path: 4 address(es)
+  [PASS] container                    postfiatd: Docker embedded DNS forwarding to the host stub (ExtServers host(127.0.0.53))
+  [PASS] cpath:good                   container path: ietf.org NOERROR
+  [PASS] cpath:bogus                  container path: dnssec-failed.org SERVFAIL
+  [PASS] egress                       PFT-EGRESS permits no DNS: the container resolves through the host stub
+  [INFO] started                      postfiatd StartedAt 2026-12-01T19:11:16.04078426Z
+  RESULT: PASS - 25 checks passed, 0 failed
+  2026-12-02T03:39:53Z apply RESULT: PASS (postfiatd StartedAt unchanged: 2026-12-01T19:11:16.04078426Z)
+  (exit 0)
+CHECK ok   validator: apply inside the pft-maint window: PASS
+$ on validator 'sudo -n /usr/local/bin/pft-resolvers verify'
+  [PASS] files                        /etc/systemd/resolved.conf.d/90-pft-resolvers.conf and /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf match the rendered content
+  [PASS] resolvers                    exactly the 4 configured resolvers: 1.0.0.1 1.1.1.1 149.112.112.112 9.9.9.9
+  [PASS] fallback                     no fallback DNS servers
+  [PASS] ad:1                         9.9.9.9: AD on ietf.org
+  [PASS] bogus:1                      9.9.9.9: SERVFAIL for dnssec-failed.org
+  [PASS] ad:2                         149.112.112.112: AD on ietf.org
+  [PASS] bogus:2                      149.112.112.112: SERVFAIL for dnssec-failed.org
+  [PASS] ad:3                         1.1.1.1: AD on ietf.org
+  [PASS] bogus:3                      1.1.1.1: SERVFAIL for dnssec-failed.org
+  [PASS] ad:4                         1.0.0.1: AD on ietf.org
+  [PASS] bogus:4                      1.0.0.1: SERVFAIL for dnssec-failed.org
+  [PASS] stub:good                    host path resolves ietf.org
+  [PASS] stub:bogus                   host path refuses dnssec-failed.org
+  [PASS] name:archive.ubuntu.com      host path: 4 address(es)
+  [PASS] name:auth.docker.io          host path: 4 address(es)
+  [PASS] name:cli.github.com          host path: 8 address(es)
+  [PASS] name:ntfy.sh                 host path: 6 address(es)
+  [PASS] name:postfiat.org            host path: 4 address(es)
+  [PASS] name:registry-1.docker.io    host path: 16 address(es)
+  [PASS] name:rpc.testnet.postfiat.org host path: 1 address(es)
+  [PASS] name:security.ubuntu.com     host path: 4 address(es)
+  [PASS] container                    postfiatd: Docker embedded DNS forwarding to the host stub (ExtServers host(127.0.0.53))
+  [PASS] cpath:good                   container path: ietf.org NOERROR
+  [PASS] cpath:bogus                  container path: dnssec-failed.org SERVFAIL
+  [PASS] egress                       PFT-EGRESS permits no DNS: the container resolves through the host stub
+  [INFO] started                      postfiatd StartedAt 2026-12-01T19:11:16.04078426Z
+  RESULT: PASS - 25 checks passed, 0 failed
+  (exit 0)
+CHECK ok   validator: verify --expect new: PASS
+$ health
+  validator server_state=full peers=15 validated=8544910
+  sentry server_state=full peers=22
+  (exit 0)
+CHECK ok   validator full/proposing with peers > 0 after its stage
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-12-01T19:11:16.04078426Z restarts=0
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z restarts=0
+  (exit 0)
+CHECK ok   both containers: same ID + StartedAt + RestartCount as preflight
+
+== 5. dnsaudit acceptances removed (found -> fixed -> verified); integrity accept; audits
+$ sudo -n bash -s <<<"$da"; RS 'sudo -n bash -s' <<<"$da"
+  0
+  RESULT: PASS - 31 checks: 30 pass, 1 info, 0 warn, 0 fail; 8 critical names, 4 upstream resolvers, 0 accepted -> exit 0
+  0
+  RESULT: PASS - 30 checks: 29 pass, 1 info, 0 warn, 0 fail; 7 critical names, 4 upstream resolvers, 0 accepted -> exit 0
+  (exit 0)
+CHECK ok   pft-dnsaudit PASS on both hosts with 0 dnssec acceptances left
+$ sudo -n pft-integrity accept --reason 'task_fa00cbe360bc54137178afd1d439856f: pft-resolvers 47e6a94 installed + DNS resolver drop-ins (Quad9+Cloudflare) + dnsaudit acceptances removed' | tail -2; R "sudo -n pft-integrity accept --reason 'task_fa00cbe360bc54137178afd1d439856f: pft-resolvers 47e6a94 installed + DNS resolver drop-ins + sentry container resolv.conf/egress resolvers + dnsaudit acceptances removed' | tail -2"
+  pft-integrity accept - 2026-12-02T03:41:02Z: re-baselined 314 items by <user>
+  manifest sha256: 5d52683df133b3e5e698062c2d2eed1353843716b06ca5a208b63c5a9e891c97 -> b8374bc7a1720230ebf5982d095d5766efc2c75e9187689aed9183fd65e097aa (logged to accept.log)
+  pft-integrity accept - 2026-12-02T03:41:17Z: re-baselined 185 items by root
+  manifest sha256: ee3e2a33a02c928016aa6c3de8c09c0a726e2c7668972c32e6cbbaba7947bdd5 -> bc474670b8d4c9a3f8acb520e2a9f1217932aeba1f2d76b2c51269f41fbd993d (logged to accept.log)
+  (exit 0)
+CHECK ok   pft-integrity accept on both hosts
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 314 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts after accept
+$ sudo -n pft-privesc audit | tail -1; R 'sudo -n pft-privesc audit | tail -1'; sudo -n pft-aptrust audit | tail -1; R 'sudo -n pft-aptrust audit | tail -1'
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 0 fail, 0 warn, 0 fixable by apply, 0 errors -> exit 0
+  RESULT: PASS - 11 sources, 4 keys, 4 containers; 8 pass, 18 info, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 10 sources, 2 keys, 1 containers; 4 pass, 16 info, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-privesc + pft-aptrust PASS on both hosts
+
+== 6. window ends; containers unchanged; alerts; operator topics
+$ sudo -n pft-maint end
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before)
+$ sudo -n systemctl start pft-keyescrow.service   (it fingerprints that env file)
+$ sudo -n pft-maint status | head -1; R 'sudo -n pft-maint status | head -1'
+  no maintenance window (alerting is live)
+  window ACTIVE on validator: task_fa00cbe360bc54137178afd1d439856f resolver migration (final) | until 2026-12-02T04:22:17Z (2348s left) | origin remote | suppressed: watchdog=0 monitor=0 integrity=0
+  (exit 0)
+CHECK ok   window closed on the validator
+$ ids
+  validator d658ad69a7a8af86db3ed05635909c0dd32c1da85d15bd6cd6e1b8b13c453267 2026-12-01T19:11:16.04078426Z restarts=0
+  sentry 923fcdc30430224fde8fb159bcdd1f4b925b6a5067761cfc1010e9839148db6e 2026-11-27T07:25:34.425256078Z restarts=0
+  (exit 0)
+CHECK ok   both containers: same ID + StartedAt + RestartCount as preflight
+$ health
+  validator server_state=full peers=15 validated=8544964
+  sentry server_state=full peers=22
+  (exit 0)
+CHECK ok   validator full/proposing, peers > 0
+CHECK ok   sentry full/proposing, peers > 0
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.state) \(.labels.alertname) notify=\(.labels.notify // "-")"' | sort | uniq -c
+        1 firing PFTAlertPipelineWatchdog notify=-
+        2 firing PFTUpstreamFeedLagging notify=digest
+        2 firing PFTUpstreamFeedQuiet notify=digest
+  (exit 0)
+silences expired: 4 of 4
+CHECK ok   every run silence expired (HTTP 200)
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'
+  0
+  (exit 0)
+CHECK ok   no active Alertmanager silence left
+operator-topic messages since the start: 0
+CHECK ok   0 operator alert pages during the run
+$ curl -s -m 20 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1796182215' | jq -r 'select(.event == "message") | "\(.time) \(.title // "-")"'
+  1796182339 [MAINT] start validator
+  1796182985 [MAINT] end validator
+  (exit 0)
+RESULT: PASS - 0 failed
+exit=0
