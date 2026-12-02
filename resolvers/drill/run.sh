@@ -54,7 +54,22 @@ restore() {
   fi
   if [ "$MODE" = dry ]; then sudo -n rm -rf -- "$DRYDIR"; R "sudo -n rm -rf -- $DRYDIR"; fi
 }
-trap 'restore; rm -f "$OPS" "$RED"' EXIT
+expire_sils() { # expire this run's silences once only the watchdog/digest alerts are active; else leave them to run out
+  [ "${#SILS[@]}" -gt 0 ] || return 0
+  x "curl -s -m 10 $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\\(.state) \\(.labels.alertname) notify=\\(.labels.notify // \"-\")\"' | sort | uniq -c"
+  if grep -vE 'PFTAlertPipelineWatchdog |notify=digest$' <<<"$XOUT" | grep -q .; then
+    echo "an alert other than the watchdog/digest set is active: silences left to expire on their own (${#SILS[@]})"
+    check "only the watchdog/digest alerts active before expiring the silences" 1
+  else
+    ne=0; for id in "${SILS[@]}"; do [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -X DELETE "$AM/api/v2/silence/$id")" = 200 ] && ne=$((ne + 1)); done
+    echo "silences expired: $ne of ${#SILS[@]}"
+    check "every run silence expired (HTTP 200)" "$([ "$ne" = "${#SILS[@]}" ] && echo 0 || echo 1)"
+    x "curl -s -m 10 $AM/api/v2/silences | jq -r '[.[] | select(.status.state == \"active\")] | length'"
+    check "no active Alertmanager silence left" "$([ "$XOUT" = 0 ] && echo 0 || echo 1)"
+  fi
+  SILS=()
+}
+trap 'restore; expire_sils; rm -f "$OPS" "$RED"' EXIT
 ids() {
   printf 'validator %s\n' "$(docker inspect -f '{{.Id}} {{.State.StartedAt}} restarts={{.RestartCount}}' postfiatd)"
   printf 'sentry %s\n' "$(R "docker inspect -f '{{.Id}} {{.State.StartedAt}} restarts={{.RestartCount}}' postfiatd-sentry")"
@@ -205,16 +220,7 @@ x "sudo -n pft-maint status | head -1; R 'sudo -n pft-maint status | head -1'"
 check "window closed on the validator" "$(grep -q 'no maintenance window' <<<"$(sed -n 1p <<<"$XOUT")" && echo 0 || echo 1)"
 x "ids"; check "both containers: same ID + StartedAt + RestartCount as preflight" "$([ "$XOUT" = "$PRE_IDS" ] && echo 0 || echo 1)"
 x "health"; check "validator full/proposing, peers > 0" "$(health_ok validator)"; check "sentry full/proposing, peers > 0" "$(health_ok sentry)"
-x "curl -s -m 10 $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\\(.state) \\(.labels.alertname) notify=\\(.labels.notify // \"-\")\"' | sort | uniq -c"
-if grep -vE 'PFTAlertPipelineWatchdog |notify=digest$' <<<"$XOUT" | grep -q .; then
-  echo "an alert other than the watchdog/digest set is active: silences left to expire on their own (${#SILS[@]})"
-else
-  ne=0; for id in "${SILS[@]}"; do [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' -X DELETE "$AM/api/v2/silence/$id")" = 200 ] && ne=$((ne + 1)); done
-  echo "silences expired: $ne of ${#SILS[@]}"
-  check "every run silence expired (HTTP 200)" "$([ "$ne" = "${#SILS[@]}" ] && echo 0 || echo 1)"
-  x "curl -s -m 10 $AM/api/v2/silences | jq -r '[.[] | select(.status.state == \"active\")] | length'"
-  check "no active Alertmanager silence left" "$([ "$XOUT" = 0 ] && echo 0 || echo 1)"
-fi
+expire_sils
 sleep 60
 n=0
 while read -r t; do

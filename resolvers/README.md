@@ -42,6 +42,7 @@ pre-apply resolver set back. The backup is then archived as `rolled-back-<time>`
 | `fallback` | no fallback DNS servers |
 | `ad:N` | resolver N answers `ietf.org` with AD (DO set) |
 | `bogus:N` | resolver N returns SERVFAIL for `dnssec-failed.org` |
+| (`ad:N`, `bogus:N`, `cpath:*`) | a query that gets no answer is re-sent, up to `DIG_ATTEMPTS` (3) tries 1 s apart; the row then says `(try N of 3)`. Any answer, right or wrong, is final and never retried |
 | `stub:good` / `stub:bogus` | the host path (glibc → 127.0.0.53) resolves `ietf.org` / refuses `dnssec-failed.org` |
 | `name:NAME` | every node/tooling name from `pft-dnsaudit names` (+ `EXTRA_NAMES`) resolves |
 | `container` | embedded DNS via the host stub, or direct nameservers == the 4 resolvers |

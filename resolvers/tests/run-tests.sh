@@ -25,7 +25,8 @@ stub() { printf '#!/usr/bin/env bash\necho "%s $*" >> "$S/calls"\n%s\n' "$1" "$2
 stub resolvectl 'case "$1" in dns) cat "$S/resolvectl.dns" ;; status) cat "$S/resolvectl.status" ;; esac'
 stub dig 'srv=""; name=""; for a in "$@"; do case "$a" in @*) srv="${a#@}" ;; +*|A) ;; *) name="$a" ;; esac; done
 k="$S/dig/${CNS:+c_}${srv}_$name"
-if [ -f "$k" ]; then read -r st fl < "$k"; elif [ "$name" = dnssec-failed.org ]; then st=SERVFAIL; fl="qr rd ra"
+if [ -f "$k.flaky" ] && [ "$(cat "$k.flaky")" -gt 0 ]; then echo $(($(cat "$k.flaky") - 1)) > "$k.flaky"; st=TIMEOUT
+elif [ -f "$k" ]; then read -r st fl < "$k"; elif [ "$name" = dnssec-failed.org ]; then st=SERVFAIL; fl="qr rd ra"
 else st=NOERROR; fl="qr rd ra ad"; fi
 [ "$st" = TIMEOUT ] && { echo ";; connection timed out; no servers could be reached"; exit 9; }
 printf ";; ->>HEADER<<- opcode: QUERY, status: %s, id: 1\n;; flags: %s; QUERY: 1, ANSWER: 1\n" "$st" "$fl"'
@@ -55,7 +56,7 @@ stub pft-dnsaudit '[ "$1" = names ] && cat "$S/names"'
 # ---------- fixtures ----------
 setup() { # MODE = direct (sentry) | embedded (validator)
   S="$W/case$((++N))"; export S
-  export PFT_RS_ROOT="$S/root" PFT_RS_TEST=1 PFT_RS_SETTLE=0 PFT_RS_CONF=/etc/pft-resolvers.env
+  export PFT_RS_ROOT="$S/root" PFT_RS_TEST=1 PFT_RS_SETTLE=0 PFT_RS_CONF=/etc/pft-resolvers.env PFT_RS_DIG_PAUSE=0
   export PFT_RS_DIG="$W/bin/dig" PFT_RS_GETENT="$W/bin/getent" PFT_RS_RESOLVECTL="$W/bin/resolvectl" \
     PFT_RS_DOCKER="$W/bin/docker" PFT_RS_NSENTER="$W/bin/nsenter" PFT_RS_IPT="$W/bin/iptables" \
     PFT_RS_MAINT="$W/bin/pft-maint" PFT_RS_SYSTEMCTL="$W/bin/systemctl" PFT_RS_NETWORKCTL="$W/bin/networkctl" \
@@ -201,6 +202,19 @@ nc cpath-timeout cpath:good "ietf.org TIMEOUT" m_ctimeout
 nc cpath-bogus cpath:bogus "expected SERVFAIL" m_cbogus
 nc egress-extra egress "not exactly the expected set" m_egress
 nc egress-absent egress "not present" m_nochain
+# dig retries: only a TIMEOUT is re-sent (DIG_ATTEMPTS=3); an answer, right or wrong, is final
+digc() { grep -c "^dig .* +dnssec @$1 $2 A$" "$S/calls"; }   # host-path resolver probes only (the container path sends no +dnssec)
+applied direct; echo 1 > "$S/dig/9.9.9.9_ietf.org.flaky"; echo 2 > "$S/dig/9.9.9.9_dnssec-failed.org.flaky"; : > "$S/calls"; run verify
+expect_rc 0 "transient timeouts: verify exit 0" && check_line "transient timeout (1x) -> [PASS] ad:1 on try 2" PASS ad:1 "AD on ietf.org (try 2 of 3)"
+check_line "transient timeout (2x) -> [PASS] bogus:1 on try 3" PASS bogus:1 "SERVFAIL for dnssec-failed.org (try 3 of 3)"
+[ "$(digc 9.9.9.9 ietf.org)" = 2 ] && [ "$(digc 9.9.9.9 dnssec-failed.org)" = 3 ] && ok "transient timeouts: 2 and 3 queries sent" \
+  || bad "transient timeouts: queries sent $(digc 9.9.9.9 ietf.org)/$(digc 9.9.9.9 dnssec-failed.org) (want 2/3)"
+applied direct; echo "TIMEOUT -" > "$S/dig/149.112.112.112_ietf.org"; : > "$S/calls"; run verify; expect_rc 1 "persistent timeout: verify exit 1"
+check_line "control persistent timeout -> [FAIL] ad:2 after 3 tries" FAIL ad:2 "ietf.org TIMEOUT flags=- (expected NOERROR with ad) (try 3 of 3)"
+[ "$(digc 149.112.112.112 ietf.org)" = 3 ] && ok "persistent timeout: exactly 3 queries" || bad "persistent timeout: $(digc 149.112.112.112 ietf.org) queries (want 3)"
+applied direct; m_noad; m_bogus; : > "$S/calls"; run verify
+[ "$(digc 149.112.112.112 ietf.org)" = 1 ] && [ "$(digc 1.0.0.1 dnssec-failed.org)" = 1 ] && check_line "wrong answers are not retried (1 query each)" FAIL bogus:4 "NOERROR for dnssec-failed.org (expected SERVFAIL)" \
+  || bad "wrong answers retried: $(digc 149.112.112.112 ietf.org)/$(digc 1.0.0.1 dnssec-failed.org) queries (want 1/1)"
 setup embedded; run apply --yes; m_egress; run verify; check_line "control embedded-egress-dns -> [FAIL] egress" FAIL egress "not exactly the expected set"
 setup embedded; run apply --yes; sed -i 's/host(127.0.0.53)/192.0.2.53/' "$PFT_RS_ROOT$CRES"; run verify
 check_line "control embedded-without-host-stub -> [FAIL] container" FAIL container "not understood"

@@ -44,7 +44,8 @@
 # Exit codes: 0 ok/PASS, 1 FAIL (apply: rolled back), 2 rollback failed, 3 usage/config error, 4 refused.
 # Config: /etc/pft-resolvers.env (KEY=VALUE, read, never sourced; PFT_RS_CONF overrides): RESOLVERS
 #   ("9.9.9.9 149.112.112.112 1.1.1.1 1.0.0.1"), IFACE (eth0), CONTAINER (auto: postfiatd or postfiatd-sentry),
-#   CHAIN (PFT-EGRESS), EXTRA_NAMES, DNSSEC_GOOD (ietf.org), DNSSEC_BAD (dnssec-failed.org), DIG_TIMEOUT (3)
+#   CHAIN (PFT-EGRESS), EXTRA_NAMES, DNSSEC_GOOD (ietf.org), DNSSEC_BAD (dnssec-failed.org), DIG_TIMEOUT (3),
+#   DIG_ATTEMPTS (3: a query is re-sent only after a TIMEOUT; any answer, right or wrong, is final)
 # Env: STATE_DIR (/var/lib/pft-resolvers)  EGRESS_STATE_DIR (/var/lib/pft-egress)
 #   Test hooks: PFT_RS_ROOT (prefix for every host path)  PFT_RS_DIG PFT_RS_GETENT PFT_RS_RESOLVECTL PFT_RS_DOCKER
 #     PFT_RS_NSENTER PFT_RS_IPT PFT_RS_MAINT PFT_RS_SYSTEMCTL PFT_RS_NETWORKCTL PFT_RS_EGRESS PFT_RS_DNSAUDIT
@@ -70,12 +71,13 @@ DNSAUDIT="${PFT_RS_DNSAUDIT:-pft-dnsaudit}"
 STATE_DIR="${STATE_DIR:-/var/lib/pft-resolvers}"
 EGRESS_STATE_DIR="${EGRESS_STATE_DIR:-/var/lib/pft-egress}"
 RESOLVERS="9.9.9.9 149.112.112.112 1.1.1.1 1.0.0.1"; IFACE=eth0; CONTAINER=""; CHAIN=PFT-EGRESS; EXTRA_NAMES=""
-DNSSEC_GOOD=ietf.org; DNSSEC_BAD=dnssec-failed.org; DIG_TIMEOUT=3
+DNSSEC_GOOD=ietf.org; DNSSEC_BAD=dnssec-failed.org; DIG_TIMEOUT=3; DIG_ATTEMPTS=3
+DIG_PAUSE="${PFT_RS_DIG_PAUSE:-1}"
 CONF="${PFT_RS_CONF:-/etc/pft-resolvers.env}"
 if [ -f "$R$CONF" ]; then
   while IFS='=' read -r k v; do
     case "$k" in
-      RESOLVERS|IFACE|CONTAINER|CHAIN|EXTRA_NAMES|DNSSEC_GOOD|DNSSEC_BAD|DIG_TIMEOUT)
+      RESOLVERS|IFACE|CONTAINER|CHAIN|EXTRA_NAMES|DNSSEC_GOOD|DNSSEC_BAD|DIG_TIMEOUT|DIG_ATTEMPTS)
         v="${v%\"}"; v="${v#\"}"; printf -v "$k" '%s' "$v" ;;
     esac
   done < <(grep -E '^[A-Z_]+=' "$R$CONF")
@@ -109,14 +111,20 @@ upstreams() { # distinct resolver addresses known to systemd-resolved (global + 
     sed -E 's/#.*$//; s/%.*$//' | grep -E '^([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|[0-9a-fA-F:]*:[0-9a-fA-F:]+)$' | sort -u
 }
 fallbacks() { "$RESOLVECTL" status 2>/dev/null | awk '/^Global/ { g = 1; next } /^Link / { g = 0 } g && /Fallback DNS/'; }
-dig_q() { # [pid|-] SERVER NAME FLAGS... -> "STATUS FLAGS"
-  local pid="$1" srv="$2" name="$3" out st fl; shift 3
-  if [ "$pid" = - ]; then out="$("$DIG" +time="$DIG_TIMEOUT" +tries=1 "$@" "@$srv" "$name" A 2>/dev/null)"
-  else out="$("$NSENTER" -t "$pid" -n -- "$DIG" +time="$DIG_TIMEOUT" +tries=1 "$@" "@$srv" "$name" A 2>/dev/null)"; fi
-  st="$(sed -n -E 's/.*status: ([A-Z]+),.*/\1/p' <<<"$out" | head -1)"
-  fl="$(sed -n -E 's/^;; flags: ([a-z ]*);.*/\1/p' <<<"$out" | head -1)"
-  printf '%s %s\n' "${st:-TIMEOUT}" "${fl// /,}"
+dig_q() { # [pid|-] SERVER NAME FLAGS... -> "STATUS FLAGS TRIES" (FLAGS "-" when none; only a TIMEOUT is re-sent)
+  local pid="$1" srv="$2" name="$3" out st fl n=0; shift 3
+  while :; do
+    n=$((n + 1))
+    if [ "$pid" = - ]; then out="$("$DIG" +time="$DIG_TIMEOUT" +tries=1 "$@" "@$srv" "$name" A 2>/dev/null)"
+    else out="$("$NSENTER" -t "$pid" -n -- "$DIG" +time="$DIG_TIMEOUT" +tries=1 "$@" "@$srv" "$name" A 2>/dev/null)"; fi
+    st="$(sed -n -E 's/.*status: ([A-Z]+),.*/\1/p' <<<"$out" | head -1)"
+    fl="$(sed -n -E 's/^;; flags: ([a-z ]*);.*/\1/p' <<<"$out" | head -1)"
+    [ -z "$st" ] && [ "$n" -lt "$DIG_ATTEMPTS" ] && { sleep "$DIG_PAUSE"; continue; }
+    break
+  done
+  fl="${fl// /,}"; printf '%s %s %s\n' "${st:-TIMEOUT}" "${fl:--}" "$n"
 }
+tries_note() { [ "$1" -gt 1 ] && printf ' (try %s of %s)' "$1" "$DIG_ATTEMPTS"; }
 has_flag() { [[ ",$2," == *",$1,"* ]]; }
 host_resolves() { timeout 15 "$GETENT" ahosts "$1" 2>/dev/null | awk '{print $1}' | sort -u | grep -c .; }
 CPID=""; CRESOLV=""; CSTART=""; CMODE=""; C_NS=()
@@ -170,7 +178,7 @@ cpath_rows() { # container path through its own nameservers
   else row FAIL cpath:bogus "container path: $DNSSEC_BAD ${b%% *} (expected SERVFAIL)"; fi
 }
 verify_new() {
-  local want have extra missing i r st fl bad e
+  local want have extra missing i r st fl n bad e
   want="$(sorted "$RESOLVERS")"
   if [ "$(cat "$R$RESOLVED_DROPIN" 2>/dev/null)" = "$(render_resolved)" ] && [ "$(cat "$R$NETWORKD_DROPIN" 2>/dev/null)" = "$(render_networkd)" ]; then
     row PASS files "$RESOLVED_DROPIN and $NETWORKD_DROPIN match the rendered content"
@@ -185,12 +193,12 @@ verify_new() {
   i=0
   for r in $RESOLVERS; do
     i=$((i + 1))
-    read -r st fl <<<"$(dig_q - "$r" "$DNSSEC_GOOD" +dnssec)"
-    if [ "$st" = NOERROR ] && has_flag ad "$fl"; then row PASS "ad:$i" "$r: AD on $DNSSEC_GOOD"
-    else row FAIL "ad:$i" "$r: $DNSSEC_GOOD $st flags=${fl:--} (expected NOERROR with ad)"; fi
-    bad="$(dig_q - "$r" "$DNSSEC_BAD" +dnssec)"; bad="${bad%% *}"
-    if [ "$bad" = SERVFAIL ]; then row PASS "bogus:$i" "$r: SERVFAIL for $DNSSEC_BAD"
-    else row FAIL "bogus:$i" "$r: $bad for $DNSSEC_BAD (expected SERVFAIL)"; fi
+    read -r st fl n <<<"$(dig_q - "$r" "$DNSSEC_GOOD" +dnssec)"
+    if [ "$st" = NOERROR ] && has_flag ad "$fl"; then row PASS "ad:$i" "$r: AD on $DNSSEC_GOOD$(tries_note "$n")"
+    else row FAIL "ad:$i" "$r: $DNSSEC_GOOD $st flags=$fl (expected NOERROR with ad)$(tries_note "$n")"; fi
+    read -r bad fl n <<<"$(dig_q - "$r" "$DNSSEC_BAD" +dnssec)"
+    if [ "$bad" = SERVFAIL ]; then row PASS "bogus:$i" "$r: SERVFAIL for $DNSSEC_BAD$(tries_note "$n")"
+    else row FAIL "bogus:$i" "$r: $bad for $DNSSEC_BAD (expected SERVFAIL)$(tries_note "$n")"; fi
   done
   if [ "$(host_resolves "$DNSSEC_GOOD")" -gt 0 ] 2>/dev/null; then row PASS stub:good "host path resolves $DNSSEC_GOOD"
   else row FAIL stub:good "host path cannot resolve $DNSSEC_GOOD"; fi
