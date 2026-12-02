@@ -84,6 +84,17 @@ declare -a MOVED=()
 RESTORED=0; RESTORE_OK=true; MAINT_STARTED=0; MAINT_ENV_MADE=0; SIL=""; BRIDGE_SWAPPED=0
 INSTALLED=0; ENFORCED_ALL=0; READ_BACK=0; DRIFT_HOLD="${DRIFT_HOLD:-24}"   # hours
 bridge_src() { sudo -n docker inspect pft-alert-bridge --format '{{range .Mounts}}{{if eq .Destination "/run/secrets/ntfy.env"}}{{.Source}}{{end}}{{end}}'; }
+# memtrend needs MIN_SPAN (6 h) after the LAST node start before any forecast exists again (lesson 2026-12-02): while
+# every node is warming up, hold PFTRuleDead{group="pft-memtrend"} (and nothing else) until last start + 6 h 30 min
+warm_silence() {
+  local wend wb
+  wend=$(( LAST_START + 390 * 60 ))
+  wb="$(jq -nc --arg s "$(ts)" --arg e "$(date -u -d "@$wend" +%FT%TZ)" --arg c "$TASK post-run: pft-memtrend warm-up (PFTRuleDead group=pft-memtrend only)" \
+    '{matchers: [{name: "alertname", value: "PFTRuleDead", isRegex: false, isEqual: true}, {name: "group", value: "pft-memtrend", isRegex: false, isEqual: true}], startsAt: $s, endsAt: $e, createdBy: "seccomp-live", comment: $c}')"
+  SIL3="$(curl -s --max-time 10 -H 'Content-Type: application/json' -X POST "$AM/api/v2/silences" -d "$wb" | jq -r '.silenceID // empty')"
+  [ -n "$SIL3" ] || return 1
+  echo "  warm-up silence alertname=PFTRuleDead,group=pft-memtrend until $(date -u -d "@$wend" +%TZ) (last node start + 6 h 30 min); expires by itself"
+}
 restore() {
   [ "$RESTORED" -eq 1 ] && return 0
   RESTORED=1
@@ -115,6 +126,8 @@ restore() {
     else echo "  PFTSeccompDrift hold silence FAILED"; RESTORE_OK=false; fi
   fi
   if [ -n "$SIL" ] && [ "$KEEP_SIL" = 1 ]; then echo "  catch-all silence KEPT (alerts outside the expected set were still active; it ends at $ends)"
+  elif [ -n "$SIL" ] && [ "$(WARM)" = 1 ] && ! warm_silence; then
+    echo "  warm-up silence FAILED: catch-all kept until its end time"; RESTORE_OK=false
   elif [ -n "$SIL" ]; then
     # keep only what the restarts still need, never the catch-all: PFTContainerRestarted looks back 15 min (+10);
     # PFTHistarchiveIntegrity is delta(follow_gaps[1h]) > 0, so a validator re-create (gap filled in 6b) needs 70 min
@@ -142,6 +155,10 @@ readback() { # TOPIC LABEL [quiet]
 }
 # shellcheck source-path=SCRIPTDIR source=stop-lib.sh
 . "$HERE/stop-lib.sh"   # own_items, install_only (what the stop path may accept by itself)
+# shellcheck source-path=SCRIPTDIR source=warmup-lib.sh
+. "${WARMUP_LIB:-$HERE/warmup-lib.sh}"   # mt_warm, rulecheck_ok, drop_warm (pft-memtrend warm-up after re-creates)
+mt_states() { pq pft_memtrend_state | sed -nE 's/.*container=([^,]+),.*state=([a-z]+).* ([0-9.]+)$/\1 \2 \3/p'; }
+WARM() { if mt_warm "$(mt_states)"; then echo 1; else echo 0; fi; }
 stop_accept() { # HOST: accept the install (+ a container left enforced by its passed apply) only if nothing else changed
   local v items enf=0
   v="$(on "$1" "sudo -n pft-integrity verify" 2>&1)"; items="$(own_items <<<"$v")"
@@ -166,7 +183,7 @@ trap 'echo "interrupted"; exit 6' INT TERM
 
 { echo "pft-seccomp two-host live run (sentry canary, then validator) - $(ts) - $(lsb_release -ds) - run $RUN"
   echo "repo HEAD $SHA_HEAD (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO))"
-  for f in seccomp/drill/live-run.sh seccomp/drill/host-run.sh seccomp/drill/denied-lib.sh seccomp/drill/stop-lib.sh seccomp/pft-seccomp.sh seccomp/pft_seccomp.py seccomp/install.sh \
+  for f in seccomp/drill/live-run.sh seccomp/drill/host-run.sh seccomp/drill/denied-lib.sh seccomp/drill/stop-lib.sh seccomp/drill/warmup-lib.sh seccomp/pft-seccomp.sh seccomp/pft_seccomp.py seccomp/install.sh \
            "$PROFILE_REPO" alerts/seccomp.rules.yml "${REDACT#"$REPO"/}"; do
     echo "sha256 $(sha256sum < "$f" | cut -c1-64) $f"; done; }
 
@@ -406,26 +423,30 @@ x "sudo -n pft-fleet sync --addon fleet --to $SHA_HEAD --apply --reason '$TASK s
 check "fleet sync of the manifest exit 0" "$XRC"
 x "sudo -n pft-fleet skew"
 check "pft-fleet skew exit 0, seccomp CURRENT on both hosts" "$(ok_if '[ "$XRC" = 0 ] && [ "$(grep -cE "^ *(validator|sentry) +seccomp +CURRENT" <<<"$XOUT")" = 2 ]')"
-x "sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since -1min --no-pager -o cat | grep -E '^RESULT '"
-check "validator pft-rulecheck RESULT OK" "$(ok_if 'grep -q "^RESULT OK " <<<"$XOUT"')"
-x "R 'sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since -1min --no-pager -o cat' | grep -E '^RESULT '"
-check "sentry pft-rulecheck RESULT OK" "$(ok_if 'grep -q "^RESULT OK " <<<"$XOUT"')"
+x "sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since -1min --no-pager -o cat | grep -E '^(RESULT|DEAD) '"
+W8="$(WARM)"; echo "  pft-memtrend warm-up (every node insufficient): $W8"
+check "validator pft-rulecheck RESULT OK (or only pft-memtrend DEAD during warm-up)" "$(ok_if 'rulecheck_ok "$XOUT" "$W8"')"
+x "R 'sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since -1min --no-pager -o cat' | grep -E '^(RESULT|DEAD) '"
+check "sentry pft-rulecheck RESULT OK (or only pft-memtrend DEAD during warm-up)" "$(ok_if 'rulecheck_ok "$XOUT" "$W8"')"
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
 check "pft-integrity PASS on both hosts after accept" "$(ok_if '[ "$(grep -c "RESULT: PASS" <<<"$XOUT")" = 2 ]')"
 
 echo; echo "== 9. drain, restore, read back"
 # what may still be active when the catch-all goes: the dead-man switch, digest-only alerts (never page), and the two
-# alerts the narrow silence keeps covering. Anything else (pending included) blocks the expiry. Fails closed.
+# alerts the narrow silence keeps covering, and PFTRuleDead{group="pft-memtrend"} while every node's memtrend is still
+# warming up (re-created nodes; covered by its own silence in restore). Anything else (pending included) blocks the
+# expiry. Fails closed.
 outside() {
   local j; j="$(curl -s --max-time 10 "$PROM/api/v1/alerts")"
   [ -n "$j" ] && jq -e '.status == "success"' >/dev/null 2>&1 <<<"$j" || { echo query-error; return; }
   jq -r '.data.alerts[] | .labels.alertname as $n | select($n | test("^(PFTAlertPipelineWatchdog|PFTContainerRestarted|PFTHistarchiveIntegrity)$") | not)
-    | select((.labels.notify // "") != "digest") | "\($n){host=\(.labels.host // .labels.node // "-")} \(.state)"' <<<"$j" | sort -u
+    | select((.labels.notify // "") != "digest") | "\($n){host=\(.labels.host // .labels.node // "-"),group=\(.labels.group // "-")} \(.state)"' <<<"$j" \
+    | drop_warm "$(WARM)" | sort -u
 }
 t_dr="$(date -u +%s)"
 while :; do O="$(outside)"; [ -z "$O" ] && break; [ $(( $(date -u +%s) - t_dr )) -ge "$DRAIN" ] && break; sleep 30; done
 echo "  outside the expected set after $(( $(date -u +%s) - t_dr ))s: ${O:-none}" | red
-check "drain: no pending/firing alert besides watchdog, digest-only, PFTContainerRestarted, PFTHistarchiveIntegrity" "$(ok_if '[ -z "$O" ]')"
+check "drain: no pending/firing alert besides watchdog, digest-only, PFTContainerRestarted, PFTHistarchiveIntegrity, memtrend warm-up PFTRuleDead" "$(ok_if '[ -z "$O" ]')"
 [ -z "$O" ] || KEEP_SIL=1
 restore
 check "env files byte-identical, bridge back on the operator env, pft-maint env removed, window ended" \

@@ -473,6 +473,38 @@ install_only "RESULT: PASS - 170 unchanged, 0 warn, 0 fail -> exit 0" postfiatd 
 grep -qF 'install_only "$v" "$(cn "$1")" "$enf"' "$HERE/../drill/live-run.sh" && grep -qF "grep -qE '^  \\[PASS\\] container ' && enf=1" "$HERE/../drill/live-run.sh" \
   && ok "stop lib: live-run.sh passes the verify output, the host's container and the audit's container grade (static check)" || ko "stop lib: live-run wiring"
 
+# ---- live-run.sh: pft-memtrend warm-up after re-creating both nodes (drill/warmup-lib.sh) ------------------
+# Real inputs captured 2026-12-02 ~09:40Z after the task_5c7e repair re-created both nodes: pft_memtrend_state
+# (both containers insufficient) and the pft-rulecheck lines (the 2 memtrend rules DEAD, nothing else).
+# shellcheck source-path=SCRIPTDIR source=../drill/warmup-lib.sh
+. "${WARMUP_LIB:-$HERE/../drill/warmup-lib.sh}"
+MTW="$(cat "$FIX/memtrend-state-warmup-20261202.txt")"
+RCD="$(cat "$FIX/rulecheck-memtrend-dead-20261202.txt")"
+mt_warm "$MTW" && ok "warmup lib: both containers insufficient (real) -> warm" || ko "warmup lib: real warm-up not detected"
+! mt_warm "$(sed 's/^postfiatd ok 0$/postfiatd ok 1/; s/^postfiatd insufficient 1$/postfiatd insufficient 0/' <<<"$MTW")" \
+  && ok "warmup lib: one container ok -> not warm (the rules have a series)" || ko "warmup lib: one ok still warm"
+! mt_warm "" && ok "warmup lib: no memtrend series -> not warm (fails closed)" || ko "warmup lib: empty input warm"
+! mt_warm "$(sed 's/^postfiatd-sentry insufficient 1$/postfiatd-sentry insufficient 0/; s/^postfiatd-sentry stale 0$/postfiatd-sentry stale 1/' <<<"$MTW")" \
+  && ok "warmup lib: one container stale -> not warm" || ko "warmup lib: stale counted as warm-up"
+rulecheck_ok "$RCD" 1 && ok "warmup lib: real rulecheck, only memtrend DEAD, warm -> ok" || ko "warmup lib: real warm rulecheck refused"
+! rulecheck_ok "$RCD" 0 && ok "warmup lib: same rulecheck, not warm -> finding" || ko "warmup lib: memtrend DEAD accepted without warm-up"
+rulecheck_ok "RESULT OK - rules: LIVE 169 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 77 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0" 0 \
+  && ok "warmup lib: RESULT OK -> ok" || ko "warmup lib: RESULT OK refused"
+! rulecheck_ok "$(sed 's#^DEAD     pft-memtrend/PFTMemoryAnonToLimitSoon#DEAD     pft-seccomp/PFTSeccompDrift#' <<<"$RCD")" 1 \
+  && ok "warmup lib: another group's DEAD rule -> finding even when warm" || ko "warmup lib: foreign DEAD accepted"
+! rulecheck_ok "$(sed '/PFTMemoryAnonToLimitSoon/d' <<<"$RCD")" 1 \
+  && ok "warmup lib: DEAD count above the memtrend lines (one hidden) -> finding" || ko "warmup lib: DEAD count not compared"
+! rulecheck_ok "$(sed 's/STALE 0/STALE 1/' <<<"$RCD")" 1 && ok "warmup lib: a stale textfile -> finding even when warm" || ko "warmup lib: stale textfile accepted"
+! rulecheck_ok "$(sed 's/ERROR 0/ERROR 1/' <<<"$RCD")" 1 && ok "warmup lib: a rule ERROR -> finding even when warm" || ko "warmup lib: rule error accepted"
+! rulecheck_ok "" 1 && ok "warmup lib: no rulecheck output -> finding" || ko "warmup lib: empty rulecheck accepted"
+DR=$'PFTRuleDead{host=validator,group=pft-memtrend} firing\nPFTRuleDead{host=validator,group=pft-statewatch} firing\nPFTSeccompDrift{host=sentry,group=-} pending'
+[ "$(drop_warm 1 <<<"$DR" | tr '\n' ' ')" = "PFTRuleDead{host=validator,group=pft-statewatch} firing PFTSeccompDrift{host=sentry,group=-} pending " ] \
+  && ok "warmup lib: drain drops only memtrend PFTRuleDead while warm" || ko "warmup lib: drain filter" "$(drop_warm 1 <<<"$DR")"
+[ "$(drop_warm 0 <<<"$DR")" = "$DR" ] && ok "warmup lib: drain keeps everything when not warm" || ko "warmup lib: drain filter not warm"
+grep -qF 'rulecheck_ok "$XOUT" "$W8"' "$HERE/../drill/live-run.sh" && grep -qF '| drop_warm "$(WARM)" |' "$HERE/../drill/live-run.sh" \
+  && grep -qF '[ "$(WARM)" = 1 ] && ! warm_silence' "$HERE/../drill/live-run.sh" \
+  && ok "warmup lib: live-run.sh wires rulecheck_ok (step 8), drop_warm (drain) and the warm-up silence (static check)" || ko "warmup lib: live-run wiring"
+
 # ---- helper unit tests -----------------------------------------------------------------------------------
 if python3 -I "$HERE/test_pft_seccomp.py" > "$T/unit.log" 2>&1; then ok "helper unit tests: $(grep -oE '^Ran [0-9]+ tests' "$T/unit.log")"
 else ko "helper unit tests" "$(tail -30 "$T/unit.log")"; fi

@@ -441,8 +441,8 @@ MUTANTS = [
     (
         "M71",
         "post-apply fingerprint without the container id",
-        "jq -cn --arg c \"$id\" --arg e \"$env\"",
-        "jq -cn --arg c - --arg e \"$env\"",
+        'jq -cn --arg c "$id" --arg e "$env"',
+        'jq -cn --arg c - --arg e "$env"',
     ),
     (
         "M72",
@@ -457,6 +457,7 @@ MUTANTS = [
 LIBS = {
     "L": ("DRILL_LIB", os.path.join(HERE, "..", "drill", "denied-lib.sh")),
     "S": ("STOP_LIB", os.path.join(HERE, "..", "drill", "stop-lib.sh")),
+    "W": ("WARMUP_LIB", os.path.join(HERE, "..", "drill", "warmup-lib.sh")),
 }
 LIB_MUTANTS = [
     (
@@ -518,6 +519,48 @@ LIB_MUTANTS = [
         "stop accept: look-alike unit names accepted",
         "unit:pft-seccomp.service | unit:pft-seccomp.timer",
         "unit:pft-seccomp* ",
+    ),
+    (
+        "W01",
+        "warm-up: one container ok still counts as warm-up",
+        "if (!(c in ins)) exit 1",
+        "",
+    ),
+    (
+        "W02",
+        "warm-up: no memtrend series counts as warm-up",
+        "exit (n > 0 ? 0 : 1)",
+        "exit 0",
+    ),
+    (
+        "W03",
+        "rulecheck: memtrend DEAD accepted without warm-up",
+        '[ "$2" = 1 ] || return 1',
+        "",
+    ),
+    (
+        "W04",
+        "rulecheck: DEAD count not compared with the memtrend lines",
+        '[ -n "$n_dead" ] && [ "$n_dead" = "$n_mt" ] || return 1',
+        "",
+    ),
+    (
+        "W05",
+        "rulecheck: other findings (STALE/ERROR) accepted",
+        "PARTIAL 0 DEAD [0-9]+ ERROR 0 IGNORED [0-9]+ \\| textfiles: FRESH [0-9]+ STALE 0 MISSING 0",
+        "PARTIAL [0-9]+ DEAD [0-9]+ ERROR [0-9]+ IGNORED [0-9]+ \\| textfiles: FRESH [0-9]+ STALE [0-9]+ MISSING [0-9]+",
+    ),
+    (
+        "W06",
+        "drain: every PFTRuleDead dropped while warm",
+        r"'^PFTRuleDead\{host=[^,}]*,group=pft-memtrend\} '",
+        r"'^PFTRuleDead'",
+    ),
+    (
+        "W07",
+        "drain: memtrend PFTRuleDead dropped when not warm",
+        'if [ "$1" = 1 ]; then',
+        "if true; then",
     ),
 ]
 # Equivalent mutants (no input can reach the difference) are documented here instead of counted.
