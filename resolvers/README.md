@@ -59,3 +59,24 @@ bash resolvers/tests/netplan-merge.sh  # offline netplan merge proof
 sentry-shaped apply → verify → rollback → old-state verify → re-apply cycle, a validator-shaped apply, automatic
 rollback on verify failure / StartedAt change / tool failure, and one negative control per check that must make
 exactly that check FAIL with its reason. Set `TEST_TMPDIR` if `$HOME/.cache` is not usable (`/tmp` may be noexec).
+
+## Two-host recorded run and fresh-clone check
+
+```
+MODE=dry   LIVE_REPO=DIR bash resolvers/drill/run.sh SHA 2>&1 | tee LOG   # sentry full cycle, ends rolled back
+MODE=final LIVE_REPO=DIR bash resolvers/drill/run.sh SHA 2>&1 | tee LOG   # sentry full cycle, then validator
+bash resolvers/drill/fresh-clone.sh SHA 2>&1 | tee LOG                    # public clone: sha256, shellcheck, tests
+```
+
+`drill/run.sh` runs on the validator (`ssh relay` = sentry). It never touches `postfiatd`: no stop, restart, exec,
+config or image change; only `docker inspect`, the validator's loopback `server_info` and Prometheus. In order:
+read-only preflight (clean tree pushed at SHA, integrity/privesc/dnsaudit PASS, both nodes full with peers, no
+window, no silence, not yet applied) → Alertmanager silences scoped to the sentry and to the DNS/audit alert names
+(never the pipeline watchdog), `[MAINT]` notices on a throwaway ntfy topic, one `pft-maint` window → install
+(final: `pft-fleet sync` at SHA; dry: a root-owned copy removed on exit) → sentry plan → apply → verify →
+rollback → `verify --expect old` → re-apply → verify → validator plan → apply → verify (silence scoped to all
+validator alerts but the watchdog) → dnsaudit acceptances removed and audit PASS → `pft-integrity accept` with the
+task id on both hosts → window closed, container ID / StartedAt / RestartCount compared with the preflight, server
+state and peers, silences expired, and every operator topic read back for 0 messages. Every check prints
+`CHECK ok|FAIL`; the run stops at the first failed stage. `drill/red.pl` redacts the log (host names, user, home,
+every IPv4 except loopback and the four public resolvers, every IPv6 and MAC address).
