@@ -13,9 +13,13 @@ mt_warm() {
 
 # pft-rulecheck journal output, WARM(0|1) -> rc 0 if RESULT OK, or WARM=1 and the only findings are DEAD rules of the
 # pft-memtrend group (the RESULT line's DEAD count equals the pft-memtrend DEAD lines, so any other group's DEAD rule
-# makes it differ; every other count 0). Anything else: rc 1.
+# makes it differ; every other count 0). Anything else: rc 1. Only the LAST run is graded: `journalctl --since -1min`
+# also returns the hourly timer's run when it fired just before (live-05 step 8, 18:17:22Z + 18:17:26Z: 4 DEAD lines
+# against one RESULT's 2).
+rulecheck_last() { awk '{ b = b $0 "\n" } /^RESULT / { last = b; b = "" } END { printf "%s", last }' <<<"$1"; }
 rulecheck_ok() {
   local res n_mt n_dead
+  set -- "$(rulecheck_last "$1")" "$2"
   res="$(grep -E '^RESULT ' <<<"$1" | tail -1)"
   case "$res" in "RESULT OK "*) return 0 ;; esac
   [ "$2" = 1 ] || return 1

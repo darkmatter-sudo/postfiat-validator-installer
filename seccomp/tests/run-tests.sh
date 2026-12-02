@@ -530,6 +530,16 @@ rulecheck_ok "RESULT OK - rules: LIVE 169 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | t
 ! rulecheck_ok "$(sed 's/STALE 0/STALE 1/' <<<"$RCD")" 1 && ok "warmup lib: a stale textfile -> finding even when warm" || ko "warmup lib: stale textfile accepted"
 ! rulecheck_ok "$(sed 's/ERROR 0/ERROR 1/' <<<"$RCD")" 1 && ok "warmup lib: a rule ERROR -> finding even when warm" || ko "warmup lib: rule error accepted"
 ! rulecheck_ok "" 1 && ok "warmup lib: no rulecheck output -> finding" || ko "warmup lib: empty rulecheck accepted"
+# Real step-8 output of live-05 (2026-12-02 18:17Z): the hourly timer ran 4 s before the runner's own start, so the
+# journal held two runs. Each run alone is warm-up only; the last run is graded, a finding in it still counts.
+RC2="$(cat "$FIX/rulecheck-two-runs-20261202.txt")"
+rulecheck_ok "$RC2" 1 && ok "warmup lib: two runs in the journal window (real), each memtrend-only -> ok" || ko "warmup lib: two-run window refused"
+! rulecheck_ok "$RC2" 0 && ok "warmup lib: two runs, not warm -> finding" || ko "warmup lib: two runs accepted without warm-up"
+! rulecheck_ok "$(sed '$ s/STALE 0/STALE 1/' <<<"$RC2")" 1 && ok "warmup lib: two runs, finding in the LAST run -> finding" || ko "warmup lib: last run's finding hidden"
+! rulecheck_ok "$(sed '5 s#pft-memtrend/PFTMemoryAnonToLimitSoon#pft-seccomp/PFTSeccompDrift#' <<<"$RC2")" 1 \
+  && ok "warmup lib: two runs, foreign DEAD in the LAST run -> finding" || ko "warmup lib: last run's foreign DEAD hidden"
+rulecheck_ok "$(printf '%s\nRESULT OK - rules: LIVE 169 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 77 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0' "$RCD")" 0 \
+  && ok "warmup lib: older FINDINGS run, last run OK -> ok" || ko "warmup lib: older run graded"
 DR=$'PFTRuleDead{host=validator,group=pft-memtrend} firing\nPFTRuleDead{host=validator,group=pft-statewatch} firing\nPFTSeccompDrift{host=sentry,group=-} pending'
 [ "$(drop_warm 1 <<<"$DR" | tr '\n' ' ')" = "PFTRuleDead{host=validator,group=pft-statewatch} firing PFTSeccompDrift{host=sentry,group=-} pending " ] \
   && ok "warmup lib: drain drops only memtrend PFTRuleDead while warm" || ko "warmup lib: drain filter" "$(drop_warm 1 <<<"$DR")"
