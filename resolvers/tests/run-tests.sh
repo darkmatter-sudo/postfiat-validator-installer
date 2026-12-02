@@ -204,14 +204,14 @@ nc egress-absent egress "not present" m_nochain
 setup embedded; run apply --yes; m_egress; run verify; check_line "control embedded-egress-dns -> [FAIL] egress" FAIL egress "not exactly the expected set"
 setup embedded; run apply --yes; sed -i 's/host(127.0.0.53)/192.0.2.53/' "$PFT_RS_ROOT$CRES"; run verify
 check_line "control embedded-without-host-stub -> [FAIL] container" FAIL container "not understood"
-# rollback old-state control: a restored file that differs must FAIL restored:
+# rollback old-state: a separate verify --expect old after the rollback uses the archived backup; drift must FAIL restored:
 applied direct; run rollback --yes; d="$(ls -d "$PFT_RS_ROOT"/var/lib/pft-resolvers/rolled-back-*)"
-echo "# drift" >> "$PFT_RS_ROOT$CRES"; OUT="$(PFT_RS_TEST=1 "$TOOL" verify --expect old 2>&1)"; RC=$?
-grep -q 'no backup manifest' <<<"$OUT" && ok "verify --expect old without a backup: FAIL (no manifest)"
-printf '%s\t1\t%s\t644\t%s\n' "$CRES" "$(cat "$d/manifest.tsv" | awk -F'\t' -v p="$CRES" '$1==p{print $3}')" "$(stat -c %U:%G "$PFT_RS_ROOT$CRES")" > "$W/m.tsv"
-mkdir -p "$PFT_RS_ROOT/var/lib/pft-resolvers/backup"; cp "$W/m.tsv" "$PFT_RS_ROOT/var/lib/pft-resolvers/backup/manifest.tsv"
-cp "$d/resolvers.pre" "$PFT_RS_ROOT/var/lib/pft-resolvers/backup/"; run verify --expect old
+run verify --expect old; expect_rc 0 "verify old after rollback" && has "[INFO] backup" && has "${d#"$PFT_RS_ROOT"}" \
+  && ok "verify --expect old after rollback: PASS against the archived rolled-back-* backup"
+echo "# drift" >> "$PFT_RS_ROOT$CRES"; run verify --expect old
 check_line "control old-state drift -> [FAIL] restored:" FAIL "restored:$CRES" "differs from the pre-apply copy"
+setup direct; run verify --expect old; expect_rc 1 "verify old without backup" && has "no backup manifest" \
+  && ok "control verify --expect old without any backup -> FAIL (no manifest)"
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

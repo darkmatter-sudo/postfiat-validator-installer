@@ -37,7 +37,8 @@
 #    egress           the container egress chain (CHAIN) permits port 53 only to RESOLVERS (direct mode: exactly them;
 #                     embedded mode: no DNS rule at all, the host stub does the lookups)
 #    started          INFO: the node container's StartedAt (apply/rollback refuse to finish if it changes)
-#  verify --expect old: every backed-up path is byte-identical to its backup (or absent if it was absent), the
+#  verify --expect old (against the live backup, or after a rollback the newest rolled-back-* copy of it): every
+#    backed-up path is byte-identical to its backup (or absent if it was absent), the
 #    resolvers are exactly the pre-apply set, stub:good, name:NAME and the container path still resolve.
 #
 # Exit codes: 0 ok/PASS, 1 FAIL (apply: rolled back), 2 rollback failed, 3 usage/config error, 4 refused.
@@ -251,7 +252,18 @@ report() { # prints ROWS, returns 1 on any FAIL
   if [ "$nf" = 0 ]; then echo "RESULT: PASS - $np checks passed, 0 failed"; return 0; fi
   echo "RESULT: FAIL - $nf of $((np + nf)) checks failed"; return 1
 }
-do_verify() { ROWS=(); if [ "$1" = old ]; then verify_old "${2:-$BK}"; else verify_new; fi; report; }
+old_backup() { # the live backup if one exists, else the newest rolled-back-* (verify --expect old after a rollback)
+  local d
+  if [ -f "$R$BK/manifest.tsv" ]; then echo "$BK"; return; fi
+  d="$(find "$R$STATE_DIR" -maxdepth 1 -type d -name 'rolled-back-*' 2>/dev/null | sort | tail -1)"
+  if [ -n "$d" ]; then echo "${d#"$R"}"; else echo "$BK"; fi
+}
+do_verify() {
+  local b
+  ROWS=()
+  if [ "$1" = old ]; then b="${2:-$(old_backup)}"; row INFO backup "$b"; verify_old "$b"; else verify_new; fi
+  report
+}
 
 # ---------- apply / rollback ----------
 backup_one() { # PATH -> manifest line + copy
