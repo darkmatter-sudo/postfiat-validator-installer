@@ -85,3 +85,13 @@ every IPv4 except loopback and the four public resolvers, every IPv6 and MAC add
 `MODE=revert` rolls both hosts back (validator first) inside the same silences and window and restores the
 pre-run `/etc/pft-dnsaudit.accept` from the final run's backup, so a final run can be recorded again from the start.
 The final run also syncs `dnsaudit` (its probes re-send after a TIMEOUT since 1.0.1).
+
+## DNS audit: found → fixed → verified
+
+Published only after both hosts passed (recorded run `logs/01-two-host-run.log`, code at `47e6a94`).
+
+| | finding | evidence |
+|---|---|---|
+| found | `pft-dnsaudit` on both hosts: the DHCP-supplied upstreams did not validate DNSSEC, so `dnssec:stub` (host path) and `dnssec:container` (container path) were carried as 2 temporary operator acceptances; 2 upstream resolvers | log lines 64-65, 67 |
+| fixed | both hosts moved to Quad9 + Cloudflare validating resolvers by `pft-resolvers apply` (sentry first, full rollback cycle, then validator), inside one `pft-maint` window | log sections 3-4 (lines 138-450) |
+| verified | acceptances removed; `pft-dnsaudit` PASS on both hosts with 4 upstream resolvers, 0 warn, 0 fail, 0 accepted; `pft-integrity accept` with the task id on both hosts | log lines 454, 456, 458 |
