@@ -62,6 +62,10 @@ are numbered in the order systemd-resolved lists them.
 | `dnssec:signed` | INFO: how many critical names are DNSSEC-signed (AD from the first validating upstream) | INFO "no validating upstream" |
 | `llmnr` | no listener on 5355 (UDP or TCP) and resolved's **global** LLMNR is off (per-link `+LLMNR` is inert while the global setting is off) | FAIL listener; WARN global on, or unreadable |
 | `mdns` | no UDP listener on 5353 and resolved's global mDNS is off | FAIL listener; WARN global on, or unreadable |
+
+Every dig query that gets no answer within `DIG_TIMEOUT` s is re-sent, up to `DIG_ATTEMPTS` (3) queries 1 s apart:
+public validating resolvers drop the odd query for the DNSSEC-bogus control (seen with Quad9 after the
+[`../resolvers`](../resolvers/README.md) migration). An answer, right or wrong, is never re-sent (tested).
 | `stub` | `/etc/resolv.conf` is resolved's `stub-resolv.conf` with `nameserver 127.0.0.53` only | WARN any other file or an extra nameserver; FAIL no nameserver |
 | `embedded` | the container's `resolv.conf`: Docker's embedded DNS (`127.0.0.11`) with an `ExtServers` record (user-defined network), or at least 2 direct nameservers (default bridge) | WARN embedded DNS without `ExtServers`, or 1 nameserver; FAIL none, or the container is not running |
 

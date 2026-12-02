@@ -66,6 +66,7 @@ exactly that check FAIL with its reason. Set `TEST_TMPDIR` if `$HOME/.cache` is 
 ```
 MODE=dry   LIVE_REPO=DIR bash resolvers/drill/run.sh SHA 2>&1 | tee LOG   # sentry full cycle, ends rolled back
 MODE=final LIVE_REPO=DIR bash resolvers/drill/run.sh SHA 2>&1 | tee LOG   # sentry full cycle, then validator
+MODE=revert REVERT_FROM=SHORT LIVE_REPO=DIR bash resolvers/drill/run.sh SHA 2>&1 | tee LOG   # undo a final run
 bash resolvers/drill/fresh-clone.sh SHA 2>&1 | tee LOG                    # public clone: sha256, shellcheck, tests
 ```
 
@@ -81,3 +82,6 @@ task id on both hosts → window closed, container ID / StartedAt / RestartCount
 state and peers, silences expired, and every operator topic read back for 0 messages. Every check prints
 `CHECK ok|FAIL`; the run stops at the first failed stage. `drill/red.pl` redacts the log (host names, user, home,
 every IPv4 except loopback and the four public resolvers, every IPv6 and MAC address).
+`MODE=revert` rolls both hosts back (validator first) inside the same silences and window and restores the
+pre-run `/etc/pft-dnsaudit.accept` from the final run's backup, so a final run can be recorded again from the start.
+The final run also syncs `dnsaudit` (its probes re-send after a TIMEOUT since 1.0.1).

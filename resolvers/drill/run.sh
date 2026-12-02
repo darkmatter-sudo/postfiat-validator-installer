@@ -13,6 +13,9 @@
 #   5. MODE=final: dnsaudit accept lines for dnssec:stub/container removed (backed up) -> pft-dnsaudit audit PASS
 #      with 0 accepted; pft-integrity accept --reason task_fa00 on both hosts; integrity/privesc/aptrust PASS
 #   6. window ends; postfiatd ID + StartedAt unchanged on both hosts; operator topics read back (0 self-caused)
+# MODE=revert undoes a final run on both hosts (to re-record it): preflight expects both hosts applied, then inside the
+# same silences + window: validator rollback -> verify --expect old, sentry rollback -> verify --expect old, the
+# pre-run /etc/pft-dnsaudit.accept restored from its backup, dnsaudit PASS (2 accepted), integrity accept; step 6.
 # Runs on the validator as the agent user; `ssh relay` reaches the sentry. The repo this script sits in (a worktree on
 # branch BR, pushed at SHA) supplies the tool; LIVE_REPO is the checkout pft-fleet installs from (MODE=final merges
 # SHA into its main). TOPIC_ENVS = extra env files holding NTFY_TOPIC= lines to read back (never printed);
@@ -27,7 +30,8 @@ TASK=task_fa00cbe360bc54137178afd1d439856f
 SHORT="${SHA:0:7}"; BR=task-fa00-resolvers
 AM=http://127.0.0.1:9093; PROM=http://127.0.0.1:9090
 DRYDIR=/usr/local/lib/pft-resolvers-dry
-case "$MODE" in dry) TOOL="$DRYDIR/pft-resolvers" ;; final) TOOL=/usr/local/bin/pft-resolvers ;; *) echo "MODE dry|final"; exit 3 ;; esac
+case "$MODE" in dry) TOOL="$DRYDIR/pft-resolvers" ;; final|revert) TOOL=/usr/local/bin/pft-resolvers ;; *) echo "MODE dry|final|revert"; exit 3 ;; esac
+REVERT_FROM="${REVERT_FROM:-}"   # MODE=revert: short SHA of the final run whose dnsaudit.accept backup is restored
 ME="$(id -un)"; HN="$(hostname)"
 TT="pft-drill-resolvers-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 R() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@" </dev/null; }
@@ -93,7 +97,7 @@ echo; echo "== 0. preflight (read-only)"
 git -C "$WT" fetch -q origin
 x "git -C $WT rev-parse HEAD origin/$BR; git -C $WT status --short | wc -l; git -C $MAIN status --short | wc -l; git -C $MAIN merge-base --is-ancestor main $SHA && echo ff-possible"
 check "worktree clean at SHA, $BR pushed at SHA, live main clean and fast-forwardable" "$([ "$(sed -n 1p <<<"$XOUT")" = "$SHA" ] && [ "$(sed -n 2p <<<"$XOUT")" = "$SHA" ] && [ "$(sed -n 3p <<<"$XOUT")" = 0 ] && [ "$(sed -n 4p <<<"$XOUT")" = 0 ] && grep -qx ff-possible <<<"$XOUT" && echo 0 || echo 1)"
-x "git -C $WT show -s --format='%H %cI %s' $SHA; for f in resolvers/pft-resolvers.sh resolvers/tests/run-tests.sh resolvers/tests/netplan-merge.sh resolvers/drill/run.sh resolvers/drill/red.pl; do printf '%s  %s:%s\n' \"\$(git -C $WT show $SHA:\$f | sha256sum | cut -c1-64)\" $SHORT \$f; done; sha256sum \$0 | sed 's|  .*|  running resolvers/drill/run.sh|'"
+x "git -C $WT show -s --format='%H %cI %s' $SHA; for f in resolvers/pft-resolvers.sh resolvers/tests/run-tests.sh resolvers/tests/netplan-merge.sh resolvers/drill/run.sh resolvers/drill/red.pl dnsaudit/pft-dnsaudit.sh; do printf '%s  %s:%s\n' \"\$(git -C $WT show $SHA:\$f | sha256sum | cut -c1-64)\" $SHORT \$f; done; sha256sum \$0 | sed 's|  .*|  running resolvers/drill/run.sh|'"
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
 check "pft-integrity PASS on both hosts" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "sudo -n pft-privesc audit | tail -1; R 'sudo -n pft-privesc audit | tail -1'"
@@ -110,9 +114,15 @@ check "no active Alertmanager silence" "$([ "$XOUT" = 0 ] && echo 0 || echo 1)"
 x "curl -s -m 10 $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\\(.state) \\(.labels.alertname) notify=\\(.labels.notify // \"-\")\"' | sort | uniq -c"
 check "Prometheus: only the watchdog and digest-only alerts active" "$(grep -q PFTAlertPipelineWatchdog <<<"$XOUT" && ! grep -vE 'PFTAlertPipelineWatchdog |notify=digest$' <<<"$XOUT" | grep -q . && echo 0 || echo 1)"
 x "ls /etc/systemd/resolved.conf.d/90-pft-resolvers.conf /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf /var/lib/pft-resolvers/backup 2>&1 | grep -c 'No such file'; R 'ls /etc/systemd/resolved.conf.d/90-pft-resolvers.conf /etc/systemd/network/10-netplan-eth0.network.d/90-pft-resolvers.conf /var/lib/pft-resolvers/backup 2>&1 | grep -c \"No such file\"'"
-check "not applied on either host (no drop-ins, no live backup)" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "3 3 " ] && echo 0 || echo 1)"
-x "sudo -n pft-dnsaudit audit | tail -1; R 'sudo -n pft-dnsaudit audit | tail -1'"
-check "pft-dnsaudit PASS on both hosts (2 accepted before the migration)" "$([ "$(grep -c 'RESULT: PASS.* 2 accepted' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+if [ "$MODE" = revert ]; then
+  check "applied on both hosts (drop-ins + live backup present)" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "0 0 " ] && echo 0 || echo 1)"
+  x "sudo -n ls /var/lib/pft-resolvers/pft-dnsaudit.accept.pre-$REVERT_FROM; R 'sudo -n ls /var/lib/pft-resolvers/pft-dnsaudit.accept.pre-$REVERT_FROM'"
+  check "dnsaudit acceptance backup of the $REVERT_FROM run present on both hosts" "$([ -n "$REVERT_FROM" ] && [ "$XRC" = 0 ] && echo 0 || echo 1)"
+else
+  check "not applied on either host (no drop-ins, no live backup)" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "3 3 " ] && echo 0 || echo 1)"
+  x "sudo -n pft-dnsaudit audit | tail -1; R 'sudo -n pft-dnsaudit audit | tail -1'"
+  check "pft-dnsaudit PASS on both hosts (2 accepted before the migration)" "$([ "$(grep -c 'RESULT: PASS.* 2 accepted' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+fi
 { for f in /etc/postfiat-monitor.env /etc/pft-integrity.env; do sudo -n sed -n 's/^NTFY_TOPIC=//p' "$f" 2>/dev/null; done
   R 'for f in /etc/pft-watchdog/ntfy.env /etc/pft-integrity.env /etc/pft-alertpath/ntfy.env /etc/postfiat-monitor.env; do sudo -n sed -n "s/^NTFY_TOPIC=//p" $f 2>/dev/null; done'
   sed -n 's|^NTFY_URL=.*/||p' "$HOME/.config/pft-alerts/ntfy.env" 2>/dev/null
@@ -148,7 +158,9 @@ stop_if_failed window
 
 echo; echo "== 2. install pft-resolvers ($MODE) at $SHORT"
 RS() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@"; } # stdin passes through (deploy archive)
-if [ "$MODE" = dry ]; then
+if [ "$MODE" = revert ]; then
+  echo "(revert: the installed tool is used as is)"
+elif [ "$MODE" = dry ]; then
   inst="install -d -o root -g root -m 755 $DRYDIR && tar -xO resolvers/pft-resolvers.sh > $DRYDIR/pft-resolvers && chown root:root $DRYDIR/pft-resolvers && chmod 755 $DRYDIR/pft-resolvers"
   x "git -C $WT archive --format=tar $SHA resolvers/pft-resolvers.sh | sudo -n bash -c '$inst'"
   check "validator: root-owned dry copy" "$XRC"
@@ -158,7 +170,7 @@ else
   x "git -C $MAIN merge --ff-only $SHA | tail -2 && git -C $MAIN push -q origin main && git -C $MAIN rev-parse HEAD origin/main"
   check "main == origin/main == SHA" "$([ "$(grep -cx "$SHA" <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
   stop_if_failed merge
-  for a in fleet aptrust resolvers; do
+  for a in fleet aptrust dnsaudit resolvers; do
     x "sudo -n pft-fleet sync --addon $a --to $SHA --apply --reason '$TASK: pft-resolvers install at $SHORT' | tail -4"
     check "pft-fleet sync $a" "$XRC"
   done
@@ -170,6 +182,26 @@ x "sudo -n pft-privesc audit | tail -1; R 'sudo -n pft-privesc audit | tail -1'"
 check "pft-privesc PASS on both hosts after install" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 stop_if_failed install
 
+if [ "$MODE" = revert ]; then
+  echo; echo "== 3. revert: validator rollback -> verify --expect old; sentry rollback -> verify --expect old"
+  id="$(sil validator "[{\"name\":\"alertname\",\"value\":\".+\",\"isRegex\":true,\"isEqual\":true},$NOWD]")"; SILS+=("$id")
+  check "silence validator (all alerts but the watchdog) created" "$([ -n "$id" ] && echo 0 || echo 1)"
+  step validator "sudo -n pft-maint active && sudo -n $TOOL rollback --yes" 0 "rollback RESULT: PASS" "rollback inside the pft-maint window: PASS"
+  step validator "sudo -n $TOOL verify --expect old" 0 "^RESULT: PASS" "verify --expect old after rollback: PASS"
+  step sentry "sudo -n pft-maint active && sudo -n $TOOL rollback --yes" 0 "rollback RESULT: PASS" "rollback inside the pft-maint window: PASS"
+  step sentry "sudo -n $TOOL verify --expect old" 0 "^RESULT: PASS" "verify --expect old after rollback: PASS"
+  A=/etc/pft-dnsaudit.accept; AB=/var/lib/pft-resolvers/pft-dnsaudit.accept.pre-$REVERT_FROM
+  # shellcheck disable=SC2034  # used inside x (eval)
+  da="cp -p $AB $A && grep -c \"^dnssec:\" $A; pft-dnsaudit audit | tail -1"
+  x "sudo -n bash -s <<<\"\$da\"; RS 'sudo -n bash -s' <<<\"\$da\""
+  check "pft-dnsaudit PASS on both hosts with the 2 pre-run acceptances restored" "$([ "$(grep -c 'RESULT: PASS.* 2 accepted' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+  sleep 75
+  x "health"; check "validator full/proposing with peers > 0" "$(health_ok validator)"; check "sentry full/proposing with peers > 0" "$(health_ok sentry)"
+  x "ids"; check "both containers: same ID + StartedAt + RestartCount as preflight" "$([ "$XOUT" = "$PRE_IDS" ] && echo 0 || echo 1)"
+  x "sudo -n pft-integrity accept --reason '$TASK: resolver migration reverted for a re-recorded run (drop-ins removed, dnsaudit acceptances restored)' | tail -2; R \"sudo -n pft-integrity accept --reason '$TASK: resolver migration reverted for a re-recorded run' | tail -2\""
+  check "pft-integrity accept on both hosts" "$XRC"
+  stop_if_failed revert
+else
 echo; echo "== 3. sentry: plan -> apply -> verify -> rollback -> verify --expect old -> re-apply -> verify"
 step sentry "sudo -n $TOOL plan" 0 "not the configured set" "plan (read-only): not yet the configured set"
 step sentry "sudo -n pft-maint active && sudo -n $TOOL apply --yes" 0 "apply RESULT: PASS" "apply inside the pft-maint window: PASS"
@@ -186,6 +218,7 @@ sleep 75 # one Prometheus statewatch interval after the last DNS change
 x "health"; check "sentry full/proposing with peers > 0 after its stage" "$(health_ok sentry)"
 x "ids"; check "both containers: same ID + StartedAt + RestartCount as preflight" "$([ "$XOUT" = "$PRE_IDS" ] && echo 0 || echo 1)"
 stop_if_failed sentry
+fi
 
 if [ "$MODE" = final ]; then
   echo; echo "== 4. validator: plan -> apply -> verify"
@@ -209,7 +242,7 @@ if [ "$MODE" = final ]; then
   check "pft-integrity accept on both hosts" "$XRC"
 fi
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
-if [ "$MODE" = final ]; then check "pft-integrity PASS on both hosts after accept" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+if [ "$MODE" != dry ]; then check "pft-integrity PASS on both hosts after accept" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 else echo "(dry: any WARN above must be the dry copy only; it is removed on exit)"; fi
 x "sudo -n pft-privesc audit | tail -1; R 'sudo -n pft-privesc audit | tail -1'; sudo -n pft-aptrust audit | tail -1; R 'sudo -n pft-aptrust audit | tail -1'"
 check "pft-privesc + pft-aptrust PASS on both hosts" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 4 ] && echo 0 || echo 1)"

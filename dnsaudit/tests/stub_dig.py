@@ -6,7 +6,8 @@ Env: DA_FIX (fixture dir of one host), DA_T (test state dir), DA_NETNS=1 when ca
 Every call is appended to $DA_T/dig.log as "NETNS SERVER NAME MODE" (MODE: dnssec if +dnssec, noad if +noadflag,
 else plain). Known servers: $DA_T/servers (host side) and $DA_T/cservers (container side); any other server
 times out. $DA_T/dig.rules lines "NETNS SERVER NAME MODE KIND" (fields may be *) override the defaults, first match
-wins. KIND: ad (signed answer, AD set), ok (NOERROR, no AD), servfail, nxdomain, timeout.
+wins. KIND: ad (signed answer, AD set), ok (NOERROR, no AD), servfail, nxdomain, timeout, timeout1 (times out on the
+first identical call only, then answers as if no rule matched).
 Defaults (a host whose upstreams validate): DNSSEC_BAD -> servfail on every path; ietf.org and auth.docker.io
 with +dnssec -> ad; *.invalid -> nxdomain; anything else -> ok."""
 
@@ -49,6 +50,11 @@ def main(argv):
         if len(r) == 5 and all(p in ("*", v) for p, v in zip(r[:4], (netns, server, name, mode))):
             kind = r[4]
             break
+    if kind == "timeout1":
+        key = f"{netns} {server} {name} {mode}"
+        with open(os.path.join(t, "dig.log")) as fh:
+            seen = sum(1 for x in fh if x.rstrip("\n") == key)
+        kind = "timeout" if seen == 1 else None
     if kind is None:
         if server not in known:
             kind = "timeout"

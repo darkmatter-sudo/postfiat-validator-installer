@@ -46,14 +46,15 @@
 # Config: /etc/pft-dnsaudit.env (KEY=VALUE, read, never sourced; PFT_DA_CONF overrides the path): HOST_LABEL
 #   (validator), PEER_LABEL (sentry), PULL_SSH, PULL_TIMEOUT (30), EXTRA_NAMES (more critical names),
 #   NTFY_FILES ("/etc/postfiat-monitor.env /etc/pft-watchdog/ntfy.env"), DNSSEC_GOOD (ietf.org),
-#   DNSSEC_BAD (dnssec-failed.org), DIG_TIMEOUT (3)
+#   DNSSEC_BAD (dnssec-failed.org), DIG_TIMEOUT (3), DIG_ATTEMPTS (3: a query is re-sent only after a TIMEOUT, 1 s
+#   apart; any answer, right or wrong, is final)
 # Env: TEXTFILE_DIR (/var/lib/pft-exporter/textfile)  REMOTE_DIR (same)  ACCEPT_FILE (/etc/pft-dnsaudit.accept)
 #      CONTAINER (auto: postfiatd or postfiatd-sentry)  NODE_CFG_DIR (/etc/postfiatd, in the container)
 #   Test hooks: PFT_DA_ROOT (prefix for /proc, /etc)  PFT_DA_DIG  PFT_DA_GETENT  PFT_DA_SS  PFT_DA_RESOLVECTL
-#      PFT_DA_DOCKER  PFT_DA_NSENTER  PFT_DA_NOW (epoch)
+#      PFT_DA_DOCKER  PFT_DA_NSENTER  PFT_DA_NOW (epoch)  PFT_DA_DIG_PAUSE (seconds between re-sends, default 1)
 set -uo pipefail
 umask 022
-VERSION=1.0.0
+VERSION=1.0.1
 
 R="${PFT_DA_ROOT:-}"
 DIG="${PFT_DA_DIG:-dig}"
@@ -69,12 +70,13 @@ NODE_CFG_DIR="${NODE_CFG_DIR:-/etc/postfiatd}"
 MAX_BYTES=32768
 HOST_LABEL=validator; PEER_LABEL=sentry; PULL_SSH=""; PULL_TIMEOUT=30; EXTRA_NAMES=""
 NTFY_FILES="/etc/postfiat-monitor.env /etc/pft-watchdog/ntfy.env"; DNSSEC_GOOD=ietf.org; DNSSEC_BAD=dnssec-failed.org
-DIG_TIMEOUT=3
+DIG_TIMEOUT=3; DIG_ATTEMPTS=3
+DIG_PAUSE="${PFT_DA_DIG_PAUSE:-1}"
 CONF="${PFT_DA_CONF:-/etc/pft-dnsaudit.env}"
 if [ -f "$CONF" ]; then
   while IFS='=' read -r k v; do
     case "$k" in
-      HOST_LABEL|PEER_LABEL|PULL_SSH|PULL_TIMEOUT|EXTRA_NAMES|NTFY_FILES|DNSSEC_GOOD|DNSSEC_BAD|DIG_TIMEOUT)
+      HOST_LABEL|PEER_LABEL|PULL_SSH|PULL_TIMEOUT|EXTRA_NAMES|NTFY_FILES|DNSSEC_GOOD|DNSSEC_BAD|DIG_TIMEOUT|DIG_ATTEMPTS)
         v="${v%\"}"; v="${v#\"}"; printf -v "$k" '%s' "$v" ;;
     esac
   done < <(grep -E '^[A-Z_]+=' "$CONF")
@@ -157,14 +159,20 @@ names_load() {
 names_of() { local e; for e in "${NAMES[@]}"; do [ "${e%% *}" = "$1" ] && echo "${e#* }"; done; }
 
 # ---------- queries ----------
-# dig_q [nsenter-pid|-] SERVER NAME FLAGS... -> "STATUS FLAGS" (STATUS = NOERROR/NXDOMAIN/SERVFAIL/... or TIMEOUT)
+# dig_q [nsenter-pid|-] SERVER NAME FLAGS... -> "STATUS FLAGS" (STATUS = NOERROR/NXDOMAIN/SERVFAIL/... or TIMEOUT).
+# Only a TIMEOUT is re-sent (up to DIG_ATTEMPTS queries, DIG_PAUSE s apart): public resolvers drop the odd query for
+# a DNSSEC-bogus name; an answer, right or wrong, is never retried.
 dig_q() {
-  local pid="$1" srv="$2" name="$3" out; shift 3
-  if [ "$pid" = - ]; then out="$("$DIG" +time="$DIG_TIMEOUT" +tries=1 "$@" "@$srv" "$name" A 2>/dev/null)"
-  else out="$("$NSENTER" -t "$pid" -n -- "$DIG" +time="$DIG_TIMEOUT" +tries=1 "$@" "@$srv" "$name" A 2>/dev/null)"; fi
-  local st fl
-  st="$(sed -n -E 's/.*status: ([A-Z]+),.*/\1/p' <<<"$out" | head -1)"
-  fl="$(sed -n -E 's/^;; flags: ([a-z ]*);.*/\1/p' <<<"$out" | head -1)"
+  local pid="$1" srv="$2" name="$3" out st fl n=0; shift 3
+  while :; do
+    n=$((n + 1))
+    if [ "$pid" = - ]; then out="$("$DIG" +time="$DIG_TIMEOUT" +tries=1 "$@" "@$srv" "$name" A 2>/dev/null)"
+    else out="$("$NSENTER" -t "$pid" -n -- "$DIG" +time="$DIG_TIMEOUT" +tries=1 "$@" "@$srv" "$name" A 2>/dev/null)"; fi
+    st="$(sed -n -E 's/.*status: ([A-Z]+),.*/\1/p' <<<"$out" | head -1)"
+    fl="$(sed -n -E 's/^;; flags: ([a-z ]*);.*/\1/p' <<<"$out" | head -1)"
+    if [ -n "$st" ] || [ "$n" -ge "$DIG_ATTEMPTS" ]; then break; fi
+    sleep "$DIG_PAUSE"
+  done
   printf '%s %s\n' "${st:-TIMEOUT}" "${fl// /,}"
 }
 has_flag() { [[ ",$2," == *",$1,"* ]]; }
@@ -369,6 +377,7 @@ audit() {
   EXTRA_NAMES="$EXTRA_NAMES$extra"
   valid_label "$HOST_LABEL" || die "bad HOST_LABEL" 3
   [[ "$DIG_TIMEOUT" =~ ^[1-9][0-9]?$ ]] || die "bad DIG_TIMEOUT" 3
+  [[ "$DIG_ATTEMPTS" =~ ^[1-9]$ ]] || die "bad DIG_ATTEMPTS" 3
   if ! valid_name "$DNSSEC_GOOD" || ! valid_name "$DNSSEC_BAD"; then die "bad DNSSEC_GOOD/DNSSEC_BAD" 3; fi
   t0="$(now)"
   if ! command -v "$DIG" >/dev/null || ! command -v "$GETENT" >/dev/null || ! command -v "$RESOLVECTL" >/dev/null; then

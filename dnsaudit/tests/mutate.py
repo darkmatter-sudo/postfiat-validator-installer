@@ -185,6 +185,27 @@ MUTANTS = [
     ("M44", "no status line = TIMEOUT", '"${st:-TIMEOUT}"', '"${st:-NOERROR}"', 1),
     ("M45", "next nameserver after a timeout", '[ "${a%% *}" = TIMEOUT ] || break', "break", 1),
     ("M46", "textfile write failure is an error", "|| rc=2; }", "; }", 1),
+    (
+        "M47",
+        "dig_q never re-sends a TIMEOUT",
+        'if [ -n "$st" ] || [ "$n" -ge "$DIG_ATTEMPTS" ]; then break; fi',
+        "break",
+        1,
+    ),
+    (
+        "M48",
+        "dig_q re-sends answers too",
+        'if [ -n "$st" ] || [ "$n" -ge "$DIG_ATTEMPTS" ]; then break; fi',
+        'if [ "$n" -ge "$DIG_ATTEMPTS" ]; then break; fi',
+        1,
+    ),
+    (
+        "M49",
+        "DIG_ATTEMPTS not validated",
+        '[[ "$DIG_ATTEMPTS" =~ ^[1-9]$ ]] || die "bad DIG_ATTEMPTS" 3',
+        ":",
+        1,
+    ),
 ]
 
 

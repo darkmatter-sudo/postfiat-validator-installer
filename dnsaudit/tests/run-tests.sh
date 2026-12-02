@@ -23,6 +23,7 @@ B="$T/bin"; mkdir -p "$B"
 export DA_T="$T" PFT_DA_ROOT="$T/root" PFT_DA_CONF="$T/env" PFT_DA_NOW=4070908800 TEXTFILE_DIR="$T/tf"
 export PFT_DA_DIG="$B/dig" PFT_DA_GETENT="$B/getent" PFT_DA_SS="$B/ss" PFT_DA_RESOLVECTL="$B/resolvectl"
 export PFT_DA_DOCKER="$B/docker" PFT_DA_NSENTER="$B/nsenter" ACCEPT_FILE=/etc/pft-dnsaudit.accept
+export PFT_DA_DIG_PAUSE=0
 printf '#!/bin/sh\nexec python3 -I %s "$@"\n' "$HERE/stub_dig.py" > "$B/dig"
 cat > "$B/getent" <<'EOF'
 #!/bin/bash
@@ -171,6 +172,25 @@ for H in validator sentry; do
   reset "$H"; rule 0 '*' ietf.org dnssec ok; rule 0 '*' dnssec-failed.org dnssec ok; run audit
   check "$H control: no validating upstream -> signing status unknown" 'has INFO dnssec:signed "no validating upstream"'
 
+  # re-send only after a TIMEOUT (public resolvers drop the odd query for a DNSSEC-bogus name)
+  calls() { grep -c "^$1 $2 $3 " "$T/dig.log"; }
+  reset "$H"; rule 0 192.0.2.1 dnssec-failed.org '*' timeout1; run audit
+  check "$H retry: upstream 1 drops the first bogus query -> re-sent once, dnssec:upstream:1 PASS" \
+    '[ "$RC" = 0 ] && has PASS dnssec:upstream:1 "SERVFAIL for dnssec-failed.org" && [ "$(calls 0 192.0.2.1 dnssec-failed.org)" = 2 ]'
+  CS="$(awk '$1 == "nameserver" { print $2; exit }' "$CR/etc/resolv.conf")"
+  reset "$H"; rule 1 "$CS" dnssec-failed.org '*' timeout1; run audit
+  check "$H retry: container path drops the first bogus query -> re-sent on the same nameserver, dnssec:container PASS" \
+    '[ "$RC" = 0 ] && has PASS dnssec:container SERVFAIL && [ "$(calls 1 "$CS" dnssec-failed.org)" = 2 ]'
+  reset "$H"; rule 0 192.0.2.1 dnssec-failed.org '*' timeout; run audit
+  check "$H retry control: upstream 1 never answers the bogus query -> 3 queries (DIG_ATTEMPTS), then FAIL TIMEOUT" \
+    '[ "$RC" = 1 ] && has FAIL dnssec:upstream:1 "dnssec-failed.org TIMEOUT" && [ "$(calls 0 192.0.2.1 dnssec-failed.org)" = 3 ]'
+  reset "$H"; rule 0 192.0.2.1 dnssec-failed.org dnssec ok; run audit
+  check "$H retry control: a wrong answer (NOERROR for bogus) is final -> sent once, FAIL" \
+    '[ "$RC" = 1 ] && has FAIL dnssec:upstream:1 "dnssec-failed.org NOERROR" && [ "$(calls 0 192.0.2.1 dnssec-failed.org)" = 1 ]'
+  reset "$H"; printf 'HOST_LABEL=%s\nDIG_ATTEMPTS=1\n' "$H" > "$T/env"; rule 0 192.0.2.1 dnssec-failed.org '*' timeout1; run audit
+  check "$H retry control: DIG_ATTEMPTS=1 -> no re-send, the dropped query FAILs" \
+    '[ "$RC" = 1 ] && has FAIL dnssec:upstream:1 "dnssec-failed.org TIMEOUT" && [ "$(calls 0 192.0.2.1 dnssec-failed.org)" = 1 ]'
+
   if [ "$H" = sentry ]; then
     reset "$H"; rule 1 192.0.2.1 '*' '*' timeout; run audit
     check "sentry: first container nameserver times out -> the second answers (cresolve + dnssec:container PASS)" \
@@ -253,6 +273,8 @@ reset validator; printf 'HOST_LABEL=Bad Label\n' > "$T/env"; run audit
 check "bad HOST_LABEL: exit 3" '[ "$RC" = 3 ]'
 reset validator; printf 'HOST_LABEL=validator\nDIG_TIMEOUT=0\n' > "$T/env"; run audit
 check "bad DIG_TIMEOUT: exit 3" '[ "$RC" = 3 ]'
+reset validator; printf 'HOST_LABEL=validator\nDIG_ATTEMPTS=0\n' > "$T/env"; run audit
+check "bad DIG_ATTEMPTS: exit 3" '[ "$RC" = 3 ]'
 reset validator; printf 'HOST_LABEL=validator\nDNSSEC_BAD=-bad-\n' > "$T/env"; run audit
 check "bad DNSSEC_BAD: exit 3" '[ "$RC" = 3 ]'
 reset validator; printf 'HOST_LABEL=validator\nEXTRA_NAMES="extra.example.org"\n' > "$T/env"; run audit
