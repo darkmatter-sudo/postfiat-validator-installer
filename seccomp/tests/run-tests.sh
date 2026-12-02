@@ -548,6 +548,27 @@ grep -qF 'rulecheck_ok "$XOUT" "$W8"' "$HERE/../drill/live-run.sh" && grep -qF '
   && grep -qF '[ "$(WARM)" = 1 ] && ! warm_silence' "$HERE/../drill/live-run.sh" \
   && ok "warmup lib: live-run.sh wires rulecheck_ok (step 8), drop_warm (drain) and the warm-up silence (static check)" || ko "warmup lib: live-run wiring"
 
+# ---- live-run.sh: pft-keyescrow drift of the run's own notifier env swap (drill/drain-lib.sh) ------------------
+# Real inputs: the live-05 drain lines that timed out (2026-12-02 18:40Z; outside() now appends " reason=R" for alerts
+# that carry a reason label, PFTKeyEscrowStale has reason=drift|age) and the post-run inventory RESULT (18:4xZ, drift 0).
+# shellcheck source-path=SCRIPTDIR source=../drill/drain-lib.sh
+. "${DRAIN_LIB:-$HERE/../drill/drain-lib.sh}"
+KD="$(sed 's/$/ reason=drift/' "$FIX/drain-keyescrow-live05-20261202.txt")"
+KI="$(cat "$FIX/keyescrow-inventory-clean-20261202.txt")"
+[ -z "$(drop_swap_drift 1 <<<"$KD")" ] && ok "drain lib: live-05 drift lines (real) dropped while the env swap is live" || ko "drain lib: swap drift kept" "$(drop_swap_drift 1 <<<"$KD")"
+[ "$(drop_swap_drift 0 <<<"$KD")" = "$KD" ] && ok "drain lib: same lines kept once the swap is over" || ko "drain lib: drift dropped after the swap"
+KA=$'PFTKeyEscrowStale{host=validator,group=-} firing reason=age\nPFTJobFailed{host=sentry,group=-} pending\nPFTFoo{host=sentry,group=-} pending reason=drift'
+[ "$(drop_swap_drift 1 <<<"$KA")" = "$KA" ] && ok "drain lib: reason=age, other alerts and another alert's reason=drift kept while the swap is live" || ko "drain lib: swap filter too wide" "$(drop_swap_drift 1 <<<"$KA")"
+[ "$(drop_swap_drift 1 <<<"$(sed 's/ pending / firing /' <<<"$KD")")" = "" ] && ok "drain lib: firing drift (for: 2h passed) also dropped while the swap is live" || ko "drain lib: firing drift kept"
+escrow_clean "$KI" && ok "keyescrow: real post-run inventory, drift 0 -> clean" || ko "keyescrow: clean inventory refused"
+! escrow_clean "$(sed 's/escrow drift 0,/escrow drift 2,/' <<<"$KI")" && ok "keyescrow: drift 2 -> not clean" || ko "keyescrow: drift accepted"
+! escrow_clean "$(sed 's/-> exit 0$/-> exit 1/' <<<"$KI")" && ok "keyescrow: inventory exit 1 -> not clean" || ko "keyescrow: failing inventory accepted"
+! escrow_clean "" && ok "keyescrow: no inventory output -> not clean (fails closed)" || ko "keyescrow: empty output accepted"
+grep -qF '| drop_swap_drift "$SWAP_LIVE" |' "$HERE/../drill/live-run.sh" && grep -qF 'MOVED+=("$h:$f"); SWAP_LIVE=1' "$HERE/../drill/live-run.sh" \
+  && grep -qF 'sudo -n pft-keyescrow inventory --textfile' "$HERE/../drill/live-run.sh" && grep -qF 'sudo -n systemctl start pft-keyescrow-pull.service' "$HERE/../drill/live-run.sh" \
+  && [ "$(grep -c 'escrow_clean "$kv"' "$HERE/../drill/live-run.sh")" = 2 ] \
+  && ok "drain lib: live-run.sh wires the swap filter, the redirect flag, the post-restore refresh + pull and both drift checks (static check)" || ko "drain lib: live-run wiring"
+
 # ---- helper unit tests -----------------------------------------------------------------------------------
 if python3 -I "$HERE/test_pft_seccomp.py" > "$T/unit.log" 2>&1; then ok "helper unit tests: $(grep -oE '^Ran [0-9]+ tests' "$T/unit.log")"
 else ko "helper unit tests" "$(tail -30 "$T/unit.log")"; fi

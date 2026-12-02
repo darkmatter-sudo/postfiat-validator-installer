@@ -29,6 +29,8 @@
 #      HIST_RPC (https://rpc.testnet.postfiat.org/): source for pft-histarchive fill-gap after the validator re-creates
 #      DRAIN (1200 s): step 9 waits this long for no pending/firing alert besides the expected set before it
 #      expires the catch-all silence; if alerts remain, the catch-all is kept (ends at SIL_TTL) and the check FAILs.
+#      DRAIN2 (300 s): after restore() refreshed pft-keyescrow on both hosts, how long the drift may take to leave
+#      Prometheus (scrape + rule evaluation); still outside the expected set -> catch-all kept, restore FAILs.
 #      PREFLIGHT_ONLY=1: step 0 only, nothing changed; exit 0 = ready, 4 = not ready.
 # shellcheck disable=SC2016,SC2034,SC2015  # ok_if conditions are evaluated later; A && B || C only reports
 set -uo pipefail
@@ -43,7 +45,7 @@ BRIDGE_ENV="${BRIDGE_ENV:-$HOME/.config/pft-alerts/ntfy.env}"; AGENT_ENV="${AGEN
 MAINT_ENV=/etc/pft-maint/ntfy.env
 TTL="${TTL:-4h}"; SIL_TTL="${SIL_TTL:-230}"; HOLD="${HOLD:-60}"; POLL="${POLL:-5}"
 HIST_RPC="${HIST_RPC:-https://rpc.testnet.postfiat.org/}"; VSTART=0
-DRAIN="${DRAIN:-1200}"; KEEP_SIL=0
+DRAIN="${DRAIN:-1200}"; DRAIN2="${DRAIN2:-300}"; KEEP_SIL=0
 FIRE_WAIT="${FIRE_WAIT:-420}"; NTFY_WAIT="${NTFY_WAIT:-300}"; PREFLIGHT_ONLY="${PREFLIGHT_ONLY:-0}"; NOT_READY=0
 TASK="${TASK:-task_d4a0a82d}"   # task id for silences, window reasons and baseline accepts
 SUF=.pre-seccomp-live
@@ -98,15 +100,17 @@ warm_silence() {
 # what may still be active when the catch-all goes: the dead-man switch, digest-only alerts (never page), the two
 # alerts the narrow silence keeps covering, PFTRuleDead{group="pft-memtrend"} while every node's memtrend is still
 # warming up (re-created nodes; covered by its own silence in restore) and, on a stopped run, PFTSeccompDrift once its
-# hold silence exists (OK_EXTRA). Anything else (pending included) blocks the expiry. Fails closed.
-OK_EXTRA=""; DRAINED=0
+# hold silence exists (OK_EXTRA), and PFTKeyEscrowStale{reason=drift} while the run's own env swap is live (drain-lib.sh).
+# Anything else (pending included) blocks the expiry. Fails closed.
+OK_EXTRA=""; DRAINED=0; SWAP_LIVE=0   # SWAP_LIVE=1 from the first notifier redirect until restore() refreshed pft-keyescrow
 outside() {
   local j; j="$(curl -s --max-time 10 "$PROM/api/v1/alerts")"
   [ -n "$j" ] && jq -e '.status == "success"' >/dev/null 2>&1 <<<"$j" || { echo query-error; return; }
   jq -r --arg re "^(PFTAlertPipelineWatchdog|PFTContainerRestarted|PFTHistarchiveIntegrity$OK_EXTRA)\$" \
     '.data.alerts[] | .labels.alertname as $n | select($n | test($re) | not)
-    | select((.labels.notify // "") != "digest") | "\($n){host=\(.labels.host // .labels.node // "-"),group=\(.labels.group // "-")} \(.state)"' <<<"$j" \
-    | drop_warm "$(WARM)" | sort -u
+    | select((.labels.notify // "") != "digest")
+    | "\($n){host=\(.labels.host // .labels.node // "-"),group=\(.labels.group // "-")} \(.state)\(if .labels.reason then " reason=\(.labels.reason)" else "" end)"' <<<"$j" \
+    | drop_warm "$(WARM)" | drop_swap_drift "$SWAP_LIVE" | sort -u
 }
 # step 9 and restore() on a stopped run both drain (live-02 2026-12-02: the stop path expired the catch-all with no
 # drain, and 2 self-caused alerts of the sentry re-creates, PFTJobFailed + PFTValwatchReconnecting, paged the operator)
@@ -114,13 +118,13 @@ drain() {
   local t_dr O; t_dr="$(date -u +%s)"; DRAINED=1
   while :; do O="$(outside)"; [ -z "$O" ] && break; [ $(( $(date -u +%s) - t_dr )) -ge "$DRAIN" ] && break; sleep 30; done
   echo "  outside the expected set after $(( $(date -u +%s) - t_dr ))s: ${O:-none}" | red
-  check "drain: no pending/firing alert besides watchdog, digest-only, PFTContainerRestarted, PFTHistarchiveIntegrity, memtrend warm-up PFTRuleDead${OK_EXTRA:+, PFTSeccompDrift (held)}" "$(ok_if '[ -z "$O" ]')"
+  check "drain: no pending/firing alert besides watchdog, digest-only, PFTContainerRestarted, PFTHistarchiveIntegrity, memtrend warm-up PFTRuleDead${OK_EXTRA:+, PFTSeccompDrift (held)}$([ "$SWAP_LIVE" = 1 ] && echo ', PFTKeyEscrowStale drift (env swap live)')" "$(ok_if '[ -z "$O" ]')"
   [ -z "$O" ] || KEEP_SIL=1
 }
 restore() {
   [ "$RESTORED" -eq 1 ] && return 0
   RESTORED=1
-  local k h f now_sha left nb SIL2
+  local k h f now_sha left nb SIL2 kv t_dr O
   if [ -n "$SIL" ] && [ "$INSTALLED" = 1 ] && [ "$ENFORCED_ALL" = 0 ]; then
     # stopped after install, before both nodes were enforced: the hourly audit on both hosts now grades a node on
     # Docker's default FAIL, and PFTSeccompDrift would page once the catch-all goes (live run 11). Keep the audit
@@ -149,6 +153,23 @@ restore() {
     DOCKER="sudo -n docker" NTFY_ENV_FILE="$BRIDGE_ENV" "$RUNSTACK" bridge 2>&1 | red | sed 's/^/  /'
     if [ "$(bridge_src)" = "$BRIDGE_ENV" ]; then echo "  restored bridge: mounts the operator env file again: yes"
     else echo "  restored bridge: mounts the operator env file again: NO"; RESTORE_OK=false; fi
+  fi
+  # the env files are byte-identical again: refresh pft-keyescrow on both hosts (+ pull the sentry's metrics here) so
+  # the drift the swap caused leaves Prometheus, then drain once more without the swap exception (live-05 FAIL 2)
+  if [ "$SWAP_LIVE" = 1 ]; then
+    for h in local relay; do
+      kv="$(on "$h" "sudo -n pft-keyescrow inventory --textfile" 2>&1)"
+      echo "  pft-keyescrow inventory --textfile on $(lb "$h"): $(grep -E '^RESULT: ' <<<"$kv" | tail -1)"
+      escrow_clean "$kv" || { echo "  pft-keyescrow drift remains on $(lb "$h") after restore"; RESTORE_OK=false; }
+    done
+    sudo -n systemctl start pft-keyescrow-pull.service || { echo "  pft-keyescrow-pull FAILED"; RESTORE_OK=false; }
+    SWAP_LIVE=0
+    if [ -n "$SIL" ] && [ "$KEEP_SIL" = 0 ]; then
+      t_dr="$(date -u +%s)"
+      while :; do O="$(outside)"; [ -z "$O" ] && break; [ $(( $(date -u +%s) - t_dr )) -ge "$DRAIN2" ] && break; sleep 15; done
+      echo "  after the pft-keyescrow refresh, outside the expected set after $(( $(date -u +%s) - t_dr ))s: ${O:-none}" | red
+      [ -z "$O" ] || { KEEP_SIL=1; RESTORE_OK=false; }
+    fi
   fi
   if [ -n "$SIL" ] && [ "$KEEP_SIL" = 1 ]; then echo "  catch-all silence KEPT (alerts outside the expected set were still active; it ends at $ends)"
   elif [ -n "$SIL" ] && [ "$(WARM)" = 1 ] && ! warm_silence; then
@@ -182,6 +203,8 @@ readback() { # TOPIC LABEL [quiet]
 . "$HERE/stop-lib.sh"   # own_items, install_only (what the stop path may accept by itself)
 # shellcheck source-path=SCRIPTDIR source=warmup-lib.sh
 . "${WARMUP_LIB:-$HERE/warmup-lib.sh}"   # mt_warm, rulecheck_ok, drop_warm (pft-memtrend warm-up after re-creates)
+# shellcheck source-path=SCRIPTDIR source=drain-lib.sh
+. "${DRAIN_LIB:-$HERE/drain-lib.sh}"   # drop_swap_drift, escrow_clean (pft-keyescrow drift of the run's own env swap)
 mt_states() { pq pft_memtrend_state | sed -nE 's/.*container=([^,]+),.*state=([a-z]+).* ([0-9.]+)$/\1 \2 \3/p'; }
 WARM() { if mt_warm "$(mt_states)"; then echo 1; else echo 0; fi; }
 stop_accept() { # HOST: accept the install (+ a container left enforced by its passed apply) only if nothing else changed
@@ -208,7 +231,7 @@ trap 'echo "interrupted"; exit 6' INT TERM
 
 { echo "pft-seccomp two-host live run (sentry canary, then validator) - $(ts) - $(lsb_release -ds) - run $RUN"
   echo "repo HEAD $SHA_HEAD (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO))"
-  for f in seccomp/drill/live-run.sh seccomp/drill/host-run.sh seccomp/drill/denied-lib.sh seccomp/drill/stop-lib.sh seccomp/drill/warmup-lib.sh seccomp/pft-seccomp.sh seccomp/pft_seccomp.py seccomp/install.sh \
+  for f in seccomp/drill/live-run.sh seccomp/drill/host-run.sh seccomp/drill/denied-lib.sh seccomp/drill/stop-lib.sh seccomp/drill/warmup-lib.sh seccomp/drill/drain-lib.sh seccomp/pft-seccomp.sh seccomp/pft_seccomp.py seccomp/install.sh \
            "$PROFILE_REPO" alerts/seccomp.rules.yml "${REDACT#"$REPO"/}"; do
     echo "sha256 $(sha256sum < "$f" | cut -c1-64) $f"; done; }
 
@@ -271,6 +294,11 @@ for h in local relay; do
   r="$(on "$h" "sudo -n pft-integrity verify" 2>&1 | grep '^RESULT')"; echo "  pft-integrity $h: $r"
   case "$r" in "RESULT: PASS"*) ;; *) echo "  integrity not clean on $h - stopping" >&2; exit 4 ;; esac
 done
+# any pft-keyescrow drift during the run must be the run's own (the drain skips it while the swap is live)
+for h in local relay; do
+  kv="$(on "$h" "sudo -n pft-keyescrow inventory" 2>&1)"; echo "  pft-keyescrow $h: $(grep -E '^RESULT: ' <<<"$kv" | tail -1)"
+  escrow_clean "$kv" || { echo "  pft-keyescrow drift on $h before the run - stopping" >&2; exit 4; }
+done
 echo "  literals for redaction: $(cut -f1 "$LIT" | sort | uniq -c | awk '{printf "%s %s, ", $1, $2}' | sed 's/, $//') (values not printed)"
 echo "\$ redact.py control --literals <literals>"
 python3 -u "$REDACT" control --literals "$LIT" | sed 's/^/  /'; RCTL="${PIPESTATUS[0]}"
@@ -287,7 +315,7 @@ redirect() { # HOST PATH
   SHA["$h:$f"]="$(on "$h" "sudo -n sha256sum -- $f" | cut -c1-64)"
   [[ "${SHA[$h:$f]}" =~ ^[0-9a-f]{64}$ ]] || { echo "  sha256 of $h:$f unreadable - stopping"; exit 3; }
   on "$h" "sudo -n cp -p $f $f$SUF" || { echo "  backup of $h:$f failed - stopping"; exit 3; }
-  MOVED+=("$h:$f")
+  MOVED+=("$h:$f"); SWAP_LIVE=1
   on "$h" "sudo -n sh -c 'umask 077; { grep -vE \"^(NTFY_TOPIC|NTFY_TOKEN|NTFY_SERVER)=\" $f$SUF; printf \"NTFY_SERVER=%s\nNTFY_TOPIC=%s\n\" $NTFY $ALERT; } > $f.new && mv -f $f.new $f'" \
     || { echo "  redirect of $h:$f failed - stopping"; exit 3; }
   echo "  $h:$f sha256 ${SHA[$h:$f]:0:12} -> $NTFY/<redacted> (throwaway), original kept as $f$SUF"

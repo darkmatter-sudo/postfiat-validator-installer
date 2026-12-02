@@ -476,6 +476,7 @@ LIBS = {
     "L": ("DRILL_LIB", os.path.join(HERE, "..", "drill", "denied-lib.sh")),
     "S": ("STOP_LIB", os.path.join(HERE, "..", "drill", "stop-lib.sh")),
     "W": ("WARMUP_LIB", os.path.join(HERE, "..", "drill", "warmup-lib.sh")),
+    "D": ("DRAIN_LIB", os.path.join(HERE, "..", "drill", "drain-lib.sh")),
 }
 LIB_MUTANTS = [
     (
@@ -603,6 +604,36 @@ LIB_MUTANTS = [
         "drain: memtrend PFTRuleDead dropped when not warm",
         'if [ "$1" = 1 ]; then',
         "if true; then",
+    ),
+    (
+        "D01",
+        "drain: keyescrow drift dropped after the swap ended",
+        'if [ "$1" = 1 ]; then grep -vE',
+        "if true; then grep -vE",
+    ),
+    (
+        "D02",
+        "drain: every PFTKeyEscrowStale dropped (reason=age too)",
+        r"(pending|firing) reason=drift$'",
+        r"(pending|firing) reason=.*$'",
+    ),
+    (
+        "D03",
+        "drain: any alert with reason=drift dropped, not only PFTKeyEscrowStale",
+        r"'^PFTKeyEscrowStale\{[^}]*\} ",
+        r"'^[A-Za-z]+\{[^}]*\} ",
+    ),
+    (
+        "D04",
+        "keyescrow: drift count not checked",
+        "; escrow drift 0, .* -> exit 0$'",
+        "; escrow drift [0-9]+, .* -> exit 0$'",
+    ),
+    (
+        "D05",
+        "keyescrow: exit status not checked",
+        "; escrow drift 0, .* -> exit 0$'",
+        "; escrow drift 0, '",
     ),
 ]
 # Equivalent mutants (no input can reach the difference) are documented here instead of counted.
