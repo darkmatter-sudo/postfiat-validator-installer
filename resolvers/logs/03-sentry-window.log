@@ -1,0 +1,24 @@
+task_fa00cbe360bc54137178afd1d439856f sentry-side pft-maint window check - 2026-12-02T04:28:45Z (read-only)
+$ on sentry sudo\ grep\ -n\ m1796182337\ /var/lib/pft-maint/history.jsonl
+257:{"v":1,"id":"m1796182337-2087450","reason":"task_fa00cbe360bc54137178afd1d439856f resolver migration (final)","start":1796182337,"expiry":1796185337,"host":"validator","origin":"remote","ended_at":1796183018,"ended_how":"remote-end","note":"ended on origin","suppressed":"watchdog=0 monitor=0 integrity=0"}
+  (exit 0)
+$ on sentry for\ e\ in\ 1796182337\ 1796183018\ 1796185337\;\ do\ printf\ \"%s\ =\ %s\\n\"\ \$e\ \"\$\(date\ -u\ -d\ @\$e\ +%FT%TZ\)\"\;\ done
+1796182337 = 2026-12-02T03:32:17Z
+1796183018 = 2026-12-02T03:43:38Z
+1796185337 = 2026-12-02T04:22:17Z
+  (exit 0)
+$ on sentry sudo\ journalctl\ --utc\ -o\ short-iso-precise\ -t\ pft-maint\ --since\ @1796182300\ --until\ @1796183100\ --no-pager\ \|\ grep\ -n\ \"\"\ \|\ sed\ -n\ \"1p\;\\\$p\"
+1:2026-12-02T03:33:31.940940+0000 <host> pft-maint[1351007]: window active, 2926s left
+11:2026-12-02T03:43:38.079099+0000 <host> pft-maint[1390732]: window active, 2319s left
+  (exit 0)
+$ on sentry sudo\ journalctl\ --utc\ -o\ short-iso-precise\ -t\ pft-maint\ --since\ @1796182300\ --until\ @1796183100\ --no-pager\ \|\ grep\ -c\ \"window\ active\,\"
+11
+  (exit 0)
+$ on sentry sudo\ journalctl\ --utc\ -o\ short-iso-precise\ -t\ sudo\ --since\ @1796182600\ --until\ @1796182720\ --no-pager\ \|\ grep\ -E\ \"COMMAND=.\*\(pft-maint\ active\|pft-resolvers\ \(apply\|rollback\)\)\"\ \|\ sed\ -E\ \"s/\^\(\\S+\)\ \\S+\ sudo\\\[\[0-9\]+\\\]:\ +\(\\S+\)\ :\ .\*COMMAND=/\\1\ \\2\ COMMAND=/\"
+2026-12-02T03:37:07.545448+0000 root COMMAND=/usr/local/bin/pft-maint active
+2026-12-02T03:37:07.883449+0000 root COMMAND=/usr/local/bin/pft-resolvers apply --yes
+2026-12-02T03:37:26.804849+0000 root COMMAND=/usr/local/bin/pft-maint active
+2026-12-02T03:37:27.011079+0000 root COMMAND=/usr/local/bin/pft-resolvers rollback --yes
+2026-12-02T03:37:35.214981+0000 root COMMAND=/usr/local/bin/pft-maint active
+2026-12-02T03:37:35.406097+0000 root COMMAND=/usr/local/bin/pft-resolvers apply --yes
+  (exit 0)
