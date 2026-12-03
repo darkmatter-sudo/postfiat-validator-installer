@@ -204,7 +204,7 @@ One rule, `PFTFwauditExposure` (`../alerts/fwaudit.rules.yml`, critical, `for: 5
 
 WARN and INFO findings do not page. Runbook for `PFTFwauditExposure`, on the host in the alert's `host` label:
 `sudo pft-fwaudit audit` names class, port and family for each finding (exit 3/4 = a policy or capture error, the
-`audit-error` case; the timer's last runs are in `journalctl -u pft-fwaudit.service -n 50`);
+`audit-error` case; the timer's last runs are in `sudo journalctl -u pft-fwaudit.service -n 50`);
 `sudo pft-fwaudit plan` lists the UFW changes `apply` can make in a pft-maint window; Docker/nftables items are
 manual. Tests: `promtool test rules alerts/fwaudit.tests.yml` (fire at the `for` boundary and one minute before,
 recovery at the hand-computed sample, a 4-minute FAIL that never fires, WARN-only and clean cases, both hosts).

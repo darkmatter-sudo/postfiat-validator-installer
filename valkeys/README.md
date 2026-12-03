@@ -125,13 +125,13 @@ live hosts and its rules are not loaded into `../alerts/prometheus.yml`.
 
 - `PFTValkeysSequenceRegression` (critical, immediately): `pft_valkeys_sequence_regression == 1`. Check: run
   `sudo valkeys/pft-valkeys.sh check` without `--state` (read-only) and compare its `seq` line with the highest
-  sequence recorded in `jq . /var/lib/pft-valkeys/state.json`; an older token than one already seen means the node
+  sequence recorded in `sudo jq . /var/lib/pft-valkeys/state.json`; an older token than one already seen means the node
   was started with a stale `[validator_token]`.
 - `PFTValkeysCheckFailing` (warning, 15m): any FAIL finding, or `pft_valkeys_up == 0`. Check:
   `sudo valkeys/pft-valkeys.sh check --container postfiatd` and read the `FAIL` lines (`up 0`: is the container
-  running, `docker ps --filter name=postfiatd`).
+  running, `sudo docker ps --filter name=postfiatd`).
 - `PFTValkeysCheckStale` (warning, 10m): no run for over 2 h. Check the timer or cron entry that runs `check`
-  (`crontab -l -u root`) and the file's age: `stat -c '%y %n' /var/lib/pft-exporter/textfile/pft_valkeys_*.prom`.
+  (`sudo crontab -l -u root`) and the file's age: `stat -c '%y %n' /var/lib/pft-exporter/textfile/pft_valkeys_*.prom`.
 
 ## Tests
 

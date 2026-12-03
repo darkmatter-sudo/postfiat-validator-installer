@@ -47,8 +47,9 @@ sends · a mis-routed delivery reached the sink · watchdog delivered as `resolv
 
 **`PFTAlertPipelineWatchdog`** fires all the time by design and is never delivered to the operator topic; what pages
 is the sentry's STALE/DEGRADED message saying its deliveries stopped. Check: on the sentry `sudo pft-alertpath status`
-(state and reasons) or `sudo pft-alertpath check --json`; on the validator `sudo pft-alertpath snapshot` (the same
-Prometheus/Alertmanager/bridge/sink inputs, unsigned) and `journalctl -u pft-alertpath-push.service -n 50` for the
+(state, reasons and the last verdict, read-only; `check` is not a diagnosis: it acts like a timer run, consumes the
+spool and stores the state without sending ntfy, which can swallow a RECOVERED message); on the validator `sudo pft-alertpath snapshot` (the same
+Prometheus/Alertmanager/bridge/sink inputs, unsigned) and `sudo journalctl -u pft-alertpath-push.service -n 50` for the
 push over ssh.
 
 `check --json` prints one JSON object: `state`, `reasons[]`, `snapshot_age`, `delivery_age`, `snapshots`, `accepted`,

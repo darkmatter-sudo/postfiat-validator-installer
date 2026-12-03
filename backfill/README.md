@@ -94,8 +94,8 @@ carries `node="validator|sentry"`; the validator pulls the sentry's files (`pull
   exported, not alerted. Check on the node in the `node` label: `sudo pft-backfill status --json` (ranges and the
   gap), then `sudo pft-backfill plan` and a dry run `sudo pft-backfill repair` before deciding on `--apply`.
 - **PFTBackfillCheckFailed** - status cannot read the node (`up 0`) or the last repair ended with exit 2, for 10 min.
-  Check: `sudo pft-backfill status` (its error line) and `docker ps --filter name=postfiatd`; for a repair exit 2
-  (hash MISMATCH or `ledger_request` error) read `journalctl -u pft-backfill-repair.service -n 100`.
+  Check: `sudo pft-backfill status` (its error line) and `sudo docker ps --filter name=postfiatd`; for a repair exit 2
+  (hash MISMATCH or `ledger_request` error) read `sudo journalctl -u pft-backfill-repair.service -n 100`.
 
 A stopped timer is caught by `pft-rulecheck` (install adds `textfile pft_backfill*.prom 20m` for the status files; the repair file is a last-run record and gets `3650d -`, first match wins; and `ignore-metric pft_backfill_repair_exit_code`, which has no series until the first opt-in repair) and PFTTextfileStale.
 

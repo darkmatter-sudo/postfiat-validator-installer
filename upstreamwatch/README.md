@@ -117,7 +117,7 @@ pages, so the heal can delay a page but never hide one.
 **`PFTUpstreamFeedLagging`** (digest, `for: 3h`: a feed stayed `local_lagging` through at least one heal window):
 `sudo pft-upstreamwatch report | grep -E 'local_lagging|^heal'` shows the lag per feed and the last heal result;
 `sudo tail -n 5 /var/lib/pft-upstreamwatch/heal.jsonl` shows why a heal was skipped or what it returned, and
-`journalctl -u pft-vulnscan-heal -u pft-imagescan-heal --utc -n 30` shows the refetch itself. `still_lagging`
+`sudo journalctl -u pft-vulnscan-heal -u pft-imagescan-heal --utc -n 30` shows the refetch itself. `still_lagging`
 after a successful refetch means the upstream cache still serves the old copy; it pages only as `local_stale`.
 
 Metrics: `pft_upstreamwatch_feed_lag_seconds{feed}` (0 when our copy is the latest; absent when unknown),
@@ -175,7 +175,7 @@ runs; a single run cannot page (promtool case 3).
     (usn-host) or `sudo pft-imagescan fetch` (ubuntu-*, debian, go).
   * `PFTUpstreamFeedFetchFailing`: `sudo pft-upstreamwatch report | grep -E 'fetch_failing|RESULT'` (FETCH AGE
     column), then the fetcher's timer and last run: `systemctl list-timers 'pft-vulnscan*' 'pft-imagescan*'`,
-    `journalctl -u pft-vulnscan -u pft-imagescan --utc -n 40`.
+    `sudo journalctl -u pft-vulnscan -u pft-imagescan --utc -n 40`.
 * `PFTUpstreamFeedQuiet`, `PFTUpstreamFeedLagging` (`for: 3h`: the lag outlived the heal window),
   `PFTUpstreamReleaseAvailable`: info, `notify="digest"`. Alertmanager routes them to the
   `digest` receiver, which has no integrations. `pft-upstreamwatch-digest.timer` (07:20 UTC) sends at most one low
@@ -186,10 +186,10 @@ runs; a single run cannot page (promtool case 3).
   * `PFTUpstreamReleaseAvailable`: `sudo pft-upstreamwatch report | grep -A3 '^release'` shows the running vs
     registry digest and the build_version check; plan the upgrade with `../upgrade` or `../rollout`.
 * `PFTUpstreamwatchFailing` (up 0 for 2 h), `PFTUpstreamwatchNotRunning` (no run for 3 h): the tool's own dead-man.
-  * `PFTUpstreamwatchFailing`: `journalctl -u pft-upstreamwatch --utc -n 30` shows the collect error; reproduce it
+  * `PFTUpstreamwatchFailing`: `sudo journalctl -u pft-upstreamwatch --utc -n 30` shows the collect error; reproduce it
     without starting a heal with `sudo pft-upstreamwatch run --no-heal`.
   * `PFTUpstreamwatchNotRunning`: `systemctl list-timers 'pft-upstreamwatch*'`; for the sentry's series, on the
-    validator: `journalctl -u pft-upstreamwatch-pull --utc -n 20`.
+    validator: `sudo journalctl -u pft-upstreamwatch-pull --utc -n 20`.
 * **Retuned** `PFTVulnFeedStale` (`../alerts/vulnscan.rules.yml`): `... unless on (host)
   pft_upstreamwatch_feed_state{feed="usn-host", state="upstream_quiet"} == 1`. Without upstreamwatch series it
   behaves exactly as before (promtool controls: other host quiet, imagescan feed quiet, no series: all still page).

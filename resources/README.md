@@ -49,15 +49,16 @@ and alerts on both hosts' metrics, with `container="postfiatd"` and `container="
 
 Rules: `../alerts/resources.rules.yml`. The first-check commands read the textfile on the validator (it holds both
 containers' files, the sentry's pulled) or run on the host of the container in the `container` label (replace
-`postfiatd` with `postfiatd-sentry` on a sentry).
+`postfiatd` with `postfiatd-sentry` on a sentry). `collect --stdout` writes no textfile but still appends a history
+line when `HISTORY=` is set, the same as a timer run.
 
 | alert | expression (short) | for | severity | first check |
 |---|---|---|---|---|
 | PFTResourcesCollectorFailing | `pft_resources_up == 0` | 5m | warning | `sudo pft-resources collect --container postfiatd --stdout` (prints the read error; writes no textfile) |
-| PFTResourcesStale | last collection older than 300 s | 2m | warning | `systemctl status pft-resources@postfiatd.timer`; for the sentry's copy on the validator `journalctl -u pft-resources-pull@postfiatd-sentry.service -n 20` |
+| PFTResourcesStale | last collection older than 300 s | 2m | warning | `systemctl status pft-resources@postfiatd.timer`; for the sentry's copy on the validator `sudo journalctl -u pft-resources-pull@postfiatd-sentry.service -n 20` |
 | PFTMemoryNearLimit | memory.current / memory.max > 0.90 | 5m | critical | `grep -hE '^pft_resources_memory_(current_bytes\|max_bytes\|stat_bytes)' /var/lib/pft-exporter/textfile/pft_resources_*.prom` (anon vs file: page cache is reclaimable, anon is not) |
 | PFTMemoryGrowthToLimit | `predict_linear(...[1h], 6h)` > memory.max and usage > 50% of max | 30m | warning | `pft-memtrend report` (24 h anon slope next to this 1 h fit: a fast leak shows in both) |
-| PFTContainerOOMKill | `increase(oom_kill[10m]) > 0` or docker OOMKilled changed to 1 within 10 m | - | critical | `sudo docker inspect postfiatd --format '{{.State.OOMKilled}} {{.RestartCount}} {{.State.StartedAt}}'`, then `journalctl -k --since -30min \| grep -i oom` |
+| PFTContainerOOMKill | `increase(oom_kill[10m]) > 0` or docker OOMKilled changed to 1 within 10 m | - | critical | `sudo docker inspect postfiatd --format '{{.State.OOMKilled}} {{.RestartCount}} {{.State.StartedAt}}'`, then `sudo journalctl -k --since -30min \| grep -i oom` |
 | PFTFdNearLimit | open fds / soft nofile > 0.80 | 5m | warning | `grep -hE '^pft_resources_fd_(open\|limit_soft)' /var/lib/pft-exporter/textfile/pft_resources_*.prom`, and `sudo docker inspect postfiatd --format '{{json .HostConfig.Ulimits}}'` (the nofile limit the container was started with) |
 | PFTPidsNearLimit | pids.current / pids.max > 0.90 | 5m | warning | `grep -hE '^pft_resources_pids_(current\|max)' /var/lib/pft-exporter/textfile/pft_resources_*.prom`, then `sudo docker top postfiatd` (extra processes besides postfiatd?) |
 | PFTCPUThrottled | throttled / total periods > 0.25 over 10m | 15m | warning | `sudo docker inspect postfiatd --format '{{.HostConfig.NanoCpus}} {{.HostConfig.CpuQuota}} {{.HostConfig.CpuPeriod}}'` (the quota in force) and `sudo docker stats --no-stream postfiatd` |

@@ -336,8 +336,8 @@ their records are never counted; `apply` refuses a container without its own lab
 ## Alerts
 
 - `PFTSeccompDrift`: any non-denial check FAIL for 30 min (longer than an apply/rollback window). Check, on the host
-  in the `host` label: `sudo pft-seccomp audit` lists the FAIL checks (table above); for `container` drift compare
-  `docker inspect --format '{{json .HostConfig.SecurityOpt}}' postfiatd` (sentry: `postfiatd-sentry`) with the file, and
+  in the `host` label: `sudo pft-seccomp audit` lists the FAIL/WARN checks (table above); for `container` drift compare
+  `sudo docker inspect --format '{{json .HostConfig.SecurityOpt}}' postfiatd` (sentry: `postfiatd-sentry`) with the file, and
   `sudo pft-seccomp check /etc/pft-seccomp/pft-postfiatd.json` for the profile itself.
 - `PFTSeccompDenied`: `pft_seccomp_denied_events > 0` on one sample (the audit already counts a 24 h window). Check:
   `sudo pft-seccomp audit --json` (top denied syscalls), and the raw records with

@@ -103,7 +103,7 @@ sample. A failed fetch or validation keeps the old copy, so a dead peer goes sta
 
 | Alert | Condition | Routing | first check (on the host in the `host` label) |
 |---|---|---|---|
-| `PFTDNSAuditFinding` | `max by (host) (pft_dnsaudit_check_status) >= 2 or max by (host) (pft_dnsaudit_up) == 0` for 30m (two audits) | `notify: digest`, severity info: Alertmanager keeps it out of the paging route (daily digest only) | `sudo pft-dnsaudit audit` and read the WARN/FAIL lines (the check id says which name, resolver or path); for `up 0` (dig/getent/resolvectl missing or the audit erroring) `journalctl -u pft-dnsaudit.service -n 50` |
+| `PFTDNSAuditFinding` | `max by (host) (pft_dnsaudit_check_status) >= 2 or max by (host) (pft_dnsaudit_up) == 0` for 30m (two audits) | `notify: digest`, severity info: Alertmanager keeps it out of the paging route (daily digest only) | `sudo pft-dnsaudit audit` and read the WARN/FAIL lines (the check id says which name, resolver or path); for `up 0` (dig/getent/resolvectl missing or the audit erroring) `sudo journalctl -u pft-dnsaudit.service -n 50` |
 
 DNS findings are posture, not outages. When a critical name really stops resolving, the alerts that already page
 (node state, peers, apt/vulnscan feed age, the alert pipeline watchdog) show it first. A stale or missing

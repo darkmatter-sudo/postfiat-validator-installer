@@ -84,7 +84,7 @@ configured threshold, network-wide load, a non-admin answer, recovery).
 |---|---|---|
 | `PFTTxQueueNearFull` | `queue_fill_ratio > 0.8` for 10m | `grep -E 'queue_size\|queue_fill_ratio\|ledger_size' /var/lib/pft-exporter/textfile/pft_feewatch_<container>.prom` |
 | `PFTFeeEscalated` | `escalation_multiple >= escalation_alert_threshold` for 15m | `grep -E 'escalation_\|fee_drops\|ledger_size' /var/lib/pft-exporter/textfile/pft_feewatch_<container>.prom` |
-| `PFTLocalLoadHigh` | `load_factor{source="local"} > load_factor{source="net"}` for 10m: this node, not the network, is the bottleneck | `grep -E 'load_factor\|local_load_exceeds_net' /var/lib/pft-exporter/textfile/pft_feewatch_<container>.prom`, then `docker stats --no-stream <container>` |
+| `PFTLocalLoadHigh` | `load_factor{source="local"} > load_factor{source="net"}` for 10m: this node, not the network, is the bottleneck | on the validator `grep -E 'load_factor\|local_load_exceeds_net' /var/lib/pft-exporter/textfile/pft_feewatch_<container>.prom` (holds the sentry's pulled copy too), then on the host running that container `sudo docker stats --no-stream <container>` |
 | `PFTFeewatchStale` | last collection older than 5 min, **or** `up == 0`, for 2m. A single failed minute does not page; failures in 3 consecutive evaluations do | `systemctl status pft-feewatch@<container>.timer pft-feewatch@<container>.service` (sentry, on the validator: `pft-feewatch-pull@postfiatd-sentry`), then `sudo pft-feewatch collect --container <container> --stdout` |
 
 The validator runs the only Prometheus + Alertmanager. The sentry's textfile is pulled to the validator, so every

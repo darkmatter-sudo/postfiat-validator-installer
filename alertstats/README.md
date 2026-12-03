@@ -87,9 +87,9 @@ absent) and per alertname `_flapping` (0/1), `_flaps`, `_episodes_fired`, `_epis
 an `alertname` label in a rule result is overwritten by the rule's own name), or `reason="report-error"` when the
 last run could not capture Prometheus. Read the latest report
 (`sudo pft-alertstats report --offline /var/lib/pft-alertstats/bundles/<latest>.json.gz`, or the md report the timer
-already wrote: `ls -t /var/lib/pft-alertstats/reports/`): per-alert flaps, TTR and the longest near miss show whether
+already wrote: `sudo ls -t /var/lib/pft-alertstats/reports/`): per-alert flaps, TTR and the longest near miss show whether
 to widen `for:`, add hysteresis to the expression, or fix the cause. For `reason="report-error"`:
-`journalctl -u pft-alertstats.service -n 50` shows why the last `run` could not capture Prometheus. Staleness of the textfile is graded by
+`sudo journalctl -u pft-alertstats.service -n 50` shows why the last `run` could not capture Prometheus. Staleness of the textfile is graded by
 pft-rulecheck (`textfile pft_alertstats.prom 30h`), not by a second alert.
 
 ## Tests

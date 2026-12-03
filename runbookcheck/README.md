@@ -60,8 +60,10 @@ file has no rows: every finding below was repaired, none allowed.
 `../logs/runbookcheck/01-baseline.log` was recorded with this checker against a separate checkout of
 `271552ff53484285cbb1343cc8bb042a5694a5d5`: **open=130** (R1 0, R2 0, R3 18, R4 17, R5 95); 27 of 157 alerts
 passed every rule. Each repair adds alert-specific diagnosis steps. Every command was checked against the add-on's
-own usage text, argparse, systemd units or install script, and `../docdrift` stays clean (open=0) on the repaired
-tree. Alert rules files and URLs are unchanged except where noted.
+own usage text, argparse, systemd units or install script, then a second independent pass re-checked each one
+against the code (root-only paths get `sudo`, read-only forms where a tool has one, side effects named where it
+doesn't, e.g. `collect --stdout` updates the collector's own state like a timer run). `../docdrift` stays clean
+(open=0) on the repaired tree. Alert rules files and URLs are unchanged except where noted.
 
 | Runbook file | Findings | Repair |
 |---|---|---|
@@ -70,8 +72,8 @@ tree. Alert rules files and URLs are unchanged except where noted.
 | `../apparmor/README.md` | R3 x1 | no `#alert` target existed: `### Alert` heading added above the PFTAppArmorDrift paragraph, which now names `sudo pft-apparmor audit` and the `docker inspect` profile check |
 | `../valwatch/README.md` | R4 x7 | the `#runbook` bullets used short names (`ValidatorLow`, `QuorumMarginLow`, ...); now full alert names with one command each, e.g. `sudo pft-valwatch report --container NAME --json` |
 | `../internals/README.md` | R4 x6 | same short-name problem in `#runbook`; full names and a command per alert, e.g. `sudo pft-internals collect --container NAME --stdout \| grep load_job_peak_ms` |
-| `../divergence/README.md` | R4 x2 | PFTLedgerDiverged entry added to `#states` (`sudo pft-divergence --json`), PFTDivergenceCheckStale entry added to `#install` (`systemctl status pft-divergence.timer pft-divergence.service`) |
-| `../alertpath/README.md` | R4 x1 | PFTAlertPipelineWatchdog entry added to `#states` (`sudo pft-alertpath status` / `snapshot`) |
+| `../divergence/README.md` | R4 x2 | PFTLedgerDiverged entry added to `#states` (`sudo pft-divergence --json --no-textfile --no-state`, read-only), PFTDivergenceCheckStale entry added to `#install` (`systemctl status pft-divergence.timer pft-divergence.service`) |
+| `../alertpath/README.md` | R4 x1 | PFTAlertPipelineWatchdog entry added to `#states` (`sudo pft-alertpath status`; `check` is not used for diagnosis because it acts like a timer run) |
 | `../upstreamwatch/README.md` | R4 x1, R5 x6 | PFTUpstreamFeedLagging entry inside `#bounded-heal`; a command per alert in `#alerts`, e.g. `sudo pft-upstreamwatch report` |
 | `../alerts/README.md` | R5 x7 | a `**Check:**` line under each per-alert heading that had none: the `server_info` fields the alert depends on, `../peers/pft-peers.py --read-config`, `df -h` / `docker system df` |
 | 29 more READMEs (findings each): `../sshcrypto` 6, `../backupwatch` 5, `../upgradewatch` 5, `../vulnscan` 5, `../feewatch` 4, `../histarchive` 4, `../jobwatch` 4, `../keyescrow` 4, `../privesc` 4, `../timesync` 4, `../authwatch` 3, `../fleet` 3, `../kernwatch` 3, `../memtrend` 3, `../roundwatch` 3, `../valkeys` 3, `../aptrust` 2, `../backfill` 2, `../kmod` 2, `../rulecheck` 2, `../schedaudit` 2, `../seccomp` 2, `../budget` 1, `../cluster` 1, `../dnsaudit` 1, `../fwaudit` 1, `../logship` 1, `../mounts` 1, `../peerwatch` 1 | R5 x82 | the alert tables/lists described when an alert fires but not what to run. Each alert now has its own "first check" cell or list entry, e.g. `sudo pft-sshcrypto audit \| grep -E 'MISMATCH\|RESULT'`, `sudo pft-vulnscan scan --no-fetch --json`, `sudo pft-histarchive gaps`, `sudo chronyc -N sources`, `systemctl list-units --failed 'pft-*' 'postfiat*'`. The timesync and seccomp prose that named several alerts in one sentence became one entry per alert |

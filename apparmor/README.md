@@ -260,8 +260,8 @@ negative controls create DENIED records on purpose, and without an ack they woul
 `--textfile` writes `pft_apparmor_check{host,check,status}`, `pft_apparmor_findings`, `pft_apparmor_denied_events`
 and `pft_apparmor_last_run_timestamp_seconds`. Alert: `PFTAppArmorDrift` (`alerts/apparmor.rules.yml`), findings
 > 0 for 30 min, so a bounded complain/learn window does not page.
-**Check** on the host in the `host` label: `sudo pft-apparmor audit` prints every check and which one is FAIL/WARN.
-For `container`: `sudo docker inspect postfiatd --format '{{.AppArmorProfile}}'` (must be `pft-postfiatd`, not
+**Check** on the host in the `host` label: `sudo pft-apparmor audit` prints every check and which one is FAIL/WARN
+(the alert carries no `check` label; the check names below come from that output). For `container`: `sudo docker inspect postfiatd --format '{{.AppArmorProfile}}'` (must be `pft-postfiatd`, not
 `docker-default`; on a sentry use `postfiatd-sentry`). For `denials`: `sudo pft-apparmor audit --since 3600` tells
 whether DENIED records are still arriving or are only the 24 h window; investigate them before any `ack-denials`.
 

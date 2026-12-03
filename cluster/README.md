@@ -165,7 +165,7 @@ the cluster without paging. A stopped audit is caught by pft-rulecheck (`textfil
 promtool tests: `../alerts/cluster.tests.yml`.
 Check, on the host in the alert's `host` label: `sudo pft-cluster audit` lists the FAIL/WARN checks (`seed:*`/`cfg:*` =
 config or seed storage on this host, `live:peer`/`live:reports` = the other node is down or not connected: run the
-same audit there, `secret:exposure` = treat the seed as leaked); `docker logs --tail 100 postfiatd` (sentry:
+same audit there, `secret:exposure` = treat the seed as leaked); `sudo docker logs --tail 100 postfiatd` (sentry:
 `postfiatd-sentry`) shows a restart that has not re-formed the cluster yet.
 
 ## Tests

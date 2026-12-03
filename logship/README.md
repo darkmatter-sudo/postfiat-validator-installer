@@ -68,7 +68,7 @@ every check passed) and `pft_logship_lag_seconds` into the pft exporter's textfi
 
 First check for `PFTLogshipBroken`, on the host in the alert: `sudo pft-logship check` prints which check failed
 (unit, bridge, cert, handshake, lag, cursor or peer receive). For a sender failure read
-`journalctl -u systemd-journal-upload.service -n 50`; for stale metrics, `systemctl status pft-logship-check.timer`.
+`sudo journalctl -u systemd-journal-upload.service -n 50`; for stale metrics, `systemctl status pft-logship-check.timer`.
 
 The rule is in `alerts/logship.rules.yml` and is listed in `alerts/prometheus.yml`. It has 7 promtool test cases:
 a healthy presence control, failure, a 3-minute blip that stays quiet, lag, lag exactly at the limit, stale, and

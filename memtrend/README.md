@@ -93,7 +93,7 @@ Textfile `/var/lib/pft-exporter/textfile/pft_memtrend.prom`, label `container`:
 |---|---|---|---|
 | `PFTMemoryAnonToLimit` | `pft_memtrend_hours_to_limit < 48` for 1 h (4 timer runs) | warning | `pft-memtrend report` (slope, hours to limit and epoch start per container: plan the restart window) |
 | `PFTMemoryAnonToLimitSoon` | `pft_memtrend_hours_to_limit < 12` for 15 m | critical | `grep -E '^pft_memtrend_(hours_to_limit\|anon_bytes\|limit_bytes)' /var/lib/pft-exporter/textfile/pft_memtrend.prom` (confirm, then restart now) |
-| `PFTMemtrendDown` | `up 0`, textfile older than 45 min, or missing, for 15 m | warning | `systemctl status pft-memtrend.timer pft-memtrend.service`, then `journalctl -u pft-memtrend.service -n 30` |
+| `PFTMemtrendDown` | `up 0`, textfile older than 45 min, or missing, for 15 m | warning | `systemctl status pft-memtrend.timer pft-memtrend.service`, then `sudo journalctl -u pft-memtrend.service -n 30` |
 
 48 h leaves time to plan a restart in a maintenance window; 12 h means restart now. `hours_to_limit` only exists
 in state `ok`, so a restarted node cannot fire either forecast alert during warm-up.

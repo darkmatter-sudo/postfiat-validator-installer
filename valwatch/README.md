@@ -187,11 +187,12 @@ re-runs `report` with `data/window.env` and `cmp`s the six outputs with `reports
   - PFTValwatchQuorumMarginLow: `sudo pft-valwatch report --container NAME` (margin min/p50, silent validators).
   - PFTValwatchQuorumMarginCritical: `sudo pft-vlwatch --container NAME --no-state-update` (UNL list size, expiry,
     quorum) right after the report above.
-- **PFTValwatchStale**: `systemctl status pft-valwatch@NAME`, `journalctl -u pft-valwatch@NAME --utc -n 20`,
-  `sudo pft-valwatch endpoint --container NAME` (container IP changed? cache file missing?). For the sentry's
-  series on the validator: `journalctl -u pft-valwatch-pull@postfiatd-sentry --utc -n 20`.
-- **PFTValwatchReconnecting**: the node restarted or its public WebSocket is overloaded; `journalctl` shows the
-  reason: `journalctl -u pft-valwatch@NAME --utc --since -30min`, and `docker logs --since 30m NAME` for a node
+- **PFTValwatchStale**: `systemctl status pft-valwatch@NAME`, `sudo journalctl -u pft-valwatch@NAME --utc -n 20`,
+  `sudo pft-valwatch endpoint --container NAME` (container IP changed? cache file missing?). The collect timestamp
+  comes from the textfile writer, so also `systemctl status pft-valwatch-textfile@NAME.timer`. For the sentry's
+  series on the validator: `sudo journalctl -u pft-valwatch-pull@postfiatd-sentry --utc -n 20`.
+- **PFTValwatchReconnecting**: the node restarted or its public WebSocket is overloaded; `sudo journalctl` shows the
+  reason: `sudo journalctl -u pft-valwatch@NAME --utc --since -30min`, and `sudo docker logs --since 30m NAME` for a node
   restart.
 
 ## Install

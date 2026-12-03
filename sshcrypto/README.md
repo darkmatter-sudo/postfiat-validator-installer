@@ -20,7 +20,7 @@ The sentry runs no Prometheus or Alertmanager of its own.
 pft-sshcrypto audit [--json] [--no-probe] [--textfile-dir DIR]   grade sshd -T + host keys, loopback probes
 sudo pft-sshcrypto apply [--policy FILE] [--revert-after SECS]   install the policy drop-in (auto-revert armed)
 sudo pft-sshcrypto rollback [--auto]                             restore the pre-apply files byte-identically
-pft-sshcrypto status                                             state, snapshot, armed revert timer
+sudo pft-sshcrypto status                                        state, snapshot, armed revert timer
 sudo pft-sshcrypto pull                                          validator: copy the sentry's textfile
 pft-sshcrypto validate FILE HOST                                 check a textfile before it is served
 pft-sshcrypto policy-table                                       print the policy table below
@@ -173,9 +173,9 @@ annotation asserted with its computed value):
 | `PFTSSHCryptoFailGrade` (critical) | sum of FAIL findings > 0 for 5 min | `sudo pft-sshcrypto audit --no-probe \| grep -E ' FAIL \|RESULT'` |
 | `PFTSSHCryptoProbeMismatch` (critical) | probe mismatches > 0 for 5 min | `sudo pft-sshcrypto audit \| grep -E 'MISMATCH\|RESULT'`, then `systemctl status ssh` (reloaded since the last edit?) |
 | `PFTSSHCryptoWarnGrade` (warning) | sum of WARN findings > 0 for 24 h | `sudo pft-sshcrypto audit --no-probe \| grep -E ' WARN \|RESULT'`; compare with `pft-sshcrypto policy-table` |
-| `PFTSSHCryptoAuditFailing` (warning) | `up == 0` for 15 min | `sudo pft-sshcrypto audit \| grep -E 'ERROR\|RESULT'`, `journalctl -u pft-sshcrypto --utc -n 30` |
-| `PFTSSHCryptoNotRunning` (warning) | last audit older than 3 h for 10 min | `systemctl list-timers 'pft-sshcrypto*'`; sentry series: `journalctl -u pft-sshcrypto-pull --utc -n 20` on the validator |
-| `PFTSSHCryptoRevertPending` (critical) | an unconfirmed apply neither confirmed nor reverted for 15 min (timer lost to a reboot, or rollback failed) | `pft-sshcrypto status`, `journalctl -u pft-sshcrypto-revert --utc -n 30`; then `sudo pft-sshcrypto rollback` |
+| `PFTSSHCryptoAuditFailing` (warning) | `up == 0` for 15 min | `sudo pft-sshcrypto audit \| grep -E 'ERROR\|RESULT'`, `sudo journalctl -u pft-sshcrypto --utc -n 30` |
+| `PFTSSHCryptoNotRunning` (warning) | last audit older than 3 h for 10 min | `systemctl list-timers 'pft-sshcrypto*'`; sentry series: `sudo journalctl -u pft-sshcrypto-pull --utc -n 20` on the validator |
+| `PFTSSHCryptoRevertPending` (critical) | an unconfirmed apply neither confirmed nor reverted for 15 min (timer lost to a reboot, or rollback failed) | `sudo pft-sshcrypto status`, `sudo journalctl -u pft-sshcrypto-revert --utc -n 30`; then `sudo pft-sshcrypto rollback` |
 
 ## Install
 
