@@ -264,6 +264,79 @@ def test_g4_installer_unreadable():
     assert (bad["status"], bad["reason"]) == ("UNKNOWN", "installer-unreadable")
 
 
+UP = "demo/upstream"
+UPSHA = "89abcdef0123456789abcdef0123456789abcdef"
+COMPOSE = "services: {}\n"
+COMPOSE_DIGEST = hashlib.sha256(COMPOSE.encode()).hexdigest()
+
+
+def fetching_installer(ref=UPSHA, digest=COMPOSE_DIGEST, check=True):
+    """An install.sh that downloads a second file the way the real one does (URL built from VAR assignments)."""
+    lines = [
+        "#!/usr/bin/env bash",
+        f"# curl -fsSL {rg.RAW}/{A}/main/install.sh | sudo bash   (comment: ignored)",
+        f'REF="{ref}"',
+        f'SUM="{digest}"',
+        f'URL="{rg.RAW}/{UP}/${{REF}}/compose.yml"',
+        'wget -q "$URL" -O compose.yml',
+    ]
+    if check:
+        lines.append('echo "${SUM}  compose.yml" | sha256sum -c - || exit 1')
+    return "\n".join(lines) + "\n"
+
+
+def with_installer(text, upstream=COMPOSE):
+    """world() with install.sh replaced everywhere (default branch, pinned raw file, README hash)."""
+    w = world()
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    w[f"{rg.API}/repos/{A}/contents/install.sh?ref=main"]["text"] = text
+    w[f"{rg.RAW}/{A}/{SHA}/install.sh"]["text"] = text
+    w[readme_url()]["text"] = readme(digest=digest)
+    for ref in (UPSHA, "main"):
+        w[f"{rg.RAW}/{UP}/{ref}/compose.yml"] = {"status": 200, "text": upstream}
+    return w
+
+
+def test_g4_installer_fetch_pinned_and_checked_passes():
+    rows, s = run(with_installer(fetching_installer()))
+    g4 = [r for r in rows if r["repo"] == A and r["check"] == "G4"][0]
+    assert g4["status"] == "PASS" and "1 pinned+sha256 fetch" in g4["detail"] and s["open"] == 0
+
+
+def test_installer_fetches_resolves_vars_and_skips_comments():
+    assert rg.installer_fetches(fetching_installer()) == [(UP, UPSHA, "compose.yml")]
+
+
+@pytest.mark.parametrize(
+    "kwargs,upstream,reason",
+    [
+        ({"ref": "main"}, COMPOSE, "unpinned-fetch"),
+        ({"ref": UPSHA[:12]}, COMPOSE, "unpinned-fetch"),
+        ({"check": False}, COMPOSE, "fetch-unverified"),
+        ({}, COMPOSE + "# changed upstream\n", "fetch-unverified"),
+    ],
+)
+def test_g4_installer_fetch_problems(kwargs, upstream, reason):
+    bad, _ = only_problem(with_installer(fetching_installer(**kwargs), upstream))
+    assert (bad["check"], bad["status"], bad["reason"]) == ("G4", "FAIL", reason)
+
+
+def test_g4_installer_fetch_missing():
+    w = with_installer(fetching_installer())
+    w[f"{rg.RAW}/{UP}/{UPSHA}/compose.yml"] = {"status": 404, "text": "404: Not Found"}
+    bad, _ = only_problem(w)
+    assert bad["reason"] == "fetch-missing"
+
+
+def test_real_installer_fetches_are_pinned_and_hashed():
+    """This repository's install.sh: every raw download is pinned to a full SHA and its sha256 is in the script."""
+    with open(os.path.join(os.path.dirname(PKG), "install.sh"), encoding="utf-8") as fh:
+        script = fh.read()
+    fetches = rg.installer_fetches(script)
+    assert fetches and all(rg.SHA40.match(ref) for _, ref, _ in fetches)
+    assert "sha256sum -c" in script and rg.HEX64.search(script)
+
+
 def test_g4_real_readme_is_pinned_and_gated():
     """The repository README itself must carry exactly one pinned, gated path to this repo's install.sh."""
     with open(os.path.join(os.path.dirname(PKG), "README.md"), encoding="utf-8") as fh:

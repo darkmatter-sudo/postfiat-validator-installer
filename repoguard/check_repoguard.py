@@ -8,7 +8,10 @@ Checks, per repository:
   G3  Dependabot (vulnerability) alerts are enabled
   G4  the README documents an install path that downloads install.sh from a raw URL pinned to a full 40-hex commit
       SHA and runs it only after `sha256sum -c` of a documented sha256; the pinned file must exist, match that
-      hash and equal install.sh on the default branch. Not applicable (NA) when the default branch has no install.sh.
+      hash and equal install.sh on the default branch. Every raw.githubusercontent.com file that install.sh itself
+      downloads (comment lines ignored, $VAR/${VAR} resolved from plain VAR="..." assignments) must also be pinned
+      to a full commit SHA, the script must run `sha256sum -c`, and each fetched file's sha256 must appear in the
+      script. Not applicable (NA) when the default branch has no install.sh.
 
 Read-only: only HTTP GET requests (GitHub REST API + raw.githubusercontent.com). With REPOGUARD_TOKEN set the API
 calls are authenticated (G2/G3 are only visible to repository admins); the token is never printed. --fixtures FILE
@@ -35,6 +38,10 @@ CHECKS = ["G1", "G2", "G3", "G4"]
 G1_RULES = ["non_fast_forward", "deletion"]
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 HASH_LINE = re.compile(r"\b([0-9a-f]{64})\s+\*?install\.sh\b")
+ASSIGN = re.compile(r'^\s*([A-Za-z_][A-Za-z0-9_]*)="([^"$]*(?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?[^"$]*)*)"\s*$')
+VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+RAW_URL = re.compile(re.escape(RAW) + r"/([^/\s\"']+)/([^/\s\"']+)/([^/\s\"']+)/([^\s\"']+)")
+HEX64 = re.compile(r"\b[0-9a-f]{64}\b")
 
 
 class FixtureError(Exception):
@@ -160,6 +167,39 @@ def pinned_install(readme, repo):
     return pinned, other, hashes, gated
 
 
+def installer_fetches(script):
+    """-> sorted [(owner/name, ref, path)] of raw.githubusercontent.com URLs on non-comment lines of install.sh."""
+    env, urls = {}, set()
+    for ln in script.splitlines():
+        if ln.lstrip().startswith("#"):
+            continue
+        line = VAR.sub(lambda m: env.get(m.group(1) or m.group(2), m.group(0)), ln)
+        m = ASSIGN.match(line)
+        if m:
+            env[m.group(1)] = m.group(2)
+        for owner, name, ref, path in RAW_URL.findall(line):
+            urls.add((f"{owner}/{name}", ref, path))
+    return sorted(urls)
+
+
+def check_fetches(src, repo, script):
+    """G4 second hop: None when every file install.sh downloads is SHA-pinned and sha256-checked, else a FAIL row."""
+    fetches = installer_fetches(script)
+    unpinned = [f"{r}@{ref}:{p}" for r, ref, p in fetches if not SHA40.match(ref)]
+    if unpinned:
+        return row(repo, "G4", "FAIL", "unpinned-fetch", f"install.sh downloads unpinned {','.join(unpinned)}")
+    if fetches and "sha256sum -c" not in script:
+        return row(repo, "G4", "FAIL", "fetch-unverified", f"{len(fetches)} download(s), no sha256sum -c")
+    known = set(HEX64.findall(script))
+    for r, ref, p in fetches:
+        status, body = src.get(f"{RAW}/{r}/{ref}/{p}", accept="*/*")
+        if status != 200:
+            return row(repo, "G4", "FAIL", "fetch-missing", f"raw {r}/{ref[:12]}/{p} HTTP {status}")
+        if hashlib.sha256(body).hexdigest() not in known:
+            return row(repo, "G4", "FAIL", "fetch-unverified", f"sha256 of {r}/{ref[:12]}/{p} not in install.sh")
+    return None
+
+
 def check_g4(src, repo, branch):
     status, current = src.get(f"{API}/repos/{repo}/contents/install.sh?ref={branch}", accept=RAW_MEDIA)
     if status == 404:
@@ -188,7 +228,11 @@ def check_g4(src, repo, branch):
         return row(repo, "G4", "FAIL", "hash-mismatch", f"pinned file sha256 {got[:16]}.. != README {want[:16]}..")
     if hashlib.sha256(current).hexdigest() != got:
         return row(repo, "G4", "FAIL", "pin-stale", f"install.sh on {branch} differs from pinned {sha[:12]}")
-    return row(repo, "G4", "PASS", "ok", f"pinned {sha} sha256 {want}")
+    bad = check_fetches(src, repo, body.decode("utf-8", "replace"))
+    if bad:
+        return bad
+    n = len(installer_fetches(body.decode("utf-8", "replace")))
+    return row(repo, "G4", "PASS", "ok", f"pinned {sha} sha256 {want}; {n} pinned+sha256 fetch(es) in install.sh")
 
 
 def check_repo(src, repo):

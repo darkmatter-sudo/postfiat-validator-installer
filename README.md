@@ -26,10 +26,11 @@ curl -fsSLo install.sh https://raw.githubusercontent.com/darkmatter-sudo/postfia
 echo "817a4e6c5d39d978fce9bcb0103439d752595296c21d7cc28c94a45dcf8b2f72  install.sh" | sha256sum -c - && sudo bash install.sh
 ```
 
-Environment overrides work the same way (`sudo SSH_PORT=2222 bash install.sh`). The pin covers the installer itself;
-the installer then downloads Post Fiat's official compose file from `postfiatorg/postfiatd` `main`, as the official
-guide does. [`repoguard/`](repoguard/README.md) checks that this pin exists, matches the hash and equals `install.sh`
-on `main` (when `install.sh` changes, the pin and hash here are updated in the same commit).
+Environment overrides work the same way (`sudo SSH_PORT=2222 bash install.sh`). The installer in turn downloads Post
+Fiat's official compose file from a fixed `postfiatorg/postfiatd` commit (`COMPOSE_REF`) and uses it only if its
+sha256 matches `COMPOSE_SHA256`. [`repoguard/`](repoguard/README.md) checks that this pin exists, matches the hash and
+equals `install.sh` on `main`, and that every file `install.sh` downloads is pinned and hash-checked (when
+`install.sh` changes, the pin and hash here are updated in the same commit or the one right after it).
 
 ## Prerequisites
 

@@ -22,7 +22,11 @@ set -euo pipefail
 
 POSTFIATD_DIR="${POSTFIATD_DIR:-/opt/postfiatd}"
 NETWORK="${NETWORK:-testnet}"
-COMPOSE_URL="https://raw.githubusercontent.com/postfiatorg/postfiatd/main/scripts/docker-compose-external-validator.yml"
+# Official compose file, pinned to a full postfiatorg/postfiatd commit SHA and checked against its sha256 before use.
+# To move to a newer upstream compose: update both values together (see repoguard/README.md, "Compose pin").
+COMPOSE_REF="0085a1ff885d6a446369cf73a4430f75af22be55"
+COMPOSE_SHA256="13886c2ac89e7558b5ebaacec7db598223f120234d5fcb32407d811788521442"
+COMPOSE_URL="https://raw.githubusercontent.com/postfiatorg/postfiatd/${COMPOSE_REF}/scripts/docker-compose-external-validator.yml"
 LOG_FILE="/var/log/postfiat-installer.log"
 ADMIN_PORTS=(5005 6005 6006 50051)
 PEER_PORT=2559
@@ -39,6 +43,7 @@ log "=== Post Fiat validator installer starting ==="
 
 # ---------- OS check ----------
 if [ -r /etc/os-release ]; then
+  # shellcheck source=/dev/null
   . /etc/os-release
   log "Detected OS: ${PRETTY_NAME:-unknown}"
   [ "${ID:-}" = "ubuntu" ] || die "Ubuntu required."
@@ -115,7 +120,10 @@ if [ -f docker-compose.yml ]; then
   cp docker-compose.yml "docker-compose.yml.bak.$(date +%s)"
   log "Existing docker-compose.yml backed up."
 fi
-wget -q "$COMPOSE_URL" -O docker-compose.yml
+wget -q "$COMPOSE_URL" -O docker-compose.yml.new
+echo "${COMPOSE_SHA256}  docker-compose.yml.new" | sha256sum -c - \
+  || { rm -f docker-compose.yml.new; die "compose file sha256 mismatch (pinned ${COMPOSE_REF})"; }
+mv docker-compose.yml.new docker-compose.yml
 
 # Bind admin/RPC ports to loopback only; leave peer port public.
 for p in "${ADMIN_PORTS[@]}"; do

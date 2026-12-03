@@ -62,7 +62,7 @@ if [ "$full" = 1 ]; then
   rm -rf "$bt"
   step ruff check --no-cache repoguard || rc=1
   step ruff format --check --no-cache repoguard || rc=1
-  step shellcheck repoguard/record.sh repoguard/fresh-clone.sh || rc=1
+  step shellcheck repoguard/record.sh repoguard/fresh-clone.sh repoguard/compose-drill.sh install.sh || rc=1
   step pubscan/pft-pubscan --summary tree --repo . --rev HEAD || rc=1
 fi
 echo; echo "RECORD $label exit $rc"
