@@ -80,7 +80,7 @@ recorded in the journal.
 
 - **PFTSelfhealBreakerOpen**: selfheal used its K actions in 24 h and the fault is still there. Run
   `sudo pft-selfheal status --container NAME` and read `journal-NAME.jsonl` (detector, detail, each action's rc and
-  output). Fix the cause by hand: `sudo postfiat-health`, `docker logs`, `sudo pft-egress status`, peers. Then run
+  output). Fix the cause by hand: `sudo postfiat-health`, `docker logs`, `sudo pft-egress check [--container NAME]`, peers. Then run
   `sudo pft-selfheal reset --container NAME --reason "what was fixed"`. Resetting without a fix just spends K more
   actions.
 - **PFTSelfhealStale**: `systemctl status pft-selfheal@NAME.timer`, and `sudo pft-selfheal run --container NAME

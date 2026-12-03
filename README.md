@@ -155,6 +155,17 @@ pubscan/pft-pubscan tree --repo .                                  # what is pub
 ln -s "$PWD/pubscan/hooks/pre-commit" .git/hooks/pre-commit         # block new leaks at commit time
 ```
 
+## README drift checker (docdrift)
+
+[`docdrift/`](docdrift/README.md): `check_docdrift.py` checks every README command against the repo's code,
+offline and with stdlib only. It reports subcommands a tool no longer dispatches, flags its code doesn't
+contain, env vars nothing reads, missing scripts and missing units, each with the README line and a
+suggestion. Exceptions go in `allow.tsv`, which needs a reason for each entry. Exit 0 clean, 1 drift, 2 usage.
+
+```bash
+python3 -I docdrift/check_docdrift.py            # whole repo; --json, --no-allow, --folder NAME
+```
+
 ## Secrets and config-exposure check add-on
 
 [`secrets/`](secrets/README.md): `pft-secrets-check.sh` complements `audit/` with secret-leak and exposure checks.

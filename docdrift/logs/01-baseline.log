@@ -1,0 +1,87 @@
+docdrift run 01-baseline - 2026-12-03T03:20:54Z
+HEAD ed587ab5f5cecd5fa1cf74a2aedfb421f7495959
+working tree: 1 changed/untracked path(s)
+  ?? docdrift/
+python 3.10.12 | ruff 0.17.1 | pytest 9.1.1
+  c47a0d507033b73141c0b558246bde5524bc905fb6d8ee1d47ebdc5c4102ca98  docdrift/check_docdrift.py
+  c1368fa28ceed68c3bbcc36f58a8bd7b3321af7a16958f164e6aaac57d9ecb5b  docdrift/allow.tsv
+
+$ python3 -I docdrift/check_docdrift.py --no-allow
+DRIFT jobwatch/README.md:37: missing-unit 'pft-old.timer' (did you mean 'pft-kmod.timer'?)
+      | sudo pft-jobwatch forget pft-old.timer   # after removing a job on purpose: stop exporting it (clears PFTJobDisabled)
+DRIFT patch/README.md:209: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?)
+      | INJECT=sentry-postgate WANT=1 bash patch/drill/live-run.sh --all 2>&1 | tee LOG   # injected sentry failure
+DRIFT patch/README.md:210: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?)
+      | bash patch/drill/live-run.sh --all 2>&1 | tee LOG                                  # full run, both hosts
+DRIFT selfheal/README.md:83: unknown-subcommand [pft-egress] 'status'
+      | sudo pft-egress status
+DRIFT shutdown/README.md:190: unknown-subcommand [shutdown/drill/live-run.sh] 'MODE=measure' (did you mean 'measure'?)
+      | drill/live-run.sh MODE=measure HOSTS=sentry N=1
+SUMMARY jobwatch/README.md: open=1 allowed=0
+SUMMARY patch/README.md: open=2 allowed=0
+SUMMARY selfheal/README.md: open=1 allowed=0
+SUMMARY shutdown/README.md: open=1 allowed=0
+RESULT DRIFT: 85 READMEs, 83 tools, 990 invocations, 494 flags, open=5 allowed=0 unknown-subcommand=2 unknown-flag=2 missing-unit=1
+(exit 1)
+
+$ python3 -I docdrift/check_docdrift.py
+ALLOW jobwatch/README.md:37: missing-unit 'pft-old.timer' (did you mean 'pft-kmod.timer'?) -- example name of a job the operator removed on purpose; 'forget' exists exactly for units that no longer exist
+ALLOW patch/README.md:209: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?) -- live-run.sh passes its arguments verbatim to 'pft-patch run --yes' (patch/drill/live-run.sh L104, L192); --all is parsed by pft-patch run (patch/pft-patch.sh L598)
+ALLOW patch/README.md:210: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?) -- live-run.sh passes its arguments verbatim to 'pft-patch run --yes' (patch/drill/live-run.sh L104, L192); --all is parsed by pft-patch run (patch/pft-patch.sh L598)
+DRIFT selfheal/README.md:83: unknown-subcommand [pft-egress] 'status'
+      | sudo pft-egress status
+DRIFT shutdown/README.md:190: unknown-subcommand [shutdown/drill/live-run.sh] 'MODE=measure' (did you mean 'measure'?)
+      | drill/live-run.sh MODE=measure HOSTS=sentry N=1
+SUMMARY jobwatch/README.md: open=0 allowed=1
+SUMMARY patch/README.md: open=0 allowed=2
+SUMMARY selfheal/README.md: open=1 allowed=0
+SUMMARY shutdown/README.md: open=1 allowed=0
+RESULT DRIFT: 85 READMEs, 83 tools, 990 invocations, 494 flags, open=2 allowed=3 unknown-subcommand=2
+(exit 1)
+
+$ python3 -I docdrift/check_docdrift.py --json | jq -c .summary
+{"readmes":85,"tools":83,"invocations":990,"flags":494,"open":2,"allowed":3,"by_kind":{"unknown-subcommand":2,"unknown-flag":0,"unknown-env":0,"missing-script":0,"missing-unit":0,"stale-allow":0},"result":"DRIFT"}
+
+$ python3 -m pytest -q -p no:cacheprovider --basetemp /tmp/docdrift-ubzGjz/t docdrift/tests
+.............................F                                           [100%]
+=================================== FAILURES ===================================
+________________________ test_this_repository_is_clean _________________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fed2287b220>
+
+    def test_this_repository_is_clean(monkeypatch):
+        """Regression guard: the repository's own READMEs have no unexplained drift."""
+        monkeypatch.chdir(REPO)  # relative root keeps local paths out of a recorded failure
+>       assert dd.main(["--root", "."]) == 0
+E       AssertionError: assert 1 == 0
+E        +  where 1 = <function main at 0x7fed22817be0>(['--root', '.'])
+E        +    where <function main at 0x7fed22817be0> = dd.main
+
+docdrift/tests/test_docdrift.py:200: AssertionError
+----------------------------- Captured stdout call -----------------------------
+ALLOW jobwatch/README.md:37: missing-unit 'pft-old.timer' (did you mean 'pft-kmod.timer'?) -- example name of a job the operator removed on purpose; 'forget' exists exactly for units that no longer exist
+ALLOW patch/README.md:209: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?) -- live-run.sh passes its arguments verbatim to 'pft-patch run --yes' (patch/drill/live-run.sh L104, L192); --all is parsed by pft-patch run (patch/pft-patch.sh L598)
+ALLOW patch/README.md:210: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?) -- live-run.sh passes its arguments verbatim to 'pft-patch run --yes' (patch/drill/live-run.sh L104, L192); --all is parsed by pft-patch run (patch/pft-patch.sh L598)
+DRIFT selfheal/README.md:83: unknown-subcommand [pft-egress] 'status'
+      | sudo pft-egress status
+DRIFT shutdown/README.md:190: unknown-subcommand [shutdown/drill/live-run.sh] 'MODE=measure' (did you mean 'measure'?)
+      | drill/live-run.sh MODE=measure HOSTS=sentry N=1
+SUMMARY jobwatch/README.md: open=0 allowed=1
+SUMMARY patch/README.md: open=0 allowed=2
+SUMMARY selfheal/README.md: open=1 allowed=0
+SUMMARY shutdown/README.md: open=1 allowed=0
+RESULT DRIFT: 85 READMEs, 83 tools, 990 invocations, 494 flags, open=2 allowed=3 unknown-subcommand=2
+=========================== short test summary info ============================
+FAILED docdrift/tests/test_docdrift.py::test_this_repository_is_clean - Asser...
+1 failed, 29 passed in 5.83s
+(exit 1)
+
+$ ruff check --no-cache docdrift/check_docdrift.py docdrift/tests/test_docdrift.py
+All checks passed!
+(exit 0)
+
+$ ruff format --check --no-cache docdrift/check_docdrift.py docdrift/tests/test_docdrift.py
+2 files already formatted
+(exit 0)
+
+RECORD 01-baseline exit 1

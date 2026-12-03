@@ -1,0 +1,49 @@
+docdrift run 02-final - 2026-12-03T03:22:58Z
+HEAD ed587ab5f5cecd5fa1cf74a2aedfb421f7495959
+working tree: 4 changed/untracked path(s)
+   M README.md
+   M selfheal/README.md
+   M shutdown/README.md
+  ?? docdrift/
+python 3.10.12 | ruff 0.17.1 | pytest 9.1.1
+  c47a0d507033b73141c0b558246bde5524bc905fb6d8ee1d47ebdc5c4102ca98  docdrift/check_docdrift.py
+  c1368fa28ceed68c3bbcc36f58a8bd7b3321af7a16958f164e6aaac57d9ecb5b  docdrift/allow.tsv
+
+$ python3 -I docdrift/check_docdrift.py --no-allow
+DRIFT jobwatch/README.md:37: missing-unit 'pft-old.timer' (did you mean 'pft-kmod.timer'?)
+      | sudo pft-jobwatch forget pft-old.timer   # after removing a job on purpose: stop exporting it (clears PFTJobDisabled)
+DRIFT patch/README.md:209: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?)
+      | INJECT=sentry-postgate WANT=1 bash patch/drill/live-run.sh --all 2>&1 | tee LOG   # injected sentry failure
+DRIFT patch/README.md:210: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?)
+      | bash patch/drill/live-run.sh --all 2>&1 | tee LOG                                  # full run, both hosts
+SUMMARY jobwatch/README.md: open=1 allowed=0
+SUMMARY patch/README.md: open=2 allowed=0
+RESULT DRIFT: 86 READMEs, 83 tools, 1001 invocations, 502 flags, open=3 allowed=0 unknown-flag=2 missing-unit=1
+(exit 1)
+
+$ python3 -I docdrift/check_docdrift.py
+ALLOW jobwatch/README.md:37: missing-unit 'pft-old.timer' (did you mean 'pft-kmod.timer'?) -- example name of a job the operator removed on purpose; 'forget' exists exactly for units that no longer exist
+ALLOW patch/README.md:209: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?) -- live-run.sh passes its arguments verbatim to 'pft-patch run --yes' (patch/drill/live-run.sh L104, L192); --all is parsed by pft-patch run (patch/pft-patch.sh L598)
+ALLOW patch/README.md:210: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?) -- live-run.sh passes its arguments verbatim to 'pft-patch run --yes' (patch/drill/live-run.sh L104, L192); --all is parsed by pft-patch run (patch/pft-patch.sh L598)
+SUMMARY jobwatch/README.md: open=0 allowed=1
+SUMMARY patch/README.md: open=0 allowed=2
+RESULT CLEAN: 86 READMEs, 83 tools, 1001 invocations, 502 flags, open=0 allowed=3 
+(exit 0)
+
+$ python3 -I docdrift/check_docdrift.py --json | jq -c .summary
+{"readmes":86,"tools":83,"invocations":1001,"flags":502,"open":0,"allowed":3,"by_kind":{"unknown-subcommand":0,"unknown-flag":0,"unknown-env":0,"missing-script":0,"missing-unit":0,"stale-allow":0},"result":"CLEAN"}
+
+$ python3 -m pytest -q -p no:cacheprovider --basetemp /tmp/docdrift-uWHYUM/t docdrift/tests
+..............................                                           [100%]
+30 passed in 5.32s
+(exit 0)
+
+$ ruff check --no-cache docdrift/check_docdrift.py docdrift/tests/test_docdrift.py
+All checks passed!
+(exit 0)
+
+$ ruff format --check --no-cache docdrift/check_docdrift.py docdrift/tests/test_docdrift.py
+2 files already formatted
+(exit 0)
+
+RECORD 02-final exit 0

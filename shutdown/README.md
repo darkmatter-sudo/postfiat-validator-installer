@@ -187,7 +187,7 @@ upstream repository has issues disabled, so the problem report is in the PR desc
 | [`logs/sg-01-check-main.log`](logs/sg-01-check-main.log) | check script (from the PR head) against main `0085a1ff` | 3 FAIL `unset`, exit 1 |
 | [`logs/sg-02-check-branch.log`](logs/sg-02-check-branch.log) | PR head `758fc050`: diff, shellcheck, check, 9 control inputs | 3 PASS, exit 0; controls fail/pass as expected |
 | [`logs/sg-04-ab-throwaway.log`](logs/sg-04-ab-throwaway.log) | A/B on the sentry host: 3 rounds x {main file, PR file}, throwaway compose projects ([`stopgrace/`](stopgrace/)) | 6 clean stops, cleanup 0 left (STOP lines 32, 40, 48, 56, 64, 72) |
-| [`logs/sg-05-sentry-measure.log`](logs/sg-05-sentry-measure.log) | fallback: one recorded clean stop of the live sentry (`drill/live-run.sh MODE=measure HOSTS=sentry N=1`, silenced, maintenance window, throwaway alert topic) | PASS |
+| [`logs/sg-05-sentry-measure.log`](logs/sg-05-sentry-measure.log) | fallback: one recorded clean stop of the live sentry (`MODE=measure HOSTS=sentry N=1 RUN=sg05 bash shutdown/drill/live-run.sh`, silenced, maintenance window, throwaway alert topic) | PASS |
 | [`logs/sg-06-fresh-clone.log`](logs/sg-06-fresh-clone.log) | fresh clone of upstream, `pull/54/head`, hashes, check on PR head and with main's files | exit 0 / exit 1 |
 
 A/B (`stopgrace/ab-run.sh`): each round fetches the compose file from a pinned raw URL (main `0085a1ff`, PR head
