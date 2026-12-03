@@ -36,3 +36,15 @@ sudo ./sshban/install.sh --check
 | Log | What it shows |
 |---|---|
 | [`logs/01-install-two-hosts.log`](logs/01-install-two-hosts.log) | install on the sentry and the validator, sshd auth settings unchanged before/after, fresh key login to the sentry after the change, jail status, bans after the first hours |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall          remove the jail file and stop fail2ban (package kept)
+```
+
+- **Removed by the uninstall:** `/etc/fail2ban/jail.d/pft-sshd.local`
+
+Nothing the installer writes is left behind.

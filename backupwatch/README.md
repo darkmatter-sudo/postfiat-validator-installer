@@ -138,3 +138,24 @@ First checks run on the host in the alert's `host` label (`check` on the validat
   only real thing the drill writes. PFTBackupwatchStale was exercised live through its `up == 0` branch on the
   validator only; its age branch (collect older than 45 min) and the sentry side are covered by the promtool tests,
   not by the live drill.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall   disable this host's timers, remove its textfiles (keeps state, replicas, conf)
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-backup.service.d/pft-backupwatch.conf`
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-backupwatch-pull.service`, `/etc/systemd/system/pft-backupwatch-pull.timer`, `/etc/systemd/system/pft-backupwatch-replicate.service`, `/etc/systemd/system/pft-backupwatch-replicate.timer`, `/etc/systemd/system/pft-backupwatch.service`, `/etc/systemd/system/pft-backupwatch.timer`
+- **Kept (settings):** `/etc/pft-backupwatch.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-backupwatch/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-backupwatch`, `/usr/local/lib/pft-backupwatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-backupwatch.env /var/lib/pft-backupwatch/ /usr/local/bin/pft-backupwatch /usr/local/lib/pft-backupwatch/ /etc/systemd/system/pft-backupwatch-pull.service /etc/systemd/system/pft-backupwatch-pull.timer /etc/systemd/system/pft-backupwatch-replicate.service /etc/systemd/system/pft-backupwatch-replicate.timer /etc/systemd/system/pft-backupwatch.service /etc/systemd/system/pft-backupwatch.timer
+sudo systemctl daemon-reload
+```

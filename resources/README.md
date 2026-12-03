@@ -225,3 +225,23 @@ the topic, `verdict.txt`); `logs/35-report-24h.json` is the `--json` form of `RE
 | 34, 37-39 | HELP-text fix: tests, install on both hosts, scrape afterwards |
 | 35, 36 | **24h baseline report**, memory composition from Prometheus |
 | 41-42 | `drill/compose-apply.sh`: preflight, then the live apply on the validator (operator directive 2026-11-06); 42 has 1 FAIL (the silence expiry above) |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME]   disables the timer, removes the .prom file (keeps history)
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-resources-pull@.service`, `/etc/systemd/system/pft-resources-pull@.timer`, `/etc/systemd/system/pft-resources@.service`, `/etc/systemd/system/pft-resources@.timer`
+- **Kept (state):** `/var/lib/pft-resources/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-resources`, `/usr/local/bin/pft-resources-pull` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /var/lib/pft-resources/ /usr/local/bin/pft-resources /usr/local/bin/pft-resources-pull /etc/systemd/system/pft-resources-pull@.service /etc/systemd/system/pft-resources-pull@.timer /etc/systemd/system/pft-resources@.service /etc/systemd/system/pft-resources@.timer
+sudo systemctl daemon-reload
+```

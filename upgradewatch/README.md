@@ -225,3 +225,22 @@ Raw output of the commands run on the validator and the sentry (Ubuntu 22.04.5 L
 | [`12-live-drill-fail.log`](logs/12-live-drill-fail.log) | drill re-run at `6c20ae5` (rulecheck clear step) | 18 ok, 1 FAIL: 2 operator messages I caused right after the start (not drill output) |
 | [`13-live-drill.log`](logs/13-live-drill.log) | drill re-run at `6c20ae5`, nothing else running | 7/7 pairs FIRING then RESOLVED, drill-file alerts cleared, operator topics 0 messages, 19 checks ok, 0 failed |
 | [`14-verify-deployed.log`](logs/14-verify-deployed.log) | verification answer: timers, last run and each host's own textfile, outside any drill | both timers enabled + active, last run success 06:20:28Z, up 1 on both, data 222 / 226 s old |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME]   disables the timer, removes the .prom file
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-upgradewatch-pull@.service`, `/etc/systemd/system/pft-upgradewatch-pull@.timer`, `/etc/systemd/system/pft-upgradewatch@.service`, `/etc/systemd/system/pft-upgradewatch@.timer`
+- **Kept (code):** `/usr/local/bin/pft-upgradewatch`, `/usr/local/lib/pft-upgradewatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /usr/local/bin/pft-upgradewatch /usr/local/lib/pft-upgradewatch/ /etc/systemd/system/pft-upgradewatch-pull@.service /etc/systemd/system/pft-upgradewatch-pull@.timer /etc/systemd/system/pft-upgradewatch@.service /etc/systemd/system/pft-upgradewatch@.timer
+sudo systemctl daemon-reload
+```

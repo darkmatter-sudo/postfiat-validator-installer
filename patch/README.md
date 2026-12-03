@@ -270,3 +270,22 @@ during the drills; A and B installed jammy-updates/kernel packages with `--all`)
 | throwaway topics, operator topic untouched | every drill's section 3; the one exception (B, 02:59:17Z) is disclosed above |
 | integrity rebaseline and final PASS | run-14, run-18, run-27 (accepts with reason); final verify in run-30: PASS 87/52 |
 | postfiatd full afterwards | `CHECK ok ... server_state full after the run` in every drill |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+There is no uninstall mode: `install.sh` only installs. Finish or abort any `pft-patch run` first (`/var/lib/pft-patch/run/resume.json` must not exist), then remove the files below by hand.
+
+- **Settings:** `/etc/pft-patch/` (`hosts.conf`)
+- **State:** `/var/lib/pft-patch/` (incl. `run/`) - run records and the resume marker
+- **Code:** `/usr/local/sbin/pft-patch` (also the only file `--host-only` installs on the sentry)
+- **Unit:** `/etc/systemd/system/pft-patch-resume.service` (enabled by the installer)
+
+Removal by hand (nothing here touches postfiatd):
+
+```bash
+sudo systemctl disable --now pft-patch-resume.service 2>/dev/null || true
+sudo rm -rf /etc/pft-patch/ /var/lib/pft-patch/ /usr/local/sbin/pft-patch /etc/systemd/system/pft-patch-resume.service
+sudo systemctl daemon-reload
+```

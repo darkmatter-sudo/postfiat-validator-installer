@@ -153,3 +153,15 @@ Fixtures in `tests/fixtures/` are real `query_range` captures from the validator
 insufficient/stale/nolimit/error states, a failed query (`up 0`), the loopback-only check, the installer (stubbed
 `systemctl`; scratch under `TEST_TMPDIR`, default `~/.cache`, because `/tmp` is noexec on hosts hardened by
 `../mounts`) and that the backtest constants match the rule files.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall  disables the timer, removes the binary, units and the textfile.
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-memtrend.service`, `/etc/systemd/system/pft-memtrend.timer`, `/usr/local/bin/pft-memtrend`
+
+Nothing the installer writes is left behind.

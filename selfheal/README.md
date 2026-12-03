@@ -132,3 +132,24 @@ STALE_SEC=180 GRACE_SEC=120 BACKOFF_SEC=60`), `MAX_ACTIONS` stayed 3; the conf w
 mutation run is at cc39f94; `git diff cc39f94 HEAD` is empty for every mutated file (`pft-selfheal.sh`,
 `selfheal_decide.py`, `alerts/selfheal.rules.yml`), the suite has one more test since (unit guard regression).
 The sentry stays in `MODE=dryrun` outside drills; the validator runs `MODE=enforce`.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME]   disables the timer, removes the .prom file (keeps state/journal)
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-selfheal-pull@.service`, `/etc/systemd/system/pft-selfheal-pull@.timer`, `/etc/systemd/system/pft-selfheal@.service`, `/etc/systemd/system/pft-selfheal@.timer`
+- **Kept (settings):** `/etc/pft-selfheal.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-selfheal/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-selfheal`, `/usr/local/lib/pft-selfheal/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-selfheal.env /var/lib/pft-selfheal/ /usr/local/bin/pft-selfheal /usr/local/lib/pft-selfheal/ /etc/systemd/system/pft-selfheal-pull@.service /etc/systemd/system/pft-selfheal-pull@.timer /etc/systemd/system/pft-selfheal@.service /etc/systemd/system/pft-selfheal@.timer
+sudo systemctl daemon-reload
+```

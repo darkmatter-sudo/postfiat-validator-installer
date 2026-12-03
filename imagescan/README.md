@@ -289,3 +289,24 @@ Recorded runs in [`logs/`](logs/) (redacted: user, home path, IPs, topics):
 The proof run before 21 stopped at one gate of its own: `journalctl` without `sudo -n` cannot read the system
 journal as the agent user, so the upstreamwatch state lines it greps were empty (every other gate passed). Fixed in
 `drill/heal-proof.sh` (no tool code changed) before 21 and 22. The first fresh clone (at 4606640) passed every check except the sentry hashes: the script asked the sentry for pft-fleet's manifest copy, which only the validator has; the script now compares per host.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   disables the timer and removes that host's textfile (keeps
+    the feed + inventory cache and the script).
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-imagescan-heal.service`
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-imagescan-pull.service`, `/etc/systemd/system/pft-imagescan-pull.timer`, `/etc/systemd/system/pft-imagescan.service`, `/etc/systemd/system/pft-imagescan.timer`
+- **Kept (settings):** `/etc/pft-imagescan.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-imagescan`, `/usr/local/lib/pft-imagescan/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-imagescan.env /usr/local/bin/pft-imagescan /usr/local/lib/pft-imagescan/ /etc/systemd/system/pft-imagescan-pull.service /etc/systemd/system/pft-imagescan-pull.timer /etc/systemd/system/pft-imagescan.service /etc/systemd/system/pft-imagescan.timer
+sudo systemctl daemon-reload
+```

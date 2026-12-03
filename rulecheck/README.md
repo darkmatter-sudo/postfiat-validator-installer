@@ -220,3 +220,20 @@ the operator topics stayed at 0. Check 4f requires at least one `[RESOLVED]` per
   TS_METRIC value).
 - The sentry has no Prometheus, so its rules are not checked there; its textfiles are checked locally and through
   the validator's pulled copies.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-rulecheck-pull.service`, `/etc/systemd/system/pft-rulecheck-pull.timer`, `/etc/systemd/system/pft-rulecheck.service`, `/etc/systemd/system/pft-rulecheck.timer`, `/usr/local/bin/pft-rulecheck`, `/usr/local/lib/pft-rulecheck/`
+- **Kept (settings):** `/etc/pft-rulecheck.conf`, `/etc/pft-rulecheck.env` - settings/secrets, so a reinstall keeps its configuration
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-rulecheck.conf /etc/pft-rulecheck.env
+```

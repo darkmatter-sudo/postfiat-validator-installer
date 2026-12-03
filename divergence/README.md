@@ -185,3 +185,21 @@ as `<operator-user>`.
 [`9-live60-validator.log`](../logs/divergence/9-live60-validator.log) (validator + sentry + public, 3-way) 60/60
 AGREE, and [`9-live60-sentry.log`](../logs/divergence/9-live60-sentry.log) (sentry + public, 2-way) 60/60 AGREE.
 Both runs had 0 UNKNOWN, 0 DIVERGED and 0 retries.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall      removes script, units, state and the .prom file; keeps /etc/pft-divergence
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-divergence.service`, `/etc/systemd/system/pft-divergence.timer`, `/usr/local/bin/pft-divergence`, `/var/lib/pft-divergence/`
+- **Kept (settings):** `/etc/pft-divergence/` - settings/secrets, so a reinstall keeps its configuration
+- **Not this add-on's files (left in place on purpose):** `/opt/pft-exporter/pft_exporter.py` - the installer refreshes these copies from `../exporter`; they belong to that component, so the uninstall and the removal below leave them alone.
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-divergence/
+```

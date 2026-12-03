@@ -168,3 +168,24 @@ found → fixed → verified results are published.
 
 Two jobs on the validator that pull from the sentry (keyescrow, upgradewatch) failed while the sentry rebooted; they
 were re-run once it was back, and PFTJobFailed cleared under the run's silence.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall      refuses while an apply is in place (rollback first); disables the timer,
+    removes the drop-in and this host's textfile(s).
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-kmod.service.d/pull.conf`
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-kmod.service`, `/etc/systemd/system/pft-kmod.timer`
+- **Kept (settings):** `/etc/pft-kmod.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-kmod` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-kmod.env /usr/local/bin/pft-kmod /etc/systemd/system/pft-kmod.service /etc/systemd/system/pft-kmod.timer
+sudo systemctl daemon-reload
+```

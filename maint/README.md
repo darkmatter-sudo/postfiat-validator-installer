@@ -165,3 +165,22 @@ Live run 2026-10-23 ([`../logs/maint/`](../logs/maint/)):
 - The clocks of both hosts must agree within the watchdog's `SKEW_TOL_SEC` (30s) for the signed message to be
   accepted; the flag times themselves are compared against each host's own clock.
 - Root on either host can write a valid flag. That's by design: root can stop the alerters anyway.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh uninstall [--purge]   (--purge also deletes /etc/pft-maint and /var/lib/pft-maint)
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-maint-tick.service`, `/etc/systemd/system/pft-maint-tick.timer`, `/usr/local/bin/pft-maint`
+- **Kept (settings):** `/etc/pft-maint/` - settings/secrets, so a reinstall keeps its configuration; `--purge` removes them
+- **Kept (state):** `/var/lib/pft-maint/` - history and state, so a reinstall continues where it stopped; `--purge` removes them
+- **Not this add-on's files (left in place on purpose):** `/usr/local/bin/pft-integrity`, `/usr/local/bin/pft-watchdog`, `/usr/local/bin/postfiat-monitor` - the installer refreshes these copies from `../integrity`, `../monitor`, `../watchdog`; they belong to that component, so the uninstall and the removal below leave them alone.
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-maint/ /var/lib/pft-maint/
+```

@@ -187,3 +187,26 @@ The stop-gap was removed only after the after-run showed more than 2x headroom u
 | 11 | histarchive RECHECK (`RECHECK=1`): real periodic unit at 512M without the drop-in | **PASS, 0 failed**: 96.6 MiB, oom 0, integrity/skew/schedaudit clean, operator topics 0 |
 | 12 | snapshot: both hosts' sampler JSONL (`logs/data/`), offline report, installed key-file sha256 on both hosts | installed = repo bytes on both hosts |
 | 13 | fresh anonymous public clone at `4a3c294` (`drill/fresh-clone.sh`): sha256 of 6 key files vs both installs (log 12), JSONL sha256, shellcheck, ruff, both suites, promtool, offline report rebuild | **PASS, 0 failed**: 6/6 equal on both hosts, JSONL 2/2 OK, budget 60 passed, histarchive 121 OK, promtool SUCCESS, txt and `--json` report `cmp` exit 0 |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall   stops/disables the sampler and timer, removes the .prom file (keeps the data)
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-budget-collect.service`, `/etc/systemd/system/pft-budget-collect.timer`, `/etc/systemd/system/pft-budget-pull@.service`, `/etc/systemd/system/pft-budget-pull@.timer`, `/etc/systemd/system/pft-budget-sampler.service`
+- **Kept (settings):** `/etc/pft-budget.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-budget/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-budget`, `/usr/local/lib/pft-budget/` - the uninstall only stops the add-on; a reinstall overwrites them
+- **Kept (users):** `pft-budget` - system user
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-budget.env /var/lib/pft-budget/ /usr/local/bin/pft-budget /usr/local/lib/pft-budget/ /etc/systemd/system/pft-budget-collect.service /etc/systemd/system/pft-budget-collect.timer /etc/systemd/system/pft-budget-pull@.service /etc/systemd/system/pft-budget-pull@.timer /etc/systemd/system/pft-budget-sampler.service
+sudo systemctl daemon-reload
+sudo userdel pft-budget
+```

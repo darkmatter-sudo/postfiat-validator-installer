@@ -252,3 +252,23 @@ planted copy of the secret (`leaks 3  FAIL`, exit 1).
 05a/05b are the raw harness output of dev passes (no header line); 05 is the recorded run. In 05, l.5 is
 `sha256sum` skipping the ignored `tests/__pycache__` directory (harmless).
 The last line of 05 (`0`) is an independent `ps` count of mutant-copy processes after the run.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall      disables every pft-keyescrow timer and removes the textfiles; keeps STATE_DIR
+    (identity + held generations) and the conf.
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-keyescrow-escrow.service`, `/etc/systemd/system/pft-keyescrow-escrow.timer`, `/etc/systemd/system/pft-keyescrow-pull.service`, `/etc/systemd/system/pft-keyescrow-pull.timer`, `/etc/systemd/system/pft-keyescrow.service`, `/etc/systemd/system/pft-keyescrow.timer`
+- **Kept (settings):** `/etc/pft-keyescrow.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-keyescrow`, `/usr/local/lib/pft-keyescrow/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-keyescrow.env /usr/local/bin/pft-keyescrow /usr/local/lib/pft-keyescrow/ /etc/systemd/system/pft-keyescrow-escrow.service /etc/systemd/system/pft-keyescrow-escrow.timer /etc/systemd/system/pft-keyescrow-pull.service /etc/systemd/system/pft-keyescrow-pull.timer /etc/systemd/system/pft-keyescrow.service /etc/systemd/system/pft-keyescrow.timer
+sudo systemctl daemon-reload
+```

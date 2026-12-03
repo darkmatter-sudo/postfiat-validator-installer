@@ -193,3 +193,23 @@ install: the only sha256 change, 1 FAIL item per host) and its units (mtime only
 | 09-live-run | the passing two-host run |
 
 Offline: suite 104/104 (log 02); mutants 46 killed + 2 documented equivalent of 48, 0 survived or not applied (log 03).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   refuses while apply's fstab block is installed (run
+    `pft-mounts rollback --yes` first); disables the timer and removes the textfile.
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-mounts-pull.service`, `/etc/systemd/system/pft-mounts-pull.timer`, `/etc/systemd/system/pft-mounts.service`, `/etc/systemd/system/pft-mounts.timer`
+- **Kept (settings):** `/etc/pft-mounts.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-mounts` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-mounts.env /usr/local/bin/pft-mounts /etc/systemd/system/pft-mounts-pull.service /etc/systemd/system/pft-mounts-pull.timer /etc/systemd/system/pft-mounts.service /etc/systemd/system/pft-mounts.timer
+sudo systemctl daemon-reload
+```

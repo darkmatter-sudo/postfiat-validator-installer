@@ -81,3 +81,20 @@ sudo pft-integrity accept --reason "pft-vlwatch installed"   # if the integrity 
   env file lives in a temp dir, so the operator's `/etc/pft-vlwatch` is never read.
 
 Logs: [`../logs/vlwatch/`](../logs/vlwatch/).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall             # removes script, units and state; keeps /etc/pft-vlwatch
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-vlwatch.service`, `/etc/systemd/system/pft-vlwatch.timer`, `/usr/local/bin/pft-vlwatch`
+- **Kept (settings):** `/etc/pft-vlwatch/` - settings/secrets, so a reinstall keeps its configuration
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-vlwatch/
+```

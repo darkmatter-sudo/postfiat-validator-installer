@@ -140,3 +140,22 @@ for `ALLOW_NO_FOR` or a short `for:`) and 74 info findings.
 
 Reproduce without host access: `bash alertstats/drill/fresh-clone.sh SHA` (anonymous clone, sha256, shellcheck,
 ruff, pytest, promtool, byte-identical `--offline` rebuild of every published report, redaction gate).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall  disables the timer, removes the textfile and the rulecheck lines (keeps the script,
+    the helper and /var/lib/pft-alertstats).
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-alertstats.service`, `/etc/systemd/system/pft-alertstats.timer`
+- **Kept (code):** `/usr/local/bin/pft-alertstats`, `/usr/local/lib/pft-alertstats/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /usr/local/bin/pft-alertstats /usr/local/lib/pft-alertstats/ /etc/systemd/system/pft-alertstats.service /etc/systemd/system/pft-alertstats.timer
+sudo systemctl daemon-reload
+```

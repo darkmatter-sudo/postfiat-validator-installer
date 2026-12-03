@@ -189,3 +189,23 @@ same audit there, `secret:exposure` = treat the seed as leaked); `sudo docker lo
 - `drill/recreate.sh`: re-creates the sentry container with its full runtime profile (pft-confine's `recreate_args`
   plus caps, read-only root, tmpfs, pids/memory limits, security_opt read back from HostConfig), refuses if the image
   tag now names another image, compares a config summary before/after and restores the old container on any mismatch.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   disables the timer and removes the textfile; the config block,
+    the stored seed and the backups stay (remove the block with `pft-cluster rollback --yes`).
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-cluster-pull.service`, `/etc/systemd/system/pft-cluster-pull.timer`, `/etc/systemd/system/pft-cluster.service`, `/etc/systemd/system/pft-cluster.timer`
+- **Kept (settings):** `/etc/pft-cluster.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-cluster` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-cluster.env /usr/local/bin/pft-cluster /etc/systemd/system/pft-cluster-pull.service /etc/systemd/system/pft-cluster-pull.timer /etc/systemd/system/pft-cluster.service /etc/systemd/system/pft-cluster.timer
+sudo systemctl daemon-reload
+```

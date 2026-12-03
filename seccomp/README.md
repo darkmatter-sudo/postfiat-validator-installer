@@ -391,3 +391,23 @@ integrity acceptance, generate/diff over two learn dirs, and the helper's unit t
 `tests/mutate.py`: 60 mutants of the gates and rollback paths (CAUGHT only with a RESULT line and at least one FAIL line), each suite in its own process group, SIGKILLed on
 timeout, with an orphan check at the end. Temp files go under `TEST_TMPDIR` (default `~/.cache`): `/tmp` is noexec on
 the hardened hosts.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   refuses while an apply is in place (run
+    `pft-seccomp rollback --yes` first); disables the timer and removes the textfile.
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-seccomp-pull.service`, `/etc/systemd/system/pft-seccomp-pull.timer`, `/etc/systemd/system/pft-seccomp.service`, `/etc/systemd/system/pft-seccomp.timer`
+- **Kept (settings):** `/etc/pft-seccomp.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-seccomp`, `/usr/local/lib/pft-seccomp/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-seccomp.env /usr/local/bin/pft-seccomp /usr/local/lib/pft-seccomp/ /etc/systemd/system/pft-seccomp-pull.service /etc/systemd/system/pft-seccomp-pull.timer /etc/systemd/system/pft-seccomp.service /etc/systemd/system/pft-seccomp.timer
+sudo systemctl daemon-reload
+```

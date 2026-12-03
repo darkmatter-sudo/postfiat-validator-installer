@@ -197,3 +197,24 @@ leave/rejoin (13:18Z / 13:29Z, before the run); the summary's churn row counts i
 - After run 10 the only change to `drill/link-drill.sh` is the full echo of the dead-man argv (above).
 - In log 15 one Prometheus query step failed on a jq syntax error; it is annotated in place and re-run with the
   exact query on the next lines.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME]   disables the timer, removes the .prom file (keeps state)
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-peerwatch-pull@.service`, `/etc/systemd/system/pft-peerwatch-pull@.timer`, `/etc/systemd/system/pft-peerwatch@.service`, `/etc/systemd/system/pft-peerwatch@.timer`
+- **Kept (settings):** `/etc/pft-peerwatch.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-peerwatch/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-peerwatch`, `/usr/local/lib/pft-peerwatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-peerwatch.env /var/lib/pft-peerwatch/ /usr/local/bin/pft-peerwatch /usr/local/lib/pft-peerwatch/ /etc/systemd/system/pft-peerwatch-pull@.service /etc/systemd/system/pft-peerwatch-pull@.timer /etc/systemd/system/pft-peerwatch@.service /etc/systemd/system/pft-peerwatch@.timer
+sudo systemctl daemon-reload
+```

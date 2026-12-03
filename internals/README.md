@@ -187,3 +187,24 @@ fails unless every operator topic holds 0 messages at the end.
 
 The 24-hour two-host window started after the upgrade's state re-baseline (2026-11-16T06:05Z) and ended
 2026-11-17T06:05Z; no internals code changed in it (key-file hashes = the ones the upgrade, log 07, installed).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME]   disables the timer, removes the .prom file (keeps state)
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-internals-pull@.service`, `/etc/systemd/system/pft-internals-pull@.timer`, `/etc/systemd/system/pft-internals@.service`, `/etc/systemd/system/pft-internals@.timer`
+- **Kept (settings):** `/etc/pft-internals.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-internals/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-internals`, `/usr/local/lib/pft-internals/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-internals.env /var/lib/pft-internals/ /usr/local/bin/pft-internals /usr/local/lib/pft-internals/ /etc/systemd/system/pft-internals-pull@.service /etc/systemd/system/pft-internals-pull@.timer /etc/systemd/system/pft-internals@.service /etc/systemd/system/pft-internals@.timer
+sudo systemctl daemon-reload
+```

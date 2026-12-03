@@ -156,3 +156,22 @@ hash changing between calls, `lgrNotFound`-only answers, public-RPC mismatch / d
 - Edge ledgers close to the bottom of the window may rotate out while a long run waits; they then time out.
 - Whether a fetched ledger also re-enters `complete_ledgers` is up to the node; the run prints before/after so the
   live result is visible, and the verification is done on what the node actually serves.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   disables the timers and removes the textfiles.
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-backfill-pull.service`, `/etc/systemd/system/pft-backfill-pull.timer`, `/etc/systemd/system/pft-backfill-repair.service`, `/etc/systemd/system/pft-backfill-repair.timer`, `/etc/systemd/system/pft-backfill.service`, `/etc/systemd/system/pft-backfill.timer`
+- **Kept (settings):** `/etc/pft-backfill.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-backfill`, `/usr/local/lib/pft-backfill/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-backfill.env /usr/local/bin/pft-backfill /usr/local/lib/pft-backfill/ /etc/systemd/system/pft-backfill-pull.service /etc/systemd/system/pft-backfill-pull.timer /etc/systemd/system/pft-backfill-repair.service /etc/systemd/system/pft-backfill-repair.timer /etc/systemd/system/pft-backfill.service /etc/systemd/system/pft-backfill.timer
+sudo systemctl daemon-reload
+```

@@ -188,3 +188,23 @@ The drill scripts already redact topics, addresses and node keys with `../peerex
 | `12-v1.1-install-sources-digest.log` | v1.1.0 at `e8c28a0` on both hosts: sources seeded before the first collect (sentry 1, validator 2; 0 unknown on both), second run `changed=false`, digest units + timer, Alertmanager reload (digest receiver) then Prometheus SIGHUP (`PFTAuthUnknownSourceLogin` loaded, `PFTAuthFailedBurst` labels `notify=digest`), amtool routes (burst -> `digest`, unknown source -> `bridge`), fleet skew all CURRENT; live dry-run classifier on the sentry (real sources: 96 known / 0 unknown; a TEST-NET-only sources file: 81 / 15, real state untouched); digest through the sandboxed unit to a throwaway topic (1 message, priority 2 = low, second start "already sent"), drop-in removed. The operator-path check at the end shows one `PFTSchedEntryUnexpected` FIRING/RESOLVED pair (06:07:40-06:10:10Z): the new digest timer was accepted into schedaudit but its textfile was not re-collected until 06:10Z |
 | `13-tests-mutants.log` | suite 76/76 (new: 5b sources, 9 digest with a stub curl), promtool SUCCESS, mutants 36/36 caught (new S11-S16, P11-P13, R06-R07) |
 | `14-source-alert-removed.log` | 2026-11-09: `PFTAuthUnknownSourceLogin` removed (operator decision). promtool check (3 rules) + test SUCCESS, suite 76/76, mutants 35/35 caught (R06 dropped with the rule), Prometheus SIGHUP reload OK with 3 authwatch rules healthy, amtool: unknown-key logins on both hosts still route to `bridge`, burst still to `digest` |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   disable the timer, remove the textfile (keeps state/allowlist)
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-authwatch-digest.service`, `/etc/systemd/system/pft-authwatch-digest.timer`, `/etc/systemd/system/pft-authwatch-pull.service`, `/etc/systemd/system/pft-authwatch-pull.timer`, `/etc/systemd/system/pft-authwatch.service`, `/etc/systemd/system/pft-authwatch.timer`
+- **Kept (settings):** `/etc/pft-authwatch/`, `/etc/pft-authwatch.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-authwatch/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-authwatch`, `/usr/local/lib/pft-authwatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-authwatch/ /etc/pft-authwatch.env /var/lib/pft-authwatch/ /usr/local/bin/pft-authwatch /usr/local/lib/pft-authwatch/ /etc/systemd/system/pft-authwatch-digest.service /etc/systemd/system/pft-authwatch-digest.timer /etc/systemd/system/pft-authwatch-pull.service /etc/systemd/system/pft-authwatch-pull.timer /etc/systemd/system/pft-authwatch.service /etc/systemd/system/pft-authwatch.timer
+sudo systemctl daemon-reload
+```

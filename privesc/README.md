@@ -223,3 +223,23 @@ apply. The alert rules were not drilled live: they are covered by `promtool test
 rollout and both drills an Alertmanager silence covered `PFTPrivesc*`, `PFTRuleDead`, `PFTTextfileStale`,
 `PFTRulecheck*` and `PFTFleet*` (expired in log 10).
 
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   refuses while apply changes are recorded (run undo first);
+    disables the timer and removes the textfile.
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-privesc-pull.service`, `/etc/systemd/system/pft-privesc-pull.timer`, `/etc/systemd/system/pft-privesc.service`, `/etc/systemd/system/pft-privesc.timer`
+- **Kept (settings):** `/etc/pft-privesc.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-privesc/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-privesc`, `/usr/local/lib/pft-privesc/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-privesc.env /var/lib/pft-privesc/ /usr/local/bin/pft-privesc /usr/local/lib/pft-privesc/ /etc/systemd/system/pft-privesc-pull.service /etc/systemd/system/pft-privesc-pull.timer /etc/systemd/system/pft-privesc.service /etc/systemd/system/pft-privesc.timer
+sudo systemctl daemon-reload
+```

@@ -217,3 +217,23 @@ of 30 points spread over the whole day.
 
 `logs/` holds the raw runs, redacted (home directory -> `~`, user -> `<user>`, IPs -> `<redacted-ip>`, throwaway
 ntfy topic -> `<throwaway-topic>`).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME]   disables the timer, removes the .prom file (keeps history)
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-feewatch-pull@.service`, `/etc/systemd/system/pft-feewatch-pull@.timer`, `/etc/systemd/system/pft-feewatch@.service`, `/etc/systemd/system/pft-feewatch@.timer`
+- **Kept (state):** `/var/lib/pft-feewatch/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-feewatch`, `/usr/local/lib/pft-feewatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /var/lib/pft-feewatch/ /usr/local/bin/pft-feewatch /usr/local/lib/pft-feewatch/ /etc/systemd/system/pft-feewatch-pull@.service /etc/systemd/system/pft-feewatch-pull@.timer /etc/systemd/system/pft-feewatch@.service /etc/systemd/system/pft-feewatch@.timer
+sudo systemctl daemon-reload
+```

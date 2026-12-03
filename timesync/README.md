@@ -194,3 +194,17 @@ Run 1 (discovery) is not published: its `timedatectl` output names the host's ti
 | 22, 23 | offline final (pull tests/mutants, rules, promtool, run-stack check) and shellcheck |
 | 24 | pft-timesync-pull live on the validator + integrity accept |
 | 27 | final state: integrity PASS, audit OK, postfiatd health and StartedAt, both hosts |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall  disables the timer, removes units + textfile (refuses while the chrony drop-in exists:
+    run `sudo pft-timesync rollback --yes` first)
+sudo ./install.sh --pull --uninstall   (on the host that pulls the peer's file: removes the pull script, its units and the pulled file)
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-timesync-pull.service`, `/etc/systemd/system/pft-timesync-pull.timer`, `/etc/systemd/system/pft-timesync.service`, `/etc/systemd/system/pft-timesync.timer`, `/usr/local/sbin/pft-timesync`, `/usr/local/sbin/pft-timesync-pull`
+
+Nothing the installer writes is left behind.

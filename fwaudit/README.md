@@ -254,3 +254,23 @@ leaves no process (timeout), and after the run no process names the scratch dir 
 | 14 recorded (116 tests) | **83 caught, 0 survived, 0 not applied, 0 broken of 83**; controls: baseline 116 passed + promtool SUCCESS, timeout HANG after 60 s with 0 processes left, orphan check 0 | [`logs/14-mutants.log`](logs/14-mutants.log) |
 | 15 dev pass, new guards | after the node-source fix (8 new tests, 124 total): the 9 new/changed mutants (S21, S32-S39: container by role, missing-container refusal, every dry-run guard line) **9 caught of 9** | [`logs/15-mutants-dev-new-guards.log`](logs/15-mutants-dev-new-guards.log) |
 | 18 recorded (124 tests) | **91 caught, 0 survived, 0 not applied, 0 broken of 91** at 88e9a91cc5b54e9c41d6bc04481529b935e553ad (later commits change only `drill/` and docs); controls: baseline 124 passed + promtool SUCCESS, timeout HANG after 60 s with 0 processes left, orphan check 0. Ran as a detached unit; the log is its journal (`journalctl -u fwmut-17 -o cat SYSLOG_IDENTIFIER=bash`), unedited | [`logs/18-mutants.log`](logs/18-mutants.log) |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall   refuses while an apply is pending its dead-man; disables the timers, removes this
+    host's textfile(s) and the pft_fwaudit lines in /etc/pft-rulecheck.conf (keeps the script, policies, env).
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-fwaudit-pull.service`, `/etc/systemd/system/pft-fwaudit-pull.timer`, `/etc/systemd/system/pft-fwaudit.service`, `/etc/systemd/system/pft-fwaudit.timer`
+- **Kept (settings):** `/etc/pft-fwaudit.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-fwaudit`, `/usr/local/lib/pft-fwaudit/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-fwaudit.env /usr/local/bin/pft-fwaudit /usr/local/lib/pft-fwaudit/ /etc/systemd/system/pft-fwaudit-pull.service /etc/systemd/system/pft-fwaudit-pull.timer /etc/systemd/system/pft-fwaudit.service /etc/systemd/system/pft-fwaudit.timer
+sudo systemctl daemon-reload
+```

@@ -292,3 +292,25 @@ public ledger data: validator keys, ledger hashes and indexes, and receive times
   (`unknown`) and matched `DIVERGED=0` as DIVERGED; found -> fixed in 20253df, so this run's "before" already shows
   the windowed rules.
 - `logs/25-fresh-clone.log`: anonymous public clone at the pin, `drill/skew-run.sh offline`.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME]   stops the collector + timer, removes the .prom (keeps data)
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+the timer only.   sudo ./install.sh --digest --uninstall   disables the timer (keeps the stamp)
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-valwatch-digest.service`, `/etc/systemd/system/pft-valwatch-digest.timer`, `/etc/systemd/system/pft-valwatch-pull@.service`, `/etc/systemd/system/pft-valwatch-pull@.timer`, `/etc/systemd/system/pft-valwatch-textfile@.service`, `/etc/systemd/system/pft-valwatch-textfile@.timer`, `/etc/systemd/system/pft-valwatch@.service`
+- **Kept (settings):** `/etc/pft-valwatch.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-valwatch/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-valwatch`, `/usr/local/lib/pft-valwatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-valwatch.env /var/lib/pft-valwatch/ /usr/local/bin/pft-valwatch /usr/local/lib/pft-valwatch/ /etc/systemd/system/pft-valwatch-digest.service /etc/systemd/system/pft-valwatch-digest.timer /etc/systemd/system/pft-valwatch-pull@.service /etc/systemd/system/pft-valwatch-pull@.timer /etc/systemd/system/pft-valwatch-textfile@.service /etc/systemd/system/pft-valwatch-textfile@.timer /etc/systemd/system/pft-valwatch@.service
+sudo systemctl daemon-reload
+```

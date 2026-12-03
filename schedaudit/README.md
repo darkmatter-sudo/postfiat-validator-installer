@@ -201,3 +201,23 @@ Limits of the drill: it proves detection of a new + group/other-writable root cr
 fix and alert delivery end to end. It does not run a job (by design), and the other finding classes
 (`chain_owner`, `writable_dir`, `pkg_modified`, `nonsystem_user`, `timer_target`) are covered by the offline
 fixtures and mutants (logs 01/04), not by a live tamper.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   disable the timer, remove the textfile (keeps state + conf)
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-schedaudit-pull.service`, `/etc/systemd/system/pft-schedaudit-pull.timer`, `/etc/systemd/system/pft-schedaudit.service`, `/etc/systemd/system/pft-schedaudit.timer`
+- **Kept (settings):** `/etc/pft-schedaudit.allow`, `/etc/pft-schedaudit.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-schedaudit/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-schedaudit`, `/usr/local/lib/pft-schedaudit/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-schedaudit.allow /etc/pft-schedaudit.env /var/lib/pft-schedaudit/ /usr/local/bin/pft-schedaudit /usr/local/lib/pft-schedaudit/ /etc/systemd/system/pft-schedaudit-pull.service /etc/systemd/system/pft-schedaudit-pull.timer /etc/systemd/system/pft-schedaudit.service /etc/systemd/system/pft-schedaudit.timer
+sudo systemctl daemon-reload
+```

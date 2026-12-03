@@ -216,3 +216,12 @@ silences after this step, not before.
   whether the network accepts its validations.
 - **The maintenance flag is trusted.** Any root user can open a window and exclude time. Windows are capped at 4 h
   (pft-maint `MAX_TTL_SEC`), every window is in `history.jsonl`, and the report lists every excluded window.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+There is no uninstall mode, and nothing of this add-on's own is installed on the host:
+
+- `/opt/pft-exporter/pft_exporter.py` is refreshed from `../exporter` - that component's file, so leave it in place (`pft_maint_active` simply stays exported).
+- The `pft-slo-*` rule groups are not copied anywhere: `../alerts/run-stack.sh` mounts this folder read-only at `/etc/pft-slo` (`SLO_DIR`, default `../slo`). To drop them, re-create the stack with `SLO_DIR= bash alerts/run-stack.sh up` (empty = none).

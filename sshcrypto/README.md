@@ -267,3 +267,25 @@ stopped part-way when the code under them changed (`logs/superseded-*`, lesson: 
 
 Redaction: home directory -> `~`, the agent account -> `<user>`, the sentry's address -> `<redacted-ip>`, host names
 -> `<host>`; the alert drill filters topics/addresses with `../peerexpose/drill/redact.py`.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   refuses while a policy is applied or a revert is armed;
+    disables the timer, removes the textfile, the confirm key and its authorized_keys line.
+```
+
+- **Removed by the uninstall:** `/var/lib/pft-sshcrypto/confirm_ed25519`, `/var/lib/pft-sshcrypto/confirm_ed25519.pub`, `/var/lib/pft-sshcrypto/known_hosts`
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-sshcrypto-pull.service`, `/etc/systemd/system/pft-sshcrypto-pull.timer`, `/etc/systemd/system/pft-sshcrypto.service`, `/etc/systemd/system/pft-sshcrypto.timer`
+- **Kept (settings):** `/etc/pft-sshcrypto.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-sshcrypto/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-sshcrypto`, `/usr/local/lib/pft-sshcrypto/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-sshcrypto.env /var/lib/pft-sshcrypto/ /usr/local/bin/pft-sshcrypto /usr/local/lib/pft-sshcrypto/ /etc/systemd/system/pft-sshcrypto-pull.service /etc/systemd/system/pft-sshcrypto-pull.timer /etc/systemd/system/pft-sshcrypto.service /etc/systemd/system/pft-sshcrypto.timer
+sudo systemctl daemon-reload
+```

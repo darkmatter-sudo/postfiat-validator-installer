@@ -179,3 +179,23 @@ Result of run 20261029T201817Z (log 12): PASS, 0 checks failed.
   messages; all five env files restored byte-identical and the bridge mounts the operator env again; pft-integrity
   PASS on both hosts (no rebaseline needed: no file changed). The unrelated-alert silence was kept until container
   start + 25 min (PFTContainerRestarted's tail) and then expired by itself.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME]   disables the timer, removes the .prom file (keeps history)
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-statewatch-pull@.service`, `/etc/systemd/system/pft-statewatch-pull@.timer`, `/etc/systemd/system/pft-statewatch@.service`, `/etc/systemd/system/pft-statewatch@.timer`
+- **Kept (state):** `/var/lib/pft-statewatch/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-statewatch`, `/usr/local/lib/pft-statewatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /var/lib/pft-statewatch/ /usr/local/bin/pft-statewatch /usr/local/lib/pft-statewatch/ /etc/systemd/system/pft-statewatch-pull@.service /etc/systemd/system/pft-statewatch-pull@.timer /etc/systemd/system/pft-statewatch@.service /etc/systemd/system/pft-statewatch@.timer
+sudo systemctl daemon-reload
+```

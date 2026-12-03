@@ -133,3 +133,22 @@ nodes full, and 0 messages on every operator topic (pft-maint's `[MAINT]` messag
 | [02](logs/02-live-run-01-fleet-refused.log) | live run 01: pft-fleet refused a commit not yet in `main`; nothing was written on either host |
 | [03](logs/03-live-run-02.log) | live run 02: found -> fixed -> verified, rollback + inject drills, baselines, operator topics 0 |
 | [04](logs/04-fresh-clone.log) | anonymous public clone: script sha256 = installed on both hosts, shellcheck, ruff, suite (umask 022 + 002), mutants |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall  refuses while an apply is in place (rollback first); removes the allowlist entry
+    and the self-test key (keeps the script: pft-fleet owns it).
+```
+
+- **Removed by the uninstall:** `/var/lib/pft-acctpolicy/selftest_ed25519`, `/var/lib/pft-acctpolicy/selftest_ed25519.pub`
+- **Kept (state):** `/var/lib/pft-acctpolicy/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-acctpolicy` - `../fleet` keeps it in sync on both hosts (`fleet/manifest.tsv` line 242), so the uninstall leaves it; remove that manifest line before deleting it
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /var/lib/pft-acctpolicy/
+```

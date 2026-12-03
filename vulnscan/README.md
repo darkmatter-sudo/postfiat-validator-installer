@@ -202,3 +202,25 @@ Both kernels are the newest installed (no reboot owed).
 | `11-tests-final.log` | final tests at the final code: sha256 of every file, installed copies identical, 119/119, promtool |
 | `17-tests-cachebust.log` | 1.2.0 (stale 200 + cache-busting query): shellcheck, 141/141, fail-before control: the same tests against 1.1.0 fail 9 |
 | `18-fleet-sync-1.2.0.log` | pft-fleet sync of 1.2.0 on both hosts (throwaway [MAINT] topic), integrity PASS, live scans afterwards |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   disables the timer and removes that host's textfile (keeps
+    the feed cache, the script and OpenSCAP).
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-vulnscan-pull.service`, `/etc/systemd/system/pft-vulnscan-pull.timer`, `/etc/systemd/system/pft-vulnscan.service`, `/etc/systemd/system/pft-vulnscan.timer`
+- **Kept (settings):** `/etc/pft-vulnscan.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-vulnscan`, `/usr/local/lib/pft-vulnscan/` - the uninstall only stops the add-on; a reinstall overwrites them
+- **Kept (units):** `/etc/systemd/system/pft-vulnscan-heal.service` - unit files the uninstall does not remove
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo systemctl disable --now pft-vulnscan-heal.service 2>/dev/null || true
+sudo rm -rf /etc/pft-vulnscan.env /usr/local/bin/pft-vulnscan /usr/local/lib/pft-vulnscan/ /etc/systemd/system/pft-vulnscan-heal.service /etc/systemd/system/pft-vulnscan-pull.service /etc/systemd/system/pft-vulnscan-pull.timer /etc/systemd/system/pft-vulnscan.service /etc/systemd/system/pft-vulnscan.timer
+sudo systemctl daemon-reload
+```

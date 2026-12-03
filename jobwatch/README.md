@@ -182,3 +182,23 @@ Drill run 16 timeline (UTC, Prometheus `ALERTS` firing / throwaway-topic message
 Topic times are sentry / validator. The drill's poll interval is coarser than Alertmanager's, so a topic message can
 be a few seconds earlier than the poll that saw the alert in Prometheus. PFTJobwatchStale is covered by promtool tests
 (`../alerts/jobwatch.tests.yml`) and the mutants, not by the live drill (it would mean stopping the collector).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   disable the timer, remove the textfile (keeps state + conf)
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-jobwatch-pull.service`, `/etc/systemd/system/pft-jobwatch-pull.timer`, `/etc/systemd/system/pft-jobwatch.service`, `/etc/systemd/system/pft-jobwatch.timer`
+- **Kept (settings):** `/etc/pft-jobwatch.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-jobwatch/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-jobwatch`, `/usr/local/lib/pft-jobwatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-jobwatch.env /var/lib/pft-jobwatch/ /usr/local/bin/pft-jobwatch /usr/local/lib/pft-jobwatch/ /etc/systemd/system/pft-jobwatch-pull.service /etc/systemd/system/pft-jobwatch-pull.timer /etc/systemd/system/pft-jobwatch.service /etc/systemd/system/pft-jobwatch.timer
+sudo systemctl daemon-reload
+```

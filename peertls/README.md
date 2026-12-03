@@ -201,3 +201,23 @@ failed open (log 07 step 6, jq rebinding `.`; drained by `logs/09-drain-after.lo
 preflight's Alertmanager check (11a, single node reports cluster `disabled`, now `.uptime`); 9 mutants survived the
 first mutation run (`logs/10-mutants-dev.log`, tests added in ff53dcc, re-run `logs/12m-mutants.log` 56/56); a test pinned
 to a fixed clock failed once wall time passed it (`logs/15-testclock-fix.log`: fail-before, then 75 passed).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall   disables the timers, removes this host's textfile(s) and the pft_peertls lines in
+    /etc/pft-rulecheck.conf (keeps the scripts, policies, env, targets and state).
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-peertls-pull.service`, `/etc/systemd/system/pft-peertls-pull.timer`, `/etc/systemd/system/pft-peertls.service`, `/etc/systemd/system/pft-peertls.timer`
+- **Kept (settings):** `/etc/pft-peertls.env`, `/etc/pft-peertls.targets` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-peertls`, `/usr/local/bin/pft-peertls-fix`, `/usr/local/lib/pft-peertls/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-peertls.env /etc/pft-peertls.targets /usr/local/bin/pft-peertls /usr/local/bin/pft-peertls-fix /usr/local/lib/pft-peertls/ /etc/systemd/system/pft-peertls-pull.service /etc/systemd/system/pft-peertls-pull.timer /etc/systemd/system/pft-peertls.service /etc/systemd/system/pft-peertls.timer
+sudo systemctl daemon-reload
+```

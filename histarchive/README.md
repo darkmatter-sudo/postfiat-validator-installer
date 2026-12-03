@@ -289,3 +289,25 @@ First checks run on the validator (the archive host):
 | `PFTHistarchiveIntegrity` | last full verify failed, no verify for 26 h, or a new gap within the last hour | 0m | `sudo pft-histarchive verify` (the FAIL line), `sudo pft-histarchive gaps` (a new OPEN gap); no verify: `sudo journalctl -u pft-histarchive-periodic.service -n 50` |
 | `PFTHistarchiveGapFillable` | an open gap has both anchors archived and `FILL_RPC` still holds it: run `fill-gap` (resolves once filled, or once the source pruned it) | 15m | `sudo pft-histarchive gaps` (the FILLABLE gap's FROM-TO), then `fill-gap` as in [Gap repair](#gap-repair) |
 | `PFTHistarchiveReplica` | the sentry's replica differs from the local copy (missing/extra/altered file, stale index, its own check failed, unreachable) or was not compared for 26 h | 30m | `sudo pft-histarchive verify-replica` (which file differs, or why the peer is unreachable), `sudo journalctl -u pft-histarchive-periodic.service -n 50` |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall   stop the follower and the timer, remove the textfiles (keeps data, conf, units)
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-histarchive-periodic.service`, `/etc/systemd/system/pft-histarchive-periodic.timer`, `/etc/systemd/system/pft-histarchive.service`
+- **Kept (settings):** `/etc/pft-histarchive.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-histarchive/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-histarchive`, `/usr/local/lib/pft-histarchive/` - the uninstall only stops the add-on; a reinstall overwrites them
+- **Kept (users):** `pft-histarchive` - system user
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-histarchive.env /var/lib/pft-histarchive/ /usr/local/bin/pft-histarchive /usr/local/lib/pft-histarchive/ /etc/systemd/system/pft-histarchive-periodic.service /etc/systemd/system/pft-histarchive-periodic.timer /etc/systemd/system/pft-histarchive.service
+sudo systemctl daemon-reload
+sudo userdel pft-histarchive
+```

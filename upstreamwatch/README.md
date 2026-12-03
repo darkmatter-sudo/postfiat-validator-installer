@@ -247,3 +247,22 @@ All runs are recorded with `tee` on the validator; logs are redacted (home path,
 | (inline) | `reports/<host>/report.*` re-rendered with the new renderer (LAG column, `local_lagging` one-hot rows) from the unchanged committed `obs.json`. Same states as before, so `drill/fresh-clone.sh` compares byte for byte again | `logs/18-reports-rerender.log` |
 | (timer, no drill) | validator: the first `pft-upstreamwatch.timer` run of the new code met the live 2026-11-27 usn-host lag (23.9 h) and healed it once on its own: heal.jsonl start + healed, attempts 1, vulnscan feed timestamp = upstream, back to `ok`/lag 0 | `logs/19-validator-natural-heal.log` |
 | `drill/fresh-clone-heal.sh SHA` | anonymous public clone at SHA: 5 key files sha256 = installed on both hosts, shellcheck, ruff, full pytest, `../vulnscan` run-tests.sh, generated promtool tests unchanged, `promtool check` + `test`, README state table/settings lines. 20 passed every check but did not print the 5 key-file hashes (they went only into the compare files); the script now prints them and 21 is the run to read | `logs/20-fresh-clone-heal.log`, `logs/21-fresh-clone-heal.log` |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh [--pull|--digest] --uninstall   disables that timer (and removes that host's textfile).
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-upstreamwatch-digest.service`, `/etc/systemd/system/pft-upstreamwatch-digest.timer`, `/etc/systemd/system/pft-upstreamwatch-pull.service`, `/etc/systemd/system/pft-upstreamwatch-pull.timer`, `/etc/systemd/system/pft-upstreamwatch.service`, `/etc/systemd/system/pft-upstreamwatch.timer`
+- **Kept (settings):** `/etc/pft-upstreamwatch.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-upstreamwatch`, `/usr/local/lib/pft-upstreamwatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-upstreamwatch.env /usr/local/bin/pft-upstreamwatch /usr/local/lib/pft-upstreamwatch/ /etc/systemd/system/pft-upstreamwatch-digest.service /etc/systemd/system/pft-upstreamwatch-digest.timer /etc/systemd/system/pft-upstreamwatch-pull.service /etc/systemd/system/pft-upstreamwatch-pull.timer /etc/systemd/system/pft-upstreamwatch.service /etc/systemd/system/pft-upstreamwatch.timer
+sudo systemctl daemon-reload
+```

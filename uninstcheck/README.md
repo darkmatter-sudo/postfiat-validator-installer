@@ -52,4 +52,23 @@ never by an exception list; `reasons.tsv` is only for genuinely dynamic paths.
 
 ## Code-level follow-ups (not fixed here)
 
-Filled in from the final run; see below.
+This task changed documentation only. The final run (`logs/uninstcheck/02-final.tsv`) shows these leftovers in the
+installer code; each needs its own change and test:
+
+1. **vulnscan: the heal unit survives the uninstall and can still run.** `vulnscan/install.sh` installs
+   `pft-vulnscan-heal.service` (no timer; `../upstreamwatch` starts it, `HEAL_UNIT` in `pft-upstreamwatch.sh`), but
+   `--uninstall` only disables `pft-vulnscan.timer`. Script and unit stay, so after a vulnscan uninstall a running
+   upstreamwatch can still start a scan. Fix: remove or mask the heal unit in the uninstall, or have upstreamwatch
+   skip the heal when `pft-vulnscan.timer` is not enabled.
+2. **System users are never removed.** `budget` (`pft-budget`) and `histarchive` (`pft-histarchive`) create a system
+   user with `useradd`; neither uninstall (nor any purge) runs `userdel`. Only `alertpath` and `watchdog` do.
+3. **No purge path in most add-ons.** 34 of the 43 add-ons with an uninstall mode keep their code (`/usr/local/bin`,
+   `/usr/local/lib/pft-*`) and 32 keep their unit files; only `alertpath`, `maint`, `roundwatch` and `watchdog` have
+   `--purge`. The README "Full removal by hand" blocks are the stand-in; an opt-in `--purge` in each installer
+   (code, units, conf, state, user) would make decommissioning one command.
+4. **patch has no uninstall mode** although its installer enables `pft-patch-resume.service`. An `--uninstall` that
+   refuses while `/var/lib/pft-patch/run/resume.json` exists and then disables and removes the unit and binary would
+   match the other add-ons.
+5. **Pull roles are separate uninstalls.** In add-ons with a `--pull` role, `--uninstall` and `--pull --uninstall`
+   each disable only their own timer; a host that ran both installs needs both uninstalls. Documented in each README's
+   usage block; a combined `--uninstall --all` would avoid a forgotten pull timer.

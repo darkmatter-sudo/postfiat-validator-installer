@@ -156,3 +156,20 @@ Log 14 is the same offline run as 15, but its syntax-check step was labelled `py
   `INC_WINDOW_SEC` (180 s) after the last increase, so recovery to OK takes up to ~4.5 min after the fault is fixed.
   The first live drill found that the original rule (increase over the whole 10-min history) held a recovered
   pipeline in DEGRADED for 10 min; see Results.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+Remove:  sudo ./install.sh uninstall validator|sentry [--purge]   (--purge also deletes keys and state)
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-alertpath-check.service`, `/etc/systemd/system/pft-alertpath-check.timer`, `/etc/systemd/system/pft-alertpath-push.service`, `/etc/systemd/system/pft-alertpath-push.timer`, `/etc/systemd/system/pft-alertpath-sink.service`, `/usr/local/bin/pft-alertpath`, `/usr/local/lib/pft-alertpath/`, `/var/lib/pft-alertpath-spool/`, user `pftap`
+- **Kept (settings):** `/etc/pft-alertpath/` - settings/secrets, so a reinstall keeps its configuration; `--purge` removes them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-alertpath/
+```

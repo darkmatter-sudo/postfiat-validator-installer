@@ -165,3 +165,25 @@ mutant: 91 in `tests/mutate.py`, each must make the suite or promtool fail ([43]
   harness's own orphan check (see Results). That check was fixed afterwards in `tests/mutate.py` only (the mutated
   files did not change) and the fix was proven with recorded controls ([44](logs/44-orphan-controls.log)). The
   91-mutant run was not repeated on the fixed harness: it takes about 70 min.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall      refuses while an apply is in place (rollback first); disables the timers,
+    removes the drop-in, this host's textfile(s) and the pft_aptrust lines in /etc/pft-rulecheck.conf.
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-aptrust.service.d/pull.conf`
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-aptrust-pull.service`, `/etc/systemd/system/pft-aptrust-pull.timer`, `/etc/systemd/system/pft-aptrust.service`, `/etc/systemd/system/pft-aptrust.timer`
+- **Kept (settings):** `/etc/pft-aptrust.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-aptrust` - the uninstall only stops the add-on; a reinstall overwrites them
+- **Not this add-on's files (left in place on purpose):** `/usr/local/lib/pft-aptrust`, `/usr/local/lib/pft-aptrust/manifest.tsv` - the installer refreshes these copies from `../fleet`; they belong to that component, so the uninstall and the removal below leave them alone.
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-aptrust.env /usr/local/bin/pft-aptrust /etc/systemd/system/pft-aptrust-pull.service /etc/systemd/system/pft-aptrust-pull.timer /etc/systemd/system/pft-aptrust.service /etc/systemd/system/pft-aptrust.timer
+sudo systemctl daemon-reload
+```

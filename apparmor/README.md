@@ -408,3 +408,23 @@ Recorded results on the final code (script sha256 in each log header = the live 
 |---|---|
 | `logs/18-suite-mutants.log` (git archive of `3dbd447`; `pft-apparmor.sh` / `install.sh` unchanged since) | suite `RESULT: 259 passed, 0 failed` (l.271), incl. `apparmor_parser -Q -K` of generated profiles + broken-profile control (l.130-132); mutant control PASS (l.274); `RESULT: 86 caught, 0 survived, 0 not applied of 86 (+ 2 documented equivalent: M32, M69)` (l.361) |
 | `logs/19-lint-final.log` | `shellcheck -x` on every apparmor shell file exit 0; promtool `check rules` + `test rules` SUCCESS; `apparmor_parser -Q -K` of P2 exit 0; P2 sha256 `f3a023fc14cd46ae856dc3e118cdca7b233e2896be123f8ec9b3973180830e34` equal in the repo and in `/etc/apparmor.d` on both hosts |
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   refuses while an apply is in place (run
+    `pft-apparmor rollback --yes` first); disables the timer and removes the textfile.
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-apparmor-pull.service`, `/etc/systemd/system/pft-apparmor-pull.timer`, `/etc/systemd/system/pft-apparmor.service`, `/etc/systemd/system/pft-apparmor.timer`
+- **Kept (settings):** `/etc/pft-apparmor.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (code):** `/usr/local/bin/pft-apparmor` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-apparmor.env /usr/local/bin/pft-apparmor /etc/systemd/system/pft-apparmor-pull.service /etc/systemd/system/pft-apparmor-pull.timer /etc/systemd/system/pft-apparmor.service /etc/systemd/system/pft-apparmor.timer
+sudo systemctl daemon-reload
+```

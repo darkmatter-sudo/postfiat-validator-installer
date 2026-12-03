@@ -148,3 +148,23 @@ loss, clocksource or audit problem. Each group of unmatched records, and what wa
   change, commits are made with `TZ=UTC`. `pft-fleet` printed that offset in its sync line (`%cI`), so it is
   replaced by `<commit date redacted: local offset>` in the published logs 08 and 09 (3 lines). No other edits
   were made to any published log.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall | --pull --uninstall   disable the timer, remove the textfile (keeps state + conf)
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-kernwatch-pull.service`, `/etc/systemd/system/pft-kernwatch-pull.timer`, `/etc/systemd/system/pft-kernwatch.service`, `/etc/systemd/system/pft-kernwatch.timer`
+- **Kept (settings):** `/etc/pft-kernwatch.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-kernwatch/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/bin/pft-kernwatch`, `/usr/local/lib/pft-kernwatch/` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-kernwatch.env /var/lib/pft-kernwatch/ /usr/local/bin/pft-kernwatch /usr/local/lib/pft-kernwatch/ /etc/systemd/system/pft-kernwatch-pull.service /etc/systemd/system/pft-kernwatch-pull.timer /etc/systemd/system/pft-kernwatch.service /etc/systemd/system/pft-kernwatch.timer
+sudo systemctl daemon-reload
+```

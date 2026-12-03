@@ -139,3 +139,23 @@ cd ../alerts && docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool prom
 Mutants (`tests/mutate.py`): interval math (M01-M03), histogram buckets (M04-M07), stall detection (M08-M11),
 counter monotonicity / restart safety (M12-M16), gaps and duplicates (M17-M19), maintenance flag and quantile
 (M20-M22), endpoint policy (M23-M25), install.sh idempotency (M26-M30).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall [--container NAME] [--purge]   stops + disables the collector and removes its
+    textfile; --purge also removes its saved state. Shared files are removed once no instance or pull remains.
+sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-roundwatch-pull@.service`, `/etc/systemd/system/pft-roundwatch-pull@.timer`, `/etc/systemd/system/pft-roundwatch@.service`, `/usr/local/bin/pft-roundwatch`, `/usr/local/lib/pft-roundwatch/`
+- **Kept (settings):** `/etc/pft-roundwatch.env` - settings/secrets, so a reinstall keeps its configuration
+- **Kept (state):** `/var/lib/pft-roundwatch/` - history and state, so a reinstall continues where it stopped
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-roundwatch.env /var/lib/pft-roundwatch/
+```

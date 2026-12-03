@@ -120,3 +120,20 @@ The heartbeat is one-way, so the validator doesn't learn that the watchdog is do
   RECOVERED were sent, and restores the previous ntfy target. It doesn't touch postfiatd.
 
 Raw logs: [`../logs/watchdog/`](../logs/watchdog/).
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+Remove:          sudo ./install.sh uninstall heartbeat|watchdog [--purge]   (--purge also deletes keys/state)
+```
+
+- **Removed by the uninstall:** `/etc/systemd/system/pft-heartbeat.service`, `/etc/systemd/system/pft-heartbeat.timer`, `/etc/systemd/system/pft-watchdog.service`, `/etc/systemd/system/pft-watchdog.timer`, `/usr/local/bin/pft-heartbeat`, `/usr/local/bin/pft-watchdog`, `/var/lib/pft-watchdog-spool/`, user `pftwd`
+- **Kept (settings):** `/etc/pft-watchdog/` - settings/secrets, so a reinstall keeps its configuration; `--purge` removes them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /etc/pft-watchdog/
+```

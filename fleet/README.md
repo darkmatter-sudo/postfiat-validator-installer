@@ -190,3 +190,22 @@ Logs are the raw output of the commands they print (`$ ...` lines, exit code aft
 the home directory as `~`, the operator account as `<user>`, ntfy topics as `<redacted>` (the drill's redact.py
 also covers host addresses and node keys); a grep for host names, public addresses, topics, `/home/` and the account
 name over the published logs finds nothing. The sentry is reached through the ssh alias `relay`.
+
+## Uninstall
+
+Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
+
+```
+sudo ./install.sh --uninstall   disables the timer and removes the textfile (keeps config, state and backups).
+```
+
+- **Disabled but kept (unit files):** `/etc/systemd/system/pft-fleet.service`, `/etc/systemd/system/pft-fleet.timer`
+- **Kept (state):** `/var/lib/pft-fleet/` - history and state, so a reinstall continues where it stopped
+- **Kept (code):** `/usr/local/lib/pft-fleet/`, `/usr/local/sbin/pft-fleet` - the uninstall only stops the add-on; a reinstall overwrites them
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+
+```bash
+sudo rm -rf /var/lib/pft-fleet/ /usr/local/lib/pft-fleet/ /usr/local/sbin/pft-fleet /etc/systemd/system/pft-fleet.service /etc/systemd/system/pft-fleet.timer
+sudo systemctl daemon-reload
+```
