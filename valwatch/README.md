@@ -168,18 +168,31 @@ re-runs `report` with `data/window.env` and `cmp`s the six outputs with `reports
 
 ## Runbook
 
-- **HostsDisagree / HostsDisagreeLate** (paged): this host's peering. `sudo pft-peers` / `pft-peerwatch status`;
-  the validator's validations reach the other node fine. Both sides held for 2m and then 15m, so a pull lag cannot
-  cause it; if `pft-valwatch-pull` itself is behind (sentry textfile older than 105 s for several minutes, e.g. a
-  sentry reboot), PFTValwatchStale is the alert to read first.
-- **ValidatorLow / Late** (not paged, visible in Alertmanager): on both hosts it is the validator itself (down,
-  forked, overloaded). Nothing to fix locally; watch the margin (QuorumMargin* pages if it gets thin).
-- **QuorumMarginLow / Critical**: count the silent validators in `sudo pft-valwatch report --container NAME`.
-  With 25 UNL and quorum 17, margin 1 means 7 are missing. Check `vlwatch` (a shrunk or stale list also lowers the
-  margin) and the Post Fiat status channels.
-- **Stale**: `systemctl status pft-valwatch@NAME`, `journalctl -u pft-valwatch@NAME --utc -n 20`,
-  `sudo pft-valwatch endpoint --container NAME` (container IP changed? cache file missing?).
-- **Reconnecting**: the node restarted or its public WebSocket is overloaded; `journalctl` shows the reason.
+- **PFTValwatchHostsDisagree / PFTValwatchHostsDisagreeLate** (paged): this host's peering; the validator's
+  validations reach the other node fine. Both sides held for 2m and then 15m, so a pull lag cannot cause it; if
+  `pft-valwatch-pull` itself is behind (sentry textfile older than 105 s for several minutes, e.g. a sentry reboot),
+  PFTValwatchStale is the alert to read first.
+  - PFTValwatchHostsDisagree: `sudo ./peers/pft-peers.py --container NAME` (from this checkout) on the node named in
+    the alert (is the validator reached through few or bad peers?), then `sudo pft-peerwatch status --container NAME`.
+  - PFTValwatchHostsDisagreeLate: `sudo pft-valwatch report --container NAME` on both hosts and compare that
+    validator's p95 delay; then `sudo pft-peerwatch status --container NAME` on the slow side (peer latency).
+- **PFTValwatchValidatorLow / PFTValwatchValidatorLate** (not paged, visible in Alertmanager): on both hosts it is
+  the validator itself (down, forked, overloaded). Nothing to fix locally; watch the margin (QuorumMargin* pages if
+  it gets thin).
+  - PFTValwatchValidatorLow: `sudo pft-valwatch report --container NAME` (participation per UNL validator).
+  - PFTValwatchValidatorLate: `sudo pft-valwatch report --container NAME --json` (p50/p95 delay per validator).
+- **PFTValwatchQuorumMarginLow / PFTValwatchQuorumMarginCritical**: count the silent validators in
+  `sudo pft-valwatch report --container NAME`. With 25 UNL and quorum 17, margin 1 means 7 are missing. Check
+  `vlwatch` (a shrunk or stale list also lowers the margin) and the Post Fiat status channels.
+  - PFTValwatchQuorumMarginLow: `sudo pft-valwatch report --container NAME` (margin min/p50, silent validators).
+  - PFTValwatchQuorumMarginCritical: `sudo pft-vlwatch --container NAME --no-state-update` (UNL list size, expiry,
+    quorum) right after the report above.
+- **PFTValwatchStale**: `systemctl status pft-valwatch@NAME`, `journalctl -u pft-valwatch@NAME --utc -n 20`,
+  `sudo pft-valwatch endpoint --container NAME` (container IP changed? cache file missing?). For the sentry's
+  series on the validator: `journalctl -u pft-valwatch-pull@postfiatd-sentry --utc -n 20`.
+- **PFTValwatchReconnecting**: the node restarted or its public WebSocket is overloaded; `journalctl` shows the
+  reason: `journalctl -u pft-valwatch@NAME --utc --since -30min`, and `docker logs --since 30m NAME` for a node
+  restart.
 
 ## Install
 

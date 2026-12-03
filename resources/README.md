@@ -45,20 +45,24 @@ and alerts on both hosts' metrics, with `container="postfiatd"` and `container="
 - **History.** With `HISTORY=` set (here `/var/lib/pft-resources/history-<container>.jsonl`), each successful run
   appends one JSON line for the 24h report. Failed runs append nothing.
 
-## Alerts (`../alerts/resources.rules.yml`)
+## Alerts
 
-| alert | expression (short) | for | severity |
-|---|---|---|---|
-| PFTResourcesCollectorFailing | `pft_resources_up == 0` | 5m | warning |
-| PFTResourcesStale | last collection older than 300 s | 2m | warning |
-| PFTMemoryNearLimit | memory.current / memory.max > 0.90 | 5m | critical |
-| PFTMemoryGrowthToLimit | `predict_linear(...[1h], 6h)` > memory.max and usage > 50% of max | 30m | warning |
-| PFTContainerOOMKill | `increase(oom_kill[10m]) > 0` or docker OOMKilled changed to 1 within 10 m | - | critical |
-| PFTFdNearLimit | open fds / soft nofile > 0.80 | 5m | warning |
-| PFTPidsNearLimit | pids.current / pids.max > 0.90 | 5m | warning |
-| PFTCPUThrottled | throttled / total periods > 0.25 over 10m | 15m | warning |
-| PFTMemoryPressure | memory PSI some avg60 > 10% | 10m | warning |
-| PFTIOPressure | io PSI some avg60 > 30% | 15m | warning |
+Rules: `../alerts/resources.rules.yml`. The first-check commands read the textfile on the validator (it holds both
+containers' files, the sentry's pulled) or run on the host of the container in the `container` label (replace
+`postfiatd` with `postfiatd-sentry` on a sentry).
+
+| alert | expression (short) | for | severity | first check |
+|---|---|---|---|---|
+| PFTResourcesCollectorFailing | `pft_resources_up == 0` | 5m | warning | `sudo pft-resources collect --container postfiatd --stdout` (prints the read error; writes no textfile) |
+| PFTResourcesStale | last collection older than 300 s | 2m | warning | `systemctl status pft-resources@postfiatd.timer`; for the sentry's copy on the validator `journalctl -u pft-resources-pull@postfiatd-sentry.service -n 20` |
+| PFTMemoryNearLimit | memory.current / memory.max > 0.90 | 5m | critical | `grep -hE '^pft_resources_memory_(current_bytes\|max_bytes\|stat_bytes)' /var/lib/pft-exporter/textfile/pft_resources_*.prom` (anon vs file: page cache is reclaimable, anon is not) |
+| PFTMemoryGrowthToLimit | `predict_linear(...[1h], 6h)` > memory.max and usage > 50% of max | 30m | warning | `pft-memtrend report` (24 h anon slope next to this 1 h fit: a fast leak shows in both) |
+| PFTContainerOOMKill | `increase(oom_kill[10m]) > 0` or docker OOMKilled changed to 1 within 10 m | - | critical | `sudo docker inspect postfiatd --format '{{.State.OOMKilled}} {{.RestartCount}} {{.State.StartedAt}}'`, then `journalctl -k --since -30min \| grep -i oom` |
+| PFTFdNearLimit | open fds / soft nofile > 0.80 | 5m | warning | `grep -hE '^pft_resources_fd_(open\|limit_soft)' /var/lib/pft-exporter/textfile/pft_resources_*.prom`, and `sudo docker inspect postfiatd --format '{{json .HostConfig.Ulimits}}'` (the nofile limit the container was started with) |
+| PFTPidsNearLimit | pids.current / pids.max > 0.90 | 5m | warning | `grep -hE '^pft_resources_pids_(current\|max)' /var/lib/pft-exporter/textfile/pft_resources_*.prom`, then `sudo docker top postfiatd` (extra processes besides postfiatd?) |
+| PFTCPUThrottled | throttled / total periods > 0.25 over 10m | 15m | warning | `sudo docker inspect postfiatd --format '{{.HostConfig.NanoCpus}} {{.HostConfig.CpuQuota}} {{.HostConfig.CpuPeriod}}'` (the quota in force) and `sudo docker stats --no-stream postfiatd` |
+| PFTMemoryPressure | memory PSI some avg60 > 10% | 10m | warning | `grep -hE '^pft_resources_pressure_avg(10\|60\|300)_ratio.*resource="memory"' /var/lib/pft-exporter/textfile/pft_resources_*.prom` and `free -m` (host swap / RAM) |
+| PFTIOPressure | io PSI some avg60 > 30% | 15m | warning | `grep -hE '^pft_resources_pressure_avg(10\|60\|300)_ratio.*resource="io"' /var/lib/pft-exporter/textfile/pft_resources_*.prom`, then `cat /proc/pressure/io` (container or whole host?) |
 
 In each `A and B` the measured ratio is on the left, because the alert's `$value` (shown in the ntfy message) comes
 from the left operand; the first draft had the guard on the left and showed fd use as "1.024e+05%" (log 10).

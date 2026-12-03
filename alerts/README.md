@@ -72,6 +72,8 @@ is stopped, crashed, or still starting. 1m rides out a single slow RPC call (5s 
 ### PFTNodeNotFull
 `server_state < full` (index 4) for 5m · **warning**. A restarted node needs about 1–3 minutes to go
 connected → syncing → tracking → full, so 5m avoids paging on every restart.
+**Check:** `curl -s 127.0.0.1:9877/metrics | grep -E '^pft_(server_state|peers|validated_ledger_age_seconds|uptime_seconds)'`
+(which state it is stuck in, with how many peers, and whether it just restarted).
 **Response:** check peers (`PFTNoPeers`/`PFTLowPeers`), `pft_validated_ledger_age_seconds`, disk I/O and clock
 (`timedatectl`). If it's stuck in `connected`, check that 2559/tcp is reachable and the `[ips]`/`[ips_fixed]` config.
 
@@ -79,6 +81,8 @@ connected → syncing → tracking → full, so 5m avoids paging on every restar
 A validator key is loaded (`pft_validator_configured == 1`) and the state is below `proposing` (6) for 10m ·
 **critical**. A validator that's configured but not proposing isn't contributing to consensus. The alert is
 silent on non-validator nodes.
+**Check:** `sudo docker exec postfiatd curl -s --max-time 10 http://localhost:5005/ -X POST -H 'Content-Type: application/json' -d '{"method":"server_info","params":[{}]}' | jq '.result.info | {server_state, pubkey_validator, peers}'`
+(`pubkey_validator` must not be `none`; `server_state` should go `full` → `proposing`).
 **Response:** confirm the `[validator_token]` is loaded (`server_info.pubkey_validator`), that the node is `full`,
 and that your validator key is on the published UNL / that you've followed the official guide's steps 5–8.
 
@@ -91,22 +95,30 @@ entries; on a validator behind sentries, check that the sentries are up (see `..
 `0 < pft_peers < 5` for 10m · **warning**. A few peers works, but one more disconnect isolates the node. 10m
 ignores normal peer churn. Validators behind 1–2 sentries are expected to sit below 5: raise the threshold or
 silence it for them.
+**Check:** `sudo ./peers/pft-peers.py --read-config` (peer count vs `[peers_max]`, inbound/outbound split, missing
+fixed peers; on a sentry host add `--container postfiatd-sentry`).
 **Response:** `../peers` diagnostics; check `peers_max` and that inbound 2559 isn't being rate-limited too hard.
 
 ### PFTValidatedLedgerOld
 `validated_ledger.age > 60s` for 2m · **warning**. Ledgers normally validate every 3–5s, so 60s is more than ten
 missed closes. If several nodes fire at once, suspect the network rather than your node.
+**Check:** `sudo docker exec postfiatd curl -s --max-time 10 http://localhost:5005/ -X POST -H 'Content-Type: application/json' -d '{"method":"server_info","params":[{}]}' | jq '.result.info | {server_state, validated_ledger, complete_ledgers}'`, then the same
+query against the public RPC: `curl -s --max-time 10 https://rpc.testnet.postfiat.org -X POST -H 'Content-Type: application/json' -d '{"method":"server_info","params":[{}]}' | jq '.result.info.validated_ledger.seq'`.
 **Response:** compare with a public node's `server_info`; if only yours is behind, see PFTNodeNotFull.
 
 ### PFTValidatedLedgerStalled
 `changes(pft_validated_ledger_seq[5m]) == 0` while the RPC answers, for 1m · **critical**. The validated sequence
 hasn't moved for 6+ minutes even though the node responds. That's a hard stall (local or network-wide).
+**Check:** `sudo docker exec postfiatd curl -s --max-time 10 http://localhost:5005/ -X POST -H 'Content-Type: application/json' -d '{"method":"server_info","params":[{}]}' | jq '.result.info | {amendment_blocked, last_close, validated_ledger, peers}'`, then
+`sudo ./amendments/pft-amendments.py --no-config` (exit 2 = amendment-blocked risk).
 **Response:** same as above; check `last_close.proposers` and the `../amendments` status (an amendment blocker
 stops validation).
 
 ### PFTCompleteLedgersGap
 `pft_complete_ledgers_ranges > 1` for 30m · **warning**. `complete_ledgers` like `100-200,250-300` means history
 is missing. Short gaps right after a restart are normal while the node backfills, which is why `for` is 30m.
+**Check:** `curl -s 127.0.0.1:9877/metrics | grep -E '^pft_complete_ledgers_(ranges|missing|lowest|highest)'` twice, a
+few minutes apart: `missing` should fall while the node backfills.
 **Response:** confirm it isn't shrinking on its own; check disk space and the `online_delete` setting. A
 history-serving node may need a resync of the missing range.
 
@@ -144,6 +156,8 @@ back the last change (`../upgrade`, `../backup` restore).
 ### PFTDiskSpaceCritical
 `avail/size < 5%` for 5m · **critical** (inhibits PFTDiskSpaceLow). The database fails writes when the disk is
 full, and the node falls out of sync.
+**Check:** `df -h / /var/lib/docker` and `sudo docker system df` (which filesystem is full, and how much is
+reclaimable images/build cache vs the node's volume).
 **Response:** free space immediately (image/log prune), then follow PFTDiskSpaceLow.
 
 ### PFTDiskWillFillIn24h

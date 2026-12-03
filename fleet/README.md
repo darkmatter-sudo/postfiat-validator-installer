@@ -102,11 +102,11 @@ gate fail on that host; `PFT_FLEET_ROOT_<label>` puts a host's files under a pre
 
 `../alerts/fleet.rules.yml`:
 
-| Alert | Fires when |
-|---|---|
-| `PFTFleetDriftStale` | an add-on has not been CURRENT on a host (or has been DIVERGED) for more than 24h (+10m). Drift for a few hours during a sentry-first rollout is normal; a day means nobody finished it |
-| `PFTFleetCheckStale` | no skew run for 3h (the timer is hourly) |
-| `PFTFleetHostUnreadable` | a host's inventory failed for 2h |
+| Alert | Fires when | first check (on the validator) |
+|---|---|---|
+| `PFTFleetDriftStale` | an add-on has not been CURRENT on a host (or has been DIVERGED) for more than 24h (+10m). Drift for a few hours during a sentry-first rollout is normal; a day means nobody finished it | `sudo pft-fleet skew` (state and file of the alert's `addon` per host); finish the rollout with `sudo pft-fleet sync --addon NAME --to COMMIT` (dry run first) |
+| `PFTFleetCheckStale` | no skew run for 3h (the timer is hourly) | `systemctl status pft-fleet.timer pft-fleet.service` and `journalctl -u pft-fleet.service -n 50` |
+| `PFTFleetHostUnreadable` | a host's inventory failed for 2h | `sudo pft-fleet inventory --json` (which host fails and why), then the ssh path to that host as `SSH_AS` in `/etc/pft-fleet/fleet.conf` |
 
 `fleet.tests.yml` checks each rule's firing and non-firing edges with `promtool test rules`.
 

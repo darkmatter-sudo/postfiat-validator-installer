@@ -112,8 +112,8 @@ goes STALE here. A hanging ssh is stopped by PULL_TIMEOUT.
 | alert | fires when |
 |---|---|
 | `PFTRuleDead` | `pft_rulecheck_rule_dead == 1` for 5m. The labels name the group, rule and state; `sudo pft-rulecheck check` names the dead selector |
-| `PFTTextfileStale` | `pft_rulecheck_textfile_stale == 1` for 5m. The labels name the host, file and state |
-| `PFTRulecheckNotRunning` | no run for 3h, `up 0` for two hourly runs (65m), or the validator never wrote its file |
+| `PFTTextfileStale` | `pft_rulecheck_textfile_stale == 1` for 5m. The labels name the host, file and state. Check the file's age with `ls -l --time-style=full-iso /var/lib/pft-exporter/textfile/`, then `systemctl list-timers 'pft-*'` for the collector (or `pft-*-pull@` timer) that writes it; LEFTOVER = a temp (`.`-prefixed) or non-`.prom` file left by an interrupted run |
+| `PFTRulecheckNotRunning` | no run for 3h, `up 0` for two hourly runs (65m), or the validator never wrote its file. Check `systemctl list-timers pft-rulecheck.timer` and `journalctl -u pft-rulecheck.service -n 50` (on the validator, for the sentry: `pft-rulecheck-pull.service`) |
 
 The promtool tests cover: a DEAD rule firing after 5m; LIVE (0) and a rule that recovered after 3m (stale series)
 never firing; a STALE file resolving when the next run says FRESH; a LEFTOVER on the sentry; the timer stopping

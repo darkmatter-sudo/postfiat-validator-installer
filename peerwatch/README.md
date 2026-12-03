@@ -77,8 +77,10 @@ textfile is pulled to the validator every minute (`pft-peerwatch-pull@postfiatd-
   (`sudo postfiat-health`), then `sudo pft-cluster audit` (cluster key, `[ips_fixed]`), the firewall (`sudo iptables -S
   DOCKER-USER`: the installer's 2559 rate limit, pft-egress) and the peer's port 2559. postfiatd retries `[ips_fixed]`
   peers by itself; the link normally returns within a minute once the path is open.
-- **`PFTPeerQualityDegraded check=churn`**: peers keep dropping. Look at `history-<c>.jsonl` (`joins`/`leaves` per
-  minute) and the node's resource alerts; a node that is overloaded or behind drops peers first.
+- **`PFTPeerQualityDegraded check=churn`**: peers keep dropping. `sudo pft-peerwatch status --container <c>` gives the
+  measured value of every check (including the failing `check` label of the alert). For churn look at
+  `sudo tail -n 15 /var/lib/pft-peerwatch/history-<c>.jsonl` (`joins`/`leaves` per minute) and the node's resource
+  alerts; a node that is overloaded or behind drops peers first.
 - **`check=latency`**: compare with the other host; one host high = local network or CPU, both high = network-wide.
   If p50 is normal and only p95/max is high, it is one or two slow remote peers (with few peers the nearest-rank p95 is
   the slowest one); it usually clears on its own, as on 2026-11-12 (results below).

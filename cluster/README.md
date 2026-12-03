@@ -163,6 +163,10 @@ not on its pinned key, config/seed storage wrong, or the seed exposed). 15 minut
 the cluster without paging. A stopped audit is caught by pft-rulecheck (`textfile pft_cluster_*.prom 20m`) and
 `PFTTextfileStale`. The sentry runs no Prometheus; its alert is evaluated on the validator from the pulled file.
 promtool tests: `../alerts/cluster.tests.yml`.
+Check, on the host in the alert's `host` label: `sudo pft-cluster audit` lists the FAIL/WARN checks (`seed:*`/`cfg:*` =
+config or seed storage on this host, `live:peer`/`live:reports` = the other node is down or not connected: run the
+same audit there, `secret:exposure` = treat the seed as leaked); `docker logs --tail 100 postfiatd` (sentry:
+`postfiatd-sentry`) shows a restart that has not re-formed the cluster yet.
 
 ## Tests
 

@@ -45,6 +45,12 @@ indexes diverge it names the last one compared (deep).
 `--json` prints one object with `state`, `tip`, `deep`, `last_agree_ledger`, `retries` and per-source `state`,
 `reason`, `validated_seq`, `tip_ledger_hash`, `deep_ledger_hash`.
 
+**`PFTLedgerDiverged`** (the alert's `source` label is the source that disagrees): re-run the check by hand with
+`sudo pft-divergence --json` and read that source's `reason` (index, field, both hash prefixes) and `validated_seq`,
+and `last_agree_ledger`, the newest tip at which every source still agreed. If the diverged source is one of your
+own nodes, look at its log around that ledger: `docker logs --since 30m postfiatd` (sentry: `postfiatd-sentry`).
+If only the public RPC disagrees, your nodes agree with each other and the fault is upstream.
+
 ## Install
 
 Needs `jq` and `curl`. The textfile is read by [`../exporter`](../exporter/) (this add-on adds a textfile
@@ -75,6 +81,11 @@ checked against `[A-Za-z0-9._-]`, so nothing from the config reaches a shell unq
 
 Manual run: `sudo pft-divergence` (or `--json`). Every option in the env file has a flag (`--sources`, `--depth`,
 `--backoff`, `--confirm`, `--timeout`, `--ssh-runas`, `--textfile`/`--no-textfile`, `--state`/`--no-state`).
+
+**`PFTDivergenceCheckStale`** (no completed check for 10 min, so `PFTLedgerDiverged` cannot fire): check the timer and
+the last runs with `systemctl status pft-divergence.timer pft-divergence.service` and
+`journalctl -u pft-divergence.service -n 50`, then run one check in the foreground with `sudo pft-divergence` to see
+which source hangs or errors.
 
 ## Metrics and alerts
 

@@ -178,6 +178,18 @@ container. Exceptions go in `allow.tsv`, one alert and one check per row, each w
 python3 -I alertcov/check_alertcov.py            # whole repo; --rows, --json, --tsv/--md FILE, --no-allow
 ```
 
+## Runbook link check (runbookcheck)
+
+[`runbookcheck/`](runbookcheck/README.md): `check_runbook.py` follows every alert's `runbook_url` inside the git
+tree. It checks that the URL is present, points at a tracked Markdown file in this repo, that its `#anchor` is a
+real GitHub heading slug, that the section names the alert, and that the alert's own entry gives a command to run.
+Offline, no URL is fetched. Exceptions go in `allow.tsv` (one alert and rule per row, with a reason). Exit 0 open=0,
+1 findings, 2 usage.
+
+```bash
+python3 -I runbookcheck/check_runbook.py         # whole repo; --rows, --json, --tsv/--md FILE, --no-allow
+```
+
 ## Secrets and config-exposure check add-on
 
 [`secrets/`](secrets/README.md): `pft-secrets-check.sh` complements `audit/` with secret-leak and exposure checks.

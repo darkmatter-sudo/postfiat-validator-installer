@@ -271,14 +271,21 @@ compares them with the entry's `anchor_below` / `anchor_above`. Set `FILL_RPC=` 
 periodic run ask the source (one `server_info`, only while a gap is open) whether an open gap is fillable;
 `PFTHistarchiveGapFillable` then says so while it still can be done.
 
+```
+sudo pft-histarchive gaps                                                     # FILLABLE gaps, their FROM-TO
+sudo pft-histarchive fill-gap FROM-TO --rpc https://rpc.testnet.postfiat.org/ --dry-run   # the FILL_RPC URL
+```
+
 `tests/seqcheck.py ARCHIVE_DIR` re-checks indexes, header hashes and parent links of the whole archive (fills
 included) with its own code, and that the missing ledgers are exactly the open gaps.
 
 ## Alerts
 
-| alert | fires when | for |
-|---|---|---|
-| `PFTHistarchiveStale` | no ledger archived for 15 min, or more than 300 ledgers behind validated (a frozen textfile ages too) | 10m |
-| `PFTHistarchiveIntegrity` | last full verify failed, no verify for 26 h, or a new gap within the last hour | 0m |
-| `PFTHistarchiveGapFillable` | an open gap has both anchors archived and `FILL_RPC` still holds it: run `fill-gap` (resolves once filled, or once the source pruned it) | 15m |
-| `PFTHistarchiveReplica` | the sentry's replica differs from the local copy (missing/extra/altered file, stale index, its own check failed, unreachable) or was not compared for 26 h | 30m |
+First checks run on the validator (the archive host):
+
+| alert | fires when | for | first check |
+|---|---|---|---|
+| `PFTHistarchiveStale` | no ledger archived for 15 min, or more than 300 ledgers behind validated (a frozen textfile ages too) | 10m | `systemctl status pft-histarchive.service`, `sudo journalctl -u pft-histarchive.service -n 50`, `sudo pft-histarchive status` (follower progress) |
+| `PFTHistarchiveIntegrity` | last full verify failed, no verify for 26 h, or a new gap within the last hour | 0m | `sudo pft-histarchive verify` (the FAIL line), `sudo pft-histarchive gaps` (a new OPEN gap); no verify: `sudo journalctl -u pft-histarchive-periodic.service -n 50` |
+| `PFTHistarchiveGapFillable` | an open gap has both anchors archived and `FILL_RPC` still holds it: run `fill-gap` (resolves once filled, or once the source pruned it) | 15m | `sudo pft-histarchive gaps` (the FILLABLE gap's FROM-TO), then `fill-gap` as in [Gap repair](#gap-repair) |
+| `PFTHistarchiveReplica` | the sentry's replica differs from the local copy (missing/extra/altered file, stale index, its own check failed, unreachable) or was not compared for 26 h | 30m | `sudo pft-histarchive verify-replica` (which file differs, or why the peer is unreachable), `sudo journalctl -u pft-histarchive-periodic.service -n 50` |

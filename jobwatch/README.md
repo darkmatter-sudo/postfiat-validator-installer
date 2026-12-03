@@ -100,12 +100,15 @@ vanishing; `pull` validates against 65536.
 
 ## Alerts
 
-| Alert | Expression (`../alerts/jobwatch.rules.yml`) | for |
-|---|---|---|
-| `PFTJobFailed` | `consecutive_failures > 0 and failed == 1 and present == 1` (value = runs in a row, never 0) | 3m |
-| `PFTJobMissed` | `missed == 1` | 5m |
-| `PFTJobDisabled` | `disabled == 1` (includes removed) | 5m |
-| `PFTJobwatchStale` | `time() - collect_timestamp > 600 or up == 0` | 10m |
+First checks run on the host in the alert's `host` label; the `timer` label names the job `JOB.timer`, its service
+is `JOB.service` (e.g. `pft-backup.timer` -> `pft-backup.service`).
+
+| Alert | Expression (`../alerts/jobwatch.rules.yml`) | for | first check |
+|---|---|---|---|
+| `PFTJobFailed` | `consecutive_failures > 0 and failed == 1 and present == 1` (value = runs in a row, never 0) | 3m | `systemctl list-units --failed 'pft-*' 'postfiat*'`, then `sudo journalctl -u JOB.service -n 50` for the exit reason |
+| `PFTJobMissed` | `missed == 1` | 5m | `systemctl list-timers --all 'pft-*' 'postfiat*'` (LAST / NEXT of the job), `sudo pft-jobwatch inventory` (interval, missed) |
+| `PFTJobDisabled` | `disabled == 1` (includes removed) | 5m | `systemctl list-unit-files 'pft-*.timer' 'postfiat*.timer'` (disabled or gone); removed on purpose: `sudo pft-jobwatch forget JOB.timer` |
+| `PFTJobwatchStale` | `time() - collect_timestamp > 600 or up == 0` | 10m | `sudo journalctl -u pft-jobwatch.service -n 30`; sentry: `sudo journalctl -u pft-jobwatch-pull.service -n 30` on the validator |
 
 `for: 3m` on PFTJobFailed: a 1-minute job that fails once and succeeds on the next run clears within one collection and
 does not page; a daily job that fails stays failed until its next run, so it pages. A removed job raises only

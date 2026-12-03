@@ -73,11 +73,11 @@ its own blindness. Thresholds come from the 6 h two-host baseline in
 p50 3.011 / 3.014 s, p95 3.529 / 3.514 s, p99 3.907 / 3.888 s, max 5.366 / 5.428 s over 7135 / 7136 rounds;
 lines 41-42: slow rounds >= 1.5 x median = 4.517 / 4.521 s, 5 and 4 in 6 h).
 
-| alert | condition | for | routing | why this threshold |
-|---|---|---|---|---|
-| PFTRoundSlow | 15 m p95 round interval > 4.5 s and >= 100 rounds in 15 m | 15m | `notify="digest"` (never pages) | 4.5 s = the report's slow threshold, above the baseline p99; p95 above it means > 5 % slow rounds vs 0.07 % in the baseline. Slowness on both hosts is network-wide consensus timing, not a local fault |
-| PFTLedgerStreamStall | no new ledger for > 60 s | 2m | page (critical) | 11 x the baseline max interval (~20 missed rounds) |
-| PFTRoundwatchDown | `up 0`, or textfile older than 180 s | 5m | page (warning) | 15 s writes + the 1-minute sentry pull + margin; rules 1-2 are blind |
+| alert | condition | for | routing | why this threshold | first check (`<container>` = the alert's `container` label) |
+|---|---|---|---|---|---|
+| PFTRoundSlow | 15 m p95 round interval > 4.5 s and >= 100 rounds in 15 m | 15m | `notify="digest"` (never pages) | 4.5 s = the report's slow threshold, above the baseline p99; p95 above it means > 5 % slow rounds vs 0.07 % in the baseline. Slowness on both hosts is network-wide consensus timing, not a local fault | `pft-roundwatch status --container <container>` on both containers: slow on both = network-wide, slow on one = that host |
+| PFTLedgerStreamStall | no new ledger for > 60 s | 2m | page (critical) | 11 x the baseline max interval (~20 missed rounds) | `sudo postfiat-health` (is `server_state` still `full`?), then `docker logs --tail 100 <container>` |
+| PFTRoundwatchDown | `up 0`, or textfile older than 180 s | 5m | page (warning) | 15 s writes + the 1-minute sentry pull + margin; rules 1-2 are blind | `systemctl status pft-roundwatch@<container>.service` and `journalctl -u pft-roundwatch@<container>.service -n 50` (sentry, on the validator: `pft-roundwatch-pull@postfiatd-sentry.timer`) |
 
 All three are held while `pft_roundwatch_maintenance` is 1 and for 10 minutes after it, so a planned restart in a
 `pft-maint` window never pages. `PFTRoundSlow` is in the PFTAlertFlapping digest list

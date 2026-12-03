@@ -126,6 +126,9 @@ pft_mounts_last_run_timestamp_seconds{host}
 <a id="alert"></a>One alert, `../alerts/mounts.rules.yml`: **PFTMountHardeningDrift** (`pft_mounts_findings > 0` for
 30 min, warning). A stopped audit is caught by pft-rulecheck (`textfile pft_mounts_*.prom 3h`, added by install.sh).
 The sentry runs no Prometheus: its alert is evaluated on the validator from the pulled textfile.
+**Check** on the host in the `host` label: `sudo pft-mounts audit` lists the FAIL/WARN checks with their CIS id, and
+`pft-mounts plan` shows the fstab block and remounts `apply` would make. On the validator,
+`grep -h 'status="FAIL\|status="WARN' /var/lib/pft-exporter/textfile/pft_mounts_*.prom` shows what the alert saw.
 
 ## Tests
 

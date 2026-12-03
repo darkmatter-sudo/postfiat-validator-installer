@@ -84,10 +84,10 @@ PFTTextfileStale at 15 h, 2026-11-13). `pft-aptrust-pull.timer` (validator, hour
 
 ## Alerts
 
-| Alert | Fires when | Severity |
-|---|---|---|
-| `PFTAptrustUntrusted` | `pft_aptrust_checks{result="fail"} > 0` for 5 min | critical |
-| `PFTAptrustStale` | `pft_aptrust_up == 0`, or no audit for 26 h, for 30 min | warning |
+| Alert | Fires when | Severity | first check (on the host in the `host` label) |
+|---|---|---|---|
+| `PFTAptrustUntrusted` | `pft_aptrust_checks{result="fail"} > 0` for 5 min | critical | `sudo pft-aptrust audit` (each FAIL line names the file and line), then `sudo pft-aptrust apply --dry-run` for the safe fixes; anything else needs a manual fix |
+| `PFTAptrustStale` | `pft_aptrust_up == 0`, or no audit for 26 h, for 30 min | warning | `systemctl status pft-aptrust.timer pft-aptrust.service` and `sudo pft-aptrust audit` (exit 2 names the missing input); for the sentry's copy on the validator, `journalctl -u pft-aptrust-pull.service -n 50` |
 
 WARN results do not page; they show in the metric and in `sudo pft-aptrust audit`.
 

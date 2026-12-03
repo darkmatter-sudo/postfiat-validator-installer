@@ -94,9 +94,17 @@ sudo docker kill -s HUP pft-prometheus   # reload rules after git pull (no recre
 
 ### Alerts
 
-`../alerts/timesync.rules.yml`: PFTClockNotSynchronised (synced 0 for 5m, critical), PFTClockOffsetHigh
-(\|offset\| > 50 ms for 10m), PFTClockNTSSourcesLow (< 4 for 15m), PFTTimesyncAuditCritical (state 2 for 5m,
-critical), PFTTimesyncStale (no collection for 5 + 2 min). `../alerts/timesync.tests.yml` has promtool tests
+`../alerts/timesync.rules.yml` (first checks run on the host in the alert's `host` label; chronyc needs root):
+
+| alert | fires when | first check |
+|---|---|---|
+| `PFTClockNotSynchronised` | synced 0 for 5m, critical | `sudo pft-timesync audit` (daemon, selected source, leap status), `sudo chronyc -N tracking` |
+| `PFTClockOffsetHigh` | \|offset\| > 50 ms for 10m | `sudo chronyc -N tracking` (System time, Last offset, Root dispersion) and `sudo chronyc -N sources` |
+| `PFTClockNTSSourcesLow` | < 4 NTS-authenticated reachable sources for 15m | `sudo chronyc -N authdata` (Mode NTS, KLen > 0) with `sudo chronyc -N sources` (Reach not 0) |
+| `PFTTimesyncAuditCritical` | audit state 2 (CRIT) for 5m, critical | `sudo pft-timesync audit` (the CRIT line names the check) |
+| `PFTTimesyncStale` | no collection for 5 + 2 min | `systemctl list-timers 'pft-timesync*'`, `sudo journalctl -u pft-timesync.service -n 20`; sentry: `sudo journalctl -u pft-timesync-pull.service -n 20` on the validator |
+
+`../alerts/timesync.tests.yml` has promtool tests
 with a firing case and a non-firing control for each rule, plus a `host="sentry"` case that checks the label and the
 summary; `tests/check-rules.sh` runs them plus 9 rule mutants.
 

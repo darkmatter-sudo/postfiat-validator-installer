@@ -143,7 +143,7 @@ tests:
       exp_annotations:
         summary: postfiatd NodeStore reads are slow
         description: For 15m the mean NodeStore read on postfiatd took more than 5 ms (rate of node_reads_duration_us / rate of node_reads_total over 10m). Slow reads delay ledger acquisition and validation.
-          Check disk latency (`iostat -x 5`), `sudo pft-resources audit` and `sudo pft-internals status --container postfiatd`.
+          Check disk latency (`iostat -x 5`), `sudo pft-resources collect --container postfiatd --stdout` and `sudo pft-internals status --container postfiatd`.
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook
   - eval_time: 60m
     alertname: PFTInternalsNodeStoreSlow
@@ -156,7 +156,7 @@ tests:
       exp_annotations:
         summary: postfiatd NodeStore reads are slow
         description: For 15m the mean NodeStore read on postfiatd took more than 5 ms (rate of node_reads_duration_us / rate of node_reads_total over 10m). Slow reads delay ledger acquisition and validation.
-          Check disk latency (`iostat -x 5`), `sudo pft-resources audit` and `sudo pft-internals status --container postfiatd`.
+          Check disk latency (`iostat -x 5`), `sudo pft-resources collect --container postfiatd --stdout` and `sudo pft-internals status --container postfiatd`.
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook
 - name: 'node restart at 31m: every counter starts over, uptime drops; rate() absorbs the reset, nothing fires'
   interval: 1m
@@ -279,7 +279,7 @@ tests:
       exp_annotations:
         summary: postfiatd ledger cache hit ratio collapsed
         description: 'For 30m fewer than 40% of postfiatd''s CachedView ledger-state lookups hit the cache (CachedView::hit / (hit + miss) over 15m, normally about 80%, node up for more than 30 min). Misses
-          go to the NodeStore and disk: look for memory pressure (`sudo pft-resources audit`), a changed node_size/cache config, or a node fetching history.'
+          go to the NodeStore and disk: look for memory pressure (`sudo pft-resources collect --container postfiatd --stdout`), a changed node_size/cache config, or a node fetching history.'
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook
   - eval_time: 100m
     alertname: PFTInternalsCacheCollapse
@@ -292,7 +292,7 @@ tests:
       exp_annotations:
         summary: postfiatd ledger cache hit ratio collapsed
         description: 'For 30m fewer than 40% of postfiatd''s CachedView ledger-state lookups hit the cache (CachedView::hit / (hit + miss) over 15m, normally about 80%, node up for more than 30 min). Misses
-          go to the NodeStore and disk: look for memory pressure (`sudo pft-resources audit`), a changed node_size/cache config, or a node fetching history.'
+          go to the NodeStore and disk: look for memory pressure (`sudo pft-resources collect --container postfiatd --stdout`), a changed node_size/cache config, or a node fetching history.'
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook
 - name: cold cache after a restart is ignored for 30 min of uptime; too few lookups never fire
   interval: 1m
@@ -327,7 +327,7 @@ tests:
       exp_annotations:
         summary: postfiatd-sentry ledger cache hit ratio collapsed
         description: 'For 30m fewer than 40% of postfiatd-sentry''s CachedView ledger-state lookups hit the cache (CachedView::hit / (hit + miss) over 15m, normally about 80%, node up for more than 30 min).
-          Misses go to the NodeStore and disk: look for memory pressure (`sudo pft-resources audit`), a changed node_size/cache config, or a node fetching history.'
+          Misses go to the NodeStore and disk: look for memory pressure (`sudo pft-resources collect --container postfiatd-sentry --stdout`), a changed node_size/cache config, or a node fetching history.'
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook
 - name: 'job backlog: 60 + 41 waiting (101 > 100) fires after 10m and clears; 60 + 40 (= 100) never fires'
   interval: 1m
@@ -396,7 +396,7 @@ tests:
       exp_annotations:
         summary: postfiatd acceptLedger jobs peak above 5 s
         description: For 10m the node reported a peak time above 5000 ms for acceptLedger jobs on postfiatd (server_info load.job_types peak_time). Long jobs stall consensus work; check CPU and disk (`sudo
-          pft-resources audit`).
+          pft-resources collect --container postfiatd --stdout`).
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook
   - eval_time: 40m
     alertname: PFTInternalsJobPeak
@@ -410,7 +410,7 @@ tests:
       exp_annotations:
         summary: postfiatd acceptLedger jobs peak above 5 s
         description: For 10m the node reported a peak time above 5000 ms for acceptLedger jobs on postfiatd (server_info load.job_types peak_time). Long jobs stall consensus work; check CPU and disk (`sudo
-          pft-resources audit`).
+          pft-resources collect --container postfiatd --stdout`).
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook
   - eval_time: 42m
     alertname: PFTInternalsJobPeak

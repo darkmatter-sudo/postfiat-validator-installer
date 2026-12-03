@@ -87,11 +87,11 @@ segfault). `info` = counted for the baseline, never alerted (martian packets).
 `../alerts/kernwatch.rules.yml` (promtool tests: `../alerts/kernwatch.tests.yml`), listed in `../alerts/prometheus.yml`
 in the same commit as the live install (`drill/install-run.sh`), so no rule is loaded before its textfile exists.
 
-| Alert | Fires when | Severity |
-|---|---|---|
-| `PFTKernelCritical` | any `crit` pattern counter increased in the last 15 min (one alert per host + class + pattern) | critical |
-| `PFTKernelWarning` | any `warn` pattern counter increased in the last 30 min | warning |
-| `PFTKernwatchStale` | for 10 min: last collection older than 10 min, `up 0`, or `backlog 1` | warning |
+| Alert | Fires when | Severity | first check (on the host in the `host` label) |
+|---|---|---|---|
+| `PFTKernelCritical` | any `crit` pattern counter increased in the last 15 min (one alert per host + class + pattern) | critical | `sudo pft-kernwatch report --since -15min --format tsv` (count, time and a redacted excerpt for the alert's `pattern`), then `journalctl -k --since -15min -p warning` |
+| `PFTKernelWarning` | any `warn` pattern counter increased in the last 30 min | warning | `sudo pft-kernwatch report --since -30min --format tsv` |
+| `PFTKernwatchStale` | for 10 min: last collection older than 10 min, `up 0`, or `backlog 1` | warning | `systemctl status pft-kernwatch.timer pft-kernwatch.service` and `journalctl -u pft-kernwatch.service -n 50` (sentry, on the validator: `pft-kernwatch-pull.service`); `backlog 1` for 10 min means the kernel log grows faster than `MAX_RECORDS` per run: look at `journalctl -k -n 50` |
 
 `info` patterns never alert. A counter reset (state reset) is not an event (tested).
 

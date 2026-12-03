@@ -99,16 +99,23 @@ cache rule waits for 30 min of uptime (cold caches).
 
 ## Runbook
 
-- **NodeStoreSlow**: disk latency first (`iostat -x 5`, `sudo pft-resources audit`), then whether the node is
-  fetching history (`historical_fetches_per_minute`, `nodestore_read_queue`).
-- **CacheCollapse**: memory pressure (`sudo pft-resources audit`, container memory), a changed `node_size` or cache
-  setting, or a node that is re-acquiring ledgers.
-- **JobBacklog / JobPeak**: `sudo pft-internals collect --stdout | grep -E 'job_waiting|load_job_peak_ms'` names the
-  job types; CPU and disk are the usual causes.
-- **Stale**: `sudo pft-internals collect --container NAME --stdout` prints the reason; for the sentry also check
-  `pft-internals-pull@postfiatd-sentry.timer` on the validator.
-- **CounterAnomaly**: `sudo pft-internals status --container NAME` lists the counters that went down. Check that the
-  admin port belongs to the expected container.
+- **PFTInternalsNodeStoreSlow**: disk latency first (`iostat -x 5`, I/O pressure in
+  `sudo pft-resources collect --container NAME --stdout | grep pressure`), then whether the node is fetching history:
+  `sudo pft-internals collect --container NAME --stdout | grep -E 'historical_fetches_per_minute|nodestore_read_queue'`.
+- **PFTInternalsCacheCollapse**: memory pressure (container memory and OOM events:
+  `sudo pft-resources collect --container NAME --stdout | grep -E 'memory_(current|max)_bytes|memory_events'`), a
+  changed `node_size` or cache setting, or a node that is re-acquiring ledgers
+  (`sudo pft-internals collect --container NAME --stdout | grep -E 'cache_hit_ratio|historical_fetches_per_minute'`).
+- **PFTInternalsJobBacklog**: `sudo pft-internals collect --container NAME --stdout | grep job_waiting` names the
+  job types that queue up; CPU and disk are the usual causes.
+- **PFTInternalsJobPeak**: `sudo pft-internals collect --container NAME --stdout | grep load_job_peak_ms` names the
+  slow job type; then CPU throttling and I/O stalls:
+  `sudo pft-resources collect --container NAME --stdout | grep -E 'cpu_throttled|pressure'`.
+- **PFTInternalsStale**: `sudo pft-internals collect --container NAME --stdout` prints the reason; for the sentry also
+  check `systemctl status pft-internals-pull@postfiatd-sentry.timer` and
+  `journalctl -u pft-internals-pull@postfiatd-sentry --utc -n 20` on the validator.
+- **PFTInternalsCounterAnomaly**: `sudo pft-internals status --container NAME` lists the counters that went down.
+  Check that the admin port belongs to the expected container (`docker ps --filter name=NAME`).
 
 ## Install
 

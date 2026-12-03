@@ -88,11 +88,16 @@ through `PEER_SSH` (no other file can be named) and installs the copies as `pft_
 ### Alerts
 
 `../alerts/keyescrow.rules.yml` (tests: `keyescrow.tests.yml`):
-- `PFTKeyEscrowStale` `reason=age`: last escrow older than 36 h, or never.
+- `PFTKeyEscrowStale` `reason=age`: last escrow older than 36 h, or never. Check (validator, which runs the nightly
+  escrow): `systemctl list-timers pft-keyescrow-escrow.timer` and `sudo journalctl -u pft-keyescrow-escrow.service -n 50`.
 - `PFTKeyEscrowStale` `reason=drift`: an item changed or appeared after the last escrow and stayed that way for 2 h.
-- `PFTKeyEscrowInventoryFailed`: inventory exit 2 (missing / wrong permissions / unreadable) for 15 min.
+  Check on the `node` host: `sudo pft-keyescrow inventory` (rows with escrow `drift` / `new`); if the change was
+  intended, the next escrow (`sudo systemctl start pft-keyescrow-escrow.service` on the validator) clears it.
+- `PFTKeyEscrowInventoryFailed`: inventory exit 2 (missing / wrong permissions / unreadable) for 15 min. Check on the
+  `node` host: `sudo pft-keyescrow inventory` (the `perm` / `missing` / `unreadable` row).
 - `PFTKeyEscrowVerifyFailed`: the newest generation a host holds for its peer failed the ciphertext sha256 or the
-  in-memory decrypt + MANIFEST check, or none is held, for 5 min (`pft_keyescrow_held_verify_ok == 0`).
+  in-memory decrypt + MANIFEST check, or none is held, for 5 min (`pft_keyescrow_held_verify_ok == 0`). Check on the
+  `node` host: `sudo pft-keyescrow verify --all`, then `sudo journalctl -u pft-keyescrow.service -n 50`.
 
 The rules file is listed in `../alerts/prometheus.yml` since the live install (log 13): it was added only after
 both hosts exported metrics, so Prometheus never loaded a rule whose metric had no series.

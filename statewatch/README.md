@@ -49,17 +49,19 @@ the sentry, which maps no admin port to the host. `statewatch_parse.py` (Python 
   successful run appends one JSON line for `report/report.py`. History is best-effort: a write error is logged and
   the metrics are still written.
 
-## Alerts (`../alerts/statewatch.rules.yml`)
+## Alerts
 
-| alert | expression (short) | for | severity |
-|---|---|---|---|
-| PFTStatewatchCollectorFailing | `pft_statewatch_up == 0` | 5m | warning |
-| PFTStatewatchStale | last collection older than 300 s | 2m | warning |
-| PFTNodeBriefFullExit | `increase(full_exits[10m]) > 0` and every 1-minute sample of server_state in those 10 min was full | - | warning |
-| PFTNodeStateFlapping | `increase(full_exits[1h]) >= 3` | - | critical |
-| PFTJobQueueOverflow | `increase(jq_trans_overflow[15m]) > 0` | - | warning |
-| PFTIOLatencyHigh | `io_latency_ms > 50` | 10m | warning |
-| PFTPeerDisconnectRateHigh | `increase(peer_disconnects[1h]) > 30` | - | warning |
+Rules: `../alerts/statewatch.rules.yml`. NAME is the `container` label of the alert (`postfiatd`, `postfiatd-sentry`).
+
+| alert | expression (short) | for | severity | first check |
+|---|---|---|---|---|
+| PFTStatewatchCollectorFailing | `pft_statewatch_up == 0` | 5m | warning | `sudo pft-statewatch collect --container NAME --stdout` prints the failing step (docker, RPC, field) |
+| PFTStatewatchStale | last collection older than 300 s | 2m | warning | `systemctl list-timers 'pft-statewatch*'`; sentry series: `journalctl -u pft-statewatch-pull@postfiatd-sentry --utc -n 20` on the validator |
+| PFTNodeBriefFullExit | `increase(full_exits[10m]) > 0` and every 1-minute sample of server_state in those 10 min was full | - | warning | `sudo pft-statewatch collect --container NAME --stdout \| grep -E 'full_exits\|io_latency\|peer_disconnects'`, then `docker logs --since 30m NAME` around the exit |
+| PFTNodeStateFlapping | `increase(full_exits[1h]) >= 3` | - | critical | `sudo ./peers/pft-peers.py --container NAME` (peer count/quality), `sudo pft-statewatch collect --container NAME --stdout \| grep -E 'state_transitions\|jq_trans_overflow\|io_latency'` |
+| PFTJobQueueOverflow | `increase(jq_trans_overflow[15m]) > 0` | - | warning | `sudo pft-resources collect --container NAME --stdout \| grep -E 'pressure\|cpu_throttled'` (CPU/IO starvation) |
+| PFTIOLatencyHigh | `io_latency_ms > 50` | 10m | warning | `sudo pft-resources collect --container NAME --stdout \| grep pressure` (io/memory PSI), `df -h /var/lib/docker` |
+| PFTPeerDisconnectRateHigh | `increase(peer_disconnects[1h]) > 30` | - | warning | `sudo pft-peerwatch status --container NAME`, `sudo pft-statewatch collect --container NAME --stdout \| grep peer_disconnects` (resources share) |
 
 `PFTNodeBriefFullExit` is the exit that scrape-time monitoring cannot see; a longer exit (server_state sampled as
 not full) is `PFTNodeNotFull`'s job in `../alerts/postfiat.rules.yml` and is not reported twice. Counter rules use

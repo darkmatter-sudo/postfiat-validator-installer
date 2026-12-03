@@ -27,7 +27,7 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.container }} NodeStore reads are slow"
-          description: "For 15m the mean NodeStore read on {{ $labels.container }} took more than 5 ms (rate of node_reads_duration_us / rate of node_reads_total over 10m). Slow reads delay ledger acquisition and validation. Check disk latency (`iostat -x 5`), `sudo pft-resources audit` and `sudo pft-internals status --container {{ $labels.container }}`."
+          description: "For 15m the mean NodeStore read on {{ $labels.container }} took more than 5 ms (rate of node_reads_duration_us / rate of node_reads_total over 10m). Slow reads delay ledger acquisition and validation. Check disk latency (`iostat -x 5`), `sudo pft-resources collect --container {{ $labels.container }} --stdout` and `sudo pft-internals status --container {{ $labels.container }}`."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook"
       - alert: PFTInternalsCacheCollapse
         expr: >-
@@ -40,7 +40,7 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.container }} ledger cache hit ratio collapsed"
-          description: "For 30m fewer than 40% of {{ $labels.container }}'s CachedView ledger-state lookups hit the cache (CachedView::hit / (hit + miss) over 15m, normally about 80%, node up for more than 30 min). Misses go to the NodeStore and disk: look for memory pressure (`sudo pft-resources audit`), a changed node_size/cache config, or a node fetching history."
+          description: "For 30m fewer than 40% of {{ $labels.container }}'s CachedView ledger-state lookups hit the cache (CachedView::hit / (hit + miss) over 15m, normally about 80%, node up for more than 30 min). Misses go to the NodeStore and disk: look for memory pressure (`sudo pft-resources collect --container {{ $labels.container }} --stdout`), a changed node_size/cache config, or a node fetching history."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook"
       - alert: PFTInternalsJobBacklog
         expr: sum by (job, instance, container) (pft_internals_job_waiting) > 100
@@ -58,7 +58,7 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.container }} {{ $labels.job_type }} jobs peak above 5 s"
-          description: "For 10m the node reported a peak time above 5000 ms for {{ $labels.job_type }} jobs on {{ $labels.container }} (server_info load.job_types peak_time). Long jobs stall consensus work; check CPU and disk (`sudo pft-resources audit`)."
+          description: "For 10m the node reported a peak time above 5000 ms for {{ $labels.job_type }} jobs on {{ $labels.container }} (server_info load.job_types peak_time). Long jobs stall consensus work; check CPU and disk (`sudo pft-resources collect --container {{ $labels.container }} --stdout`)."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/internals/README.md#runbook"
       - alert: PFTInternalsStale
         expr: pft_internals_up == 0 or (time() - pft_internals_collect_timestamp_seconds > 300)

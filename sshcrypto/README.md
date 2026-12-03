@@ -168,14 +168,14 @@ first touched the host.
 `../alerts/sshcrypto.rules.yml`, tested in `../alerts/sshcrypto.tests.yml` (promtool, 1-minute samples, every
 annotation asserted with its computed value):
 
-| alert | fires when |
-|---|---|
-| `PFTSSHCryptoFailGrade` (critical) | sum of FAIL findings > 0 for 5 min |
-| `PFTSSHCryptoProbeMismatch` (critical) | probe mismatches > 0 for 5 min |
-| `PFTSSHCryptoWarnGrade` (warning) | sum of WARN findings > 0 for 24 h |
-| `PFTSSHCryptoAuditFailing` (warning) | `up == 0` for 15 min |
-| `PFTSSHCryptoNotRunning` (warning) | last audit older than 3 h for 10 min |
-| `PFTSSHCryptoRevertPending` (critical) | an unconfirmed apply neither confirmed nor reverted for 15 min (timer lost to a reboot, or rollback failed) |
+| alert | fires when | first check (on the host named in the alert) |
+|---|---|---|
+| `PFTSSHCryptoFailGrade` (critical) | sum of FAIL findings > 0 for 5 min | `sudo pft-sshcrypto audit --no-probe \| grep -E ' FAIL \|RESULT'` |
+| `PFTSSHCryptoProbeMismatch` (critical) | probe mismatches > 0 for 5 min | `sudo pft-sshcrypto audit \| grep -E 'MISMATCH\|RESULT'`, then `systemctl status ssh` (reloaded since the last edit?) |
+| `PFTSSHCryptoWarnGrade` (warning) | sum of WARN findings > 0 for 24 h | `sudo pft-sshcrypto audit --no-probe \| grep -E ' WARN \|RESULT'`; compare with `pft-sshcrypto policy-table` |
+| `PFTSSHCryptoAuditFailing` (warning) | `up == 0` for 15 min | `sudo pft-sshcrypto audit \| grep -E 'ERROR\|RESULT'`, `journalctl -u pft-sshcrypto --utc -n 30` |
+| `PFTSSHCryptoNotRunning` (warning) | last audit older than 3 h for 10 min | `systemctl list-timers 'pft-sshcrypto*'`; sentry series: `journalctl -u pft-sshcrypto-pull --utc -n 20` on the validator |
+| `PFTSSHCryptoRevertPending` (critical) | an unconfirmed apply neither confirmed nor reverted for 15 min (timer lost to a reboot, or rollback failed) | `pft-sshcrypto status`, `journalctl -u pft-sshcrypto-revert --utc -n 30`; then `sudo pft-sshcrypto rollback` |
 
 ## Install
 

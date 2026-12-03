@@ -93,13 +93,15 @@ backup cycle means the backups no longer hold what a restore would need.
 
 `../alerts/backupwatch.rules.yml`, tested by `../alerts/backupwatch.tests.yml`:
 
-| Alert | Expression (short) | for | Severity |
-|---|---|---|---|
-| `PFTBackupStale` | `check_state{check="fresh"} >= 1` (newest archive older than 26 h, or none) | 30m | warning |
-| `PFTBackupBroken` | `check_state{check=~"sidecar\|manifest\|content\|size"} == 2` (one alert per failing check) | 15m | critical |
-| `PFTBackupConfigDrift` | `drift_overdue == 1` | 15m | warning |
-| `PFTBackupNoOffhostCopy` | `check_state{check="offhost"} >= 1 or replica_verify_ok == 0` (either side) | 30m | warning |
-| `PFTBackupwatchStale` | collect older than 45 min (3 timer periods) or `up == 0`, per host | 10m | warning |
+First checks run on the host in the alert's `host` label (`check` on the validator, `serve` on the sentry).
+
+| Alert | Expression (short) | for | Severity | first check |
+|---|---|---|---|---|
+| `PFTBackupStale` | `check_state{check="fresh"} >= 1` (newest archive older than 26 h, or none) | 30m | warning | `systemctl list-timers pft-backup.timer` and `sudo journalctl -u pft-backup.service -n 50` (did the daily backup run and exit 0?) |
+| `PFTBackupBroken` | `check_state{check=~"sidecar\|manifest\|content\|size"} == 2` (one alert per failing check) | 15m | critical | `sudo pft-backupwatch check` (the FAIL row named by the alert's `check` label and its detail) |
+| `PFTBackupConfigDrift` | `drift_overdue == 1` | 15m | warning | `sudo pft-backupwatch check --json \| jq .drift` (one row per archived config file vs the live one); if the change was intended, `sudo systemctl start pft-backup.service` takes a new backup |
+| `PFTBackupNoOffhostCopy` | `check_state{check="offhost"} >= 1 or replica_verify_ok == 0` (either side) | 30m | warning | validator: `sudo pft-backupwatch check --offhost`; sentry: `sudo pft-backupwatch serve status`; then `sudo journalctl -u pft-backupwatch-replicate.service -n 30` |
+| `PFTBackupwatchStale` | collect older than 45 min (3 timer periods) or `up == 0`, per host | 10m | warning | `sudo journalctl -u pft-backupwatch.service -u pft-backupwatch-pull.service -n 30`, `sudo pft-backupwatch collect --stdout` |
 
 ## Results so far
 

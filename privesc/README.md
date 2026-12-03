@@ -163,12 +163,14 @@ idle I/O class. Hourly timer; the sentry copy is pulled every 15 minutes.
 
 `../alerts/privesc.rules.yml`, unit tests in `../alerts/privesc.tests.yml` (`promtool test rules`):
 
-| alert | when | severity |
-|---|---|---|
-| `PFTPrivescFail` | any FAIL finding for 10 min | critical |
-| `PFTPrivescWarn` | any WARN finding for 6 h | warning |
-| `PFTPrivescAuditFailing` | `up == 0` for 10 min | warning |
-| `PFTPrivescStale` | no audit for 3 h (timer stopped, sentry pull broken) | warning |
+First checks run on the host in the alert's `host` label (the pull timer runs on the validator):
+
+| alert | when | severity | first check |
+|---|---|---|---|
+| `PFTPrivescFail` | any FAIL finding for 10 min | critical | `sudo pft-privesc audit --show-names \| grep -E '^(FAIL\|RESULT)'` (ID, path and hint), then `sudo pft-privesc apply --dry-run` for what apply can fix |
+| `PFTPrivescWarn` | any WARN finding for 6 h | warning | `sudo pft-privesc audit --show-names \| grep -E '^(WARN\|RESULT)'`; `pft-privesc ids` explains the ID |
+| `PFTPrivescAuditFailing` | `up == 0` for 10 min | warning | `sudo journalctl -u pft-privesc.service -n 50` (which collector failed: dpkg-statoverride, systemctl show, getent, docker ps) |
+| `PFTPrivescStale` | no audit for 3 h (timer stopped, sentry pull broken) | warning | `systemctl list-timers 'pft-privesc*'`; sentry: `sudo journalctl -u pft-privesc-pull.service -n 30` on the validator |
 
 ## Tests
 

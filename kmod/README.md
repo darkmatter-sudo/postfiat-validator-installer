@@ -111,10 +111,10 @@ pft-jobwatch's textfile, which is close to its budget.
 
 ### Alerts
 
-| Alert | Fires when |
-|---|---|
-| `PFTKmodFinding` | loaded + loadable deny modules + required blocked + autoload bypass > 0 for 15 min |
-| `PFTKmodAuditStale` | `up == 0` for 10 min, or no audit for 3 h (timer stopped, or the sentry's pull failing) |
+| Alert | Fires when | First check (on the host in the `host` label) |
+|---|---|---|
+| `PFTKmodFinding` | loaded + loadable deny modules + required blocked + autoload bypass > 0 for 15 min | `sudo pft-kmod audit` and read the FAIL lines (`deny:M`, `required:M`, `autoload`); `sudo pft-kmod apply --dry-run` shows what apply would change |
+| `PFTKmodAuditStale` | `up == 0` for 10 min, or no audit for 3 h (timer stopped, or the sentry's pull failing) | `systemctl list-timers pft-kmod.timer`, then `journalctl -u pft-kmod.service -n 50` (on the validator also for a failing sentry pull) |
 
 `promtool test rules kmod.tests.yml` covers firing, recovery after apply, a fully applied host that never fires, a
 10-minute blip that never fires, required/autoload terms, audit failure and recovery, and staleness.

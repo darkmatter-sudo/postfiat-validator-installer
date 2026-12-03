@@ -107,6 +107,9 @@ projected_90d}_bytes`, `pft_budget_headroom_ratio`, `pft_budget_{runs,oom_runs,f
 * **PFTBudgetCapReached** (30m): peak >= 0.9 × cap, or the 30-day projection >= cap. The unit will be OOM-killed.
   Run `sudo pft-budget report` and `plan`, then `apply --yes` in a pft-maint window, or fix the unit.
 * **PFTBudgetStale** (15m): `up 0`, a sampler heartbeat older than 15 min, or a report older than 30 min.
+  Run `sudo pft-budget status` (sampler heartbeat age, exit 4 if stale) and
+  `systemctl status pft-budget-sampler.service pft-budget-collect.timer`; for the sentry's copy on the validator,
+  `journalctl -u pft-budget-pull@sentry.service -n 50`.
 
 WARN (headroom under 2×) is report-only. OOM kills already page through kernwatch's PFTKernelCritical, and an OOM run
 keeps the verdict FAIL for the whole window, so no rule keys on `oom_runs`: it would not resolve after the fix.

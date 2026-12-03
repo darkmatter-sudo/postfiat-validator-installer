@@ -45,6 +45,12 @@ increased · bridge container not running / not listening on :9095 · new `-> ER
 sends · a mis-routed delivery reached the sink · watchdog delivered as `resolved` · a spooled message was rejected
 (bad HMAC, wrong type, replayed or future `ts`, oversize).
 
+**`PFTAlertPipelineWatchdog`** fires all the time by design and is never delivered to the operator topic; what pages
+is the sentry's STALE/DEGRADED message saying its deliveries stopped. Check: on the sentry `sudo pft-alertpath status`
+(state and reasons) or `sudo pft-alertpath check --json`; on the validator `sudo pft-alertpath snapshot` (the same
+Prometheus/Alertmanager/bridge/sink inputs, unsigned) and `journalctl -u pft-alertpath-push.service -n 50` for the
+push over ssh.
+
 `check --json` prints one JSON object: `state`, `reasons[]`, `snapshot_age`, `delivery_age`, `snapshots`, `accepted`,
 `since`. With `--notify` it sends one ntfy message per state change, and `RECOVERED` when the state returns to OK
 (STALE = high, DEGRADED = default, RECOVERED = low). It sends nothing while the state is unchanged.

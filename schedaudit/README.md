@@ -120,10 +120,10 @@ validator from the pulled file.
 
 ## Alerts
 
-| Alert | Fires when |
-|---|---|
-| `PFTSchedEntryUnexpected` | `pft_schedaudit_unexpected{kind=~"new|removed|finding|unaccepted"} > 0` while the audit itself works (`up == 1`), for 2 min; one alert per host and kind, value = count |
-| `PFTSchedauditStale` | the last audit is older than 15 min, or `up == 0`, for 10 min |
+| Alert | Fires when | first check (on the host in the `host` label) |
+|---|---|---|
+| `PFTSchedEntryUnexpected` | `pft_schedaudit_unexpected{kind=~"new|removed|finding|unaccepted"} > 0` while the audit itself works (`up == 1`), for 2 min; one alert per host and kind, value = count | `sudo pft-schedaudit audit --format json` (file and line of each unexpected entry), then match it against your own recent changes before accepting (below) |
+| `PFTSchedauditStale` | the last audit is older than 15 min, or `up == 0`, for 10 min | `sudo pft-schedaudit collect --stdout` (which scheduling source it cannot read), `systemctl status pft-schedaudit.timer pft-schedaudit.service` (sentry, on the validator: `pft-schedaudit-pull.timer`) |
 
 If the change is yours: `sudo pft-schedaudit accept --reason "..."` and `sudo pft-integrity accept --reason "..."`.
 If it is not, treat it as possible tampering: `sudo pft-schedaudit audit --format json` shows the file and line.

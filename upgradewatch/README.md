@@ -82,13 +82,17 @@ Versions are ordered like postfiatd's BuildInfo: `1.0.10 > 1.0.9 > 1.0.9-rc2 > 1
 
 `../alerts/upgradewatch.rules.yml`, tested by `promtool test rules upgradewatch.tests.yml`:
 
-| Alert | Condition | Severity |
-|---|---|---|
-| `PFTAmendmentBlocked` | `amendment_blocked == 1` for 2m | critical |
-| `PFTUnsupportedAmendmentMajority` | an unsupported amendment holds a ledger majority, or the node's warning 1001 is present, for 10m | warning |
-| `PFTUnsupportedAmendmentActivationSoon` | the unsupported ETA is less than 24 h away (or already past) for 5m; `$value` = time left | critical |
-| `PFTNodeVersionLag` | older than the foundation RPC, or at least half of 5 or more version-reporting peers run a newer build, for 15m | warning |
-| `PFTUpgradewatchStale` | last collection older than 15 min, or `up == 0` (two failed runs), for 10m | warning |
+First checks read the textfiles on the validator (one per container, the sentry's is pulled there); the
+`container` label of the alert says which file. `../amendments/pft-amendments.py` (run from the repo root, on the
+host of that container) prints the full amendment table.
+
+| Alert | Condition | Severity | first check |
+|---|---|---|---|
+| `PFTAmendmentBlocked` | `amendment_blocked == 1` for 2m | critical | `grep -E 'amendment_blocked\|enabled_unsupported\|build_info' /var/lib/pft-exporter/textfile/pft_upgradewatch_*.prom`, then `sudo ./amendments/pft-amendments.py` for the unsupported enabled amendment; upgrade postfiatd (`../upgrade`) |
+| `PFTUnsupportedAmendmentMajority` | an unsupported amendment holds a ledger majority, or the node's warning 1001 is present, for 10m | warning | `grep -E 'majority_amendments\|majority_warning\|activation_eta' /var/lib/pft-exporter/textfile/pft_upgradewatch_*.prom` (the `amendment` label names it) |
+| `PFTUnsupportedAmendmentActivationSoon` | the unsupported ETA is less than 24 h away (or already past) for 5m; `$value` = time left | critical | `grep -E 'unsupported_activation_eta\|node_expected_date\|majority_time' /var/lib/pft-exporter/textfile/pft_upgradewatch_*.prom` (Unix times; upgrade before the ETA) |
+| `PFTNodeVersionLag` | older than the foundation RPC, or at least half of 5 or more version-reporting peers run a newer build, for 15m | warning | `grep -E 'build_info\|behind_foundation\|peers_' /var/lib/pft-exporter/textfile/pft_upgradewatch_*.prom` (own vs foundation version, newer-peer ratio) |
+| `PFTUpgradewatchStale` | last collection older than 15 min, or `up == 0` (two failed runs), for 10m | warning | `sudo journalctl -u 'pft-upgradewatch*' -n 30` (the `up 0` reason), `systemctl list-timers 'pft-upgradewatch*'` |
 
 Each rule has positive cases (it fires at the exact minute, with exact labels and annotations) and negative cases
 (boundaries, blips shorter than `for`, the "no ETA" value 0, supported majorities, too few peers) plus recovery.
