@@ -252,3 +252,29 @@ def test_reports_and_cli_exit(tmp_path):
         ).returncode
         == 2
     )
+
+
+def test_systemctl_through_a_variable(tmp_path):
+    sh = GOOD_SH.replace("set -euo pipefail\n", 'set -euo pipefail\nSYSTEMCTL="${PFT_DEMO_SYSTEMCTL:-systemctl}"\n')
+    sh = sh.replace("  systemctl disable --now", '  "$SYSTEMCTL" disable --now')
+    sh = sh.replace("  rm -f /etc/systemd/system/pft-demo.service /etc/systemd/system/pft-demo.timer\n", "")
+    root = write(tmp_path, {"demo/install.sh": sh, "demo/README.md": GOOD_MD})
+    rows, _ = run(root)
+    assert by_path(rows)[("demo", "/etc/systemd/system/pft-demo.timer")] == "DISABLED_ONLY"
+
+
+def test_template_instance_disable_and_mv_rename(tmp_path):
+    sh = """#!/usr/bin/env bash
+CONF=/etc/pft-demo.env
+pull="${2:-}"
+if [ "${1:-}" = --uninstall ]; then systemctl disable --now "pft-demo-pull@$pull.timer"; exit 0; fi
+sed "s/a/b/" example > "$CONF.tmp" && mv -f "$CONF.tmp" "$CONF"
+install -m 644 pft-demo-pull@.service pft-demo-pull@.timer /etc/systemd/system/
+"""
+    root = write(tmp_path, {"demo/install.sh": sh, "demo/README.md": "# d\n"})
+    got = by_path(run(root)[0])
+    assert got == {
+        ("demo", "/etc/pft-demo.env"): "LEFT_UNDOCUMENTED",
+        ("demo", "/etc/systemd/system/pft-demo-pull@.service"): "DISABLED_ONLY",
+        ("demo", "/etc/systemd/system/pft-demo-pull@.timer"): "DISABLED_ONLY",
+    }

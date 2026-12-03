@@ -418,7 +418,7 @@ def write_targets(cmd: list[str], helpers: dict[str, int]) -> list[tuple[str, st
     if not words:
         return out
     c = words[0]
-    if c in ("install", "cp", "ln"):
+    if c in ("install", "cp", "ln", "mv"):
         out += install_targets(words)
     elif c == "mkdir":
         out += [(w, "dir") for w in words[1:] if not w.startswith("-") and not re.fullmatch(r"[0-7]{3,4}", w)]
@@ -534,6 +534,7 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
 
     removals: list[Removal] = []
     disabled: dict[str, int] = {}
+    moved: set[str] = set()
     arts: dict[str, Artefact] = {}
     for idx, (lno, text) in enumerate(sc.lines):
         purge_line = re.search(r"\bpurge\b", text) is not None
@@ -542,6 +543,9 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
                 words = [w for w in cmd if not re.fullmatch(r"[0-9]", w)]
                 if not words:
                     continue
+                head = env.subst(words[0])  # "$SYSTEMCTL" with SYSTEMCTL="${PFT_X_SYSTEMCTL:-systemctl}"
+                if head and len(head) == 1:
+                    words[0] = os.path.basename(head[0])
                 if words[0] in ("rm", "rmdir", "userdel"):
                     rec = words[0] == "rm" and any(w.startswith("-") and "r" in w.lower() for w in words[1:])
                     for w in words[1:]:
@@ -553,12 +557,21 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
                             removals.append(Removal(tgt, rec, purge_line, lno))
                 elif words[0] == "systemctl" and "disable" in words:
                     for w in words[words.index("disable") + 1 :]:
-                        for v in env.subst(w) or []:
+                        vals = env.subst(w)
+                        if vals is None:  # template instance "pft-x@$name.timer" disables pft-x@.timer
+                            tm = re.fullmatch(r"([\w.-]+@)\$\{?\w+\}?(\.\w+)", w)
+                            vals = [tm.group(1) + tm.group(2)] if tm else []
+                        for v in vals:
                             if v.endswith(UNIT_SUFFIXES):
                                 disabled[v] = lno
                 continue
             if idx in helper_bodies:
                 continue
+            if cmd[0] == "mv":
+                ops = [w for w in cmd[1:] if not w.startswith("-")]
+                for src in ops[:-1]:
+                    for v in env.subst(src) or []:
+                        moved.add(v)
             for tgt, kind in write_targets(cmd, helpers):
                 if tgt.startswith("user:"):
                     vals = env.subst(tgt[5:])
@@ -590,6 +603,8 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
                     arts.setdefault(v, Artefact(addon, v, k, lno))
 
     out = []
+    for p in moved:
+        arts.pop(p, None)
     for art in sorted(arts.values(), key=lambda a: (a.line, a.path)):
         if art.kind == "dynamic":
             art.cls = "UNRESOLVED"
