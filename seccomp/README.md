@@ -84,6 +84,7 @@ are covered by the suite (237/0 at a914a25) and by mutants: 100 caught, 0 surviv
 | operator topics | 1 message (deviation 2), `CHECK FAIL` | 27 l.1210-1212 |
 | validated ledgers advance during the run | validator +2166 (exporter), per node +2165 / +2160 over 23:34-01:24Z | 28 l.39-42 |
 | kernel audit records in the run window | AppArmor DENIED 0 on both; seccomp: only the drill's negative controls (cp 265/266, tail 253) and clone3 → ENOSYS (435) | 28 l.45-58 |
+| fresh public clone at cdb8a1d (README + logs 24-28 only since the run commit) | installed profile = clone on both hosts, file `dee148c4…7b71` + canonical `50df8369…d086`; audit PASS both; shellcheck, ruff, ruff format clean; TestShippedProfile ok; suite 237 passed, 0 failed; `0 check(s) failed -> PASS` | 29 l.6-15, l.17-28, l.29-39, l.41-53, l.55-69 |
 
 Next real check: the monthly logrotate run on 2027-01-01 06:25Z must leave 0 denials on both hosts.
 

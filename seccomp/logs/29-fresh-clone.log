@@ -1,0 +1,69 @@
+task_5c7e fresh public clone - 2026-12-03T01:48:05Z - Ubuntu 22.04.5 LTS - SHA cdb8a1d84f9ffa802e0c38e3eff6185b844a0473
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_CONFIG_GLOBAL=/dev/null git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <clone> && git -C <clone> checkout -q cdb8a1d84f9ffa802e0c38e3eff6185b844a0473
+  HEAD cdb8a1d84f9ffa802e0c38e3eff6185b844a0473
+CHECK ok   checkout at cdb8a1d84f9ffa802e0c38e3eff6185b844a0473
+
+== what changed since the run commit a914a259f91c689e1696ca66f71e26140b601468 (must be README + logs only)
+$ git diff --name-status a914a259f91c689e1696ca66f71e26140b601468 cdb8a1d84f9ffa802e0c38e3eff6185b844a0473
+  M	seccomp/README.md
+  A	seccomp/logs/24-dup-red-green.log
+  A	seccomp/logs/25-mutants-a914a25.log
+  A	seccomp/logs/26-dup-probes.log
+  A	seccomp/logs/27-live-run-07-dup.log
+  A	seccomp/logs/28-live-run-07-postcheck.log
+  (exit 0)
+CHECK ok   no code change since the run commit (0 other files)
+
+== profile: repo (clone) vs installed on both hosts
+$ grep -n -P \^dup\\t seccomp/margin.tsv
+  20:dup	the image's cron.daily logrotate error path: on a non-zero exit (monthly rotations fail on the read-only rootfs on the 1st) it runs logger(1), which dup()s its socket fd; absent from both learns, so logger died "write error: Operation not permitted" on 2026-12-01T06:25Z (one denial per host)
+  (exit 0)
+$ jq -r \[.syscalls\[\]\ \|\ select\(.action==\"SCMP_ACT_ALLOW\"\)\ \|\ .names\[\]\]\ \|\ unique\ \|\ \(length\ \|\ tostring\)\ +\ \"\ allowed\,\ dup:\ \"\ +\ \(index\(\"dup\"\)\ \!=\ null\ \|\ tostring\) seccomp/profile/pft-postfiatd.json
+  131 allowed, dup: true
+  (exit 0)
+  clone      file dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71 canonical 50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086
+  validator  file dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71 canonical 50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086  (/etc/pft-seccomp/pft-postfiatd.json)
+  sentry     file dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71 canonical 50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086  (/etc/pft-seccomp/pft-postfiatd.json)
+CHECK ok   clone canonical == 50df8369…d086
+CHECK ok   installed == clone on both hosts (file and canonical)
+$ sudo pft-seccomp audit  (validator, read-only)
+    [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+    [PASS] container          postfiatd runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+    [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86402s; up to 2026-12-03T01:41:38Z acknowledged: task_5c7e throwaway logrotate probes
+  RESULT: PASS
+$ ssh relay 'sudo pft-seccomp audit'  (sentry, read-only)
+    [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+    [PASS] container          postfiatd-sentry runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+    [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86402s (not denials: 4 expected errno answer(s) by design: clone3 x4); up to 2026-12-02T23:51:27Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_ini
+  RESULT: PASS
+CHECK ok   pft-seccomp audit PASS on both hosts (exit 0 / 0)
+
+== lint
+$ bash -c shellcheck\ -x\ seccomp/drill/\*.sh\ seccomp/\*.sh\ seccomp/tests/run-tests.sh\ \&\&\ echo\ shellcheck\ clean
+  shellcheck clean
+  (exit 0)
+CHECK ok   shellcheck clean
+$ ruff check seccomp
+  All checks passed!
+  (exit 0)
+CHECK ok   ruff check clean
+$ ruff format --check seccomp/pft_seccomp.py seccomp/tests/test_pft_seccomp.py seccomp/tests/mutate.py seccomp/tests/stub_docker.py
+  4 files already formatted
+  (exit 0)
+CHECK ok   ruff format clean
+
+== the dup regression test, then the full suite
+$ cd seccomp/tests && python3 -m unittest -v test_pft_seccomp.TestShippedProfile
+  test_shipped_profile_allows_job_syscalls (test_pft_seccomp.TestShippedProfile) ... ok
+  
+  ----------------------------------------------------------------------
+  Ran 1 test in 0.001s
+  
+  OK
+CHECK ok   TestShippedProfile passes
+$ bash seccomp/tests/run-tests.sh
+  ok lines: 237
+  RESULT: 237 passed, 0 failed
+CHECK ok   full suite exit 0
+
+RESULT: fresh clone at cdb8a1d84f9ffa802e0c38e3eff6185b844a0473 - 0 check(s) failed -> PASS
