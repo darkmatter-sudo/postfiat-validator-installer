@@ -16,6 +16,21 @@ curl -fsSL https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-
 
 Read the script before piping it to a shell.
 
+### Pinned and verified install
+
+The commands above always run the newest `install.sh` on `main`. To run one exact, reviewed version instead, download it
+from a URL pinned to a full commit SHA and run it only if its sha256 matches:
+
+```bash
+curl -fsSLo install.sh https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4193db19cbc2bd99a8444a1d158bc2d71cf2ae13/install.sh
+echo "817a4e6c5d39d978fce9bcb0103439d752595296c21d7cc28c94a45dcf8b2f72  install.sh" | sha256sum -c - && sudo bash install.sh
+```
+
+Environment overrides work the same way (`sudo SSH_PORT=2222 bash install.sh`). The pin covers the installer itself;
+the installer then downloads Post Fiat's official compose file from `postfiatorg/postfiatd` `main`, as the official
+guide does. [`repoguard/`](repoguard/README.md) checks that this pin exists, matches the hash and equals `install.sh`
+on `main` (when `install.sh` changes, the pin and hash here are updated in the same commit).
+
 ## Prerequisites
 
 - Ubuntu Server 22.04 LTS or newer
@@ -188,6 +203,17 @@ Offline, no URL is fetched. Exceptions go in `allow.tsv` (one alert and rule per
 
 ```bash
 python3 -I runbookcheck/check_runbook.py         # whole repo; --rows, --json, --tsv/--md FILE, --no-allow
+```
+
+## GitHub supply-chain posture check (repoguard)
+
+[`repoguard/`](repoguard/README.md): `check_repoguard.py` reads (GET only) the GitHub settings of this repo and
+`pft-ledger-stats`: default-branch ruleset blocking force pushes and deletion with no bypass (G1), secret scanning
+with push protection (G2), Dependabot alerts (G3), and the pinned, sha256-verified install path above (G4). Exit 0
+clean, 1 findings, 3 not visible without an admin token, 2 usage.
+
+```bash
+REPOGUARD_TOKEN="$(gh auth token)" python3 -I repoguard/check_repoguard.py   # --format tsv|md|json, --anonymous
 ```
 
 ## Secrets and config-exposure check add-on
