@@ -22,7 +22,9 @@ and reports, nothing is piped into a shell). NA does not count as open.
 
 `UNKNOWN` means the setting is not visible with the credentials used: GitHub shows `security_and_analysis` and
 `vulnerability-alerts` only to repository admins, so an anonymous run reports G2/G3 as `UNKNOWN`
-(`not-visible`), and `*-unreadable` reasons cover other HTTP errors. G1 and G4 are fully verifiable anonymously.
+(`not-visible`), and `*-unreadable` reasons cover other HTTP errors. G4 is fully verifiable anonymously. For G1
+anyone can read which rules protect the branch and each ruleset's target, conditions and enforcement, but GitHub
+omits `bypass_actors` for non-admins, so an anonymous G1 ends `UNKNOWN` (`bypass-not-visible`) even when it passes.
 
 Exit codes: 0 every check PASS/NA, 1 any FAIL (open finding), 3 no FAIL but some UNKNOWN, 2 usage/fixture error.
 
@@ -53,7 +55,8 @@ REPOGUARD_TOKEN="$(gh auth token)" bash repoguard/fresh-clone.sh SHA
 ```
 
 `record.sh` runs the checker live (authenticated and anonymous), prints anonymous `curl` readbacks of each repo's
-default-branch rules and rulesets plus `gh api` readbacks of the two admin-only settings, replays both fixtures and,
+default-branch rules and rulesets (`bypass_actors` prints `null` there: hidden from non-admins) plus `gh api`
+readbacks of the admin-only parts (ruleset bypass actors, secret scanning, Dependabot alerts), replays both fixtures and,
 with `--full`, runs pytest, ruff, shellcheck and `pft-pubscan`. `fresh-clone.sh` does the same from an anonymous
 clone under `~/.cache` (not `/tmp`, which is mounted noexec on hardened hosts).
 

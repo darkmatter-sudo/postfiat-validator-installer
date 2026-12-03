@@ -5,7 +5,8 @@
 #   --full  also run pytest, ruff check + format --check, shellcheck and pft-pubscan on HEAD
 # Live part (read-only GETs only): the checker with REPOGUARD_TOKEN (admin view: G2/G3 need it; the token is never
 # printed), the checker anonymously, and anonymous curl readbacks of each repo's default-branch rules and rulesets
-# plus authenticated `gh api` readbacks of the two admin-only settings. Offline part: both committed fixtures.
+# plus authenticated `gh api` readbacks of the admin-only parts (bypass actors, G2, G3). Offline part: both
+# committed fixtures.
 # Exit: the authenticated live checker's exit code, or 1 when an offline/--full step fails.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
@@ -27,7 +28,7 @@ echo; echo "== live, authenticated (admin view)"
 step "${CHK[@]}"; rc=$?
 echo; echo "\$ ${CHK[*]} --format tsv 2>/dev/null"
 "${CHK[@]}" --format tsv 2>/dev/null
-echo; echo "== live, anonymous (G2/G3 are admin-only, so UNKNOWN here is expected)"
+echo; echo "== live, anonymous (G2/G3 and G1 bypass actors are admin-only, so UNKNOWN here is expected)"
 step "${CHK[@]}" --anonymous
 
 echo; echo "== readbacks"
@@ -37,6 +38,8 @@ for r in "${REPOS[@]}"; do
   for id in $(curl -s "https://api.github.com/repos/$r/rules/branches/main" | jq -r '.[].ruleset_id' | sort -u); do
     echo "\$ curl -s https://api.github.com/repos/$r/rulesets/$id | jq -c '{id,name,target,enforcement,conditions,rules,bypass_actors}'   # anonymous"
     curl -s "https://api.github.com/repos/$r/rulesets/$id" | jq -c '{id,name,target,enforcement,conditions,rules,bypass_actors}'
+    echo "\$ gh api repos/$r/rulesets/$id --jq '{bypass_actors,current_user_can_bypass}'   # admin-only"
+    gh api "repos/$r/rulesets/$id" --jq '{bypass_actors,current_user_can_bypass}' | jq -c .
   done
   echo "\$ gh api repos/$r --jq '.security_and_analysis | {secret_scanning,secret_scanning_push_protection}'   # admin-only"
   gh api "repos/$r" --jq '.security_and_analysis | {secret_scanning,secret_scanning_push_protection}' | jq -c .
