@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # fresh-clone.sh: anonymous fresh-clone verification of one published commit (for logs/alertcov/03-fresh-clone.log).
 # Usage: bash alertcov/fresh-clone.sh SHA
-# Clones the public repo over HTTPS with no credentials into a new temp dir, checks out SHA, prints sha256 of the
-# key files, then runs `alertcov/record.sh 03-fresh-clone --full` from the clone (checker, promtool tests for every
+# Clones the public repo over HTTPS with no credentials into a new temp dir (under ALERTCOV_CLONE_PARENT, default
+# ~/.cache), checks out SHA, prints sha256 of the key files, then runs `alertcov/record.sh 03-fresh-clone --full` from the clone (checker, promtool tests for every
 # tests file, amtool check-config, pytest, ruff, shellcheck, pft-pubscan). The temp dir is removed afterwards.
 set -uo pipefail
 sha="${1:?usage: bash alertcov/fresh-clone.sh SHA}"
 url="https://github.com/darkmatter-sudo/postfiat-validator-installer.git"
-work="$(mktemp -d /tmp/alertcov-clone-XXXXXX)"
+# not /tmp: hardened hosts mount /tmp and /var/tmp noexec (../mounts), which breaks executable wrappers such as
+# pubscan/pft-pubscan inside the clone. The clone path is never printed.
+parent="${ALERTCOV_CLONE_PARENT:-${XDG_CACHE_HOME:-$HOME/.cache}}"
+mkdir -p "$parent" || exit 2
+work="$(mktemp -d "$parent/alertcov-clone-XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 cd "$work" || exit 2
 echo "alertcov fresh clone - $(date -u +%FT%TZ) - $url @ $sha"
