@@ -17,6 +17,7 @@ host or the network, and it writes nothing except the optional `--tsv` / `--md` 
 | `allow.tsv` | reviewed exceptions: alert, check and a **specific** reason (no wildcards, no blanket rows) |
 | `tests/test_alertcov.py` | pytest: synthetic pass/fail repos for every check, allowlist rules, exit codes, mutation tests on real files, real-amtool tests |
 | `record.sh` | recorder for the published logs (`--root` audits another checkout, `--full` adds promtool, amtool, pytest, ruff, shellcheck, pubscan) |
+| `fresh-clone.sh` | anonymous HTTPS clone of a commit into a temp dir, checkout, sha256 of key files, `gen_tests.py` up-to-date check, then `record.sh --full` |
 | `ruff.toml`, `.gitignore` | lint settings (E, F = pyflakes, W, I, B, UP) and ignored scratch files |
 
 Requirements: Python 3.10+, PyYAML, Docker with `prom/alertmanager:v0.35.0` pinned by digest (the same pin as the
