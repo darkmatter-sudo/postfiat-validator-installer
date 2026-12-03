@@ -1,0 +1,146 @@
+repoguard fresh clone - 2026-12-03T13:38:47Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ b838bda9a2be8b071b949285a6171890758d427c
+
+$ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+$ git checkout -q b838bda9a2be8b071b949285a6171890758d427c
+HEAD b838bda9a2be8b071b949285a6171890758d427c | darkmatter-sudo <344289502+darkmatter-sudo@users.noreply.github.com> 2026-12-03T12:47:41+00:00 repoguard: recorded 01-baseline (open=5), fixes-api (2 rulesets, 2x vulnerability alerts) and 02-final (open=0, pytest 37, ruff, shellcheck, pubscan CLEAN)
+
+$ sha256sum <key files>
+53715c56585a8b587a028b21ddc83d702cba364e35122174b2eafcd78020503e  repoguard/check_repoguard.py
+f2d9b1a899df623ccec4e77ee6f1fff4963f6914cf56c89a9c87978af31dadbf  repoguard/fixtures/allpass.json
+09e8ce5aaceb4e27dc23fa9dbbbc2d09d254e465c13c3fb20763383bd3114b2a  repoguard/fixtures/baseline.json
+7d2502efebe5725f929fee3d541c00d4244e0618e5fea62c9b7d3942017914cf  repoguard/record.sh
+7fd4780d1b36fa6f5fa1b225db1d5c18ed94fae19bc8c9bd1e1f240e9001e748  repoguard/tests/test_repoguard.py
+
+repoguard run 03-fresh-clone - 2026-12-03T13:38:52Z
+checkout HEAD b838bda9a2be8b071b949285a6171890758d427c | working tree: 0 changed/untracked path(s)
+python 3.10.12 | ruff 0.17.1 | pytest 9.1.1 | shellcheck 0.8.0
+auth: REPOGUARD_TOKEN set (value not printed)
+  53715c56585a8b587a028b21ddc83d702cba364e35122174b2eafcd78020503e  repoguard/check_repoguard.py
+  f2d9b1a899df623ccec4e77ee6f1fff4963f6914cf56c89a9c87978af31dadbf  repoguard/fixtures/allpass.json
+  09e8ce5aaceb4e27dc23fa9dbbbc2d09d254e465c13c3fb20763383bd3114b2a  repoguard/fixtures/baseline.json
+
+== live, authenticated (admin view)
+
+$ python3 -I repoguard/check_repoguard.py
+PASS    G1 darkmatter-sudo/postfiat-validator-installer ok: main: non_fast_forward+deletion via ruleset 28656899
+PASS    G2 darkmatter-sudo/postfiat-validator-installer ok: secret_scanning=enabled push_protection=enabled
+PASS    G3 darkmatter-sudo/postfiat-validator-installer ok: vulnerability-alerts HTTP 204 (enabled)
+PASS    G4 darkmatter-sudo/postfiat-validator-installer ok: pinned 4193db19cbc2bd99a8444a1d158bc2d71cf2ae13 sha256 817a4e6c5d39d978fce9bcb0103439d752595296c21d7cc28c94a45dcf8b2f72
+PASS    G1 darkmatter-sudo/pft-ledger-stats ok: main: non_fast_forward+deletion via ruleset 28656904
+PASS    G2 darkmatter-sudo/pft-ledger-stats ok: secret_scanning=enabled push_protection=enabled
+PASS    G3 darkmatter-sudo/pft-ledger-stats ok: vulnerability-alerts HTTP 204 (enabled)
+NA      G4 darkmatter-sudo/pft-ledger-stats no-installer: no install.sh on main: the repo ships no install path
+SUMMARY mode=live authenticated repos=2 checks=8 pass=7 fail=0 na=1 unknown=0 open=0
+(exit 0)
+
+$ python3 -I repoguard/check_repoguard.py --format tsv 2>/dev/null
+repo	check	status	reason	detail
+darkmatter-sudo/postfiat-validator-installer	G1	PASS	ok	main: non_fast_forward+deletion via ruleset 28656899
+darkmatter-sudo/postfiat-validator-installer	G2	PASS	ok	secret_scanning=enabled push_protection=enabled
+darkmatter-sudo/postfiat-validator-installer	G3	PASS	ok	vulnerability-alerts HTTP 204 (enabled)
+darkmatter-sudo/postfiat-validator-installer	G4	PASS	ok	pinned 4193db19cbc2bd99a8444a1d158bc2d71cf2ae13 sha256 817a4e6c5d39d978fce9bcb0103439d752595296c21d7cc28c94a45dcf8b2f72
+darkmatter-sudo/pft-ledger-stats	G1	PASS	ok	main: non_fast_forward+deletion via ruleset 28656904
+darkmatter-sudo/pft-ledger-stats	G2	PASS	ok	secret_scanning=enabled push_protection=enabled
+darkmatter-sudo/pft-ledger-stats	G3	PASS	ok	vulnerability-alerts HTTP 204 (enabled)
+darkmatter-sudo/pft-ledger-stats	G4	NA	no-installer	no install.sh on main: the repo ships no install path
+
+== live, anonymous (G2/G3 and G1 bypass actors are admin-only, so UNKNOWN here is expected)
+
+$ python3 -I repoguard/check_repoguard.py --anonymous
+UNKNOWN G1 darkmatter-sudo/postfiat-validator-installer bypass-not-visible: ruleset 28656899 bypass_actors hidden
+UNKNOWN G2 darkmatter-sudo/postfiat-validator-installer not-visible: security_and_analysis needs admin credentials
+UNKNOWN G3 darkmatter-sudo/postfiat-validator-installer not-visible: vulnerability-alerts HTTP 401 (needs admin)
+PASS    G4 darkmatter-sudo/postfiat-validator-installer ok: pinned 4193db19cbc2bd99a8444a1d158bc2d71cf2ae13 sha256 817a4e6c5d39d978fce9bcb0103439d752595296c21d7cc28c94a45dcf8b2f72
+UNKNOWN G1 darkmatter-sudo/pft-ledger-stats bypass-not-visible: ruleset 28656904 bypass_actors hidden
+UNKNOWN G2 darkmatter-sudo/pft-ledger-stats not-visible: security_and_analysis needs admin credentials
+UNKNOWN G3 darkmatter-sudo/pft-ledger-stats not-visible: vulnerability-alerts HTTP 401 (needs admin)
+NA      G4 darkmatter-sudo/pft-ledger-stats no-installer: no install.sh on main: the repo ships no install path
+SUMMARY mode=live anonymous repos=2 checks=8 pass=1 fail=0 na=1 unknown=6 open=0
+(exit 3)
+
+== readbacks
+
+$ curl -s https://api.github.com/repos/darkmatter-sudo/postfiat-validator-installer/rules/branches/main | jq -c 'map({type,ruleset_id})'   # anonymous
+[{"type":"deletion","ruleset_id":28656899},{"type":"non_fast_forward","ruleset_id":28656899}]
+$ curl -s https://api.github.com/repos/darkmatter-sudo/postfiat-validator-installer/rulesets/28656899 | jq -c '{id,name,target,enforcement,conditions,rules,bypass_actors}'   # anonymous
+{"id":28656899,"name":"protect-default-branch","target":"branch","enforcement":"active","conditions":{"ref_name":{"exclude":[],"include":["~DEFAULT_BRANCH"]}},"rules":[{"type":"deletion"},{"type":"non_fast_forward"}],"bypass_actors":null}
+$ gh api repos/darkmatter-sudo/postfiat-validator-installer/rulesets/28656899 --jq '{bypass_actors,current_user_can_bypass}'   # admin-only
+{"bypass_actors":[],"current_user_can_bypass":"never"}
+$ gh api repos/darkmatter-sudo/postfiat-validator-installer --jq '.security_and_analysis | {secret_scanning,secret_scanning_push_protection}'   # admin-only
+{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}
+$ gh api -i repos/darkmatter-sudo/postfiat-validator-installer/vulnerability-alerts | head -1   # admin-only: 204 enabled, 404 disabled
+HTTP/2.0 204 No Content
+
+$ curl -s https://api.github.com/repos/darkmatter-sudo/pft-ledger-stats/rules/branches/main | jq -c 'map({type,ruleset_id})'   # anonymous
+[{"type":"deletion","ruleset_id":28656904},{"type":"non_fast_forward","ruleset_id":28656904}]
+$ curl -s https://api.github.com/repos/darkmatter-sudo/pft-ledger-stats/rulesets/28656904 | jq -c '{id,name,target,enforcement,conditions,rules,bypass_actors}'   # anonymous
+{"id":28656904,"name":"protect-default-branch","target":"branch","enforcement":"active","conditions":{"ref_name":{"exclude":[],"include":["~DEFAULT_BRANCH"]}},"rules":[{"type":"deletion"},{"type":"non_fast_forward"}],"bypass_actors":null}
+$ gh api repos/darkmatter-sudo/pft-ledger-stats/rulesets/28656904 --jq '{bypass_actors,current_user_can_bypass}'   # admin-only
+{"bypass_actors":[],"current_user_can_bypass":"never"}
+$ gh api repos/darkmatter-sudo/pft-ledger-stats --jq '.security_and_analysis | {secret_scanning,secret_scanning_push_protection}'   # admin-only
+{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}
+$ gh api -i repos/darkmatter-sudo/pft-ledger-stats/vulnerability-alerts | head -1   # admin-only: 204 enabled, 404 disabled
+HTTP/2.0 204 No Content
+
+== offline fixtures
+
+$ python3 -I repoguard/check_repoguard.py --fixtures repoguard/fixtures/allpass.json --repo demo/tool --repo demo/data
+PASS    G1 demo/tool ok: main: non_fast_forward+deletion via ruleset 7
+PASS    G2 demo/tool ok: secret_scanning=enabled push_protection=enabled
+PASS    G3 demo/tool ok: vulnerability-alerts HTTP 204 (enabled)
+PASS    G4 demo/tool ok: pinned 0123456789abcdef0123456789abcdef01234567 sha256 6c08b52c3f09d35235d262fbbd263afb6541edf2a1521a897c7e3f42bf6ba351
+PASS    G1 demo/data ok: main: non_fast_forward+deletion via ruleset 7
+PASS    G2 demo/data ok: secret_scanning=enabled push_protection=enabled
+PASS    G3 demo/data ok: vulnerability-alerts HTTP 204 (enabled)
+NA      G4 demo/data no-installer: no install.sh on main: the repo ships no install path
+SUMMARY mode=fixtures repos=2 checks=8 pass=7 fail=0 na=1 unknown=0 open=0
+(exit 0)
+fixture allpass: expected exit 0, got 0 -> OK
+
+$ python3 -I repoguard/check_repoguard.py --fixtures repoguard/fixtures/baseline.json --repo demo/tool --repo demo/data
+FAIL    G1 demo/tool no-ruleset: no active ruleset rule protects main
+PASS    G2 demo/tool ok: secret_scanning=enabled push_protection=enabled
+FAIL    G3 demo/tool alerts-off: vulnerability-alerts HTTP 404 (disabled)
+FAIL    G4 demo/tool no-pinned-url: install.sh raw refs in README: main
+FAIL    G1 demo/data no-ruleset: no active ruleset rule protects main
+PASS    G2 demo/data ok: secret_scanning=enabled push_protection=enabled
+FAIL    G3 demo/data alerts-off: vulnerability-alerts HTTP 404 (disabled)
+NA      G4 demo/data no-installer: no install.sh on main: the repo ships no install path
+SUMMARY mode=fixtures repos=2 checks=8 pass=2 fail=5 na=1 unknown=0 open=5
+(exit 1)
+fixture baseline: expected exit 1, got 1 -> OK
+
+== code checks
+
+$ python3 -m pytest -q -p no:cacheprovider --basetemp /tmp/repoguard-yBasP8/t repoguard/tests
+.....................................                                    [100%]
+37 passed in 0.84s
+(exit 0)
+
+$ ruff check --no-cache repoguard
+All checks passed!
+(exit 0)
+
+$ ruff format --check --no-cache repoguard
+3 files already formatted
+(exit 0)
+
+$ shellcheck repoguard/record.sh repoguard/fresh-clone.sh
+(exit 0)
+
+$ pubscan/pft-pubscan --summary tree --repo . --rev HEAD
+count public-ip          0
+count host-name          0
+count user-name          0
+count home-path          0
+count ntfy               0
+count validator-token    0
+count secret-key         0
+count utc-offset         0
+count redaction-padding  0
+RESULT: CLEAN - 0 finding(s) in 3127 file(s) skipped: binary=27 size=2 -> exit 0
+(exit 0)
+
+RECORD 03-fresh-clone exit 0
+
+FRESH CLONE b838bda9a2be8b071b949285a6171890758d427c exit 0
