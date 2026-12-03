@@ -22,8 +22,8 @@ The commands above always run the newest `install.sh` on `main`. To run one exac
 from a URL pinned to a full commit SHA and run it only if its sha256 matches:
 
 ```bash
-curl -fsSLo install.sh https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4193db19cbc2bd99a8444a1d158bc2d71cf2ae13/install.sh
-echo "817a4e6c5d39d978fce9bcb0103439d752595296c21d7cc28c94a45dcf8b2f72  install.sh" | sha256sum -c - && sudo bash install.sh
+curl -fsSLo install.sh https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/b6ad37de2f2a5f8fb716409c24da921807f4397a/install.sh
+echo "cd0b4bfc77dffc317d9b22596a653734ba8c6814a170dc53fc6c42f7da3da199  install.sh" | sha256sum -c - && sudo bash install.sh
 ```
 
 Environment overrides work the same way (`sudo SSH_PORT=2222 bash install.sh`). The installer in turn downloads Post
