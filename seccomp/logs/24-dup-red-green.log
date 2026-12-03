@@ -1,0 +1,252 @@
+seccomp red/green (task_5c7e) - 2026-12-02T05:52:51Z - Ubuntu 22.04.5 LTS
+pre-fix tree c5025710128a6a175078b2ab61ca3b70d3f5cd0c ; fix tree 92206c88c46cdc886489208c4e79fe284198ef4b
+$ git archive c5025710128a6a175078b2ab61ca3b70d3f5cd0c seccomp | (mkdir -p <scratch>/pre && tar -x -C <scratch>/pre)
+(exit 0)
+$ git archive 92206c88c46cdc886489208c4e79fe284198ef4b seccomp | (mkdir -p <scratch>/fix && tar -x -C <scratch>/fix)
+(exit 0)
+$ sha256sum <scratch>/pre/seccomp/profile/pft-postfiatd.json <scratch>/fix/seccomp/profile/pft-postfiatd.json <scratch>/fix/seccomp/tests/test_pft_seccomp.py
+44958496e7bf0b92e00bef38ec3715b065ef74072fef9eab1fd6c380986b1ca6  <scratch>/pre/seccomp/profile/pft-postfiatd.json
+dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71  <scratch>/fix/seccomp/profile/pft-postfiatd.json
+f36b9d665bd6fa7205a1032ed610663e65ad9c02dd9bf05e006d3fc8667ecc29  <scratch>/fix/seccomp/tests/test_pft_seccomp.py
+(exit 0)
+
+== RED: the fix tree's test file on the pre-fix tree (old profile + old margin.tsv): must FAIL on dup
+$ cp <scratch>/fix/seccomp/tests/test_pft_seccomp.py <scratch>/pre/seccomp/tests/test_pft_seccomp.py && cd <scratch>/pre/seccomp/tests && python3 -m unittest test_pft_seccomp.TestShippedProfile
+F
+======================================================================
+FAIL: test_shipped_profile_allows_job_syscalls (test_pft_seccomp.TestShippedProfile)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<scratch>/pre/seccomp/tests/test_pft_seccomp.py", line 335, in test_shipped_profile_allows_job_syscalls
+    self.assertIn(name, allowed, f"{name} not allowed by the shipped profile")
+AssertionError: 'dup' not found in {'clock_gettime', 'geteuid', 'renameat2', 'rt_sigsuspend', 'sched_yield', 'set_tid_address', 'tgkill', 'vfork', 'mmap', 'fgetxattr', 'getgid', 'unlink', 'getcwd', 'uname', 'epoll_ctl', 'sendmsg', 'openat', 'accept', 'rt_sigaction', 'ioctl', 'fchmod', 'sigaltstack', 'newfstatat', 'eventfd2', 'arch_prctl', 'futex', 'rseq', 'capget', 'execve', 'setgid', 'timerfd_settime', 'getsockopt', 'brk', 'getresuid', 'rt_sigprocmask', 'socketpair', 'shutdown', 'epoll_create1', 'timer_settime', 'statfs', 'exit', 'getpgrp', 'timerfd_create', 'sysinfo', 'write', 'prctl', 'set_robust_list', 'pipe2', 'writev', 'munmap', 'sched_getscheduler', 'creat', 'getdents64', 'fdatasync', 'fstat', 'madvise', 'recvmsg', 'pselect6', 'statx', 'utimensat', 'setpgid', 'openat2', 'connect', 'dup3', 'flistxattr', 'access', 'setresgid', 'faccessat2', 'fstatfs', 'getegid', 'copy_file_range', 'mprotect', 'clock_nanosleep', 'time', 'fchown', 'fsync', 'sched_getparam', 'bind', 'getppid', 'getresgid', 'unlinkat', 'ftruncate', 'setsid', 'flock', 'chdir', 'getpriority', 'exit_group', 'getsockname', 'gettid', 'wait4', 'pwrite64', 'close', 'listen', 'readlink', 'fchdir', 'dup2', 'setsockopt', 'fadvise64', 'getpid', 'pread64', 'timer_create', 'poll', 'sendmmsg', 'setpriority', 'kill', 'fsetxattr', 'setresuid', 'gettimeofday', 'mremap', 'getrandom', 'restart_syscall', 'read', 'setgroups', 'mkdir', 'lseek', 'setuid', 'fcntl', 'getuid', 'umask', 'epoll_wait', 'capset', 'rt_sigreturn', 'getpeername', 'sendto', 'clock_getres', 'prlimit64', 'rename', 'recvfrom'} : dup not allowed by the shipped profile
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+FAILED (failures=1)
+(exit 1)
+CHECK ok   RED: fails, reason 'dup not allowed by the shipped profile'
+
+== GREEN: the same test on the fix tree: must pass
+$ cd <scratch>/fix/seccomp/tests && python3 -m unittest test_pft_seccomp.TestShippedProfile
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK
+(exit 0)
+CHECK ok   GREEN: passes
+
+== margin.tsv: dup has its reason (fix tree) and is absent before
+$ grep -n -P '^dup\t' <scratch>/fix/seccomp/margin.tsv; echo pre-fix margin.tsv dup lines: $(grep -c -P '^dup\t' <scratch>/pre/seccomp/margin.tsv)
+20:dup	the image's cron.daily logrotate error path: on a non-zero exit (monthly rotations fail on the read-only rootfs on the 1st) it runs logger(1), which dup()s its socket fd; absent from both learns, so logger died "write error: Operation not permitted" on 2026-12-01T06:25Z (one denial per host)
+pre-fix margin.tsv dup lines: 0
+(exit 0)
+
+== full seccomp suite on the fix tree
+$ cd <scratch>/fix && bash seccomp/tests/run-tests.sh
+ok   audit compose healthy: PASS, exit 0
+ok   audit compose healthy: kernel PASS
+ok   audit compose healthy: logging PASS
+ok   audit compose healthy: profile PASS
+ok   audit compose healthy: container PASS
+ok   audit compose healthy: filter PASS
+ok   audit compose healthy: recreate PASS
+ok   audit compose healthy: confine:cap_drop PASS
+ok   audit compose healthy: confine:nnp PASS
+ok   audit compose healthy: denials PASS
+ok   audit run healthy: PASS, exit 0
+ok   audit run healthy: kernel PASS
+ok   audit run healthy: logging PASS
+ok   audit run healthy: profile PASS
+ok   audit run healthy: container PASS
+ok   audit run healthy: filter PASS
+ok   audit run healthy: recreate PASS
+ok   audit run healthy: confine:cap_drop PASS
+ok   audit run healthy: confine:nnp PASS
+ok   audit run healthy: denials PASS
+ok   default profile: container FAIL
+ok   default: profile file missing FAIL
+ok   default: recreate FAIL
+ok   unconfined: container FAIL
+ok   file edited after create: container FAIL drift
+ok   same profile re-indented: container still PASS (canonical compare)
+ok   allow-by-default file: profile FAIL
+ok   init not filtered: filter FAIL
+ok   no pid: filter FAIL
+ok   errno not logged: logging FAIL
+ok   override points elsewhere: recreate FAIL
+ok   cap_drop lost: FAIL
+ok   nnp lost: FAIL
+ok   missing container: container FAIL
+ok   denials: 3 errno records of pft-postfiatd counted (throwaway label, LOG action, older than 24h left out)
+ok   denials: top syscalls named with comm
+ok   denials: exit 1
+ok   denials --since 85: only the last record
+ok   unreadable audit log: denials FAIL
+ok   --json: findings, denied_events, 9 checks
+ok   --textfile: samples written
+ok   --textfile: mode 644
+ok   validate: own textfile ok
+ok   validate: other host label rejected
+ok   validate: foreign metric rejected
+ok   validate: no last_run rejected
+ok   validate: one sample with another host label rejected (last_run still ours)
+ok   ack without --yes: exit 4
+ok   ack: 3 records up to --until counted (incl. the one older than 24h)
+ok   after ack: 1 denial left, reason shown
+ok   ack: same --until twice refused
+ok   ack: future --until refused
+ok   ack: non-printable reason refused
+ok   ack to now: denials PASS
+ok   malformed ack file: FAIL
+ok   malformed ack file: every record counted again
+ok   ack file without a reason: FAIL
+ok   ack file without a reason: every record counted again
+ok   profile: unconditional clone3 -> ENOSYS rule present
+ok   clone3 ENOSYS records are not denials: only the ptrace record counted
+ok   only clone3 ENOSYS records: denials PASS, expected answers shown
+ok   only clone3 ENOSYS records: audit exit 0
+ok   only clone3 ENOSYS records: --json denied_events 0
+ok   no profile file (Docker's default): clone3 records counted (nothing to attribute them to)
+ok   clone3 rule answering EPERM: clone3 records are denials
+ok   conditional clone3 rule (excludes caps): clone3 records are denials
+ok   argument-filtered clone3 rule: clone3 records are denials
+ok   ack-denials: clone3 ENOSYS records not counted as acknowledged denials
+ok   pull: peer textfile copied
+ok   pull: bad file rejected, last good copy kept
+ok   pull: ssh failure exit 1
+ok   conf: bad HOST_LABEL refused
+ok   apply run: PASS, exit 0
+ok   apply run: stored profile = json.Compact(profile)
+ok   apply run: re-created container keeps every confine/identity field incl. AppArmor (built from the run args)
+ok   apply run: previous container kept, restart=no
+ok   apply run: /etc/pft-seccomp file = candidate
+ok   apply run: host IP masked in output
+ok   apply run: env values masked in output
+ok   apply run: gate exercised the node, 0 denials
+ok   apply run: gate ran the add-ons' docker exec commands
+ok   apply run: no StopTimeout before -> none added (control)
+ok   apply run: state applied, pre_state default
+ok   apply run: audit afterwards PASS
+ok   apply run: same profile again refused
+ok   apply run: other profile while applied refused
+ok   rollback without --yes: exit 4
+ok   rollback run: PASS
+ok   rollback run: previous container back (Docker default seccomp, unless-stopped, AppArmor kept)
+ok   rollback run: profile file removed (none before)
+ok   rollback run: no leftover container
+ok   rollback run: state rolled_back (manual)
+ok   rollback twice: no-op
+ok   re-apply after rollback: PASS
+ok   apply run: StopTimeout 60 carried into the re-created container (shutdown/ F3)
+ok   apply compose: PASS
+ok   apply compose: COMPOSE_FILE keeps the apparmor override + adds seccomp
+ok   apply compose: .env mode kept
+ok   apply compose: stored profile + AppArmor label
+ok   apply compose: cpu_shares + memory_reservation (not in the compose files) restored after compose up
+ok   apply compose: audit recreate PASS
+ok   rollback compose: cpu_shares + memory_reservation restored too
+ok   rollback compose: .env byte-identical, override gone, Docker default
+ok   apply over an older profile: PASS
+ok   rollback: older file restored byte-identical and the container back on it
+ok   rollback: the pre-existing override file is restored, not deleted
+ok   integrity: own items accepted
+ok   integrity: foreign change -> not accepted
+ok   refuse: no --yes
+ok   refuse no --yes: nothing changed
+ok   refuse: no window
+ok   refuse no window: nothing changed
+ok   refuse: window too short
+ok   refuse: data-collection lock
+ok   refuse lock: nothing changed
+ok   refuse: node not full
+ok   refuse not full: nothing changed
+ok   refuse: not confined
+ok   refuse: no AppArmor label (denials unattributable)
+ok   refuse label: nothing changed
+ok   refuse: allow-by-default candidate
+ok   refuse check: nothing changed
+ok   apply without --profile-file: exit 3
+ok   refuse: rollback outside a window
+ok   auto: lost read-only named
+ok   auto: lost read-only: rolled back (exit 1)
+ok   auto: lost cpu_shares named
+ok   auto: lost cpu_shares (run path): rolled back (exit 1)
+ok   auto: rolled-back sentry container keeps cpu_shares 8192
+ok   auto: AppArmor label lost on recreate named (security_opt unchanged)
+ok   auto: lost AppArmor label: rolled back (exit 1)
+ok   auto run: profile not taken named
+ok   auto run: profile not taken: rolled back (exit 1)
+ok   auto compose: profile not taken named
+ok   auto compose: profile not taken: rolled back
+ok   auto: init not filtered named
+ok   auto: init not filtered: rolled back (exit 1)
+ok   auto: not full under the profile named
+ok   auto: not full: rolled back (exit 1)
+ok   gate: denial of another label (throwaway) not counted
+ok   auto: denial during the exercise fails the gate
+ok   auto: denial: rolled back (exit 1)
+ok   auto: denial on an add-on command fails the gate
+ok   auto: add-on denial: rolled back (exit 1)
+ok   gate: the node's clone3 -> ENOSYS records do not fail the gate (named as expected)
+ok   gate clone3: records really written (control)
+ok   auto: docker run failed: rolled back (exit 1)
+ok   auto: PFT_SC_INJECT=health named
+ok   auto: injected: rolled back (exit 1)
+ok   auto: pft daemon down -> container restored, rollback gate fails honestly (exit 5)
+ok   auto compose: compose up failed -> .env restored, override + file gone
+ok   auto compose: injected failure rolled back
+ok   auto compose: docker update fails -> rollback, which cannot restore them either and says so (exit 5)
+ok   merge: census counts summed (read 1000 + 5)
+ok   merge: the second dir's LOG events count
+ok   merge: a census-only name from the second dir kept
+ok   merge: order of --learn does not change the profile
+ok   merge: the same dir twice = that dir alone
+ok   merge: dirs with different caps refused
+ok   merge: dir without census refused
+ok   drill lib: expected_list = clone3 (the profile's only by-design errno rule)
+ok   drill lib: run 16 drill window (only a clone3 record) -> 0 denials
+ok   drill lib: same window with nothing skipped -> 1 (the run 16 FAIL reproduced: control)
+ok   drill lib: whole run 16 capture -> 3 denials (the negative controls), clone3 x3 not counted
+ok   drill lib: SYSCALL=clone3 -> 3 (named syscalls are counted even when skipped)
+ok   drill lib: SYSCALL=symlinkat -> 1 (named syscalls are counted even when skipped)
+ok   drill lib: SYSCALL=linkat -> 1 (named syscalls are counted even when skipped)
+ok   drill lib: SYSCALL=inotify_init -> 1 (named syscalls are counted even when skipped)
+ok   drill lib: SYSCALL=inotify_init1 -> 0 (named syscalls are counted even when skipped)
+ok   drill lib: SINCE bound (records at/after 1793870686 only)
+ok   drill lib: other AppArmor label -> 0
+ok   drill lib: non-errno actions (code 0x7fff0000) -> 0
+ok   drill lib: clone3 rule with .errnoRet = 1 is not by design -> its records count (6)
+ok   drill lib: clone3 rule with .args = [{"index": 0, "op": "SCMP_CMP_EQ", "value": 0}] is not by design -> its records count (6)
+ok   drill lib: clone3 rule with .excludes = {"caps": ["CAP_SYS_ADMIN"]} is not by design -> its records count (6)
+ok   drill lib: clone3 rule with .includes = {"caps": ["CAP_SYS_ADMIN"]} is not by design -> its records count (6)
+ok   drill lib: no profile file -> nothing skipped
+ok   drill lib: host-run.sh counts through count_records with the profile's expected list (static check)
+ok   stop lib: own_items reads the 4 real items of the run 16 sentry verify
+ok   stop lib: log 13 validator (install only, not enforced) -> accept
+ok   stop lib: log 13 sentry (install only) -> accept
+ok   stop lib: run 16 sentry, container under the profile -> accept
+ok   stop lib: run 16 sentry, container NOT under the profile -> refuse
+ok   stop lib: another host's container name -> refuse
+ok   stop lib: container changed in more than security_opt -> refuse
+ok   stop lib: any other changed item -> refuse
+ok   stop lib: a look-alike unit name -> refuse
+ok   stop lib: nothing changed -> rc 0 (caller says nothing to accept)
+ok   stop lib: live-run.sh passes the verify output, the host's container and the audit's container grade (static check)
+ok   helper unit tests: Ran 13 tests
+RESULT: 190 passed, 0 failed
+(exit 0)
+CHECK ok   full suite: RESULT: 190 passed, 0 failed
+
+== lint (fix tree)
+$ cd <scratch>/fix && ruff check seccomp && ruff format --check seccomp/pft_seccomp.py seccomp/tests/test_pft_seccomp.py
+All checks passed!
+2 files already formatted
+(exit 0)
+$ cd <scratch>/fix && shellcheck -x seccomp/drill/*.sh seccomp/*.sh seccomp/tests/run-tests.sh && echo shellcheck clean
+shellcheck clean
+(exit 0)
+
+RESULT: PASS - 0 check(s) failed

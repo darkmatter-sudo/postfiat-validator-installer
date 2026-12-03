@@ -1,0 +1,1221 @@
+pft-seccomp two-host live run (sentry canary, then validator) - 2026-12-02T23:34:34Z - Ubuntu 22.04.5 LTS - run 20261202T233434Z
+repo HEAD a914a259f91c689e1696ca66f71e26140b601468 (clean: yes)
+sha256 f4fcfa9455118e3552ad4cfcd899142d16f04745acde2d05e1d855a574f4de86 seccomp/drill/live-run.sh
+sha256 8583f455d3fef5c22b279f7eb0d13390317eb5ec9b6b883952206f0b89d94ff4 seccomp/drill/host-run.sh
+sha256 99b8acf8f02e839398769df445f5a46fc271c032478103d2f46fc710a8f2c3dd seccomp/drill/denied-lib.sh
+sha256 91192de2e0addb2b4f49c8186e32a3b58cafb43f825f397429b47ab7b0fb97e4 seccomp/drill/stop-lib.sh
+sha256 fd956c8b02e9d6a90a781a8401a47e6828998c6875ff5920eee885f9751d3d7b seccomp/drill/warmup-lib.sh
+sha256 31df2933af206bf0a1e9885f5df1c94f00f13079c60286ea6ee0e80936f230fd seccomp/drill/drain-lib.sh
+sha256 8c947a7ab463075827a82f055cb5dff9341a1c8fdc9ec4dba4bb18cec23c7984 seccomp/pft-seccomp.sh
+sha256 2c2b32e2f82aedd8b2f8613b0711d4d66c33844a241b4fae71b24b5fba5e40d5 seccomp/pft_seccomp.py
+sha256 2c1d2eefa3e77205142e9ffbd3d2cd924821b1ffdcfd2cfd3f7299d8d3ca4090 seccomp/install.sh
+sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71 seccomp/profile/pft-postfiatd.json
+sha256 979afef11a529342099582ab99b200c6cdce4239bd28aad3e4233b3fb3389bc1 alerts/seccomp.rules.yml
+sha256 f1056b69a9d270d2cc9c40c38d637f431ec0cfa63e053f23b52d5bed86c9c1c8 peerexpose/drill/redact.py
+
+== 0. preflight (nothing changed yet)
+  no extra postfiatd-image container running on either host
+$ python3 -I seccomp/pft_seccomp.py canon seccomp/profile/pft-postfiatd.json; sha256sum < seccomp/profile/pft-postfiatd.json | cut -c1-64
+  50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086
+  dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+  (exit 0)
+  bridge mounts the operator env file: yes
+  operator topics to watch: 2 (not printed)
+Pseudo-terminal will not be allocated because stdin is not a terminal.
+  postfiatd-sentry: server_state=full, peers 15
+  postfiatd: server_state=full, peers 12
+  pft-integrity local: RESULT: PASS - 314 unchanged, 0 warn, 0 fail -> exit 0
+  pft-integrity relay: RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+  pft-keyescrow local: RESULT: ok 11, perm 0, missing 0, unreadable 0, absent(optional) 2; escrow drift 0, new 0, evolving 1 -> exit 0
+  pft-keyescrow relay: RESULT: ok 10, perm 0, missing 0, unreadable 0, absent(optional) 1; escrow drift 0, new 0, evolving 1 -> exit 0
+  literals for redaction: 3 ip, 2 key, 3 topic, 1 user (values not printed)
+$ redact.py control --literals <literals>
+    PASS control literal:key    found before: yes left after: 0
+    PASS control literal:key    found before: yes left after: 0
+    PASS control literal:topic  found before: yes left after: 0
+    PASS control literal:topic  found before: yes left after: 0
+    PASS control literal:topic  found before: yes left after: 0
+    PASS control literal:ip     found before: yes left after: 0
+    PASS control literal:ip     found before: yes left after: 0
+    PASS control literal:ip     found before: yes left after: 0
+    PASS control literal:user   found before: yes left after: 0
+    PASS control node_key       found before: yes left after: 0
+    PASS control ed_key         found before: yes left after: 0
+    PASS control ipv4           found before: yes left after: 0
+    PASS control ipv6           found before: yes left after: 0
+    PASS keep    build 1.0.9 ledger 7545048     unchanged: yes
+    PASS keep    2026-10-28T03:07:55Z gate 03:0 unchanged: yes
+    PASS keep    ConsensusPhase::accepted       unchanged: yes
+    PASS keep    admin 127.0.0.1:5005           unchanged: yes
+    PASS keep    sha256 a8e2420c9b57c367        unchanged: yes
+  REDACTION CONTROL: PASS (18/18)
+
+== 1. redirect notifiers + bridge, silence everything except the rule under test, maintenance window
+  local:/etc/postfiat-monitor.env sha256 6dc3b10fb491 -> https://ntfy.sh/<redacted> (throwaway), original kept as /etc/postfiat-monitor.env.pre-seccomp-live
+  local:/etc/pft-integrity.env sha256 b3cd1c3da7ff -> https://ntfy.sh/<redacted> (throwaway), original kept as /etc/pft-integrity.env.pre-seccomp-live
+  relay:/etc/pft-watchdog/ntfy.env sha256 ddb52721a668 -> https://ntfy.sh/<redacted> (throwaway), original kept as /etc/pft-watchdog/ntfy.env.pre-seccomp-live
+  relay:/etc/pft-integrity.env sha256 cdd330a974d2 -> https://ntfy.sh/<redacted> (throwaway), original kept as /etc/pft-integrity.env.pre-seccomp-live
+  relay:/etc/pft-alertpath/ntfy.env sha256 ddb52721a668 -> https://ntfy.sh/<redacted> (throwaway), original kept as /etc/pft-alertpath/ntfy.env.pre-seccomp-live
+CHECK ok   /etc/pft-maint/ntfy.env created with the throwaway topic (0600)
+  2026-12-02T23:35:34Z starting pft-alert-bridge (ntfy: on)
+  2026-12-02T23:35:36Z pft-alert-bridge listening
+CHECK ok   Alertmanager bridge -> throwaway env file (0700 temp dir)
+CHECK ok   silence alertname=~".+", alertname!~"PFTAlertPipelineWatchdog|PFTSeccompDenied" until 2026-12-03T03:25:36Z
+$ sudo -n pft-maint start --ttl 4h --reason 'task_5c7ef2d27cf906977079a672b5381401 pft-seccomp live run 20261202T233434Z'
+  window started: id m1796254537-668066 until 2026-12-03T03:35:37Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   sentry has the window (via the watchdog channel) after 60s
+
+== 1b. apply state found (no reset: step 3 updates an apply in place from the current container/.env)
+  sentry: apply 20261202T061355Z in place -> step 3 is an update
+  validator: apply 20261202T113353Z in place -> step 3 is an update
+
+== 2. install (sentry, validator, the validator's pull of the sentry file)
+$ git archive a914a259f91c689e1696ca66f71e26140b601468 seccomp | R 'rm -rf /var/tmp/pft-seccomp-live-a914a25 && mkdir -m 700 /var/tmp/pft-seccomp-live-a914a25 && tar -x -C /var/tmp/pft-seccomp-live-a914a25'
+  
+  (exit 0)
+$ R 'sudo -n bash /var/tmp/pft-seccomp-live-a914a25/seccomp/install.sh --host sentry'
+  2026-12-02T23:36:48Z installed /usr/local/bin/pft-seccomp (sha256 8c947a7ab463075827a82f055cb5dff9341a1c8fdc9ec4dba4bb18cec23c7984)
+  2026-12-02T23:36:48Z installed /usr/local/lib/pft-seccomp/pft_seccomp.py (sha256 2c2b32e2f82aedd8b2f8613b0711d4d66c33844a241b4fae71b24b5fba5e40d5)
+  2026-12-02T23:36:48Z installed /usr/local/lib/pft-seccomp/docker-default-29.1.3.json (sha256 01536f1d1df938ae611eba20d6349e0de7a99b6ecdee1549427a0b01b8301e28)
+  2026-12-02T23:36:48Z installed /usr/local/lib/pft-seccomp/margin.tsv (sha256 a1db4ab21eb4fc95f83cebf76f839bf50daa6b44bb33732764fe04298959473b)
+  2026-12-02T23:36:49Z wrote /usr/local/lib/pft-seccomp/syscall-table.tsv (361 syscalls)
+  2026-12-02T23:36:49Z first audit (through the sandboxed unit, HOST_LABEL=sentry):
+  pft_seccomp_findings{host="sentry"} 0
+  pft_seccomp_last_run_timestamp_seconds{host="sentry"} 1796254610
+  2026-12-02T23:36:51Z enabled pft-seccomp.timer (hourly + up to 10 min)
+  2026-12-02T23:36:51Z remember: sudo pft-integrity accept --reason 'pft-seccomp installed'
+  (exit 0)
+CHECK ok   sentry install exit 0, first audit textfile valid
+$ sudo -n bash seccomp/install.sh
+  2026-12-02T23:36:51Z installed /usr/local/bin/pft-seccomp (sha256 8c947a7ab463075827a82f055cb5dff9341a1c8fdc9ec4dba4bb18cec23c7984)
+  2026-12-02T23:36:51Z installed /usr/local/lib/pft-seccomp/pft_seccomp.py (sha256 2c2b32e2f82aedd8b2f8613b0711d4d66c33844a241b4fae71b24b5fba5e40d5)
+  2026-12-02T23:36:51Z installed /usr/local/lib/pft-seccomp/docker-default-29.1.3.json (sha256 01536f1d1df938ae611eba20d6349e0de7a99b6ecdee1549427a0b01b8301e28)
+  2026-12-02T23:36:51Z installed /usr/local/lib/pft-seccomp/margin.tsv (sha256 a1db4ab21eb4fc95f83cebf76f839bf50daa6b44bb33732764fe04298959473b)
+  2026-12-02T23:36:51Z wrote /usr/local/lib/pft-seccomp/syscall-table.tsv (361 syscalls)
+  2026-12-02T23:36:52Z first audit (through the sandboxed unit, HOST_LABEL=validator):
+  pft_seccomp_findings{host="validator"} 0
+  pft_seccomp_last_run_timestamp_seconds{host="validator"} 1796254613
+  2026-12-02T23:36:54Z enabled pft-seccomp.timer (hourly + up to 10 min)
+  2026-12-02T23:36:54Z remember: sudo pft-integrity accept --reason 'pft-seccomp installed'
+  (exit 0)
+CHECK ok   validator install exit 0, first audit textfile valid
+$ sudo -n grep -q '^PULL_SSH=' /etc/pft-seccomp.env || sudo -n sh -c 'grep "^PULL_SSH=" /etc/pft-apparmor.env >> /etc/pft-seccomp.env'; sudo -n grep -c '^PULL_SSH=' /etc/pft-seccomp.env; sudo -n stat -c '%a %U' /etc/pft-seccomp.env
+  1
+  600 root
+  (exit 0)
+$ sudo -n bash seccomp/install.sh --pull
+  2026-12-02T23:36:54Z installed /usr/local/bin/pft-seccomp (sha256 8c947a7ab463075827a82f055cb5dff9341a1c8fdc9ec4dba4bb18cec23c7984)
+  2026-12-02T23:36:54Z installed /usr/local/lib/pft-seccomp/pft_seccomp.py (sha256 2c2b32e2f82aedd8b2f8613b0711d4d66c33844a241b4fae71b24b5fba5e40d5)
+  2026-12-02T23:36:54Z installed /usr/local/lib/pft-seccomp/docker-default-29.1.3.json (sha256 01536f1d1df938ae611eba20d6349e0de7a99b6ecdee1549427a0b01b8301e28)
+  2026-12-02T23:36:54Z installed /usr/local/lib/pft-seccomp/margin.tsv (sha256 a1db4ab21eb4fc95f83cebf76f839bf50daa6b44bb33732764fe04298959473b)
+  2026-12-02T23:36:54Z wrote /usr/local/lib/pft-seccomp/syscall-table.tsv (361 syscalls)
+  2026-12-02T23:36:55Z first pull (through the sandboxed unit):
+  pft_seccomp_findings{host="sentry"} 0
+  pft_seccomp_last_run_timestamp_seconds{host="sentry"} 1796254610
+  2026-12-02T23:36:56Z enabled pft-seccomp-pull.timer (every 15 min)
+  (exit 0)
+CHECK ok   pull install exit 0, sentry file present on the validator
+$ sudo -n grep -n pft_seccomp /etc/pft-rulecheck.conf; R 'sudo -n grep -n pft_seccomp /etc/pft-rulecheck.conf'
+  73:textfile pft_seccomp_*.prom   3h   pft_seccomp_last_run_timestamp_seconds
+  47:textfile pft_seccomp_*.prom   3h   pft_seccomp_last_run_timestamp_seconds
+  (exit 0)
+$ grep -n seccomp.rules.yml alerts/prometheus.yml; sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 30 && curl -s http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-seccomp") | .rules[] | [.name, .health] | @tsv'
+  32:  - /etc/pft-alerts/seccomp.rules.yml     # ../seccomp (container off the tailored seccomp profile / profile drift; EPERM denials in 24 h)
+  PFTSeccompDrift	ok
+  PFTSeccompDenied	ok
+  (exit 0)
+CHECK ok   PFTSeccompDrift + PFTSeccompDenied loaded, health ok
+$ sudo -n install -d -m 700 /var/lib/pft-seccomp && git show a914a259f91c689e1696ca66f71e26140b601468:seccomp/profile/pft-postfiatd.json | sudo -n sh -c 'umask 022; cat > /var/lib/pft-seccomp/pft-postfiatd.live.json' && git show a914a259f91c689e1696ca66f71e26140b601468:seccomp/profile/pft-postfiatd.json | R 'sudo -n install -d -m 700 /var/lib/pft-seccomp && sudo -n sh -c "umask 022; cat > /var/lib/pft-seccomp/pft-postfiatd.live.json"' && sudo -n cat /var/lib/pft-seccomp/pft-postfiatd.live.json | sha256sum | cut -c1-64; R 'sudo -n cat /var/lib/pft-seccomp/pft-postfiatd.live.json | sha256sum | cut -c1-64'; sha256sum < seccomp/profile/pft-postfiatd.json | cut -c1-64
+  dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+  dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+  dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+  (exit 0)
+CHECK ok   profile copied from the pinned tree, sha256 identical on both hosts and in the repo
+
+== 3. sentry: host-run pre
+$ R 'sudo -n env TASK=task_5c7ef2d27cf906977079a672b5381401 bash /var/tmp/pft-seccomp-live-a914a25/seccomp/drill/host-run.sh sentry pre --profile /var/lib/pft-seccomp/pft-postfiatd.live.json --drill'
+  host-run sentry pre - 2026-12-02T23:37:29Z - Ubuntu 22.04.5 LTS - container postfiatd-sentry
+  sha256: host-run.sh 8583f455d3fef5c22b279f7eb0d13390317eb5ec9b6b883952206f0b89d94ff4 pft-seccomp 8c947a7ab463075827a82f055cb5dff9341a1c8fdc9ec4dba4bb18cec23c7984 pft_seccomp.py 2c2b32e2f82aedd8b2f8613b0711d4d66c33844a241b4fae71b24b5fba5e40d5
+  profile /var/lib/pft-seccomp/pft-postfiatd.live.json: file sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71, canonical (json.Compact) sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086
+  
+  == 0. before
+    previous state: stored seccomp sha256:b636b6b80255, /etc/pft-seccomp/pft-postfiatd.json 44958496e7bf
+  PASS previous state saved for post (/run/pft-seccomp-host-run.postfiatd-sentry.pre, 0600)
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:37:31Z | host sentry | container postfiatd-sentry | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 130 allowed syscalls, canonical sha256:b636b6b80255
+      [PASS] container          postfiatd-sentry runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           docker run container: HostConfig keeps the profile across restarts
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86401s (not denials: 1 expected errno answer(s) by design: clone3 x1); up to 2026-12-02T16:47:53Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_ini
+    RESULT: PASS
+    audit-exit=0
+    (exit 0)
+  PASS before: container on an older tailored profile (update) -> audit PASS, stored profile != the new one (sha256:b636b6b80255)
+    SecurityOpt: ["no-new-privileges", "apparmor=pft-postfiatd", "seccomp=<inline profile, sha256 b636b6b802555fa30c31d20e194aecb22969cd6fecb73d8dda51e20a0f1e7524>"]
+  PASS before: postfiatd-sentry full, init Seccomp 2 (Docker's default filter) (full)
+  
+  == 1. profile
+  $ /usr/local/bin/pft-seccomp check '/var/lib/pft-seccomp/pft-postfiatd.live.json'
+    ok 131 allowed syscalls
+    (exit 0)
+  PASS profile passes check
+  
+  == 2. automatic rollback drill: injected gate failure
+  $ PFT_SC_INJECT=health HEALTH_BUDGET=600 /usr/local/bin/pft-seccomp apply --profile-file '/var/lib/pft-seccomp/pft-postfiatd.live.json' --yes
+    2026-12-02T23:37:33Z apply 20261202T233733Z on postfiatd-sentry (host sentry): maintenance gate: ok 14285; before: seccomp sha256:b636b6b80255, server_state full
+    2026-12-02T23:37:33Z apply: candidate /var/lib/pft-seccomp/pft-postfiatd.live.json: ok 131 allowed syscalls, canonical sha256:50df83697500; confine signature sha256 ffcb7f0dbce6 (21 keys); 4 pft daemons active
+    2026-12-02T23:37:33Z apply: update over apply 20261202T061355Z (still in place): its state archived as apply-postfiatd-sentry.json.20261202T061355Z; backups are taken from the current container/.env
+    2026-12-02T23:37:33Z apply: installed /etc/pft-seccomp/pft-postfiatd.json (sha256 dee148c44dda); previous file kept as backup/pft-postfiatd.json.20261202T233733Z
+    2026-12-02T23:37:34Z apply: recreate: docker run -d --name=postfiatd-sentry --restart=unless-stopped --stop-timeout=60 --user=0:0 --log-driver=json-file --log-opt=max-file=10 --log-opt=max-size=100m --network=bridge --publish=<redacted-ip>:2560:2559 --volume=7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9:/var/log/postfiatd --volume=pft-sentry-config:/etc/postfiatd --volume=pft-sentry-data:/var/lib/postfiatd/db --cap-drop=ALL --cap-add=CAP_SETGID --cap-add=CAP_SETUID --read-only --tmpfs=/run:rw,noexec,nosuid,size=64m --tmpfs=/tmp:rw,noexec,nosuid,size=64m --tmpfs=/var/backups:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/apt:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/logrotate:rw,noexec,nosuid,size=64m --pids-limit=256 --memory=2147483648 --memory-swap=2147483648 --cpu-shares=8192 --memory-reservation=1342177280 --security-opt=no-new-privileges --security-opt=apparmor=pft-postfiatd --security-opt=seccomp=/etc/pft-seccomp/pft-postfiatd.json agtipft/postfiatd:testnet-light-latest --conf /etc/postfiatd/postfiatd.cfg
+    2026-12-02T23:37:37Z apply: previous container kept as postfiatd-sentry-presc-20261202T233733Z (stopped, restart=no)
+    2026-12-02T23:48:19Z apply: health FAIL after 61 poll(s): injected failure (PFT_SC_INJECT=health);
+    2026-12-02T23:48:19Z apply: gate failed -> automatic rollback
+    2026-12-02T23:48:19Z rollback (auto) of apply 20261202T233733Z on postfiatd-sentry: back to seccomp sha256:b636b6b80255
+    2026-12-02T23:48:20Z rollback: previous /etc/pft-seccomp/pft-postfiatd.json restored (sha256 44958496e7bf)
+    2026-12-02T23:48:21Z rollback: previous container postfiatd-sentry-presc-20261202T233733Z restored as postfiatd-sentry (restart=unless-stopped)
+    2026-12-02T23:49:05Z rollback: health PASS after 5 poll(s) (postfiatd-sentry re-created, seccomp sha256:b636b6b80255, init Seccomp 2 1, server_state full, peers 11, confine signature unchanged, 4 pft daemons active)
+    2026-12-02T23:49:05Z rollback: apply 20261202T061355Z is in place again (state restored from apply-postfiatd-sentry.json.20261202T061355Z)
+    2026-12-02T23:49:23Z integrity: NOT accepted - changed items besides the container/compose: bin:pft-seccomp unit:pft-seccomp.service unit:pft-seccomp.timer
+    2026-12-02T23:49:23Z rollback RESULT: PASS - postfiatd-sentry back under seccomp sha256:b636b6b80255
+    (exit 1)
+  PASS injected gate failure -> apply exit 1 (automatic rollback, its gate passed)
+  PASS previous profile state restored: stored sha256:b636b6b80255, /etc/pft-seccomp/pft-postfiatd.json 44958496e7bf, init Seccomp 2, full (sha256:b636b6b80255, full)
+    SecurityOpt: ["no-new-privileges", "apparmor=pft-postfiatd", "seccomp=<inline profile, sha256 b636b6b802555fa30c31d20e194aecb22969cd6fecb73d8dda51e20a0f1e7524>"]
+  PASS 0 denials during the drill (0, not denials: 2 expected errno answer(s) by design (clone3))
+  
+  == 3. apply
+  $ /usr/local/bin/pft-seccomp apply --profile-file '/var/lib/pft-seccomp/pft-postfiatd.live.json' --yes
+    2026-12-02T23:49:27Z apply 20261202T234927Z on postfiatd-sentry (host sentry): maintenance gate: ok 13571; before: seccomp sha256:b636b6b80255, server_state full
+    2026-12-02T23:49:27Z apply: candidate /var/lib/pft-seccomp/pft-postfiatd.live.json: ok 131 allowed syscalls, canonical sha256:50df83697500; confine signature sha256 ffcb7f0dbce6 (21 keys); 4 pft daemons active
+    2026-12-02T23:49:27Z apply: update over apply 20261202T061355Z (still in place): its state archived as apply-postfiatd-sentry.json.20261202T061355Z; backups are taken from the current container/.env
+    2026-12-02T23:49:28Z apply: installed /etc/pft-seccomp/pft-postfiatd.json (sha256 dee148c44dda); previous file kept as backup/pft-postfiatd.json.20261202T234927Z
+    2026-12-02T23:49:29Z apply: recreate: docker run -d --name=postfiatd-sentry --restart=unless-stopped --stop-timeout=60 --user=0:0 --log-driver=json-file --log-opt=max-file=10 --log-opt=max-size=100m --network=bridge --publish=<redacted-ip>:2560:2559 --volume=pft-sentry-config:/etc/postfiatd --volume=pft-sentry-data:/var/lib/postfiatd/db --volume=7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9:/var/log/postfiatd --cap-drop=ALL --cap-add=CAP_SETGID --cap-add=CAP_SETUID --read-only --tmpfs=/run:rw,noexec,nosuid,size=64m --tmpfs=/tmp:rw,noexec,nosuid,size=64m --tmpfs=/var/backups:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/apt:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/logrotate:rw,noexec,nosuid,size=64m --pids-limit=256 --memory=2147483648 --memory-swap=2147483648 --cpu-shares=8192 --memory-reservation=1342177280 --security-opt=no-new-privileges --security-opt=apparmor=pft-postfiatd --security-opt=seccomp=/etc/pft-seccomp/pft-postfiatd.json agtipft/postfiatd:testnet-light-latest --conf /etc/postfiatd/postfiatd.cfg
+    2026-12-02T23:49:33Z apply: previous container kept as postfiatd-sentry-presc-20261202T234927Z (stopped, restart=no)
+    2026-12-02T23:50:19Z apply: health PASS after 5 poll(s) (postfiatd-sentry re-created, seccomp sha256:50df83697500, init Seccomp 2 1, server_state full, peers 11, confine signature unchanged, 4 pft daemons active)
+      | $ docker exec postfiatd-sentry curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -d {"method":"server_info"} http://127.0.0.1:5005
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd-sentry curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -d {"method":"peers"} http://127.0.0.1:5005
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd-sentry setpriv --reuid=0 --regid=0 --init-groups true
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c cd / && run-parts --report /etc/cron.hourly
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c command -v curl >/dev/null
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c curl -s -m 5 -o /dev/null -w "%{http_code}\n" -d "{\"method\":\"server_info\"}" http://127.0.0.1:${RPC_PORT:-5005}/
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd-sentry curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -H Content-Type: application/json -d {"method":"fee"} http://localhost:5005/
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd-sentry stat -c %a /etc/postfiatd/postfiatd.cfg
+      | 600
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c cat "$1/postfiatd.cfg" /etc/resolv.conf "$1/validators.txt" | wc -l sh /etc/postfiatd
+      | 1688
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c grep -cE "^\[" "$1/postfiatd.cfg"; grep -c -A4 "^\[amendment_majority_time\]" "$1/postfiatd.cfg" sh /etc/postfiatd
+      | 22
+      | 1
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c sed -n "/^\[node_db\]/,/^\[/p" "$1/postfiatd.cfg" | wc -l sh /etc/postfiatd
+      | 7
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c postfiatd --conf "$1/postfiatd.cfg" server_info 2>/dev/null | wc -l sh /etc/postfiatd
+      | 177
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c du -sb "$1/nudb" | cut -f1 sh /var/lib/postfiatd/db
+      | 13548878
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c du -cb "$1"/*.db "$1"/*.db-* "$1"/*.sqlite 2>/dev/null | tail -n1 sh /var/lib/postfiatd/db
+      | 2673344	total
+      | (exit 0)
+      | $ docker exec postfiatd-sentry df -B1 -P /var/lib/postfiatd/db
+      | Filesystem         1-blocks        Used   Available Capacity Mounted on
+      | /dev/sda1      103865303040 27314528256 76533997568      27% /var/lib/postfiatd/db
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c ls -1 "$1/nudb" 2>/dev/null | wc -l; tail -n 3 /var/log/postfiatd/debug.log | wc -l sh /var/lib/postfiatd/db
+      | 2
+      | 3
+      | (exit 0)
+      | $ docker exec postfiatd-sentry timeout 5 bash -c exec 3<>/dev/tcp/127.0.0.1/5005
+      | (exit 0)
+      | $ docker exec postfiatd-sentry ps -eo pid,comm
+      |     PID COMMAND
+      |       1 postfiatd
+      |       8 cron
+      |     359 ps
+      | (exit 0)
+    2026-12-02T23:50:31Z apply: gate PASS - exercise done, seccomp denials since T0: 0 (not denials: 2 expected errno answer(s) by design: clone3 x2)
+    2026-12-02T23:50:59Z integrity: NOT accepted - changed items besides the container/compose: bin:pft-seccomp unit:pft-seccomp.service unit:pft-seccomp.timer
+    2026-12-02T23:50:59Z apply RESULT: PASS - postfiatd-sentry runs under /etc/pft-seccomp/pft-postfiatd.json (sha256:50df83697500), node full (state /var/lib/pft-seccomp/apply-postfiatd-sentry.json)
+    (exit 0)
+  PASS apply -> PASS
+    SecurityOpt: ["no-new-privileges", "apparmor=pft-postfiatd", "seccomp=<inline profile, sha256 50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086>"]
+  $ sha256sum < '/etc/pft-seccomp/pft-postfiatd.json' | cut -c1-64; sha256sum < '/var/lib/pft-seccomp/pft-postfiatd.live.json' | cut -c1-64
+    dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+    dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+    (exit 0)
+  PASS installed /etc/pft-seccomp/pft-postfiatd.json byte-identical to the profile
+  PASS stored profile sha256 = canonical sha256 of the profile, init Seccomp 2, full (sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086)
+  
+  == 4. positive controls (what the node, cron and the add-ons do)
+  $ docker exec postfiatd-sentry curl -s -m 10 -o /dev/null -w '%{http_code}' -d '{"method":"server_info"}' http://127.0.0.1:5005
+    200
+    (exit 0)
+  PASS RPC server_info HTTP 200
+  $ docker exec postfiatd-sentry curl -s -m 10 -d '{"method":"peers"}' http://127.0.0.1:5005 | jq '.result.peers | length'
+    13
+    (exit 0)
+  PASS peers >= 1 (13)
+  $ docker exec postfiatd-sentry setpriv --reuid=0 --regid=0 --init-groups true
+    
+    (exit 0)
+  PASS cron identity switch (setpriv --init-groups)
+  $ docker exec postfiatd-sentry sh -c 'cd / && run-parts --report /etc/cron.hourly'
+    
+    (exit 0)
+  PASS run-parts /etc/cron.hourly
+  $ docker exec postfiatd-sentry logrotate -d -s /var/log/postfiatd/.logrotate.status /etc/logrotate.d/postfiatd 2>&1 | tail -3
+      Now: 2026-12-02 23:51
+      Last rotated at 2026-12-02 23:49
+      log does not need rotating (log size is below the 'size' threshold)
+    (exit 0)
+  PASS logrotate config check (-d, no rotation)
+  $ docker exec postfiatd-sentry ls /var/log/postfiatd /var/lib/postfiatd/db | wc -l
+    21
+    (exit 0)
+  PASS list log + data dirs
+  $ docker exec postfiatd-sentry ps -eo pid,comm | head -6
+        PID COMMAND
+          1 postfiatd
+          8 cron
+        549 ps
+    (exit 0)
+  PASS ps
+  PASS 0 denials from the positive controls (0)
+  
+  == 5. negative controls (Docker's default allows these; each must fail with EPERM and leave a SECCOMP record)
+  $ docker exec postfiatd-sentry bash -c 'touch /tmp/.pft-sc-a && cp -s /tmp/.pft-sc-a /tmp/.pft-sc-s'
+    cp: cannot create symbolic link '/tmp/.pft-sc-s' to '/tmp/.pft-sc-a': Operation not permitted
+    (exit 1)
+    errno SECCOMP records with SYSCALL=symlinkat since 1796255471: 1
+      subj=pft-postfiatd comm="cp" exe="/usr/bin/cp" sig=0 arch=c000003e syscall=266 compat=0 code=0x50000AUID="unset" ARCH=x86_64 SYSCALL=symlinkat
+  PASS negative: symlink (cp -s) (EPERM + record) (exit 1)
+  $ docker exec postfiatd-sentry bash -c 'touch /tmp/.pft-sc-a && cp -l /tmp/.pft-sc-a /tmp/.pft-sc-h'
+    cp: cannot create hard link '/tmp/.pft-sc-h' to '/tmp/.pft-sc-a': Operation not permitted
+    (exit 1)
+    errno SECCOMP records with SYSCALL=linkat since 1796255476: 1
+      subj=pft-postfiatd comm="cp" exe="/usr/bin/cp" sig=0 arch=c000003e syscall=265 compat=0 code=0x50000AUID="unset" ARCH=x86_64 SYSCALL=linkat
+  PASS negative: hard link (cp -l) (EPERM + record) (exit 1)
+  $ docker exec postfiatd-sentry bash -c 'touch /tmp/.pft-sc-a; tail -n0 -f /tmp/.pft-sc-a 2>&1 & p=$!; SECONDS=0; while [ $SECONDS -lt 2 ]; do :; done; kill $p'
+    tail: inotify cannot be used, reverting to polling: Operation not permitted
+    (exit 0)
+    errno SECCOMP records with SYSCALL=inotify_init since 1796255480: 1
+      subj=pft-postfiatd comm="tail" exe="/usr/bin/tail" sig=0 arch=c000003e syscall=253 compat=0 code=0x50000AUID="unset" ARCH=x86_64 SYSCALL=inotify_init
+  PASS negative: inotify (tail -f) (EPERM + record) (exit 0)
+  $ docker exec postfiatd-sentry bash -c 'rm -f /tmp/.pft-sc-a /tmp/.pft-sc-s /tmp/.pft-sc-h; ls -a /tmp | grep -c pft-sc'
+    0
+    (exit 1)
+  PASS probe files removed
+  PASS node still full after the controls (full)
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:51:27Z | host sentry | container postfiatd-sentry | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+      [PASS] container          postfiatd-sentry runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           docker run container: HostConfig keeps the profile across restarts
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [WARN] denials            3 seccomp denial(s) in the last 86401s: linkat (cp) x1; symlinkat (cp) x1; inotify_init (tail) x1; (not denials: 5 expected errno answer(s) by design: clone3 x5); up to 2026-12-02T16:47:53Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_ini
+    RESULT: FAIL - 1 finding(s)
+    audit-exit=1
+    (exit 0)
+  PASS audit sees the denials (WARN denials, no FAIL)
+  
+  == final
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:51:30Z | host sentry | container postfiatd-sentry | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+      [PASS] container          postfiatd-sentry runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           docker run container: HostConfig keeps the profile across restarts
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [WARN] denials            3 seccomp denial(s) in the last 86402s: linkat (cp) x1; symlinkat (cp) x1; inotify_init (tail) x1; (not denials: 5 expected errno answer(s) by design: clone3 x5); up to 2026-12-02T16:47:53Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_ini
+    RESULT: FAIL - 1 finding(s)
+    audit-exit=1
+    (exit 0)
+    denied_events (24h, acknowledged excluded): 3
+  host-run sentry pre done 2026-12-02T23:51:32Z (843s): 24 PASS, 0 FAIL
+  RESULT: PASS
+  (exit 0)
+CHECK ok   sentry host-run pre RESULT: PASS (24 PASS, 0 FAIL)
+
+== 4. alert drill: the negative-control denials (not yet acknowledged) -> PFTSeccompDenied{host=sentry}
+$ on relay 'sudo -n systemctl start pft-seccomp.service; systemctl show -p Result --value pft-seccomp.service; sudo -n grep -E "^pft_seccomp_denied_events" /var/lib/pft-exporter/textfile/pft_seccomp_sentry.prom'
+  success
+  pft_seccomp_denied_events{host="sentry"} 3
+  (exit 0)
+$ sudo -n systemctl start pft-seccomp-pull.service; systemctl show -p Result --value pft-seccomp-pull.service; grep -h '^pft_seccomp_denied_events' /var/lib/pft-exporter/textfile/pft_seccomp_sentry.prom
+  success
+  pft_seccomp_denied_events{host="sentry"} 3
+  (exit 0)
+CHECK ok   textfile on the validator: pft_seccomp_denied_events{host="sentry"} > 0
+  waiting for PFTSeccompDenied{host=sentry} firing in Prometheus (no for:, max 420s, poll 15s)
+  2026-12-02T23:51:53Z (21s):
+    __name__=ALERTS,alertname=PFTSeccompDenied,alertstate=firing,host=sentry,instance=127.0.0.1:9877,job=postfiat,severity=warning 1
+CHECK ok   PFTSeccompDenied{host=sentry} firing
+CHECK ok   [FIRING] PFTSeccompDenied naming sentry delivered to the throwaway topic (1)
+
+== 5. sentry: host-run post
+$ R 'sudo -n env TASK=task_5c7ef2d27cf906977079a672b5381401 bash /var/tmp/pft-seccomp-live-a914a25/seccomp/drill/host-run.sh sentry post --profile /var/lib/pft-seccomp/pft-postfiatd.live.json --drill'
+  host-run sentry post - 2026-12-02T23:52:11Z - Ubuntu 22.04.5 LTS - container postfiatd-sentry
+  sha256: host-run.sh 8583f455d3fef5c22b279f7eb0d13390317eb5ec9b6b883952206f0b89d94ff4 pft-seccomp 8c947a7ab463075827a82f055cb5dff9341a1c8fdc9ec4dba4bb18cec23c7984 pft_seccomp.py 2c2b32e2f82aedd8b2f8613b0711d4d66c33844a241b4fae71b24b5fba5e40d5
+  profile /var/lib/pft-seccomp/pft-postfiatd.live.json: file sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71, canonical (json.Compact) sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086
+    previous state (from pre): stored seccomp sha256:b636b6b80255, /etc/pft-seccomp/pft-postfiatd.json 44958496e7bf
+  PASS previous state from pre loaded (/run/pft-seccomp-host-run.postfiatd-sentry.pre)
+  
+  == 6. acknowledge the negative controls
+  PASS container still under the profile (sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086)
+  $ /usr/local/bin/pft-seccomp ack-denials --until 1796255487 --reason 'task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_init)' --yes
+    2026-12-02T23:52:12Z ack-denials: 3 seccomp denial(s) after 1796230073 up to 1796255487 (2026-12-02T23:51:27Z) acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_init)
+    (exit 0)
+  PASS ack-denials up to the end of the negative controls
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:52:14Z | host sentry | container postfiatd-sentry | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+      [PASS] container          postfiatd-sentry runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           docker run container: HostConfig keeps the profile across restarts
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86401s; up to 2026-12-02T23:51:27Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_ini
+    RESULT: PASS
+    audit-exit=0
+    (exit 0)
+  PASS audit after ack: RESULT PASS
+  
+  == 7. host add-ons that docker exec into the node, run by hand under the profile
+    pft-retention-sample.service: not installed on this host, skipped
+  $ systemctl start pft-statewatch@postfiatd-sentry.service; systemctl show -p Result --value pft-statewatch@postfiatd-sentry.service
+    success
+    (exit 0)
+  PASS add-on pft-statewatch@postfiatd-sentry.service ran under the profile: Result=success
+  $ systemctl start pft-feewatch@postfiatd-sentry.service; systemctl show -p Result --value pft-feewatch@postfiatd-sentry.service
+    success
+    (exit 0)
+  PASS add-on pft-feewatch@postfiatd-sentry.service ran under the profile: Result=success
+  $ systemctl start pft-upgradewatch@postfiatd-sentry.service; systemctl show -p Result --value pft-upgradewatch@postfiatd-sentry.service
+    success
+    (exit 0)
+  PASS add-on pft-upgradewatch@postfiatd-sentry.service ran under the profile: Result=success
+  $ systemctl start pft-mounts.service; systemctl show -p Result --value pft-mounts.service
+    success
+    (exit 0)
+  PASS add-on pft-mounts.service ran under the profile: Result=success
+  $ systemctl start pft-timesync.service; systemctl show -p Result --value pft-timesync.service
+    success
+    (exit 0)
+  PASS add-on pft-timesync.service ran under the profile: Result=success
+  $ systemctl start pft-divergence.service; systemctl show -p Result --value pft-divergence.service
+    success
+    (exit 0)
+  PASS add-on pft-divergence.service ran under the profile: Result=success
+    postfiat-monitor.service: not installed on this host, skipped
+  $ systemctl start pft-apparmor.service; systemctl show -p Result --value pft-apparmor.service
+    success
+    (exit 0)
+  PASS add-on pft-apparmor.service ran under the profile: Result=success
+  $ systemctl start pft-egress-reapply@postfiatd-sentry.service; systemctl show -p Result --value pft-egress-reapply@postfiatd-sentry.service
+    success
+    (exit 0)
+  PASS add-on pft-egress-reapply@postfiatd-sentry.service ran under the profile: Result=success
+  $ systemctl start pft-maint-tick.service; systemctl show -p Result --value pft-maint-tick.service
+    success
+    (exit 0)
+  PASS add-on pft-maint-tick.service ran under the profile: Result=success
+  PASS 0 denials from the add-ons (0)
+  
+  == 8. enforced restart
+  $ docker restart -t 60 postfiatd-sentry
+    postfiatd-sentry
+    (exit 0)
+  PASS restarted (StartedAt changed), same stored profile, init Seccomp 2, full (full)
+  PASS 0 denials since the restart (0, not denials: 1 expected errno answer(s) by design (clone3))
+  
+  == 9. explicit rollback, then re-apply
+  $ /usr/local/bin/pft-seccomp rollback --yes
+    2026-12-02T23:53:35Z rollback (manual) of apply 20261202T234927Z on postfiatd-sentry: back to seccomp sha256:b636b6b80255
+    2026-12-02T23:53:35Z rollback: previous /etc/pft-seccomp/pft-postfiatd.json restored (sha256 44958496e7bf)
+    2026-12-02T23:53:36Z rollback: previous container postfiatd-sentry-presc-20261202T234927Z restored as postfiatd-sentry (restart=unless-stopped)
+    2026-12-02T23:54:30Z rollback: health PASS after 6 poll(s) (postfiatd-sentry re-created, seccomp sha256:b636b6b80255, init Seccomp 2 1, server_state full, peers 11, confine signature unchanged, 4 pft daemons active)
+    2026-12-02T23:54:31Z rollback: apply 20261202T061355Z is in place again (state restored from apply-postfiatd-sentry.json.20261202T061355Z)
+    2026-12-02T23:54:45Z integrity: NOT accepted - changed items besides the container/compose: bin:pft-seccomp unit:pft-seccomp.service unit:pft-seccomp.timer
+    2026-12-02T23:54:45Z rollback RESULT: PASS - postfiatd-sentry back under seccomp sha256:b636b6b80255
+    (exit 0)
+  PASS rollback -> PASS, previous state restored (stored sha256:b636b6b80255, /etc/pft-seccomp/pft-postfiatd.json 44958496e7bf), full (sha256:b636b6b80255, full)
+    SecurityOpt: ["no-new-privileges", "apparmor=pft-postfiatd", "seccomp=<inline profile, sha256 b636b6b802555fa30c31d20e194aecb22969cd6fecb73d8dda51e20a0f1e7524>"]
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:54:46Z | host sentry | container postfiatd-sentry | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 130 allowed syscalls, canonical sha256:b636b6b80255
+      [PASS] container          postfiatd-sentry runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           docker run container: HostConfig keeps the profile across restarts
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86400s (not denials: 2 expected errno answer(s) by design: clone3 x2); up to 2026-12-02T23:51:27Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_ini
+    RESULT: PASS
+    audit-exit=0
+    (exit 0)
+  PASS audit after rollback PASS (back on the older profile)
+  $ /usr/local/bin/pft-seccomp apply --profile-file '/var/lib/pft-seccomp/pft-postfiatd.live.json' --yes
+    2026-12-02T23:54:48Z apply 20261202T235448Z on postfiatd-sentry (host sentry): maintenance gate: ok 13249; before: seccomp sha256:b636b6b80255, server_state full
+    2026-12-02T23:54:48Z apply: candidate /var/lib/pft-seccomp/pft-postfiatd.live.json: ok 131 allowed syscalls, canonical sha256:50df83697500; confine signature sha256 ffcb7f0dbce6 (21 keys); 4 pft daemons active
+    2026-12-02T23:54:48Z apply: update over apply 20261202T061355Z (still in place): its state archived as apply-postfiatd-sentry.json.20261202T061355Z; backups are taken from the current container/.env
+    2026-12-02T23:54:48Z apply: installed /etc/pft-seccomp/pft-postfiatd.json (sha256 dee148c44dda); previous file kept as backup/pft-postfiatd.json.20261202T235448Z
+    2026-12-02T23:54:49Z apply: recreate: docker run -d --name=postfiatd-sentry --restart=unless-stopped --stop-timeout=60 --user=0:0 --log-driver=json-file --log-opt=max-file=10 --log-opt=max-size=100m --network=bridge --publish=<redacted-ip>:2560:2559 --volume=7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9:/var/log/postfiatd --volume=pft-sentry-config:/etc/postfiatd --volume=pft-sentry-data:/var/lib/postfiatd/db --cap-drop=ALL --cap-add=CAP_SETGID --cap-add=CAP_SETUID --read-only --tmpfs=/run:rw,noexec,nosuid,size=64m --tmpfs=/tmp:rw,noexec,nosuid,size=64m --tmpfs=/var/backups:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/apt:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/logrotate:rw,noexec,nosuid,size=64m --pids-limit=256 --memory=2147483648 --memory-swap=2147483648 --cpu-shares=8192 --memory-reservation=1342177280 --security-opt=no-new-privileges --security-opt=apparmor=pft-postfiatd --security-opt=seccomp=/etc/pft-seccomp/pft-postfiatd.json agtipft/postfiatd:testnet-light-latest --conf /etc/postfiatd/postfiatd.cfg
+    2026-12-02T23:55:49Z apply: previous container kept as postfiatd-sentry-presc-20261202T235448Z (stopped, restart=no)
+    2026-12-02T23:56:34Z apply: health PASS after 5 poll(s) (postfiatd-sentry re-created, seccomp sha256:50df83697500, init Seccomp 2 1, server_state full, peers 11, confine signature unchanged, 4 pft daemons active)
+      | $ docker exec postfiatd-sentry curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -d {"method":"server_info"} http://127.0.0.1:5005
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd-sentry curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -d {"method":"peers"} http://127.0.0.1:5005
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd-sentry setpriv --reuid=0 --regid=0 --init-groups true
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c cd / && run-parts --report /etc/cron.hourly
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c command -v curl >/dev/null
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c curl -s -m 5 -o /dev/null -w "%{http_code}\n" -d "{\"method\":\"server_info\"}" http://127.0.0.1:${RPC_PORT:-5005}/
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd-sentry curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -H Content-Type: application/json -d {"method":"fee"} http://localhost:5005/
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd-sentry stat -c %a /etc/postfiatd/postfiatd.cfg
+      | 600
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c cat "$1/postfiatd.cfg" /etc/resolv.conf "$1/validators.txt" | wc -l sh /etc/postfiatd
+      | 1688
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c grep -cE "^\[" "$1/postfiatd.cfg"; grep -c -A4 "^\[amendment_majority_time\]" "$1/postfiatd.cfg" sh /etc/postfiatd
+      | 22
+      | 1
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c sed -n "/^\[node_db\]/,/^\[/p" "$1/postfiatd.cfg" | wc -l sh /etc/postfiatd
+      | 7
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c postfiatd --conf "$1/postfiatd.cfg" server_info 2>/dev/null | wc -l sh /etc/postfiatd
+      | 163
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c du -sb "$1/nudb" | cut -f1 sh /var/lib/postfiatd/db
+      | 14693807
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c du -cb "$1"/*.db "$1"/*.db-* "$1"/*.sqlite 2>/dev/null | tail -n1 sh /var/lib/postfiatd/db
+      | 2417904	total
+      | (exit 0)
+      | $ docker exec postfiatd-sentry df -B1 -P /var/lib/postfiatd/db
+      | Filesystem         1-blocks        Used   Available Capacity Mounted on
+      | /dev/sda1      103865303040 27330318336 76518207488      27% /var/lib/postfiatd/db
+      | (exit 0)
+      | $ docker exec postfiatd-sentry sh -c ls -1 "$1/nudb" 2>/dev/null | wc -l; tail -n 3 /var/log/postfiatd/debug.log | wc -l sh /var/lib/postfiatd/db
+      | 2
+      | 3
+      | (exit 0)
+      | $ docker exec postfiatd-sentry timeout 5 bash -c exec 3<>/dev/tcp/127.0.0.1/5005
+      | (exit 0)
+      | $ docker exec postfiatd-sentry ps -eo pid,comm
+      |     PID COMMAND
+      |       1 postfiatd
+      |       8 cron
+      |     332 ps
+      | (exit 0)
+    2026-12-02T23:56:39Z apply: gate PASS - exercise done, seccomp denials since T0: 0 (not denials: 2 expected errno answer(s) by design: clone3 x2)
+    2026-12-02T23:56:55Z integrity: NOT accepted - changed items besides the container/compose: bin:pft-seccomp unit:pft-seccomp.service unit:pft-seccomp.timer
+    2026-12-02T23:56:55Z apply RESULT: PASS - postfiatd-sentry runs under /etc/pft-seccomp/pft-postfiatd.json (sha256:50df83697500), node full (state /var/lib/pft-seccomp/apply-postfiatd-sentry.json)
+    (exit 0)
+  PASS re-apply -> PASS
+  PASS stored profile = canonical sha256 again (sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086)
+  PASS 0 denials since the re-apply (0, not denials: 2 expected errno answer(s) by design (clone3))
+  
+  == final
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:56:56Z | host sentry | container postfiatd-sentry | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+      [PASS] container          postfiatd-sentry runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           docker run container: HostConfig keeps the profile across restarts
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86400s (not denials: 4 expected errno answer(s) by design: clone3 x4); up to 2026-12-02T23:51:27Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on sentry (symlinkat, linkat, inotify_ini
+    RESULT: PASS
+    audit-exit=0
+    (exit 0)
+  PASS final audit RESULT PASS
+    denied_events (24h, acknowledged excluded): 0
+  host-run sentry post done 2026-12-02T23:56:57Z (286s): 22 PASS, 0 FAIL
+  RESULT: PASS
+  (exit 0)
+CHECK ok   sentry host-run post RESULT: PASS (22 PASS, 0 FAIL)
+
+== 6. alert drill: resolve (the acknowledged denials leave the audit)
+$ on relay 'sudo -n systemctl start pft-seccomp.service; systemctl show -p Result --value pft-seccomp.service; sudo -n grep -E "^pft_seccomp_(denied_events|findings)" /var/lib/pft-exporter/textfile/pft_seccomp_sentry.prom'
+  success
+  pft_seccomp_findings{host="sentry"} 0
+  pft_seccomp_denied_events{host="sentry"} 0
+  (exit 0)
+$ sudo -n systemctl start pft-seccomp-pull.service; grep -hE '^pft_seccomp_(denied_events|findings)' /var/lib/pft-exporter/textfile/pft_seccomp_sentry.prom
+  pft_seccomp_findings{host="sentry"} 0
+  pft_seccomp_denied_events{host="sentry"} 0
+  (exit 0)
+CHECK ok   textfile: findings 0 and denied_events 0 for sentry
+CHECK ok   PFTSeccompDenied{host=sentry} gone from Prometheus
+CHECK ok   [RESOLVED] PFTSeccompDenied naming sentry delivered to the throwaway topic (1, 70s)
+
+== 3. validator: host-run pre
+$ L 'sudo -n env TASK=task_5c7ef2d27cf906977079a672b5381401 bash seccomp/drill/host-run.sh validator pre --profile /var/lib/pft-seccomp/pft-postfiatd.live.json '
+  host-run validator pre - 2026-12-02T23:58:08Z - Ubuntu 22.04.5 LTS - container postfiatd
+  sha256: host-run.sh 8583f455d3fef5c22b279f7eb0d13390317eb5ec9b6b883952206f0b89d94ff4 pft-seccomp 8c947a7ab463075827a82f055cb5dff9341a1c8fdc9ec4dba4bb18cec23c7984 pft_seccomp.py 2c2b32e2f82aedd8b2f8613b0711d4d66c33844a241b4fae71b24b5fba5e40d5
+  profile /var/lib/pft-seccomp/pft-postfiatd.live.json: file sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71, canonical (json.Compact) sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086
+  
+  == 0. before
+    previous state: stored seccomp sha256:b636b6b80255, /etc/pft-seccomp/pft-postfiatd.json 44958496e7bf
+  PASS previous state saved for post (/run/pft-seccomp-host-run.postfiatd.pre, 0600)
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:58:11Z | host validator | container postfiatd | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 130 allowed syscalls, canonical sha256:b636b6b80255
+      [PASS] container          postfiatd runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           compose file sets seccomp=/etc/pft-seccomp/pft-postfiatd.json
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86402s (not denials: 2 expected errno answer(s) by design: clone3 x2); up to 2026-12-02T16:56:45Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on validator (symlinkat, linkat, inotify_
+    RESULT: PASS
+    audit-exit=0
+    (exit 0)
+  PASS before: container on an older tailored profile (update) -> audit PASS, stored profile != the new one (sha256:b636b6b80255)
+    SecurityOpt: ["no-new-privileges:true", "apparmor=pft-postfiatd", "seccomp=<inline profile, sha256 b636b6b802555fa30c31d20e194aecb22969cd6fecb73d8dda51e20a0f1e7524>"]
+  PASS before: postfiatd full, init Seccomp 2 (Docker's default filter) (full)
+  
+  == 1. profile
+  $ /usr/local/bin/pft-seccomp check '/var/lib/pft-seccomp/pft-postfiatd.live.json'
+    ok 131 allowed syscalls
+    (exit 0)
+  PASS profile passes check
+  
+  == 3. apply
+  $ /usr/local/bin/pft-seccomp apply --profile-file '/var/lib/pft-seccomp/pft-postfiatd.live.json' --yes
+    2026-12-02T23:58:15Z apply 20261202T235815Z on postfiatd (host validator): maintenance gate: ok 13043; before: seccomp sha256:b636b6b80255, server_state full
+    2026-12-02T23:58:15Z apply: candidate /var/lib/pft-seccomp/pft-postfiatd.live.json: ok 131 allowed syscalls, canonical sha256:50df83697500; confine signature sha256 69282052bb1a (21 keys); 7 pft daemons active
+    2026-12-02T23:58:15Z apply: update over apply 20261202T113353Z (still in place): its state archived as apply-postfiatd.json.20261202T113353Z; backups are taken from the current container/.env
+    2026-12-02T23:58:15Z apply: installed /etc/pft-seccomp/pft-postfiatd.json (sha256 dee148c44dda); previous file kept as backup/pft-postfiatd.json.20261202T235815Z
+    2026-12-02T23:58:16Z apply: wrote /opt/postfiatd/docker-compose.seccomp.yml; .env backed up, COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:docker-compose.confine.yml:docker-compose.apparmor.yml:docker-compose.resources.yml:docker-compose.shutdown.yml:docker-compose.coredump.yml:docker-compose.seccomp.yml
+    time="2026-12-02T23:58:16Z" level=warning msg="/opt/postfiatd/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+      | time="2026-12-02T23:58:16Z" level=warning msg="/opt/postfiatd/docker-compose.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+      |  Container postfiatd  Recreate
+      |  Container postfiatd  Recreated
+      |  Container postfiatd  Starting
+      |  Container postfiatd  Started
+    2026-12-02T23:59:06Z apply: health PASS after 5 poll(s) (postfiatd re-created, seccomp sha256:50df83697500, init Seccomp 2 1, server_state full, peers 11, confine signature unchanged, 7 pft daemons active)
+      | $ docker exec postfiatd curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -d {"method":"server_info"} http://127.0.0.1:5005
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -d {"method":"peers"} http://127.0.0.1:5005
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd setpriv --reuid=0 --regid=0 --init-groups true
+      | (exit 0)
+      | $ docker exec postfiatd sh -c cd / && run-parts --report /etc/cron.hourly
+      | (exit 0)
+      | $ docker exec postfiatd sh -c command -v curl >/dev/null
+      | (exit 0)
+      | $ docker exec postfiatd sh -c curl -s -m 5 -o /dev/null -w "%{http_code}\n" -d "{\"method\":\"server_info\"}" http://127.0.0.1:${RPC_PORT:-5005}/
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd curl -s -m 10 -o /dev/null -w %{http_code}\n -X POST -H Content-Type: application/json -d {"method":"fee"} http://localhost:5005/
+      | 200
+      | (exit 0)
+      | $ docker exec postfiatd stat -c %a /etc/postfiatd/postfiatd.cfg
+      | 600
+      | (exit 0)
+      | $ docker exec postfiatd sh -c cat "$1/postfiatd.cfg" /etc/resolv.conf "$1/validators.txt" | wc -l sh /etc/postfiatd
+      | 1690
+      | (exit 0)
+      | $ docker exec postfiatd sh -c grep -cE "^\[" "$1/postfiatd.cfg"; grep -c -A4 "^\[amendment_majority_time\]" "$1/postfiatd.cfg" sh /etc/postfiatd
+      | 23
+      | 1
+      | (exit 0)
+      | $ docker exec postfiatd sh -c sed -n "/^\[node_db\]/,/^\[/p" "$1/postfiatd.cfg" | wc -l sh /etc/postfiatd
+      | 7
+      | (exit 0)
+      | $ docker exec postfiatd sh -c postfiatd --conf "$1/postfiatd.cfg" server_info 2>/dev/null | wc -l sh /etc/postfiatd
+      | 174
+      | (exit 0)
+      | $ docker exec postfiatd sh -c du -sb "$1/nudb" | cut -f1 sh /var/lib/postfiatd/db
+      | 9567270
+      | (exit 0)
+      | $ docker exec postfiatd sh -c du -cb "$1"/*.db "$1"/*.db-* "$1"/*.sqlite 2>/dev/null | tail -n1 sh /var/lib/postfiatd/db
+      | 2389832	total
+      | (exit 0)
+      | $ docker exec postfiatd df -B1 -P /var/lib/postfiatd/db
+      | Filesystem         1-blocks        Used   Available Capacity Mounted on
+      | /dev/sda1      103865303040 56573882368 47274643456      55% /var/lib/postfiatd/db
+      | (exit 0)
+      | $ docker exec postfiatd sh -c ls -1 "$1/nudb" 2>/dev/null | wc -l; tail -n 3 /var/log/postfiatd/debug.log | wc -l sh /var/lib/postfiatd/db
+      | 2
+      | 3
+      | (exit 0)
+      | $ docker exec postfiatd timeout 5 bash -c exec 3<>/dev/tcp/127.0.0.1/5005
+      | (exit 0)
+      | $ docker exec postfiatd ps -eo pid,comm
+      |     PID COMMAND
+      |       1 postfiatd
+      |       8 cron
+      |     328 ps
+      | (exit 0)
+    2026-12-02T23:59:11Z apply: gate PASS - exercise done, seccomp denials since T0: 0 (not denials: 2 expected errno answer(s) by design: clone3 x2)
+    2026-12-02T23:59:33Z integrity: NOT accepted - changed items besides the container/compose: bin:pft-seccomp unit:pft-seccomp-pull.service unit:pft-seccomp-pull.timer unit:pft-seccomp.service unit:pft-seccomp.timer
+    2026-12-02T23:59:33Z apply RESULT: PASS - postfiatd runs under /etc/pft-seccomp/pft-postfiatd.json (sha256:50df83697500), node full (state /var/lib/pft-seccomp/apply-postfiatd.json)
+    (exit 0)
+  PASS apply -> PASS
+    SecurityOpt: ["no-new-privileges:true", "apparmor=pft-postfiatd", "seccomp=<inline profile, sha256 50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086>"]
+  $ sha256sum < '/etc/pft-seccomp/pft-postfiatd.json' | cut -c1-64; sha256sum < '/var/lib/pft-seccomp/pft-postfiatd.live.json' | cut -c1-64
+    dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+    dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+    (exit 0)
+  PASS installed /etc/pft-seccomp/pft-postfiatd.json byte-identical to the profile
+  PASS stored profile sha256 = canonical sha256 of the profile, init Seccomp 2, full (sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086)
+  
+  == 4. positive controls (what the node, cron and the add-ons do)
+  $ docker exec postfiatd curl -s -m 10 -o /dev/null -w '%{http_code}' -d '{"method":"server_info"}' http://127.0.0.1:5005
+    200
+    (exit 0)
+  PASS RPC server_info HTTP 200
+  $ docker exec postfiatd curl -s -m 10 -d '{"method":"peers"}' http://127.0.0.1:5005 | jq '.result.peers | length'
+    11
+    (exit 0)
+  PASS peers >= 1 (11)
+  $ docker exec postfiatd setpriv --reuid=0 --regid=0 --init-groups true
+    
+    (exit 0)
+  PASS cron identity switch (setpriv --init-groups)
+  $ docker exec postfiatd sh -c 'cd / && run-parts --report /etc/cron.hourly'
+    
+    (exit 0)
+  PASS run-parts /etc/cron.hourly
+  $ docker exec postfiatd logrotate -d -s /var/log/postfiatd/.logrotate.status /etc/logrotate.d/postfiatd 2>&1 | tail -3
+      Now: 2026-12-02 23:59
+      Last rotated at 2026-12-02 23:58
+      log does not need rotating (log size is below the 'size' threshold)
+    (exit 0)
+  PASS logrotate config check (-d, no rotation)
+  $ docker exec postfiatd ls /var/log/postfiatd /var/lib/postfiatd/db | wc -l
+    20
+    (exit 0)
+  PASS list log + data dirs
+  $ docker exec postfiatd ps -eo pid,comm | head -6
+        PID COMMAND
+          1 postfiatd
+          8 cron
+        442 ps
+    (exit 0)
+  PASS ps
+  PASS 0 denials from the positive controls (0)
+  
+  == 5. negative controls (Docker's default allows these; each must fail with EPERM and leave a SECCOMP record)
+  $ docker exec postfiatd bash -c 'touch /tmp/.pft-sc-a && cp -s /tmp/.pft-sc-a /tmp/.pft-sc-s'
+    cp: cannot create symbolic link '/tmp/.pft-sc-s' to '/tmp/.pft-sc-a': Operation not permitted
+    (exit 1)
+    errno SECCOMP records with SYSCALL=symlinkat since 1796255978: 1
+      subj=pft-postfiatd comm="cp" exe="/usr/bin/cp" sig=0 arch=c000003e syscall=266 compat=0 code=0x50000AUID="unset" ARCH=x86_64 SYSCALL=symlinkat
+  PASS negative: symlink (cp -s) (EPERM + record) (exit 1)
+  $ docker exec postfiatd bash -c 'touch /tmp/.pft-sc-a && cp -l /tmp/.pft-sc-a /tmp/.pft-sc-h'
+    cp: cannot create hard link '/tmp/.pft-sc-h' to '/tmp/.pft-sc-a': Operation not permitted
+    (exit 1)
+    errno SECCOMP records with SYSCALL=linkat since 1796255981: 1
+      subj=pft-postfiatd comm="cp" exe="/usr/bin/cp" sig=0 arch=c000003e syscall=265 compat=0 code=0x50000AUID="unset" ARCH=x86_64 SYSCALL=linkat
+  PASS negative: hard link (cp -l) (EPERM + record) (exit 1)
+  $ docker exec postfiatd bash -c 'touch /tmp/.pft-sc-a; tail -n0 -f /tmp/.pft-sc-a 2>&1 & p=$!; SECONDS=0; while [ $SECONDS -lt 2 ]; do :; done; kill $p'
+    tail: inotify cannot be used, reverting to polling: Operation not permitted
+    (exit 0)
+    errno SECCOMP records with SYSCALL=inotify_init since 1796255984: 1
+      subj=pft-postfiatd comm="tail" exe="/usr/bin/tail" sig=0 arch=c000003e syscall=253 compat=0 code=0x50000AUID="unset" ARCH=x86_64 SYSCALL=inotify_init
+  PASS negative: inotify (tail -f) (EPERM + record) (exit 0)
+  $ docker exec postfiatd bash -c 'rm -f /tmp/.pft-sc-a /tmp/.pft-sc-s /tmp/.pft-sc-h; ls -a /tmp | grep -c pft-sc'
+    0
+    (exit 1)
+  PASS probe files removed
+  PASS node still full after the controls (full)
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:59:50Z | host validator | container postfiatd | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+      [PASS] container          postfiatd runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           compose file sets seccomp=/etc/pft-seccomp/pft-postfiatd.json
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [WARN] denials            3 seccomp denial(s) in the last 86401s: linkat (cp) x1; symlinkat (cp) x1; inotify_init (tail) x1; (not denials: 4 expected errno answer(s) by design: clone3 x4); up to 2026-12-02T16:56:45Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on validator (symlinkat, linkat, inotify_
+    RESULT: FAIL - 1 finding(s)
+    audit-exit=1
+    (exit 0)
+  PASS audit sees the denials (WARN denials, no FAIL)
+  
+  == final
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-02T23:59:51Z | host validator | container postfiatd | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+      [PASS] container          postfiatd runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           compose file sets seccomp=/etc/pft-seccomp/pft-postfiatd.json
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [WARN] denials            3 seccomp denial(s) in the last 86401s: linkat (cp) x1; symlinkat (cp) x1; inotify_init (tail) x1; (not denials: 4 expected errno answer(s) by design: clone3 x4); up to 2026-12-02T16:56:45Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on validator (symlinkat, linkat, inotify_
+    RESULT: FAIL - 1 finding(s)
+    audit-exit=1
+    (exit 0)
+    denied_events (24h, acknowledged excluded): 3
+  host-run validator pre done 2026-12-02T23:59:52Z (104s): 21 PASS, 0 FAIL
+  RESULT: PASS
+  (exit 0)
+CHECK ok   validator host-run pre RESULT: PASS (21 PASS, 0 FAIL)
+
+== 4. alert drill: the negative-control denials (not yet acknowledged) -> PFTSeccompDenied{host=validator}
+$ on local 'sudo -n systemctl start pft-seccomp.service; systemctl show -p Result --value pft-seccomp.service; sudo -n grep -E "^pft_seccomp_denied_events" /var/lib/pft-exporter/textfile/pft_seccomp_validator.prom'
+  success
+  pft_seccomp_denied_events{host="validator"} 3
+  (exit 0)
+CHECK ok   textfile on the validator: pft_seccomp_denied_events{host="validator"} > 0
+  waiting for PFTSeccompDenied{host=validator} firing in Prometheus (no for:, max 420s, poll 15s)
+  2026-12-03T00:00:09Z (16s):
+    __name__=ALERTS,alertname=PFTSeccompDenied,alertstate=firing,host=validator,instance=127.0.0.1:9877,job=postfiat,severity=warning 1
+CHECK ok   PFTSeccompDenied{host=validator} firing
+CHECK ok   [FIRING] PFTSeccompDenied naming validator delivered to the throwaway topic (1)
+
+== 5. validator: host-run post
+$ L 'sudo -n env TASK=task_5c7ef2d27cf906977079a672b5381401 bash seccomp/drill/host-run.sh validator post --profile /var/lib/pft-seccomp/pft-postfiatd.live.json '
+  host-run validator post - 2026-12-03T00:00:27Z - Ubuntu 22.04.5 LTS - container postfiatd
+  sha256: host-run.sh 8583f455d3fef5c22b279f7eb0d13390317eb5ec9b6b883952206f0b89d94ff4 pft-seccomp 8c947a7ab463075827a82f055cb5dff9341a1c8fdc9ec4dba4bb18cec23c7984 pft_seccomp.py 2c2b32e2f82aedd8b2f8613b0711d4d66c33844a241b4fae71b24b5fba5e40d5
+  profile /var/lib/pft-seccomp/pft-postfiatd.live.json: file sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71, canonical (json.Compact) sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086
+    previous state (from pre): stored seccomp sha256:b636b6b80255, /etc/pft-seccomp/pft-postfiatd.json 44958496e7bf
+  PASS previous state from pre loaded (/run/pft-seccomp-host-run.postfiatd.pre)
+  
+  == 6. acknowledge the negative controls
+  PASS container still under the profile (sha256:50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086)
+  $ /usr/local/bin/pft-seccomp ack-denials --until 1796255990 --reason 'task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on validator (symlinkat, linkat, inotify_init)' --yes
+    2026-12-03T00:00:29Z ack-denials: 3 seccomp denial(s) after 1796230605 up to 1796255990 (2026-12-02T23:59:50Z) acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on validator (symlinkat, linkat, inotify_init)
+    (exit 0)
+  PASS ack-denials up to the end of the negative controls
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-03T00:00:32Z | host validator | container postfiatd | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+      [PASS] container          postfiatd runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           compose file sets seccomp=/etc/pft-seccomp/pft-postfiatd.json
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86402s; up to 2026-12-02T23:59:50Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on validator (symlinkat, linkat, inotify_
+    RESULT: PASS
+    audit-exit=0
+    (exit 0)
+  PASS audit after ack: RESULT PASS
+  
+  == 7. host add-ons that docker exec into the node, run by hand under the profile
+  $ systemctl start pft-retention-sample.service; systemctl show -p Result --value pft-retention-sample.service
+    success
+    (exit 0)
+  PASS add-on pft-retention-sample.service ran under the profile: Result=success
+  $ systemctl start pft-statewatch@postfiatd.service; systemctl show -p Result --value pft-statewatch@postfiatd.service
+    success
+    (exit 0)
+  PASS add-on pft-statewatch@postfiatd.service ran under the profile: Result=success
+  $ systemctl start pft-feewatch@postfiatd.service; systemctl show -p Result --value pft-feewatch@postfiatd.service
+    success
+    (exit 0)
+  PASS add-on pft-feewatch@postfiatd.service ran under the profile: Result=success
+  $ systemctl start pft-upgradewatch@postfiatd.service; systemctl show -p Result --value pft-upgradewatch@postfiatd.service
+    success
+    (exit 0)
+  PASS add-on pft-upgradewatch@postfiatd.service ran under the profile: Result=success
+  $ systemctl start pft-mounts.service; systemctl show -p Result --value pft-mounts.service
+    success
+    (exit 0)
+  PASS add-on pft-mounts.service ran under the profile: Result=success
+  $ systemctl start pft-timesync.service; systemctl show -p Result --value pft-timesync.service
+    success
+    (exit 0)
+  PASS add-on pft-timesync.service ran under the profile: Result=success
+  $ systemctl start pft-divergence.service; systemctl show -p Result --value pft-divergence.service
+    success
+    (exit 0)
+  PASS add-on pft-divergence.service ran under the profile: Result=success
+  $ systemctl start postfiat-monitor.service; systemctl show -p Result --value postfiat-monitor.service
+    success
+    (exit 0)
+  PASS add-on postfiat-monitor.service ran under the profile: Result=success
+  $ systemctl start pft-apparmor.service; systemctl show -p Result --value pft-apparmor.service
+    success
+    (exit 0)
+  PASS add-on pft-apparmor.service ran under the profile: Result=success
+  $ systemctl start pft-egress-reapply@postfiatd.service; systemctl show -p Result --value pft-egress-reapply@postfiatd.service
+    success
+    (exit 0)
+  PASS add-on pft-egress-reapply@postfiatd.service ran under the profile: Result=success
+  $ systemctl start pft-maint-tick.service; systemctl show -p Result --value pft-maint-tick.service
+    success
+    (exit 0)
+  PASS add-on pft-maint-tick.service ran under the profile: Result=success
+    2026-12-03T00:01:06Z waiting for the next real pft-retention-sample.timer tick, up to 12 min
+  $ TZ=UTC systemctl show -p Result -p ExecMainExitTimestamp pft-retention-sample.service; tail -1 /var/lib/pft-retention/samples.csv | cut -d, -f2,3,7
+    Result=success
+    ExecMainExitTimestamp=Thu 2026-12-03 00:10:33 UTC
+    2026-12-03T00:10:33Z,full,12402899
+    (exit 0)
+  PASS a real timer tick ran under the profile: new invocation, Result=success, nudb_bytes > 0
+  PASS 0 denials from the add-ons (0)
+  
+  == 8. enforced restart
+  $ docker restart -t 60 postfiatd
+    postfiatd
+    (exit 0)
+  PASS restarted (StartedAt changed), same stored profile, init Seccomp 2, full (full)
+  PASS 0 denials since the restart (0, not denials: 1 expected errno answer(s) by design (clone3))
+  
+  == final
+  $ /usr/local/bin/pft-seccomp audit; echo audit-exit=$?
+    pft-seccomp audit - 2026-12-03T00:11:46Z | host validator | container postfiatd | profile /etc/pft-seccomp/pft-postfiatd.json
+      [PASS] kernel             seccomp filter support (CONFIG_SECCOMP_FILTER)
+      [PASS] logging            kernel logs errno actions (actions_logged: kill_process kill_thread trap errno user_notif trace log)
+      [PASS] profile            /etc/pft-seccomp/pft-postfiatd.json ok 131 allowed syscalls, canonical sha256:50df83697500
+      [PASS] container          postfiatd runs under pft-postfiatd (stored profile = /etc/pft-seccomp/pft-postfiatd.json)
+      [PASS] filter             container init: Seccomp 2 (filter), 1 filter(s)
+      [PASS] recreate           compose file sets seccomp=/etc/pft-seccomp/pft-postfiatd.json
+      [PASS] confine:cap_drop   cap_drop ALL
+      [PASS] confine:nnp        no-new-privileges
+      [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 86401s (not denials: 1 expected errno answer(s) by design: clone3 x1); up to 2026-12-02T23:59:50Z acknowledged: task_5c7ef2d27cf906977079a672b5381401 live drill: deliberate negative controls on validator (symlinkat, linkat, inotify_
+    RESULT: PASS
+    audit-exit=0
+    (exit 0)
+  PASS final audit RESULT PASS
+    denied_events (24h, acknowledged excluded): 0
+  host-run validator post done 2026-12-03T00:11:47Z (680s): 20 PASS, 0 FAIL
+  RESULT: PASS
+  (exit 0)
+CHECK ok   validator host-run post RESULT: PASS (20 PASS, 0 FAIL)
+
+== 6. alert drill: resolve (the acknowledged denials leave the audit)
+$ on local 'sudo -n systemctl start pft-seccomp.service; systemctl show -p Result --value pft-seccomp.service; sudo -n grep -E "^pft_seccomp_(denied_events|findings)" /var/lib/pft-exporter/textfile/pft_seccomp_validator.prom'
+  success
+  pft_seccomp_findings{host="validator"} 0
+  pft_seccomp_denied_events{host="validator"} 0
+  (exit 0)
+CHECK ok   textfile: findings 0 and denied_events 0 for validator
+CHECK ok   PFTSeccompDenied{host=validator} gone from Prometheus
+CHECK ok   [RESOLVED] PFTSeccompDenied naming validator delivered to the throwaway topic (1, 3s)
+
+== 6b. histarchive: fill the gap(s) the validator re-creates left (the node prunes before the follower resumes)
+$ sudo -n pft-histarchive gaps --json | jq -r '.gaps[]? | select(.state != "filled") | "\(.from)-\(.to)"'
+  8569048-8569060
+  8569295-8569308
+  (exit 0)
+$ sudo -n pft-histarchive fill-gap 8569048-8569060 --rpc https://rpc.testnet.postfiat.org/ --dry-run | tail -3
+  2026-12-03T00:13:05Z checks: 13 ledgers header+hash+txroot OK, chain 8569047->8569061 unbroken (14 links incl. both anchors)
+  2026-12-03T00:13:05Z DRY RUN: every check passed; nothing written
+  RESULT: DRY RUN PASS - fill-gap rc 0
+  (exit 0)
+CHECK ok   fill-gap 8569048-8569060 dry run exit 0
+$ sudo -n pft-histarchive fill-gap 8569048-8569060 --rpc https://rpc.testnet.postfiat.org/ | tail -4
+    NOTE filled gap 8569048-8569060 (13 ledgers, verified in the chain)
+    RESULT: PASS - segments 40 active 1 ledgers 631426 (7937915-8569354) txs 217653 gaps 1 (14 ledgers) filled 17 fails 0
+    RESULT: gaps 18 open 1 filled 17 fillable 1
+  RESULT: PASS - fill-gap 8569048-8569060, verify rc 0
+  (exit 0)
+CHECK ok   fill-gap 8569048-8569060 filled
+$ sudo -n pft-histarchive fill-gap 8569295-8569308 --rpc https://rpc.testnet.postfiat.org/ --dry-run | tail -3
+  2026-12-03T00:14:10Z checks: 14 ledgers header+hash+txroot OK, chain 8569294->8569309 unbroken (15 links incl. both anchors)
+  2026-12-03T00:14:10Z DRY RUN: every check passed; nothing written
+  RESULT: DRY RUN PASS - fill-gap rc 0
+  (exit 0)
+CHECK ok   fill-gap 8569295-8569308 dry run exit 0
+$ sudo -n pft-histarchive fill-gap 8569295-8569308 --rpc https://rpc.testnet.postfiat.org/ | tail -4
+    NOTE filled gap 8569295-8569308 (14 ledgers, verified in the chain)
+    RESULT: PASS - segments 41 active 1 ledgers 631462 (7937915-8569376) txs 217668 gaps 0 (0 ledgers) filled 18 fails 0
+    RESULT: gaps 18 open 0 filled 18 fillable 0
+  RESULT: PASS - fill-gap 8569295-8569308, verify rc 0
+  (exit 0)
+CHECK ok   fill-gap 8569295-8569308 filled
+$ sudo -n pft-histarchive gaps --json | jq -r '[.gaps[]? | select(.state != "filled")] | length'
+  0
+  (exit 0)
+CHECK ok   no open histarchive gap
+
+== 7. hold: 60 min under enforcement, both nodes polled every 5 min
+  columns: time | per host: state peers container-check unacknowledged-denials(24h)
+  2026-12-03T00:15:02Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T00:20:13Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T00:25:23Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T00:30:29Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T00:35:36Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T00:40:41Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T00:45:46Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T00:50:51Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T00:55:58Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T01:01:07Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T01:06:17Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T01:11:23Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+  2026-12-03T01:16:31Z | validator full 11 container=PASS denied=0 | sentry full 16 container=PASS denied=0
+CHECK ok   hold 60 min: every poll, both hosts: full, peers >= 5, container PASS, 0 denials (13 polls, 0 bad)
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=min_over_time(pft_statewatch_up[60m])' | jq -r '.data.result[] | "\(.metric.container) \(.value[1])"'
+  postfiatd-sentry 1
+  postfiatd 1
+  (exit 0)
+
+== 8. metrics + baselines
+$ on relay 'sudo -n systemctl start pft-seccomp.service' && sudo -n systemctl start pft-seccomp.service pft-seccomp-pull.service; grep -hE '^pft_seccomp_(findings|denied_events)' /var/lib/pft-exporter/textfile/pft_seccomp_*.prom
+  pft_seccomp_findings{host="sentry"} 0
+  pft_seccomp_denied_events{host="sentry"} 0
+  pft_seccomp_findings{host="validator"} 0
+  pft_seccomp_denied_events{host="validator"} 0
+  (exit 0)
+$ sleep 45; curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=pft_seccomp_findings' | jq -r '.data.result[] | "\(.metric.host) \(.value[1])"' | sort
+  sentry 0
+  validator 0
+  (exit 0)
+CHECK ok   Prometheus: pft_seccomp_findings 0 for sentry and validator
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=ALERTS{alertname=~"PFTSeccomp.*"}' | jq -r '.data.result | length'
+  0
+  (exit 0)
+CHECK ok   no PFTSeccomp* alert pending or firing
+$ sudo -n pft-integrity verify | grep -E '^(  \[(WARN|FAIL)\]|RESULT)' | sed -E 's/ +sha256.*//' | head -20
+    [WARN] bin:pft-seccomp                              changed  mtime
+    [FAIL] compose:.env                                 changed  mtime,
+    [WARN] compose:docker-compose.seccomp.yml           changed  mtime
+    [FAIL] container:postfiatd                          changed  labels, security_opt
+    [WARN] unit:pft-seccomp-pull.service                changed  mtime
+    [WARN] unit:pft-seccomp-pull.timer                  changed  mtime
+    [WARN] unit:pft-seccomp.service                     changed  mtime
+    [WARN] unit:pft-seccomp.timer                       changed  mtime
+  RESULT: FAIL - 306 unchanged, 6 warn, 2 fail -> exit 2
+  (exit 2)
+$ sudo -n pft-integrity accept --reason 'task_5c7ef2d27cf906977079a672b5381401: pft-seccomp a914a25 installed + applied (script, lib, units, env, rulecheck.conf, profile, compose override)' | tail -2
+  pft-integrity accept - 2026-12-03T01:18:31Z: re-baselined 314 items by <user>
+  manifest sha256: 9a08642c305878cbc62f8d6658ec5809ce45c8942045d607073c973a98782664 -> 9aa7f862ebd5b1c526ce6e7e0e6f2898f989aecc63027dc97fc3819a40b25eab (logged to accept.log)
+  (exit 0)
+$ R 'sudo -n pft-integrity verify' | grep -E '^(  \[(WARN|FAIL)\]|RESULT)' | sed -E 's/ +sha256.*//' | head -20
+    [WARN] bin:pft-seccomp                              changed  mtime
+    [FAIL] container:postfiatd-sentry                   changed  security_opt
+    [WARN] unit:pft-seccomp.service                     changed  mtime
+    [WARN] unit:pft-seccomp.timer                       changed  mtime
+  RESULT: FAIL - 181 unchanged, 3 warn, 1 fail -> exit 2
+  (exit 2)
+$ R "sudo -n pft-integrity accept --reason 'task_5c7ef2d27cf906977079a672b5381401: pft-seccomp a914a25 installed + applied (script, lib, units, env, rulecheck.conf, profile, container)'" | tail -2
+  pft-integrity accept - 2026-12-03T01:18:59Z: re-baselined 185 items by root
+  manifest sha256: 41064f7af8f2d3cd78d38e5d9639dc0871eb224361b7bee372883e7904793180 -> caa62a3e8a4757ecdadcf7888dc58acf5d8f423ddc96f55bb52cc79f975a386d (logged to accept.log)
+  (exit 0)
+$ sudo -n pft-fleet sync --addon fleet --to a914a259f91c689e1696ca66f71e26140b601468 --apply --reason 'task_5c7ef2d27cf906977079a672b5381401 seccomp manifest lines'
+  [2026-12-03T01:19:37Z] sync fleet to a914a259f91c689e1696ca66f71e26140b601468 (2026-12-02T19:34:45+00:00) REF main=a914a259f91c689e1696ca66f71e26140b601468
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/sbin/pft-fleet 0755 CURRENT 61cafcfcdaa9 61cafcfcdaa9 keep
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 CURRENT d3ca5bc4dea2 d3ca5bc4dea2 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2026-12-03T01:19:37Z] order: sentry validator
+  [2026-12-03T01:19:37Z] sentry: every fleet file already at a914a259f91c - nothing to do
+  [2026-12-03T01:19:37Z] validator: every fleet file already at a914a259f91c - nothing to do
+  [2026-12-03T01:19:37Z] sync complete
+  (exit 0)
+CHECK ok   fleet sync of the manifest exit 0
+$ sudo -n pft-fleet skew
+  ref main = a914a259f91c689e1696ca66f71e26140b601468
+  host sentry     role sentry    ok
+  host validator  role validator ok
+  HOST       ADDON       STATE      DETAIL
+  sentry     acctpolicy  CURRENT    
+  sentry     alertpath   CURRENT    
+  sentry     apparmor    CURRENT    
+  sentry     aptrust     CURRENT    
+  sentry     audittrail  CURRENT    
+  sentry     authwatch   CURRENT    
+  sentry     backfill    CURRENT    
+  sentry     backupwatch CURRENT    
+  sentry     budget      CURRENT    
+  sentry     cluster     CURRENT    
+  sentry     coredump    CURRENT    
+  sentry     divergence  CURRENT    
+  sentry     dnsaudit    CURRENT    
+  sentry     egress      CURRENT    
+  sentry     feewatch    CURRENT    
+  sentry     fwaudit     CURRENT    
+  sentry     histarchive CURRENT    
+  sentry     imagescan   CURRENT    
+  sentry     integrity   CURRENT    
+  sentry     internals   CURRENT    
+  sentry     jobwatch    CURRENT    
+  sentry     kernwatch   CURRENT    
+  sentry     keyescrow   CURRENT    
+  sentry     kmod        CURRENT    
+  sentry     logship     CURRENT    
+  sentry     maint       CURRENT    
+  sentry     mounts      CURRENT    
+  sentry     patch       CURRENT    
+  sentry     peertls     CURRENT    
+  sentry     peerwatch   CURRENT    
+  sentry     privesc     CURRENT    
+  sentry     resolvers   CURRENT    
+  sentry     resources   CURRENT    
+  sentry     roundwatch  CURRENT    
+  sentry     rulecheck   CURRENT    
+  sentry     schedaudit  CURRENT    
+  sentry     seccomp     CURRENT    
+  sentry     selfheal    CURRENT    
+  sentry     sshcrypto   CURRENT    
+  sentry     statewatch  CURRENT    
+  sentry     sysctl      CURRENT    
+  sentry     timesync    CURRENT    
+  sentry     upgradewatch CURRENT    
+  sentry     upstreamwatch CURRENT    
+  sentry     valwatch    CURRENT    
+  sentry     vulnscan    CURRENT    
+  sentry     watchdog    CURRENT    
+  validator  acctpolicy  CURRENT    
+  validator  alertpath   CURRENT    
+  validator  alertstats  CURRENT    
+  validator  apparmor    CURRENT    
+  validator  aptrust     CURRENT    
+  validator  audittrail  CURRENT    
+  validator  authwatch   CURRENT    
+  validator  backfill    CURRENT    
+  validator  backup      CURRENT    
+  validator  backupwatch CURRENT    
+  validator  budget      CURRENT    
+  validator  cluster     CURRENT    
+  validator  coredump    CURRENT    
+  validator  divergence  CURRENT    
+  validator  dnsaudit    CURRENT    
+  validator  egress      CURRENT    
+  validator  exporter    CURRENT    
+  validator  feewatch    CURRENT    
+  validator  fleet       CURRENT    
+  validator  fwaudit     CURRENT    
+  validator  histarchive CURRENT    
+  validator  imagescan   CURRENT    
+  validator  integrity   CURRENT    
+  validator  internals   CURRENT    
+  validator  jobwatch    CURRENT    
+  validator  kernwatch   CURRENT    
+  validator  keyescrow   CURRENT    
+  validator  kmod        CURRENT    
+  validator  logship     CURRENT    
+  validator  maint       CURRENT    
+  validator  memtrend    CURRENT    
+  validator  monitor     CURRENT    
+  validator  mounts      CURRENT    
+  validator  patch       CURRENT    
+  validator  peertls     CURRENT    
+  validator  peerwatch   CURRENT    
+  validator  privesc     CURRENT    
+  validator  resolvers   CURRENT    
+  validator  resources   CURRENT    
+  validator  retention   CURRENT    
+  validator  roundwatch  CURRENT    
+  validator  rulecheck   CURRENT    
+  validator  schedaudit  CURRENT    
+  validator  seccomp     CURRENT    
+  validator  selfheal    CURRENT    
+  validator  sshcrypto   CURRENT    
+  validator  statewatch  CURRENT    
+  validator  sysctl      CURRENT    
+  validator  timesync    CURRENT    
+  validator  upgradewatch CURRENT    
+  validator  upstreamwatch CURRENT    
+  validator  valwatch    CURRENT    
+  validator  vulnscan    CURRENT    
+  validator  watchdog    CURRENT    
+  SUMMARY CURRENT=101 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  (exit 0)
+CHECK ok   pft-fleet skew exit 0, seccomp CURRENT on both hosts
+$ sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since -1min --no-pager -o cat | grep -E '^(RESULT|DEAD) '
+  DEAD     pft-memtrend/PFTMemoryAnonToLimit                              0/1         pft_memtrend_hours_to_limit
+  DEAD     pft-memtrend/PFTMemoryAnonToLimitSoon                          0/1         pft_memtrend_hours_to_limit
+  RESULT FINDINGS - rules: LIVE 167 PARTIAL 0 DEAD 2 ERROR 0 IGNORED 0 | textfiles: FRESH 77 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 1
+  (exit 0)
+  pft-memtrend warm-up (every node insufficient): 1
+CHECK ok   validator pft-rulecheck RESULT OK (or only pft-memtrend DEAD during warm-up)
+$ R 'sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since -1min --no-pager -o cat' | grep -E '^(RESULT|DEAD) '
+  RESULT OK - rules: skipped | textfiles: FRESH 36 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   sentry pft-rulecheck RESULT OK (or only pft-memtrend DEAD during warm-up)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 314 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts after accept
+
+== 9. drain, restore, read back
+  outside the expected set after 1s: none
+CHECK ok   drain: no pending/firing alert besides watchdog, digest-only, PFTContainerRestarted, PFTHistarchiveIntegrity, memtrend warm-up PFTRuleDead, PFTKeyEscrowStale drift (env swap live)
+  $ sudo -n pft-maint end
+    window ended (end): suppressed watchdog=0 monitor=0 integrity=2 | sentry copy: pushed
+  removed /etc/pft-maint/ntfy.env (absent before the run)
+  restored local:/etc/postfiat-monitor.env: sha256 matches pre-run copy: yes
+  restored local:/etc/pft-integrity.env: sha256 matches pre-run copy: yes
+  restored relay:/etc/pft-watchdog/ntfy.env: sha256 matches pre-run copy: yes
+  restored relay:/etc/pft-integrity.env: sha256 matches pre-run copy: yes
+  restored relay:/etc/pft-alertpath/ntfy.env: sha256 matches pre-run copy: yes
+  2026-12-03T01:21:38Z starting pft-alert-bridge (ntfy: on)
+  2026-12-03T01:21:42Z pft-alert-bridge listening
+  restored bridge: mounts the operator env file again: yes
+  pft-keyescrow inventory --textfile on validator: RESULT: ok 11, perm 0, missing 0, unreadable 0, absent(optional) 2; escrow drift 0, new 0, evolving 1 -> exit 0
+  pft-keyescrow inventory --textfile on sentry: RESULT: ok 10, perm 0, missing 0, unreadable 0, absent(optional) 1; escrow drift 0, new 0, evolving 1 -> exit 0
+  after the pft-keyescrow refresh, outside the expected set after 31s: none
+  warm-up silence alertname=PFTRuleDead,group=pft-memtrend until 06:41:47Z (last node start + 6 h 30 min); expires by itself
+  silence expired: HTTP 200
+CHECK ok   env files byte-identical, bridge back on the operator env, pft-maint env removed, window ended
+  throwaway topic: 6 message(s)
+    {"time":"2026-12-02T23:35:38Z","title":"[MAINT] start validator","message":"task_5c7ef2d27cf906977079a672b5381401 pft-seccomp live run 20261202T233434Z | until 2026-12-03T03:35:37Z (ttl 14400s) | sentry copy: pushed"}
+    {"time":"2026-12-02T23:51:57Z","title":"[FIRING] PFTSeccompDenied","message":"3 seccomp denial(s) in 24h on sentry"}
+    {"time":"2026-12-02T23:57:57Z","title":"[RESOLVED] PFTSeccompDenied","message":"3 seccomp denial(s) in 24h on sentry"}
+    {"time":"2026-12-03T00:00:13Z","title":"[FIRING] PFTSeccompDenied","message":"3 seccomp denial(s) in 24h on validator"}
+    {"time":"2026-12-03T00:10:12Z","title":"[RESOLVED] PFTSeccompDenied","message":"3 seccomp denial(s) in 24h on validator"}
+    {"time":"2026-12-03T01:21:33Z","title":"[MAINT] end validator","message":"task_5c7ef2d27cf906977079a672b5381401 pft-seccomp live run 20261202T233434Z | ended by operator after 6355s | suppressed here: watchdog=0 monitor=0 integrity=2 | sentry copy: pushed"}
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 1 message(s)
+CHECK FAIL operator topics received nothing during the run (2 topic(s), 1 with messages)
+  pft-integrity local: RESULT: PASS - 314 unchanged, 0 warn, 0 fail -> exit 0
+CHECK ok   pft-integrity PASS on local at the end
+  pft-integrity relay: RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+CHECK ok   pft-integrity PASS on relay at the end
+CHECK ok   postfiatd-sentry full at the end (full)
+CHECK ok   postfiatd full at the end (full)
+
+live-run done 2026-12-03T01:24:15Z: 1 check(s) failed -> FAIL
+exit=1

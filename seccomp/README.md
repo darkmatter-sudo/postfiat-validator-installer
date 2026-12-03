@@ -25,6 +25,79 @@ helper: syscall table from libseccomp, Docker rule resolution, profile + diff, c
 | 4 audit, rules, promtool, tests, mutants | done offline: recorded [10](logs/10-lint-suite-mutants.log) at 80d944a (git archive, script sha256 in l.3-11): shellcheck/ruff/ruff format/promtool clean (l.12-35), suite 147 passed, 0 failed (l.185), mutants 59 caught, 0 survived, 0 not applied, 0 broken of 59 + M54 documented equivalent, 0 orphans (l.249-250). Replaces [04](logs/04-lint-suite-mutants.log) (its 54 CAUGHT lines all read `[0 failing: ]`: the mutant copies lacked `pft_seccomp.py`, so no check ever ran; harness fixed, see Tests) and [09](logs/09-lint-suite-mutants-superseded.log) (56 caught / 4 survived at fffc1d6: M16, M19, M37 got tests in 80d944a, M54 is equivalent because no caller reads `lx`'s status) |
 | 5 two-host live proof | **done: live run [19](logs/19-live-run-pass.log) (2026-11-05T10:12-11:52Z, run commit 7ef49b4) PASS, 0 checks failed**, see [Results](#results-live-run-19-2026-11-05-pass). Earlier runs that stopped at the canary (kept as evidence): first live run [11](logs/11-live-run-stopped-at-canary.log) (2026-11-05T01:14Z, run commit 72b614f) stopped at the sentry canary, by design: the apply gate counted 2 `clone3` records as denials and rolled the sentry back automatically; the validator was never changed. Found → fixed → verified offline, see [Live run 11](#live-run-11-2026-11-05-stopped-at-the-sentry-canary). Second live run [16](logs/16-live-run-stopped-at-canary-drill-counter.log) (2026-11-05T09:10Z, run commit 5e62fb3) passed the gate this time but stopped at the canary on the drill script's own denial counter, see [Live run 16](#live-run-16-2026-11-05-stopped-at-the-sentry-canary-drill-counter) | |
 
+## Fix (2026-12-02): `dup` for cron.daily logrotate's logger error path (task_5c7e)
+
+**Deviations, up front.**
+1. *No exec into live containers* was kept for reproduction and probing: every probe is a throwaway
+   `pft-scprobe-*` container (`--rm --network none`, running image ID, live confinement copied with `docker inspect`).
+   The live apply goes through the existing runner (`drill/live-run.sh`, unchanged design since live run 23), and its
+   apply gate, positive/negative controls and the other add-ons' checks **do** `docker exec` into the node containers
+   (cron.hourly, `cp -l`/`cp -s`/`tail -f` negative controls, RPC curl, add-on audits): 76 such lines in log 27. Outside
+   the runner I also ran `docker exec postfiatd true` / `docker exec postfiatd-sentry true` once each (2026-12-02
+   ~19:27Z/19:36Z, ad-hoc liveness checks) and `docker exec postfiatd-sentry` RPC `server_info` once during a manual
+   sentry rollback (16:2xZ). None of these is evidence.
+2. The recorded run [27](logs/27-live-run-07-dup.log) ends `1 check(s) failed -> FAIL` (l.1212, l.1220): one
+   message reached an operator topic during the run. It was not sent by the run: it is the agent's own unrelated
+   notification at 2026-12-03T00:38:40Z (an ops decision request), sent by the agent's notifier to a topic the run
+   watches. Every other check of run 27 is `ok`; the log is published unchanged.
+3. Six earlier recorded attempts (live-01..06, 2026-12-02) stopped or failed and are not published here; their
+   findings were fixed in 75a505e, 914f503, da7e3c1, 6907420, dd6e7d8, a914a25 (see History below). Three of them
+   sent self-caused alerts to the operator topic (07:23Z PFTRuleDead x2, 10:06Z PFTJobFailed + PFTValwatchReconnecting,
+   16:30Z PFTJobFailed x2).
+4. The card's "advancing validated ledgers" and "zero AppArmor denials" are not separate checks in the runner; they
+   are shown by a read-only post-run check over the run window, log [28](logs/28-live-run-07-postcheck.log).
+
+**Found.** On 2026-12-01 06:25Z both nodes graded 1 seccomp denial, `dup (logger)`, and PFTSeccompDenied fired. The
+image's cron.daily logrotate does its monthly rotations on the 1st; on the read-only rootfs they fail, logrotate exits
+1 and `/etc/cron.daily/logrotate` runs `/usr/bin/logger`, which `dup()`s its socket fd. Neither learn ran that error
+path. Throwaway probe [26](logs/26-dup-probes.log) (state file seeded so the monthly rotations are due) reproduces it
+under the old profile (file `44958496…1ca6`, canonical `b636b6b8…7524`): `logger: write error: Operation not
+permitted`, logger exit 1, 2 `dup` records (l.40-47). The same path under `SCMP_ACT_LOG` lists every syscall the old
+profile lacks on the cron.daily + cron.monthly paths: `dup` only (l.81-84; cron.monthly is empty, apt-compat is a
+quiet AppArmor deny by design).
+
+**Fixed** (a629377). `dup` added to [`margin.tsv`](margin.tsv) with its reason (Docker's default allows it); profile
+regenerated with `drill/generate-run.sh`: 131 allowed, file sha256
+`dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71`, canonical sha256
+`50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086`. `TestShippedProfile` now requires `dup` and its
+margin reason: red on the pre-fix tree, green on the fix tree, full suite 190/0, ruff + shellcheck clean
+([24](logs/24-dup-red-green.log) l.13-29, l.31-39, l.41-45, l.239-252). The runner fixes found by the live attempts
+are covered by the suite (237/0 at a914a25) and by mutants: 100 caught, 0 survived ([25](logs/25-mutants-a914a25.log)).
+
+**Verified.**
+
+| Check | Result | log |
+|---|---|---|
+| new profile, throwaway probe | logger exit 0, 0 records, error path completes (`cron.daily run-parts exit 1` is logrotate's own read-only failure, as live) | 26 l.87-119 |
+| probe records acknowledged, audit clean | ack 2 denials, `pft-seccomp audit` PASS, textfile findings 0 | 26 l.122-131 |
+| run commit, profile in repo | `a914a259…1468`, clean; canonical `50df8369…d086`, file `dee148c4…7b71` | 27 l.2, l.12, l.17-19 |
+| profile sha256 identical in repo and on both hosts | `CHECK ok` | 27 l.134 |
+| sentry first: re-created, full, gate 0 denials, SecurityOpt | health PASS (re-created, full), `seccomp denials since T0: 0` (clone3 = by-design ENOSYS), `sha256 50df8369…` | 27 l.200, l.257, l.262 |
+| alert drill per host on the throwaway topic | PFTSeccompDenied FIRING → RESOLVED, sentry then validator | 27 l.380-381, l.593-594, l.818-819, l.941-942 |
+| validator: re-created, full, gate 0 denials, SecurityOpt | same checks | 27 l.642, l.699, l.704 |
+| host runs | sentry pre 24/0, post 22/0; validator pre 21/0, post 20/0 | 27 l.365, l.580, l.807, l.932 |
+| 60-min hold | 13 polls 00:15-01:16Z, both full, peers 11/16, container PASS, denied=0 | 27 l.980-995 |
+| metrics, alerts | `pft_seccomp_findings` 0 both, no PFTSeccomp* alert | 27 l.1012, l.1016 |
+| integrity baseline accepted with the task ID | validator + sentry `accept --reason 'task_5c7ef2d2…: …'`, then PASS 314/0/0 and 185/0/0 | 27 l.1028-1029, l.1039-1040, l.1178-1181 |
+| fleet skew | `pft-fleet skew exit 0, seccomp CURRENT on both hosts` | 27 l.1057-1060, l.1165 |
+| end state | env files restored byte-identical, both full, integrity PASS both | 27 l.1202, l.1213-1218 |
+| operator topics | 1 message (deviation 2), `CHECK FAIL` | 27 l.1210-1212 |
+| validated ledgers advance during the run | validator +2166 (exporter), per node +2165 / +2160 over 23:34-01:24Z | 28 l.39-42 |
+| kernel audit records in the run window | AppArmor DENIED 0 on both; seccomp: only the drill's negative controls (cp 265/266, tail 253) and clone3 → ENOSYS (435) | 28 l.45-58 |
+
+Next real check: the monthly logrotate run on 2027-01-01 06:25Z must leave 0 denials on both hosts.
+
+**History of the live attempts (2026-12-02, all logs kept privately).** live-01: the reset step rolled back the
+11-06 applies from stale apply-time backups; repaired by hand under the run's silences, both nodes re-created →
+PFTRuleDead (pft-memtrend warm-up) paged 07:23Z (fixed: 914f503 warm-up silence, 75a505e update-in-place, no reset).
+live-02: post phase used a pre-phase variable, stopped at the sentry canary; the stop path expired the catch-all
+without a drain → 2 pages 10:06Z (fixed: da7e3c1). live-03: compose `up -d` is a no-op when only the profile bytes
+change, gate timed out, node untouched (fixed: 6907420 `--force-recreate`). live-04 and live-06: started from the
+wrong state (hosts already on the new profile), stopped before any change. live-05: enforcement PASS, 2 check FAILs
+(rulecheck journal window caught a timer run, keyescrow drift during the env swap; fixed: dd6e7d8, a914a25). A manual
+sentry rollback before live-05 drained on Alertmanager only → PFTJobFailed x2 paged 16:30Z (the later two-host
+rollback drains on Prometheus pending + firing).
+
 ## Fix (2026-11-06): `pselect6` for the container's cron.daily
 
 Found: at the first cron.daily after the live apply (2026-11-06T06:25Z) both nodes' audits graded 1 denial,

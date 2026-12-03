@@ -1,0 +1,132 @@
+task_5c7e throwaway logrotate probes - 2026-12-03T01:41:24Z - Ubuntu 22.04.5 LTS
+repo HEAD a914a259f91c689e1696ca66f71e26140b601468 (clean: yes)
+7e9607213748c302a82418e6b597b310bba4a267eb997320e41fbb19fce611f5  seccomp/drill/logrotate-probe.sh
+dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71  seccomp/profile/pft-postfiatd.json
+old profile = a629377^:seccomp/profile/pft-postfiatd.json (the profile live on both hosts on 2026-12-01)
+  file sha256 44958496e7bf0b92e00bef38ec3715b065ef74072fef9eab1fd6c380986b1ca6, canonical b636b6b802555fa30c31d20e194aecb22969cd6fecb73d8dda51e20a0f1e7524
+new profile = seccomp/profile/pft-postfiatd.json at HEAD
+  file sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71, canonical 50df836975006567820488ea8d8583b0f7a4cfa5ffecc2c536df0a1bb9add086
+  installed /etc/pft-seccomp/pft-postfiatd.json file sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71
+silence PFTSeccompDenied{host=validator} until 2026-12-03T02:26:25Z: 197bf020
+
+===== probe errno OLD profile
+$ sudo bash seccomp/drill/logrotate-probe.sh errno old.json
+OS: Ubuntu 22.04.5 LTS | 2026-12-03T01:41:25Z | probe mode=errno (throwaway, --network none, --rm, no volumes)
+# image sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e (= running postfiatd)
+# profile sha256 44958496e7bf0b92e00bef38ec3715b065ef74072fef9eab1fd6c380986b1ca6 as given; run with sha256 44958496e7bf0b92e00bef38ec3715b065ef74072fef9eab1fd6c380986b1ca6 (defaultAction SCMP_ACT_ERRNO)
+# live confinement copied from postfiatd: --read-only --cap-drop=ALL --cap-add=CAP_SETGID --cap-add=CAP_SETUID --security-opt=no-new-privileges:true --security-opt=apparmor=pft-postfiatd --tmpfs=/run:rw,noexec,nosuid,size=64m --tmpfs=/tmp:rw,noexec,nosuid,size=64m --tmpfs=/var/backups:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/apt:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/logrotate:rw,noexec,nosuid,size=64m --tmpfs=/var/opt/postfiat:rw,noexec,nosuid,size=64m --user=0:0 --pids-limit=256
+$ docker run --rm --network none --name pft-scprobe-errno-941400 <confinement> --security-opt seccomp=profile.json --entrypoint /bin/sh IMAGE -c "$(cat job.sh)"
+  > last="$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%-m-%-d)"
+  > umask 077  # logrotate writes its state 0600 live (chmod is not allowed by the AppArmor profile)
+  > { echo 'logrotate state -- version 2'
+  >   for f in /var/log/btmp /var/log/wtmp /var/log/dpkg.log /var/log/alternatives.log /var/log/apt/term.log /var/log/apt/history.log; do
+  >     echo "\"$f\" $last-6:25:1"; done; } > /var/lib/logrotate/status
+  > echo "seeded /var/lib/logrotate/status with $last"
+  > cd / && run-parts --report /etc/cron.daily; echo "cron.daily run-parts exit $?"
+  > cd / && run-parts --report /etc/cron.monthly; echo "cron.monthly run-parts exit $?"
+  > /usr/bin/logger -t pft-scprobe "error-path check"; echo "logger (the error path's own call) exit $?"
+(container exit 0)
+  | seeded /var/lib/logrotate/status with 2026-11-30
+  | /etc/cron.daily/apt-compat:
+  | run-parts: failed to exec /etc/cron.daily/apt-compat: Permission denied
+  | run-parts: /etc/cron.daily/apt-compat exited with return code 1
+  | /etc/cron.daily/logrotate:
+  | error: error renaming /var/log/alternatives.log.12.gz to /var/log/alternatives.log.13.gz: Read-only file system
+  | error: error renaming /var/log/apt/term.log.12.gz to /var/log/apt/term.log.13.gz: Read-only file system
+  | error: error renaming /var/log/apt/history.log.12.gz to /var/log/apt/history.log.13.gz: Read-only file system
+  | error: error renaming /var/log/btmp.1 to /var/log/btmp.2: Read-only file system
+  | error: error renaming /var/log/dpkg.log.12.gz to /var/log/dpkg.log.13.gz: Read-only file system
+  | cron.daily run-parts exit 1
+  | logger: write error: Operation not permitted
+  | run-parts: /etc/cron.daily/logrotate exited with return code 1
+  | cron.monthly run-parts exit 0
+  | logger: write error: Operation not permitted
+  | logger (the error path's own call) exit 1
+== type=SECCOMP code=0x50000 records of the probe (1 distinct; count syscall comm exe)
+  2	dup	logger	/usr/bin/logger
+RESULT: probe ran, 2 records (errno)
+(exit 0)
+
+===== probe log OLD profile
+$ sudo bash seccomp/drill/logrotate-probe.sh log old.json
+OS: Ubuntu 22.04.5 LTS | 2026-12-03T01:41:31Z | probe mode=log (throwaway, --network none, --rm, no volumes)
+# image sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e (= running postfiatd)
+# profile sha256 44958496e7bf0b92e00bef38ec3715b065ef74072fef9eab1fd6c380986b1ca6 as given; run with sha256 a8c28516d85d498eea0c3aa915f6fb6847228c132fc62f99afd66eaa4313be69 (defaultAction SCMP_ACT_LOG)
+# live confinement copied from postfiatd: --read-only --cap-drop=ALL --cap-add=CAP_SETGID --cap-add=CAP_SETUID --security-opt=no-new-privileges:true --security-opt=apparmor=pft-postfiatd --tmpfs=/run:rw,noexec,nosuid,size=64m --tmpfs=/tmp:rw,noexec,nosuid,size=64m --tmpfs=/var/backups:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/apt:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/logrotate:rw,noexec,nosuid,size=64m --tmpfs=/var/opt/postfiat:rw,noexec,nosuid,size=64m --user=0:0 --pids-limit=256
+$ docker run --rm --network none --name pft-scprobe-log-941787 <confinement> --security-opt seccomp=profile.json --entrypoint /bin/sh IMAGE -c "$(cat job.sh)"
+  > last="$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%-m-%-d)"
+  > umask 077  # logrotate writes its state 0600 live (chmod is not allowed by the AppArmor profile)
+  > { echo 'logrotate state -- version 2'
+  >   for f in /var/log/btmp /var/log/wtmp /var/log/dpkg.log /var/log/alternatives.log /var/log/apt/term.log /var/log/apt/history.log; do
+  >     echo "\"$f\" $last-6:25:1"; done; } > /var/lib/logrotate/status
+  > echo "seeded /var/lib/logrotate/status with $last"
+  > cd / && run-parts --report /etc/cron.daily; echo "cron.daily run-parts exit $?"
+  > cd / && run-parts --report /etc/cron.monthly; echo "cron.monthly run-parts exit $?"
+  > /usr/bin/logger -t pft-scprobe "error-path check"; echo "logger (the error path's own call) exit $?"
+(container exit 0)
+  | seeded /var/lib/logrotate/status with 2026-11-30
+  | /etc/cron.daily/apt-compat:
+  | run-parts: failed to exec /etc/cron.daily/apt-compat: Permission denied
+  | run-parts: /etc/cron.daily/apt-compat exited with return code 1
+  | /etc/cron.daily/logrotate:
+  | error: error renaming /var/log/alternatives.log.12.gz to /var/log/alternatives.log.13.gz: Read-only file system
+  | error: error renaming /var/log/apt/term.log.12.gz to /var/log/apt/term.log.13.gz: Read-only file system
+  | error: error renaming /var/log/apt/history.log.12.gz to /var/log/apt/history.log.13.gz: Read-only file system
+  | error: error renaming /var/log/btmp.1 to /var/log/btmp.2: Read-only file system
+  | error: error renaming /var/log/dpkg.log.12.gz to /var/log/dpkg.log.13.gz: Read-only file system
+  | run-parts: /etc/cron.daily/logrotate exited with return code 1
+  | cron.daily run-parts exit 1
+  | cron.monthly run-parts exit 0
+  | logger (the error path's own call) exit 0
+== type=SECCOMP code=0x7ffc0000 records of the probe (1 distinct; count syscall comm exe)
+  4	dup	logger	/usr/bin/logger
+== census: syscalls the profile does not allow, used on these paths: dup
+RESULT: probe ran, 4 records (log)
+(exit 0)
+
+===== probe errno NEW profile
+$ sudo bash seccomp/drill/logrotate-probe.sh errno seccomp/profile/pft-postfiatd.json
+OS: Ubuntu 22.04.5 LTS | 2026-12-03T01:41:35Z | probe mode=errno (throwaway, --network none, --rm, no volumes)
+# image sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e (= running postfiatd)
+# profile sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71 as given; run with sha256 dee148c44ddaf3f1f2d7449e980027cb82317089fe276f36844b9d5a4cfd7b71 (defaultAction SCMP_ACT_ERRNO)
+# live confinement copied from postfiatd: --read-only --cap-drop=ALL --cap-add=CAP_SETGID --cap-add=CAP_SETUID --security-opt=no-new-privileges:true --security-opt=apparmor=pft-postfiatd --tmpfs=/run:rw,noexec,nosuid,size=64m --tmpfs=/tmp:rw,noexec,nosuid,size=64m --tmpfs=/var/backups:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/apt:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/logrotate:rw,noexec,nosuid,size=64m --tmpfs=/var/opt/postfiat:rw,noexec,nosuid,size=64m --user=0:0 --pids-limit=256
+$ docker run --rm --network none --name pft-scprobe-errno-942068 <confinement> --security-opt seccomp=profile.json --entrypoint /bin/sh IMAGE -c "$(cat job.sh)"
+  > last="$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%-m-%-d)"
+  > umask 077  # logrotate writes its state 0600 live (chmod is not allowed by the AppArmor profile)
+  > { echo 'logrotate state -- version 2'
+  >   for f in /var/log/btmp /var/log/wtmp /var/log/dpkg.log /var/log/alternatives.log /var/log/apt/term.log /var/log/apt/history.log; do
+  >     echo "\"$f\" $last-6:25:1"; done; } > /var/lib/logrotate/status
+  > echo "seeded /var/lib/logrotate/status with $last"
+  > cd / && run-parts --report /etc/cron.daily; echo "cron.daily run-parts exit $?"
+  > cd / && run-parts --report /etc/cron.monthly; echo "cron.monthly run-parts exit $?"
+  > /usr/bin/logger -t pft-scprobe "error-path check"; echo "logger (the error path's own call) exit $?"
+(container exit 0)
+  | seeded /var/lib/logrotate/status with 2026-11-30
+  | /etc/cron.daily/apt-compat:
+  | run-parts: failed to exec /etc/cron.daily/apt-compat: Permission denied
+  | run-parts: /etc/cron.daily/apt-compat exited with return code 1
+  | /etc/cron.daily/logrotate:
+  | error: error renaming /var/log/alternatives.log.12.gz to /var/log/alternatives.log.13.gz: Read-only file system
+  | error: error renaming /var/log/apt/term.log.12.gz to /var/log/apt/term.log.13.gz: Read-only file system
+  | error: error renaming /var/log/apt/history.log.12.gz to /var/log/apt/history.log.13.gz: Read-only file system
+  | error: error renaming /var/log/btmp.1 to /var/log/btmp.2: Read-only file system
+  | error: error renaming /var/log/dpkg.log.12.gz to /var/log/dpkg.log.13.gz: Read-only file system
+  | run-parts: /etc/cron.daily/logrotate exited with return code 1
+  | cron.daily run-parts exit 1
+  | cron.monthly run-parts exit 0
+  | logger (the error path's own call) exit 0
+== type=SECCOMP code=0x50000 records of the probe (0 distinct; count syscall comm exe)
+RESULT: probe ran, 0 records (errno)
+(exit 0)
+
+$ sudo pft-seccomp ack-denials --reason 'task_5c7e throwaway logrotate probes' --until 1796262098 --yes
+2026-12-03T01:41:39Z ack-denials: 2 seccomp denial(s) after 1796255990 up to 1796262098 (2026-12-03T01:41:38Z) acknowledged: task_5c7e throwaway logrotate probes
+(exit 0)
+$ sudo pft-seccomp audit --since 74
+  [PASS] denials            0 seccomp denials (subj pft-postfiatd) in the last 75s; up to 2026-12-03T01:41:38Z acknowledged: task_5c7e throwaway logrotate probes
+RESULT: PASS
+(exit 0)
+pft_seccomp_findings{host="validator"} 0
+pft_seccomp_denied_events{host="validator"} 0
+silence expired: HTTP 200
+done 2026-12-03T01:41:42Z

@@ -1,0 +1,63 @@
+task_5c7e post-run check - 2026-12-03T01:39:57Z - window 1796254474..1796261055 (live-07 start .. exit)
+
+== validated ledger progress during the run (Prometheus, 10 min step)
+$ query_range pft_validated_ledger_seq (validator RPC exporter)
+postfiatd(exporter) 2026-12-02T23:34:34Z 8568575
+postfiatd(exporter) 2026-12-02T23:44:34Z 8568773
+postfiatd(exporter) 2026-12-02T23:54:34Z 8568972
+postfiatd(exporter) 2026-12-03T00:04:34Z 8569170
+postfiatd(exporter) 2026-12-03T00:14:34Z 8569369
+postfiatd(exporter) 2026-12-03T00:24:34Z 8569569
+postfiatd(exporter) 2026-12-03T00:34:34Z 8569767
+postfiatd(exporter) 2026-12-03T00:44:34Z 8569966
+postfiatd(exporter) 2026-12-03T00:54:34Z 8570164
+postfiatd(exporter) 2026-12-03T01:04:34Z 8570361
+postfiatd(exporter) 2026-12-03T01:14:34Z 8570558
+$ query_range pft_roundwatch_last_ledger_index by container (each node's own ledger stream)
+postfiatd 2026-12-02T23:34:34Z 8568572
+postfiatd 2026-12-02T23:44:34Z 8568771
+postfiatd 2026-12-02T23:54:34Z 8568971
+postfiatd 2026-12-03T00:04:34Z 8569170
+postfiatd 2026-12-03T00:14:34Z 8569366
+postfiatd 2026-12-03T00:24:34Z 8569565
+postfiatd 2026-12-03T00:34:34Z 8569764
+postfiatd 2026-12-03T00:44:34Z 8569964
+postfiatd 2026-12-03T00:54:34Z 8570162
+postfiatd 2026-12-03T01:04:34Z 8570361
+postfiatd 2026-12-03T01:14:34Z 8570553
+postfiatd-sentry 2026-12-02T23:34:34Z 8568572
+postfiatd-sentry 2026-12-02T23:44:34Z 8568769
+postfiatd-sentry 2026-12-02T23:54:34Z 8568954
+postfiatd-sentry 2026-12-03T00:04:34Z 8569165
+postfiatd-sentry 2026-12-03T00:14:34Z 8569365
+postfiatd-sentry 2026-12-03T00:24:34Z 8569565
+postfiatd-sentry 2026-12-03T00:34:34Z 8569764
+postfiatd-sentry 2026-12-03T00:44:34Z 8569959
+postfiatd-sentry 2026-12-03T00:54:34Z 8570161
+postfiatd-sentry 2026-12-03T01:04:34Z 8570354
+postfiatd-sentry 2026-12-03T01:14:34Z 8570553
+$ increase over the whole window, per series (must be > 0)
+  pft_validated_ledger_seq postfiatd(exporter) +2166
+  pft_roundwatch_last_ledger_index postfiatd +2165
+  pft_roundwatch_last_ledger_index postfiatd-sentry +2160
+
+== kernel audit records in the window, both hosts (/var/log/audit/audit.log*)
+--- validator
+  seccomp records 6, apparmor DENIED records 0
+    1 seccomp comm=cp syscall=265
+    2 seccomp comm=postfiatd syscall=435
+    1 seccomp comm=cp syscall=266
+    1 seccomp comm=706F737466696174643A20727063 syscall=435
+    1 seccomp comm=tail syscall=253
+--- sentry
+  seccomp records 11, apparmor DENIED records 0
+    1 seccomp comm=cp syscall=265
+    6 seccomp comm=postfiatd syscall=435
+    1 seccomp comm=cp syscall=266
+    2 seccomp comm=706F737466696174643A20727063 syscall=435
+    1 seccomp comm=tail syscall=253
+
+== now
+  postfiatd-sentry full=1
+  postfiatd full=1
+done 2026-12-03T01:40:12Z
