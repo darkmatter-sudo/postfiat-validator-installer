@@ -22,7 +22,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 CHK=(python3 -I alertcov/check_alertcov.py --root "$root")
-step() { echo; echo "\$ $*"; "$@"; local rc=$?; echo "(exit $rc)"; return "$rc"; }
+# the echoed command shows the checkout as "." (no local path or user name in published logs)
+step() { local shown="$*"; echo; echo "\$ ${shown//$PWD/.}"; "$@"; local rc=$?; echo "(exit $rc)"; return "$rc"; }
 
 echo "alertcov run $label - $(date -u +%FT%TZ)"
 echo "this checkout (checker, intent.tsv, allow.tsv; sha256 below): HEAD $(git rev-parse HEAD)"
