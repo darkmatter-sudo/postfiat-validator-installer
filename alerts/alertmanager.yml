@@ -1,5 +1,6 @@
 # Alertmanager config used by run-stack.sh. Every notification (firing and resolved) goes to the
-# loopback ntfy bridge, which logs it and forwards to ntfy only if NTFY_URL is set, except the always-firing
+# loopback ntfy bridge (receiver page for severity critical/warning, the root receiver bridge as a fallback),
+# which logs it and forwards to ntfy only if NTFY_URL is set, except the always-firing
 # PFTAlertPipelineWatchdog (../alertpath), which goes only to the loopback alertpath sink, and alerts labelled
 # notify="digest" (../authwatch brute-force burst; ../valwatch other validators missing/late), which are never paged.
 route:
@@ -23,6 +24,12 @@ route:
     - matchers: ['notify="digest"']
       receiver: digest
       continue: false
+    # Paging alerts (severity critical/warning, not digest-only) reach the bridge through this explicit route, so
+    # the root receiver above is only a fallback: an alert that arrives there has a missing or unknown severity
+    # label. ../alertcov checks with amtool that every alert lands on its intended receiver, never the fallback.
+    - matchers: ['severity=~"critical|warning"']
+      receiver: page
+      continue: false
 inhibit_rules:
   # When the RPC is down, every node-level alert is a symptom of that; page once.
   - source_matchers: ['alertname="PFTNodeRPCDown"']
@@ -33,6 +40,11 @@ inhibit_rules:
     equal: ["instance"]
 receivers:
   - name: bridge
+    webhook_configs:
+      - url: http://127.0.0.1:9095/alert
+        send_resolved: true
+  # same webhook as bridge: paging alerts matched by the severity route
+  - name: page
     webhook_configs:
       - url: http://127.0.0.1:9095/alert
         send_resolved: true

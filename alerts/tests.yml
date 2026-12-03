@@ -10,6 +10,20 @@ tests:
   - series: up{job="postfiat", instance="node:9877"}
     values: '0x5'
   alert_rule_test:
+  - eval_time: 1m
+    alertname: PFTExporterDown
+    exp_alerts: []
+  - eval_time: 2m
+    alertname: PFTExporterDown
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: critical
+      exp_annotations:
+        summary: Post Fiat exporter scrape failing on node:9877
+        description: Prometheus cannot scrape pft-exporter; no node metrics are being collected.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftexporterdown
   - eval_time: 3m
     alertname: PFTExporterDown
     exp_alerts:
@@ -36,6 +50,20 @@ tests:
   - series: pft_up{job="postfiat", instance="node:9877"}
     values: '0x3'
   alert_rule_test:
+  - eval_time: 0m
+    alertname: PFTNodeRPCDown
+    exp_alerts: []
+  - eval_time: 1m
+    alertname: PFTNodeRPCDown
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: critical
+      exp_annotations:
+        summary: postfiatd not answering server_info on node:9877
+        description: The exporter is up but the node admin RPC is unreachable (container stopped, crashed or starting).
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftnoderpcdown
   - eval_time: 2m
     alertname: PFTNodeRPCDown
     exp_alerts:
@@ -62,6 +90,21 @@ tests:
   - series: pft_server_state{state="syncing", job="postfiat", instance="node:9877"}
     values: 2x10
   alert_rule_test:
+  - eval_time: 4m
+    alertname: PFTNodeNotFull
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: PFTNodeNotFull
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: warning
+      exp_annotations:
+        summary: postfiatd server_state below full on node:9877
+        description: server_state has been disconnected/connected/syncing/tracking for 5m; the node is not following the validated
+          chain.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftnodenotfull
   - eval_time: 6m
     alertname: PFTNodeNotFull
     exp_alerts:
@@ -91,6 +134,20 @@ tests:
   - series: pft_validator_configured{job="postfiat", instance="node:9877"}
     values: 1x15
   alert_rule_test:
+  - eval_time: 9m
+    alertname: PFTValidatorNotProposing
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: PFTValidatorNotProposing
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: critical
+      exp_annotations:
+        summary: Validator key loaded but node not proposing on node:9877
+        description: A validator token is configured but server_state has not been proposing for 10m.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftvalidatornotproposing
   - eval_time: 11m
     alertname: PFTValidatorNotProposing
     exp_alerts:
@@ -119,6 +176,20 @@ tests:
   - series: pft_peers{job="postfiat", instance="node:9877"}
     values: '0x5'
   alert_rule_test:
+  - eval_time: 1m
+    alertname: PFTNoPeers
+    exp_alerts: []
+  - eval_time: 2m
+    alertname: PFTNoPeers
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: critical
+      exp_annotations:
+        summary: postfiatd has no peers on node:9877
+        description: Zero connected peers for 2m; the node is isolated from the network.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftnopeers
   - eval_time: 3m
     alertname: PFTNoPeers
     exp_alerts:
@@ -145,6 +216,20 @@ tests:
   - series: pft_peers{job="postfiat", instance="node:9877"}
     values: 3x12
   alert_rule_test:
+  - eval_time: 9m
+    alertname: PFTLowPeers
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: PFTLowPeers
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: warning
+      exp_annotations:
+        summary: postfiatd has fewer than 5 peers on node:9877
+        description: Peer count between 1 and 4 for 10m; one more disconnect could isolate the node.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftlowpeers
   - eval_time: 11m
     alertname: PFTLowPeers
     exp_alerts:
@@ -171,6 +256,21 @@ tests:
   - series: pft_validated_ledger_age_seconds{job="postfiat", instance="node:9877"}
     values: 120x5
   alert_rule_test:
+  - eval_time: 1m
+    alertname: PFTValidatedLedgerOld
+    exp_alerts: []
+  - eval_time: 2m
+    alertname: PFTValidatedLedgerOld
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: warning
+      exp_annotations:
+        summary: Newest validated ledger older than 60s on node:9877
+        description: Ledgers normally validate every 3-5s; an age above 60s for 2m means the node is behind or the network
+          is stalled.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftvalidatedledgerold
   - eval_time: 3m
     alertname: PFTValidatedLedgerOld
     exp_alerts:
@@ -200,6 +300,20 @@ tests:
   - series: pft_up{job="postfiat", instance="node:9877"}
     values: 1x10
   alert_rule_test:
+  - eval_time: 0m
+    alertname: PFTValidatedLedgerStalled
+    exp_alerts: []
+  - eval_time: 1m
+    alertname: PFTValidatedLedgerStalled
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: critical
+      exp_annotations:
+        summary: Validated ledger sequence not advancing on node:9877
+        description: RPC answers but validated_ledger.seq has not changed for 5m+.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftvalidatedledgerstalled
   - eval_time: 7m
     alertname: PFTValidatedLedgerStalled
     exp_alerts:
@@ -228,6 +342,21 @@ tests:
   - series: pft_complete_ledgers_ranges{job="postfiat", instance="node:9877"}
     values: 2x40
   alert_rule_test:
+  - eval_time: 29m
+    alertname: PFTCompleteLedgersGap
+    exp_alerts: []
+  - eval_time: 30m
+    alertname: PFTCompleteLedgersGap
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: warning
+      exp_annotations:
+        summary: complete_ledgers has gaps on node:9877
+        description: complete_ledgers has been split into more than one range for 30m; history is missing and is not being
+          backfilled.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftcompleteledgersgap
   - eval_time: 31m
     alertname: PFTCompleteLedgersGap
     exp_alerts:
@@ -255,6 +384,20 @@ tests:
   - series: pft_close_time_offset_seconds{job="postfiat", instance="node:9877"}
     values: -10x12
   alert_rule_test:
+  - eval_time: 9m
+    alertname: PFTCloseTimeDrift
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: PFTCloseTimeDrift
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: warning
+      exp_annotations:
+        summary: Ledger close-time offset above 5s on node:9877
+        description: server_info close_time_offset shows the local clock disagrees with network close times; check NTP.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftclosetimedrift
   - eval_time: 11m
     alertname: PFTCloseTimeDrift
     exp_alerts:
@@ -281,6 +424,21 @@ tests:
   - series: pft_load_factor{job="postfiat", instance="node:9877"}
     values: 256x12
   alert_rule_test:
+  - eval_time: 9m
+    alertname: PFTHighLoadFactor
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: PFTHighLoadFactor
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: warning
+      exp_annotations:
+        summary: load_factor above 10 on node:9877
+        description: The node reports sustained local load (load_factor 1 = idle); it is shedding work or charging higher
+          fees.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pfthighloadfactor
   - eval_time: 11m
     alertname: PFTHighLoadFactor
     exp_alerts:
@@ -362,6 +520,20 @@ tests:
   - series: pft_disk_size_bytes{job="postfiat", instance="node:9877"}
     values: 100x12
   alert_rule_test:
+  - eval_time: 9m
+    alertname: PFTDiskSpaceLow
+    exp_alerts: []
+  - eval_time: 10m
+    alertname: PFTDiskSpaceLow
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: warning
+      exp_annotations:
+        summary: Less than 15% disk free on node:9877
+        description: The filesystem holding the node database is below 15% free.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftdiskspacelow
   - eval_time: 11m
     alertname: PFTDiskSpaceLow
     exp_alerts:
@@ -392,6 +564,20 @@ tests:
   - series: pft_disk_size_bytes{job="postfiat", instance="node:9877"}
     values: 100x8
   alert_rule_test:
+  - eval_time: 4m
+    alertname: PFTDiskSpaceCritical
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: PFTDiskSpaceCritical
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: critical
+      exp_annotations:
+        summary: Less than 5% disk free on node:9877
+        description: The node database will fail writes soon; act now.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftdiskspacecritical
   - eval_time: 6m
     alertname: PFTDiskSpaceCritical
     exp_alerts:
@@ -422,6 +608,20 @@ tests:
   - series: pft_disk_size_bytes{job="postfiat", instance="node:9877"}
     values: 100x150
   alert_rule_test:
+  - eval_time: 30m
+    alertname: PFTDiskWillFillIn24h
+    exp_alerts: []
+  - eval_time: 31m
+    alertname: PFTDiskWillFillIn24h
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: warning
+      exp_annotations:
+        summary: Disk on node:9877 projected to fill within 24h
+        description: Linear trend over the last 6h reaches zero free bytes within 24h.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftdiskwillfillin24h
   - eval_time: 2h
     alertname: PFTDiskWillFillIn24h
     exp_alerts:

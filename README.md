@@ -166,6 +166,18 @@ suggestion. Exceptions go in `allow.tsv`, which needs a reason for each entry. E
 python3 -I docdrift/check_docdrift.py            # whole repo; --json, --no-allow, --folder NAME
 ```
 
+## Alert coverage audit (alertcov)
+
+[`alertcov/`](alertcov/README.md): `check_alertcov.py` audits every alert in the 43 rules files. It checks that each
+alert has a firing test and a quiet test, that its `for:` hold is tested (quiet inside the hold, firing after it),
+that `amtool` routes it to its intended non-default receiver, that it has summary/description annotations, and
+that every rules file is loaded by a tests file. It is offline and uses one pinned throwaway Alertmanager
+container. Exceptions go in `allow.tsv`, one alert and one check per row, each with a reason. Exit 0 open=0, 1 gaps, 2 usage.
+
+```bash
+python3 -I alertcov/check_alertcov.py            # whole repo; --rows, --json, --tsv/--md FILE, --no-allow
+```
+
 ## Secrets and config-exposure check add-on
 
 [`secrets/`](secrets/README.md): `pft-secrets-check.sh` complements `audit/` with secret-leak and exposure checks.

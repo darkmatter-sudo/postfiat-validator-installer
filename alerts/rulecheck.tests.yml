@@ -45,6 +45,22 @@ tests:
       - eval_time: 3m
         alertname: PFTTextfileStale
         exp_alerts: []
+      - eval_time: 4m    # hold: still pending one minute before the 5m hold ends, fires at 5m
+        alertname: PFTTextfileStale
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: PFTTextfileStale
+        exp_alerts:
+          - exp_labels: {severity: warning, host: validator, file: pft_statewatch_postfiatd-sentry.prom, state: STALE}
+            exp_annotations:
+              summary: "textfile pft_statewatch_postfiatd-sentry.prom on validator is STALE"
+              description: "pft-rulecheck found pft_statewatch_postfiatd-sentry.prom STALE: STALE = not refreshed within its max age (for a pulled copy: the collector on the peer stopped), MISSING = required but absent, LEFTOVER = an interrupted pull/collector left a temp file, UNCONFIGURED = no max age set. The metrics in a stale file keep their last values, so the alerts built on them stay quiet. Run `sudo pft-rulecheck check`."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/rulecheck/README.md#alerts"
+          - exp_labels: {severity: warning, host: sentry, file: .pull-x.abc, state: LEFTOVER}
+            exp_annotations:
+              summary: "textfile .pull-x.abc on sentry is LEFTOVER"
+              description: "pft-rulecheck found .pull-x.abc LEFTOVER: STALE = not refreshed within its max age (for a pulled copy: the collector on the peer stopped), MISSING = required but absent, LEFTOVER = an interrupted pull/collector left a temp file, UNCONFIGURED = no max age set. The metrics in a stale file keep their last values, so the alerts built on them stay quiet. Run `sudo pft-rulecheck check`."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/rulecheck/README.md#alerts"
       - eval_time: 10m
         alertname: PFTTextfileStale
         exp_alerts:

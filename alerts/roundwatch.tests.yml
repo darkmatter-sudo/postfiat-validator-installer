@@ -664,6 +664,20 @@ tests:
   - eval_time: 32m
     alertname: PFTLedgerStreamStall
     exp_alerts: []
+  - eval_time: 33m    # hold: still pending one minute before the 2m hold ends, fires at 34m
+    alertname: PFTLedgerStreamStall
+    exp_alerts: []
+  - eval_time: 34m
+    alertname: PFTLedgerStreamStall
+    exp_alerts:
+    - exp_labels:
+        container: postfiatd
+        severity: critical
+      exp_annotations:
+        summary: postfiatd has seen no new ledger for over 3 minutes
+        description: pft-roundwatch has received no new ledger from postfiatd's ledger stream for more than 60 s, for 2m (baseline max interval 5.4 s). The node is not closing or not following ledgers.
+          Run `sudo postfiat-health` and `sudo pft-roundwatch status`.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/roundwatch/README.md#alerts
   - eval_time: 36m
     alertname: PFTLedgerStreamStall
     exp_alerts:

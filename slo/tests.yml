@@ -71,6 +71,21 @@ tests:
   - eval_time: 2h3m
     alertname: PFTSLOSlowBurn
     exp_alerts: []
+  - eval_time: 2h6m    # hold: both burn windows over 14.4x but still pending one minute before the 2m hold ends
+    alertname: PFTSLOFastBurn
+    exp_alerts: []
+  - eval_time: 2h7m
+    alertname: PFTSLOFastBurn
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        severity: critical
+      exp_annotations:
+        summary: Availability error budget burning 14.4x+ on node:9877
+        description: 1h and 5m error ratios are both above 14.4x the budget. At this rate the 30-day budget is gone in ~2
+          days. Run pft-slo-report for the bad intervals.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/slo/README.md#pftslofastburn
   - eval_time: 2h10m
     alertname: PFTSLOFastBurn
     exp_alerts:
