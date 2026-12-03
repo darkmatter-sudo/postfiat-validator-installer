@@ -1,0 +1,385 @@
+alertcov fresh clone - 2026-12-03T05:17:23Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ a3d43660a051966c23f04a9ff011e9d6378de76a
+
+$ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+$ git checkout -q a3d43660a051966c23f04a9ff011e9d6378de76a
+HEAD a3d43660a051966c23f04a9ff011e9d6378de76a | darkmatter-sudo <344289502+darkmatter-sudo@users.noreply.github.com> alertcov: fresh-clone.sh clones under ~/.cache, not the noexec /tmp of hardened hosts
+
+$ sha256sum <key files>
+f638b4ef2c89972de60a8c064f4dfee31ec8008ae36b4711d4ee83e1d0060b43  alertcov/check_alertcov.py
+6bcbb32046e82ea3cb186f57a2eddf10776a9d86dda6c6aed6ed6fdebf3429f6  alertcov/intent.tsv
+bd123b3cb559b62515d38ba9412153a8349cc7514490c741de68cbfd9d5f163d  alertcov/allow.tsv
+0fec9e3f3c421e23914205fa221c07b385e0b3018bee942dea38a2c11d462184  alertcov/record.sh
+c2ca24d4ddbe7cbfecc78f51ed2cdba1d3fda478f99bb795f2e5fb632a35ba6a  alertcov/tests/test_alertcov.py
+a98d2a5687275ebf9f74f3f4e5894bcaecabe7aacebf543041ef4bf494ea3454  alerts/alertmanager.yml
+777ae0becc25fd0e0627dcb56d458b0712d18bbea015c6f65a92c93de7ba0849  alerts/gen_tests.py
+610488f336b19aa3eb02a40713526251908a58ddf1a31eb9c9b2c7777f7a3c2a  alerts/tests.yml
+
+$ python3 alerts/gen_tests.py | cmp - alerts/tests.yml   # generated tests file is up to date
+identical
+
+alertcov run 03-fresh-clone - 2026-12-03T05:17:31Z
+this checkout (checker, intent.tsv, allow.tsv; sha256 below): HEAD a3d43660a051966c23f04a9ff011e9d6378de76a
+  working tree: 0 changed/untracked path(s)
+python 3.10.12 | PyYAML 5.4.1 | ruff 0.17.1 | pytest 9.1.1 | shellcheck 0.8.0
+images: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+        prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
+  f638b4ef2c89972de60a8c064f4dfee31ec8008ae36b4711d4ee83e1d0060b43  alertcov/check_alertcov.py
+  6bcbb32046e82ea3cb186f57a2eddf10776a9d86dda6c6aed6ed6fdebf3429f6  alertcov/intent.tsv
+  bd123b3cb559b62515d38ba9412153a8349cc7514490c741de68cbfd9d5f163d  alertcov/allow.tsv
+
+$ python3 -I alertcov/check_alertcov.py --root . --no-allow
+OPEN  C2 alerts/alertpath.rules.yml:9 PFTAlertPipelineWatchdog: no alert_rule_test expects it to stay quiet
+SUMMARY rules_files=43 tests_files=43 alerts=157 holds=140 C1=0 C2=1 C3=0 C4=0 C5=0
+open=1 allowed=0
+(exit 1)
+
+$ python3 -I alertcov/check_alertcov.py --root . --rows
+alert	file:line	for_s	C1	C2	C3	C4	C5
+PFTAlertPipelineWatchdog	alerts/alertpath.rules.yml:9	0	2 firing	allowed	n/a (no for:)	1 set(s) ok	alerts/alertpath.tests.yml
+PFTAlertFlapping	alerts/alertstats.rules.yml:21	300	6 firing	9 quiet	held	8 set(s) ok	alerts/alertstats.tests.yml
+PFTAppArmorDrift	alerts/apparmor.rules.yml:12	1800	3 firing	3 quiet	held	4 set(s) ok	alerts/apparmor.tests.yml
+PFTAptrustUntrusted	alerts/aptrust.rules.yml:12	300	2 firing	7 quiet	held	3 set(s) ok	alerts/aptrust.tests.yml
+PFTAptrustStale	alerts/aptrust.rules.yml:24	1800	2 firing	6 quiet	held	3 set(s) ok	alerts/aptrust.tests.yml
+PFTAuthUnknownKeyLogin	alerts/authwatch.rules.yml:10	0	3 firing	3 quiet	n/a (no for:)	3 set(s) ok	alerts/authwatch.tests.yml
+PFTAuthFailedBurst	alerts/authwatch.rules.yml:21	0	1 firing	2 quiet	n/a (no for:)	2 set(s) ok	alerts/authwatch.tests.yml
+PFTAuthwatchStale	alerts/authwatch.rules.yml:33	120	1 firing	2 quiet	held	2 set(s) ok	alerts/authwatch.tests.yml
+PFTBackfillGap	alerts/backfill.rules.yml:14	1200	2 firing	5 quiet	held	2 set(s) ok	alerts/backfill.tests.yml
+PFTBackfillCheckFailed	alerts/backfill.rules.yml:23	600	2 firing	3 quiet	held	3 set(s) ok	alerts/backfill.tests.yml
+PFTBackupStale	alerts/backupwatch.rules.yml:9	1800	2 firing	3 quiet	held	2 set(s) ok	alerts/backupwatch.tests.yml
+PFTBackupBroken	alerts/backupwatch.rules.yml:19	900	2 firing	5 quiet	held	5 set(s) ok	alerts/backupwatch.tests.yml
+PFTBackupConfigDrift	alerts/backupwatch.rules.yml:30	900	1 firing	3 quiet	held	2 set(s) ok	alerts/backupwatch.tests.yml
+PFTBackupNoOffhostCopy	alerts/backupwatch.rules.yml:41	1800	3 firing	3 quiet	held	3 set(s) ok	alerts/backupwatch.tests.yml
+PFTBackupwatchStale	alerts/backupwatch.rules.yml:54	600	2 firing	5 quiet	held	3 set(s) ok	alerts/backupwatch.tests.yml
+PFTBudgetCapReached	alerts/budget.rules.yml:13	1800	3 firing	4 quiet	held	3 set(s) ok	alerts/budget.tests.yml
+PFTBudgetStale	alerts/budget.rules.yml:26	900	3 firing	4 quiet	held	3 set(s) ok	alerts/budget.tests.yml
+PFTClusterMissing	alerts/cluster.rules.yml:12	900	3 firing	5 quiet	held	3 set(s) ok	alerts/cluster.tests.yml
+PFTLedgerDiverged	alerts/divergence.rules.yml:6	120	2 firing	5 quiet	held	2 set(s) ok	alerts/divergence.tests.yml
+PFTDivergenceCheckStale	alerts/divergence.rules.yml:16	300	1 firing	2 quiet	held	2 set(s) ok	alerts/divergence.tests.yml
+PFTDNSAuditFinding	alerts/dnsaudit.rules.yml:11	1800	4 firing	5 quiet	held	3 set(s) ok	alerts/dnsaudit.tests.yml
+PFTTxQueueNearFull	alerts/feewatch.rules.yml:8	600	1 firing	6 quiet	held	2 set(s) ok	alerts/feewatch.tests.yml
+PFTFeeEscalated	alerts/feewatch.rules.yml:19	900	1 firing	5 quiet	held	2 set(s) ok	alerts/feewatch.tests.yml
+PFTLocalLoadHigh	alerts/feewatch.rules.yml:32	600	1 firing	5 quiet	held	2 set(s) ok	alerts/feewatch.tests.yml
+PFTFeewatchStale	alerts/feewatch.rules.yml:45	120	2 firing	7 quiet	held	3 set(s) ok	alerts/feewatch.tests.yml
+PFTFleetDriftStale	alerts/fleet.rules.yml:12	600	2 firing	3 quiet	held	3 set(s) ok	alerts/fleet.tests.yml
+PFTFleetCheckStale	alerts/fleet.rules.yml:21	600	1 firing	3 quiet	held	1 set(s) ok	alerts/fleet.tests.yml
+PFTFleetHostUnreadable	alerts/fleet.rules.yml:30	7200	1 firing	1 quiet	held	2 set(s) ok	alerts/fleet.tests.yml
+PFTFwauditExposure	alerts/fwaudit.rules.yml:15	300	5 firing	13 quiet	held	4 set(s) ok	alerts/fwaudit.tests.yml
+PFTHistarchiveStale	alerts/histarchive.rules.yml:9	600	2 firing	5 quiet	held	2 set(s) ok	alerts/histarchive.tests.yml
+PFTHistarchiveIntegrity	alerts/histarchive.rules.yml:22	0	4 firing	7 quiet	n/a (no for:)	2 set(s) ok	alerts/histarchive.tests.yml
+PFTHistarchiveReplica	alerts/histarchive.rules.yml:36	1800	2 firing	4 quiet	held	2 set(s) ok	alerts/histarchive.tests.yml
+PFTHistarchiveGapFillable	alerts/histarchive.rules.yml:49	900	2 firing	4 quiet	held	2 set(s) ok	alerts/histarchive.tests.yml
+PFTImagescanFailing	alerts/imagescan.rules.yml:9	600	1 firing	2 quiet	held	2 set(s) ok	alerts/imagescan.tests.yml
+PFTImagescanNotRunning	alerts/imagescan.rules.yml:18	600	1 firing	2 quiet	held	2 set(s) ok	alerts/imagescan.tests.yml
+PFTImagescanFeedStale	alerts/imagescan.rules.yml:27	3600	1 firing	2 quiet	held	2 set(s) ok	alerts/imagescan.tests.yml
+PFTImagescanFixableHighCritical	alerts/imagescan.rules.yml:38	3600	1 firing	3 quiet	held	2 set(s) ok	alerts/imagescan.tests.yml
+PFTImagescanDrift	alerts/imagescan.rules.yml:47	7200	1 firing	2 quiet	held	2 set(s) ok	alerts/imagescan.tests.yml
+PFTImagescanAcceptExpired	alerts/imagescan.rules.yml:56	3600	1 firing	2 quiet	held	2 set(s) ok	alerts/imagescan.tests.yml
+PFTInternalsNodeStoreSlow	alerts/internals.rules.yml:20	900	2 firing	9 quiet	held	2 set(s) ok	alerts/internals.tests.yml
+PFTInternalsCacheCollapse	alerts/internals.rules.yml:32	1800	3 firing	11 quiet	held	3 set(s) ok	alerts/internals.tests.yml
+PFTInternalsJobBacklog	alerts/internals.rules.yml:45	600	2 firing	9 quiet	held	2 set(s) ok	alerts/internals.tests.yml
+PFTInternalsJobPeak	alerts/internals.rules.yml:54	600	2 firing	9 quiet	held	2 set(s) ok	alerts/internals.tests.yml
+PFTInternalsStale	alerts/internals.rules.yml:63	300	3 firing	11 quiet	held	3 set(s) ok	alerts/internals.tests.yml
+PFTInternalsCounterAnomaly	alerts/internals.rules.yml:72	0	2 firing	10 quiet	n/a (no for:)	2 set(s) ok	alerts/internals.tests.yml
+PFTJobFailed	alerts/jobwatch.rules.yml:9	180	5 firing	10 quiet	held	4 set(s) ok	alerts/jobwatch.tests.yml
+PFTJobMissed	alerts/jobwatch.rules.yml:25	300	1 firing	3 quiet	held	2 set(s) ok	alerts/jobwatch.tests.yml
+PFTJobDisabled	alerts/jobwatch.rules.yml:35	300	2 firing	6 quiet	held	3 set(s) ok	alerts/jobwatch.tests.yml
+PFTJobwatchStale	alerts/jobwatch.rules.yml:45	600	1 firing	3 quiet	held	3 set(s) ok	alerts/jobwatch.tests.yml
+PFTKernelCritical	alerts/kernwatch.rules.yml:9	0	3 firing	7 quiet	n/a (no for:)	3 set(s) ok	alerts/kernwatch.tests.yml
+PFTKernelWarning	alerts/kernwatch.rules.yml:18	0	1 firing	3 quiet	n/a (no for:)	2 set(s) ok	alerts/kernwatch.tests.yml
+PFTKernwatchStale	alerts/kernwatch.rules.yml:26	600	2 firing	2 quiet	held	3 set(s) ok	alerts/kernwatch.tests.yml
+PFTKeyEscrowStale	alerts/keyescrow.rules.yml:17	0	5 firing	4 quiet	n/a (no for:)	5 set(s) ok	alerts/keyescrow.tests.yml
+PFTKeyEscrowStale	alerts/keyescrow.rules.yml:17	7200	5 firing	4 quiet	held	5 set(s) ok	alerts/keyescrow.tests.yml
+PFTKeyEscrowInventoryFailed	alerts/keyescrow.rules.yml:36	900	1 firing	2 quiet	held	2 set(s) ok	alerts/keyescrow.tests.yml
+PFTKeyEscrowVerifyFailed	alerts/keyescrow.rules.yml:45	300	1 firing	2 quiet	held	2 set(s) ok	alerts/keyescrow.tests.yml
+PFTKmodFinding	alerts/kmod.rules.yml:9	900	5 firing	1 quiet	held	4 set(s) ok	alerts/kmod.tests.yml
+PFTKmodAuditStale	alerts/kmod.rules.yml:22	600	2 firing	4 quiet	held	3 set(s) ok	alerts/kmod.tests.yml
+PFTLogshipBroken	alerts/logship.rules.yml:11	300	4 firing	10 quiet	held	4 set(s) ok	alerts/logship.tests.yml
+PFTMemoryAnonToLimit	alerts/memtrend.rules.yml:15	3600	1 firing	2 quiet	held	2 set(s) ok	alerts/memtrend.tests.yml
+PFTMemoryAnonToLimitSoon	alerts/memtrend.rules.yml:24	900	2 firing	3 quiet	held	2 set(s) ok	alerts/memtrend.tests.yml
+PFTMemtrendDown	alerts/memtrend.rules.yml:33	900	3 firing	3 quiet	held	3 set(s) ok	alerts/memtrend.tests.yml
+PFTMountHardeningDrift	alerts/mounts.rules.yml:10	1800	2 firing	5 quiet	held	3 set(s) ok	alerts/mounts.tests.yml
+PFTPeerTLSPosture	alerts/peertls.rules.yml:15	300	4 firing	10 quiet	held	5 set(s) ok	alerts/peertls.tests.yml
+PFTPeerFixedLinkDown	alerts/peerwatch.rules.yml:14	180	2 firing	5 quiet	held	2 set(s) ok	alerts/peerwatch.tests.yml
+PFTPeerQualityDegraded	alerts/peerwatch.rules.yml:23	900	2 firing	5 quiet	held	2 set(s) ok	alerts/peerwatch.tests.yml
+PFTPeerwatchStale	alerts/peerwatch.rules.yml:32	300	3 firing	6 quiet	held	3 set(s) ok	alerts/peerwatch.tests.yml
+PFTExporterDown	alerts/postfiat.rules.yml:7	120	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTNodeRPCDown	alerts/postfiat.rules.yml:17	60	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTNodeNotFull	alerts/postfiat.rules.yml:27	300	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTValidatorNotProposing	alerts/postfiat.rules.yml:37	600	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTNoPeers	alerts/postfiat.rules.yml:51	120	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTLowPeers	alerts/postfiat.rules.yml:61	600	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTValidatedLedgerOld	alerts/postfiat.rules.yml:73	120	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTValidatedLedgerStalled	alerts/postfiat.rules.yml:83	60	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTCompleteLedgersGap	alerts/postfiat.rules.yml:95	1800	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTCloseTimeDrift	alerts/postfiat.rules.yml:105	600	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTHighLoadFactor	alerts/postfiat.rules.yml:117	600	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTContainerRestarted	alerts/postfiat.rules.yml:127	0	1 firing	1 quiet	n/a (no for:)	2 set(s) ok	alerts/tests.yml
+PFTContainerRestartLoop	alerts/postfiat.rules.yml:136	0	1 firing	1 quiet	n/a (no for:)	2 set(s) ok	alerts/tests.yml
+PFTDiskSpaceLow	alerts/postfiat.rules.yml:145	600	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTDiskSpaceCritical	alerts/postfiat.rules.yml:155	300	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTDiskWillFillIn24h	alerts/postfiat.rules.yml:165	1800	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTPrivescFail	alerts/privesc.rules.yml:9	600	2 firing	2 quiet	held	3 set(s) ok	alerts/privesc.tests.yml
+PFTPrivescWarn	alerts/privesc.rules.yml:18	21600	1 firing	2 quiet	held	2 set(s) ok	alerts/privesc.tests.yml
+PFTPrivescAuditFailing	alerts/privesc.rules.yml:27	600	2 firing	2 quiet	held	2 set(s) ok	alerts/privesc.tests.yml
+PFTPrivescStale	alerts/privesc.rules.yml:36	600	1 firing	1 quiet	held	2 set(s) ok	alerts/privesc.tests.yml
+PFTResourcesCollectorFailing	alerts/resources.rules.yml:10	300	1 firing	2 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTResourcesStale	alerts/resources.rules.yml:19	120	1 firing	2 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTMemoryNearLimit	alerts/resources.rules.yml:28	300	1 firing	2 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTMemoryGrowthToLimit	alerts/resources.rules.yml:37	1800	1 firing	2 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTContainerOOMKill	alerts/resources.rules.yml:53	0	4 firing	9 quiet	n/a (no for:)	3 set(s) ok	alerts/resources.tests.yml
+PFTFdNearLimit	alerts/resources.rules.yml:65	300	1 firing	2 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTPidsNearLimit	alerts/resources.rules.yml:74	300	1 firing	2 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTCPUThrottled	alerts/resources.rules.yml:83	900	1 firing	3 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTMemoryPressure	alerts/resources.rules.yml:93	600	1 firing	2 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTIOPressure	alerts/resources.rules.yml:102	900	1 firing	2 quiet	held	2 set(s) ok	alerts/resources.tests.yml
+PFTRoundSlow	alerts/roundwatch.rules.yml:19	900	3 firing	13 quiet	held	2 set(s) ok	alerts/roundwatch.tests.yml
+PFTLedgerStreamStall	alerts/roundwatch.rules.yml:35	120	4 firing	17 quiet	held	2 set(s) ok	alerts/roundwatch.tests.yml
+PFTRoundwatchDown	alerts/roundwatch.rules.yml:46	300	3 firing	18 quiet	held	2 set(s) ok	alerts/roundwatch.tests.yml
+PFTRuleDead	alerts/rulecheck.rules.yml:11	300	1 firing	1 quiet	held	2 set(s) ok	alerts/rulecheck.tests.yml
+PFTTextfileStale	alerts/rulecheck.rules.yml:20	300	3 firing	2 quiet	held	3 set(s) ok	alerts/rulecheck.tests.yml
+PFTRulecheckNotRunning	alerts/rulecheck.rules.yml:29	3900	3 firing	3 quiet	held	3 set(s) ok	alerts/rulecheck.tests.yml
+PFTSchedEntryUnexpected	alerts/schedaudit.rules.yml:9	120	2 firing	5 quiet	held	5 set(s) ok	alerts/schedaudit.tests.yml
+PFTSchedauditStale	alerts/schedaudit.rules.yml:23	600	2 firing	2 quiet	held	3 set(s) ok	alerts/schedaudit.tests.yml
+PFTSeccompDrift	alerts/seccomp.rules.yml:16	1800	2 firing	3 quiet	held	3 set(s) ok	alerts/seccomp.tests.yml
+PFTSeccompDenied	alerts/seccomp.rules.yml:25	0	2 firing	2 quiet	n/a (no for:)	3 set(s) ok	alerts/seccomp.tests.yml
+PFTSelfhealBreakerOpen	alerts/selfheal.rules.yml:14	60	2 firing	6 quiet	held	2 set(s) ok	alerts/selfheal.tests.yml
+PFTSelfhealStale	alerts/selfheal.rules.yml:23	300	4 firing	7 quiet	held	3 set(s) ok	alerts/selfheal.tests.yml
+PFTSSHCryptoFailGrade	alerts/sshcrypto.rules.yml:9	300	2 firing	2 quiet	held	3 set(s) ok	alerts/sshcrypto.tests.yml
+PFTSSHCryptoProbeMismatch	alerts/sshcrypto.rules.yml:18	300	1 firing	1 quiet	held	2 set(s) ok	alerts/sshcrypto.tests.yml
+PFTSSHCryptoWarnGrade	alerts/sshcrypto.rules.yml:27	86400	1 firing	1 quiet	held	2 set(s) ok	alerts/sshcrypto.tests.yml
+PFTSSHCryptoAuditFailing	alerts/sshcrypto.rules.yml:36	900	1 firing	2 quiet	held	2 set(s) ok	alerts/sshcrypto.tests.yml
+PFTSSHCryptoNotRunning	alerts/sshcrypto.rules.yml:45	600	1 firing	1 quiet	held	2 set(s) ok	alerts/sshcrypto.tests.yml
+PFTSSHCryptoRevertPending	alerts/sshcrypto.rules.yml:54	900	1 firing	1 quiet	held	2 set(s) ok	alerts/sshcrypto.tests.yml
+PFTStatewatchCollectorFailing	alerts/statewatch.rules.yml:13	300	1 firing	4 quiet	held	2 set(s) ok	alerts/statewatch.tests.yml
+PFTStatewatchStale	alerts/statewatch.rules.yml:22	120	1 firing	4 quiet	held	2 set(s) ok	alerts/statewatch.tests.yml
+PFTNodeBriefFullExit	alerts/statewatch.rules.yml:31	0	2 firing	10 quiet	n/a (no for:)	2 set(s) ok	alerts/statewatch.tests.yml
+PFTNodeStateFlapping	alerts/statewatch.rules.yml:44	0	3 firing	11 quiet	n/a (no for:)	2 set(s) ok	alerts/statewatch.tests.yml
+PFTJobQueueOverflow	alerts/statewatch.rules.yml:52	0	2 firing	9 quiet	n/a (no for:)	2 set(s) ok	alerts/statewatch.tests.yml
+PFTIOLatencyHigh	alerts/statewatch.rules.yml:60	600	2 firing	6 quiet	held	2 set(s) ok	alerts/statewatch.tests.yml
+PFTPeerDisconnectRateHigh	alerts/statewatch.rules.yml:69	0	2 firing	8 quiet	n/a (no for:)	2 set(s) ok	alerts/statewatch.tests.yml
+PFTClockNotSynchronised	alerts/timesync.rules.yml:10	300	1 firing	2 quiet	held	2 set(s) ok	alerts/timesync.tests.yml
+PFTClockOffsetHigh	alerts/timesync.rules.yml:19	600	1 firing	2 quiet	held	3 set(s) ok	alerts/timesync.tests.yml
+PFTClockNTSSourcesLow	alerts/timesync.rules.yml:28	900	2 firing	2 quiet	held	3 set(s) ok	alerts/timesync.tests.yml
+PFTTimesyncAuditCritical	alerts/timesync.rules.yml:37	300	1 firing	2 quiet	held	2 set(s) ok	alerts/timesync.tests.yml
+PFTTimesyncStale	alerts/timesync.rules.yml:46	120	2 firing	2 quiet	held	3 set(s) ok	alerts/timesync.tests.yml
+PFTAmendmentBlocked	alerts/upgradewatch.rules.yml:9	120	2 firing	5 quiet	held	2 set(s) ok	alerts/upgradewatch.tests.yml
+PFTUnsupportedAmendmentMajority	alerts/upgradewatch.rules.yml:18	600	4 firing	3 quiet	held	3 set(s) ok	alerts/upgradewatch.tests.yml
+PFTUnsupportedAmendmentActivationSoon	alerts/upgradewatch.rules.yml:30	300	3 firing	7 quiet	held	2 set(s) ok	alerts/upgradewatch.tests.yml
+PFTNodeVersionLag	alerts/upgradewatch.rules.yml:42	900	4 firing	3 quiet	held	3 set(s) ok	alerts/upgradewatch.tests.yml
+PFTUpgradewatchStale	alerts/upgradewatch.rules.yml:53	600	2 firing	4 quiet	held	3 set(s) ok	alerts/upgradewatch.tests.yml
+PFTUpstreamFeedLocalStale	alerts/upstreamwatch.rules.yml:18	3900	3 firing	17 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml
+PFTUpstreamFeedFetchFailing	alerts/upstreamwatch.rules.yml:27	3900	1 firing	12 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml
+PFTUpstreamFeedQuiet	alerts/upstreamwatch.rules.yml:36	3900	1 firing	6 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml
+PFTUpstreamFeedLagging	alerts/upstreamwatch.rules.yml:46	10800	1 firing	6 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml
+PFTUpstreamReleaseAvailable	alerts/upstreamwatch.rules.yml:56	7200	1 firing	3 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml
+PFTUpstreamwatchFailing	alerts/upstreamwatch.rules.yml:66	7200	1 firing	3 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml
+PFTUpstreamwatchNotRunning	alerts/upstreamwatch.rules.yml:75	900	1 firing	3 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml
+PFTValwatchValidatorLow	alerts/valwatch.rules.yml:30	900	3 firing	6 quiet	held	3 set(s) ok	alerts/valwatch.tests.yml
+PFTValwatchValidatorLate	alerts/valwatch.rules.yml:40	900	2 firing	3 quiet	held	3 set(s) ok	alerts/valwatch.tests.yml
+PFTValwatchQuorumMarginLow	alerts/valwatch.rules.yml:50	600	1 firing	3 quiet	held	2 set(s) ok	alerts/valwatch.tests.yml
+PFTValwatchQuorumMarginCritical	alerts/valwatch.rules.yml:59	300	1 firing	3 quiet	held	2 set(s) ok	alerts/valwatch.tests.yml
+PFTValwatchStale	alerts/valwatch.rules.yml:68	600	3 firing	4 quiet	held	2 set(s) ok	alerts/valwatch.tests.yml
+PFTValwatchReconnecting	alerts/valwatch.rules.yml:80	900	1 firing	3 quiet	held	2 set(s) ok	alerts/valwatch.tests.yml
+PFTValwatchHostsDisagree	alerts/valwatch.rules.yml:89	900	5 firing	18 quiet	held	3 set(s) ok	alerts/valwatch.tests.yml
+PFTValwatchHostsDisagreeLate	alerts/valwatch.rules.yml:103	900	4 firing	17 quiet	held	2 set(s) ok	alerts/valwatch.tests.yml
+PFTVulnScanFailing	alerts/vulnscan.rules.yml:9	600	1 firing	5 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml,alerts/vulnscan.tests.yml
+PFTVulnScanNotRunning	alerts/vulnscan.rules.yml:18	600	1 firing	6 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml,alerts/vulnscan.tests.yml
+PFTVulnFeedStale	alerts/vulnscan.rules.yml:27	3600	6 firing	7 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml,alerts/vulnscan.tests.yml
+PFTVulnHighCriticalPersistent	alerts/vulnscan.rules.yml:43	172800	3 firing	9 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml,alerts/vulnscan.tests.yml
+PFTVulnRebootOwed	alerts/vulnscan.rules.yml:52	259200	1 firing	4 quiet	held	2 set(s) ok	alerts/upstreamwatch.tests.yml,alerts/vulnscan.tests.yml
+PFTSLOFastBurn	slo/slo.rules.yml:67	120	4 firing	10 quiet	held	2 set(s) ok	slo/tests.yml
+PFTSLOSlowBurn	slo/slo.rules.yml:78	900	3 firing	9 quiet	held	2 set(s) ok	slo/tests.yml
+PFTValkeysSequenceRegression	valkeys/alerts/valkeys.rules.yml:8	0	1 firing	2 quiet	n/a (no for:)	2 set(s) ok	valkeys/alerts/valkeys.tests.yml
+PFTValkeysCheckFailing	valkeys/alerts/valkeys.rules.yml:17	900	1 firing	1 quiet	held	3 set(s) ok	valkeys/alerts/valkeys.tests.yml
+PFTValkeysCheckStale	valkeys/alerts/valkeys.rules.yml:26	600	1 firing	1 quiet	held	2 set(s) ok	valkeys/alerts/valkeys.tests.yml
+ALLOW C2 alerts/alertpath.rules.yml:9 PFTAlertPipelineWatchdog: no alert_rule_test expects it to stay quiet  [expr is vector(1): the dead-man heartbeat fires on every evaluation by design (alertpath/README.md), so no input series can make it quiet; alerts/alertpath.tests.yml asserts it fires at 0s and 6h]
+SUMMARY rules_files=43 tests_files=43 alerts=157 holds=140 C1=0 C2=0 C3=0 C4=0 C5=0
+open=0 allowed=1
+(exit 0)
+
+$ python3 -I alertcov/check_alertcov.py --root . --json | jq -c .summary
+{"rules_files":43,"tests_files":43,"alerts":157,"holds":140,"open":0,"allowed":1,"stale_allow":0,"open_by_check":{"C1":0,"C2":0,"C3":0,"C4":0,"C5":0}}
+
+promtool: 43 tests file(s) in 3 dir(s)
+
+$ docker run --rm --network none --entrypoint promtool -v ./alerts:/w:ro -w /w prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 test rules alertpath.tests.yml alertstats.tests.yml apparmor.tests.yml aptrust.tests.yml authwatch.tests.yml backfill.tests.yml backupwatch.tests.yml budget.tests.yml cluster.tests.yml divergence.tests.yml dnsaudit.tests.yml feewatch.tests.yml fleet.tests.yml fwaudit.tests.yml histarchive.tests.yml imagescan.tests.yml internals.tests.yml jobwatch.tests.yml kernwatch.tests.yml keyescrow.tests.yml kmod.tests.yml logship.tests.yml memtrend.tests.yml mounts.tests.yml peertls.tests.yml peerwatch.tests.yml privesc.tests.yml resources.tests.yml roundwatch.tests.yml rulecheck.tests.yml schedaudit.tests.yml seccomp.tests.yml selfheal.tests.yml sshcrypto.tests.yml statewatch.tests.yml tests.yml timesync.tests.yml upgradewatch.tests.yml upstreamwatch.tests.yml valwatch.tests.yml vulnscan.tests.yml
+Processing test file: alertpath.tests.yml
+  SUCCESS
+
+Processing test file: alertstats.tests.yml
+  SUCCESS
+
+Processing test file: apparmor.tests.yml
+  SUCCESS
+
+Processing test file: aptrust.tests.yml
+  SUCCESS
+
+Processing test file: authwatch.tests.yml
+  SUCCESS
+
+Processing test file: backfill.tests.yml
+  SUCCESS
+
+Processing test file: backupwatch.tests.yml
+  SUCCESS
+
+Processing test file: budget.tests.yml
+  SUCCESS
+
+Processing test file: cluster.tests.yml
+  SUCCESS
+
+Processing test file: divergence.tests.yml
+  SUCCESS
+
+Processing test file: dnsaudit.tests.yml
+  SUCCESS
+
+Processing test file: feewatch.tests.yml
+  SUCCESS
+
+Processing test file: fleet.tests.yml
+  SUCCESS
+
+Processing test file: fwaudit.tests.yml
+  SUCCESS
+
+Processing test file: histarchive.tests.yml
+  SUCCESS
+
+Processing test file: imagescan.tests.yml
+  SUCCESS
+
+Processing test file: internals.tests.yml
+  SUCCESS
+
+Processing test file: jobwatch.tests.yml
+  SUCCESS
+
+Processing test file: kernwatch.tests.yml
+  SUCCESS
+
+Processing test file: keyescrow.tests.yml
+  SUCCESS
+
+Processing test file: kmod.tests.yml
+  SUCCESS
+
+Processing test file: logship.tests.yml
+  SUCCESS
+
+Processing test file: memtrend.tests.yml
+  SUCCESS
+
+Processing test file: mounts.tests.yml
+  SUCCESS
+
+Processing test file: peertls.tests.yml
+  SUCCESS
+
+Processing test file: peerwatch.tests.yml
+  SUCCESS
+
+Processing test file: privesc.tests.yml
+  SUCCESS
+
+Processing test file: resources.tests.yml
+  SUCCESS
+
+Processing test file: roundwatch.tests.yml
+  SUCCESS
+
+Processing test file: rulecheck.tests.yml
+  SUCCESS
+
+Processing test file: schedaudit.tests.yml
+  SUCCESS
+
+Processing test file: seccomp.tests.yml
+  SUCCESS
+
+Processing test file: selfheal.tests.yml
+  SUCCESS
+
+Processing test file: sshcrypto.tests.yml
+  SUCCESS
+
+Processing test file: statewatch.tests.yml
+  SUCCESS
+
+Processing test file: tests.yml
+  SUCCESS
+
+Processing test file: timesync.tests.yml
+  SUCCESS
+
+Processing test file: upgradewatch.tests.yml
+  SUCCESS
+
+Processing test file: upstreamwatch.tests.yml
+  SUCCESS
+
+Processing test file: valwatch.tests.yml
+  SUCCESS
+
+Processing test file: vulnscan.tests.yml
+  SUCCESS
+
+(exit 0)
+
+$ docker run --rm --network none --entrypoint promtool -v ./slo:/w:ro -w /w prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 test rules tests.yml
+Processing test file: tests.yml
+  SUCCESS
+
+(exit 0)
+
+$ docker run --rm --network none --entrypoint promtool -v ./valkeys/alerts:/w:ro -w /w prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 test rules valkeys.tests.yml
+Processing test file: valkeys.tests.yml
+  SUCCESS
+
+(exit 0)
+
+$ docker run --rm --network none --entrypoint amtool -v ./alerts:/w:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c check-config /w/alertmanager.yml
+Checking '/w/alertmanager.yml'  SUCCESS
+Found:
+ - global config
+ - route
+ - 2 inhibit rules
+ - 4 receivers
+ - 0 templates
+
+(exit 0)
+
+$ python3 -m pytest -q -p no:cacheprovider --basetemp /tmp/alertcov-eKqwQX/t alertcov/tests
+................................................                         [100%]
+48 passed in 13.85s
+(exit 0)
+
+$ ruff check --no-cache alertcov
+All checks passed!
+(exit 0)
+
+$ ruff format --check --no-cache alertcov
+3 files already formatted
+(exit 0)
+
+$ shellcheck alertcov/record.sh
+(exit 0)
+
+$ pubscan/pft-pubscan --summary tree --repo . --rev HEAD
+count public-ip          0
+count host-name          0
+count user-name          0
+count home-path          0
+count ntfy               0
+count validator-token    0
+count secret-key         0
+count utc-offset         0
+count redaction-padding  0
+RESULT: CLEAN - 0 finding(s) in 3103 file(s) skipped: binary=27 size=2 -> exit 0
+(exit 0)
+
+RECORD 03-fresh-clone exit 0
+
+FRESH CLONE a3d43660a051966c23f04a9ff011e9d6378de76a exit 0

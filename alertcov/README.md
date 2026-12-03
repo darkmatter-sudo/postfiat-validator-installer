@@ -110,3 +110,25 @@ operator deploys `alerts/` with `run-stack.sh` inside a maintenance window. Deli
 | [`../logs/alertcov/01-baseline.log`](../logs/alertcov/01-baseline.log) | base `1544998`: raw open=171, then open=170 allowed=1 with the allowlist, exit 1 |
 | [`../logs/alertcov/02-final.log`](../logs/alertcov/02-final.log) | fixed tree: open=0 allowed=1, per-alert table, `promtool test rules` SUCCESS for all 43 tests files, `amtool check-config` SUCCESS, pytest, ruff, shellcheck, pft-pubscan CLEAN |
 | [`../logs/alertcov/03-fresh-clone.log`](../logs/alertcov/03-fresh-clone.log) | anonymous clone of the published commit: checkout, sha256 of key files, pytest, checker open=0, promtool tests |
+
+## Evidence map (acceptance criteria and checks -> file:line / log:line)
+
+Lines are as of the commit that adds this section. Logs are in `../logs/alertcov/`.
+
+| Criterion / check | Code | Recorded result |
+|---|---|---|
+| C1 firing expectation | `check_alertcov.py:307` | baseline `01-baseline.log:199` C1=0; final `02-final.log:177`; per-alert column, e.g. `02-final.log:86` |
+| C2 quiet expectation | `check_alertcov.py:310` | baseline C2=2 `01-baseline.log:199`; final 0 open + 1 allowed `02-final.log:176-178` |
+| C3 for-hold quiet then firing, same group | `check_alertcov.py:311-330` | baseline C3=21 `01-baseline.log:199`; final C3=0 `02-final.log:177`, `held` e.g. `02-final.log:45`, `:86` |
+| C4 amtool route to intended non-default receiver + summary/description | `check_alertcov.py:204-235` (one pinned `--network none` container), `:332-346`; intents `intent.tsv:3-6` | baseline C4=148 `01-baseline.log:199`; final C4=0 `02-final.log:177`; fix `../alerts/alertmanager.yml:30-32`, `:47-50` |
+| C5 rules file loaded by a tests file whose rule_files exist | `check_alertcov.py:266-278` | C5=0 `01-baseline.log:199`, `02-final.log:177`; per-alert tests file in column C5 |
+| per-alert TSV/Markdown, `open=N allowed=M`, exit 1 when open>0 | `check_alertcov.py:383-399`, `:412`, `:446-447` | table `02-final.log:18-174`; `open=0 allowed=1` `02-final.log:178`; baseline exit 1 `01-baseline.log:540` |
+| allow rows alert/check/reason, no blankets, stale reported | `check_alertcov.py:238-256`, `:358`, `:441`; `allow.tsv:3` | `02-final.log:176`; pytest `tests/test_alertcov.py:230-253` |
+| pytest fixtures, pass + fail per check | `tests/test_alertcov.py:129-221` | `02-final.log:337` (48 passed) |
+| mutation tests on real tests files | `tests/test_alertcov.py:283-353` | `02-final.log:337` |
+| baseline at 1544998 | `record.sh --root` | `01-baseline.log:1-27`, `:200` open=171 |
+| every gap fixed or allowed with a reason | [Baseline table](#baseline-main-1544998-and-how-each-gap-was-closed) | `02-final.log:176-178` |
+| `promtool test rules` for every tests file | `record.sh` `--full` | `02-final.log:184` (43 files, 3 dirs), 43 x SUCCESS `:186-322` |
+| `amtool check-config` | `record.sh` `--full` | `02-final.log:324-325` |
+| shellcheck, ruff (incl. pyflakes F rules), pubscan | `record.sh` `--full`, `ruff.toml` | `02-final.log:340-361` |
+| fresh anonymous clone: clone, checkout, sha256, pytest, checker, promtool | `fresh-clone.sh` | `03-fresh-clone.log:3-18`, `:197`, `:203-344`, `:356`, `:385` |
