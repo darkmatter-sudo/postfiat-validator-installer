@@ -992,6 +992,9 @@ with open(os.environ["SC_LOG"], "a") as f:
     f.write(" ".join(a) + "\n")
 if a[:2] == ["is-active", "--quiet"]:
     sys.exit(0 if a[2] in os.environ.get("SC_ACTIVE", "").split() else 3)
+if a[:4] == ["show", "-p", "LoadState", "--value"]:
+    print("not-found" if a[4] in os.environ.get("SC_MISSING", "").split() else "loaded")
+    sys.exit(0)
 if a[0] == "start" and a[1] == "pft-imagescan-heal.service":
     src = os.environ.get("SC_IS_SRC", "")
     if src:  # what pft-imagescan fetch would leave behind: the origin's feeds + feeds.json
@@ -1042,7 +1045,7 @@ def test_shell_heal_heals_once_and_returns_to_ok(henv):
     assert r.returncode == 0, r.stdout + r.stderr
     assert sc_calls(henv) == ["is-active --quiet pft-vulnscan.service", "is-active --quiet pft-vulnscan-heal.service",
                               "is-active --quiet pft-imagescan.service", "is-active --quiet pft-imagescan-heal.service",
-                              "start pft-vulnscan-heal.service"]
+                              "show -p LoadState --value pft-vulnscan-heal.service", "start pft-vulnscan-heal.service"]
     assert [e["event"] for e in journal(henv)] == ["start", "healed"]
     assert "heal: usn-host healed - lag 0 after the refetch (usn-host=0) (rc 0)" in r.stdout
     row = next(ln for ln in r.stdout.splitlines() if ln.startswith("usn-host"))
@@ -1127,6 +1130,18 @@ def test_shell_heal_unit_failure_recorded(henv):
     assert r.returncode == 0 and "heal: usn-host failed - systemctl start pft-vulnscan-heal.service failed" in r.stdout
     assert journal(henv)[-1]["event"] == "failed" and journal(henv)[-1]["rc"] == 1
     assert 'result="failed"} 1' in (henv["tf"] / "pft_upstreamwatch_validator.prom").read_text()
+
+
+def test_shell_heal_unit_not_installed_skips_without_records(henv):
+    # ../vulnscan --uninstall removes pft-vulnscan-heal.service: no start, no state/journal record, no cooldown used
+    henv["env"]["SC_MISSING"] = "pft-vulnscan-heal.service"
+    r = sh(henv, "run")
+    assert r.returncode == 0 and "heal: usn-host skip heal unit pft-vulnscan-heal.service not installed" in r.stdout
+    assert "start pft-vulnscan-heal.service" not in sc_calls(henv) and journal(henv) == []
+    assert not (henv["data"] / "heal-state.json").exists()
+    henv["env"]["SC_MISSING"] = ""
+    r = sh(henv, "run")
+    assert "heal: usn-host healed" in r.stdout and sc_calls(henv).count("start pft-vulnscan-heal.service") == 1
 
 
 def test_shell_heal_disabled_and_bad_config(henv):

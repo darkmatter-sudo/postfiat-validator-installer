@@ -10,7 +10,7 @@
 #       PULL_SSH (and PEER_LABEL, default sentry) in /etc/pft-vulnscan.env. Runs one pull (must exit 0), then enables
 #       pft-vulnscan-pull.timer (every 15 min).
 #   sudo ./install.sh --uninstall | --pull --uninstall   disables the timer and removes that host's textfile (keeps
-#       the feed cache, the script and OpenSCAP).
+#       the feed cache, the script and OpenSCAP); --uninstall also stops, disables and removes pft-vulnscan-heal.service.
 # Alert rules: copy ../alerts/vulnscan.rules.yml to /etc/pft-alerts/ and list it in prometheus.yml (../alerts).
 # Afterwards: sudo pft-integrity accept --reason "<why>" (new binary + units).
 set -euo pipefail
@@ -73,8 +73,13 @@ fi
 host="${label:-$(conf_get HOST_LABEL)}"; host="${host:-validator}"
 if $uninstall; then
   systemctl disable --now pft-vulnscan.timer 2>/dev/null || true
+  # the heal unit has no timer (../upstreamwatch starts it): stop, disable and remove it, else it can still scan
+  systemctl stop pft-vulnscan-heal.service 2>/dev/null || true
+  systemctl disable pft-vulnscan-heal.service 2>/dev/null || true
+  rm -f /etc/systemd/system/pft-vulnscan-heal.service
+  systemctl daemon-reload
   rm -f "$TEXTDIR/pft_vulnscan_$host.prom"
-  log "disabled pft-vulnscan.timer, removed its textfile (kept /var/cache/pft-vulnscan, the script and OpenSCAP)"
+  log "disabled pft-vulnscan.timer, removed pft-vulnscan-heal.service + textfile (kept /var/cache/pft-vulnscan, script, OpenSCAP)"
   exit 0
 fi
 command -v python3 >/dev/null || { echo "python3 missing" >&2; exit 3; }

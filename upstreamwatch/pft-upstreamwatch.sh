@@ -29,7 +29,9 @@
 # pft-maint window is active (MAINT_CMD exit 0/2; only exit 1 = no window allows it), never while one of
 # HEAL_BUSY_UNITS is active, and only with HEAL_LOCK held (flock -n). Every decision of an eligible feed and every
 # result (healed | still_lagging | failed) is appended to HEAL_JOURNAL (JSON lines) and printed (systemd journal).
-# The run then collects again, so the textfile shows the state after the heal.
+# The run then collects again, so the textfile shows the state after the heal. A heal unit that is not installed
+# (systemctl LoadState != loaded) is skipped with `heal: <feed> skip heal unit <unit> not installed` only: no start, no
+# HEAL_STATE/HEAL_JOURNAL record, so it uses no HEAL_INTERVAL_HOURS slot.
 # The same bounded heal covers the ../imagescan feeds (ubuntu-*, debian, go; 2026-11-27: the ubuntu OCI feeds sat on
 # an older CDN copy on both hosts): IMAGESCAN_HEAL_UNIT (pft-imagescan-heal.service = `pft-imagescan fetch`,
 # fetch-only, with its own cache-busting retry) never while one of IMAGESCAN_HEAL_BUSY_UNITS is active. Decisions,
@@ -193,6 +195,11 @@ heal() {
       imagescan) unit="$IMAGESCAN_HEAL_UNIT" ;;
       *) heal_log "$key" skip "no heal unit for fetcher $fetcher"; continue ;;
     esac
+    # an uninstalled fetcher (e.g. ../vulnscan --uninstall removes its heal unit): no start, no heal-state or
+    # journal record, no rate-limit slot used; the heal runs on the first run after the unit is installed again
+    if [ "$("$SYSTEMCTL" show -p LoadState --value "$unit" 2>/dev/null)" != loaded ]; then
+      echo "heal: $key skip heal unit $unit not installed"; continue
+    fi
     exec 8> "$HEAL_LOCK" || { heal_log "$key" skip "locked: cannot open $HEAL_LOCK"; continue; }
     if ! flock -n 8; then heal_log "$key" skip "locked: another heal holds $HEAL_LOCK"; exec 8>&-; continue; fi
     # the start is persisted BEFORE the unit runs: a crash or timeout still counts against the rate limit
