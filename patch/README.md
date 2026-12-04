@@ -79,7 +79,7 @@ Exit codes: `status` 0/1/2 as above. `policy`: 0 done or already applied, 2 erro
 ### run
 
 Install: `sudo ./install.sh` on the validator (binary, `/etc/pft-patch/hosts.conf`, resume unit) and
-`sudo ./install.sh --host-only` on the sentry. `hosts.conf` lists the hosts in patch order, same format as
+`sudo ./install.sh --host-only` on the sentry (uninstall: `sudo ./install.sh --uninstall`, see [Uninstall](#uninstall)). `hosts.conf` lists the hosts in patch order, same format as
 `rollout/` (`host LABEL local|ssh SSH_TARGET CONTAINER MIN_PEERS`, plus `post LABEL COMMAND` hooks run after a
 reboot). The first line (the sentry) is always patched first, whatever order `--hosts` names; the local host
 must be last because it may reboot.
@@ -275,17 +275,21 @@ during the drills; A and B installed jammy-updates/kernel packages with `--all`)
 
 Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).
 
-There is no uninstall mode: `install.sh` only installs. Finish or abort any `pft-patch run` first (`/var/lib/pft-patch/run/resume.json` must not exist), then remove the files below by hand.
+```
+sudo ./install.sh --uninstall   either role (validator or --host-only sentry); refuses with exit 3 and changes
+    nothing while /var/lib/pft-patch/run/resume.json exists (a run is pending: finish or abort it first);
+    otherwise disables and removes pft-patch-resume.service and /usr/local/sbin/pft-patch, then daemon-reload.
+```
 
-- **Settings:** `/etc/pft-patch/` (`hosts.conf`)
-- **State:** `/var/lib/pft-patch/` (incl. `run/`) - run records and the resume marker
-- **Code:** `/usr/local/sbin/pft-patch` (also the only file `--host-only` installs on the sentry)
-- **Unit:** `/etc/systemd/system/pft-patch-resume.service` (enabled by the installer)
+Added in [`cf53d96`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/cf53d96e264fa2e15fe60e79924d355db57f7923) (uninstcheck follow-up 4, tested in [`../uninstfix`](../uninstfix/)).
 
-Removal by hand (nothing here touches postfiatd):
+- **Removed:** `/usr/local/sbin/pft-patch` (also the only file `--host-only` installs on the sentry),
+  `/etc/systemd/system/pft-patch-resume.service` (disabled first)
+- **Kept (settings):** `/etc/pft-patch/` (`hosts.conf`) - **`hosts.conf` stays**, so a reinstall keeps the host list
+- **Kept (state):** `/var/lib/pft-patch/` (incl. `run/`) - run records and logs
+
+Full removal by hand, after the uninstall above (nothing here touches postfiatd):
 
 ```bash
-sudo systemctl disable --now pft-patch-resume.service 2>/dev/null || true
-sudo rm -rf /etc/pft-patch/ /var/lib/pft-patch/ /usr/local/sbin/pft-patch /etc/systemd/system/pft-patch-resume.service
-sudo systemctl daemon-reload
+sudo rm -rf /etc/pft-patch/ /var/lib/pft-patch/
 ```

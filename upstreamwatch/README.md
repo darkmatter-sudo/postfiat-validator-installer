@@ -82,7 +82,11 @@ heal covers both fetchers:
    the imagescan heal or the other way round).
 2. The shell takes `HEAL_LOCK` with `flock -n` (held -> `skip locked`; one heal at a time on a host). It records the
    start in `HEAL_STATE` **before** the unit runs, so a crash or timeout still counts against the rate limit. Then it
-   runs `systemctl start <heal unit>` (timeout `HEAL_TIMEOUT`).
+   runs `systemctl start <heal unit>` (timeout `HEAL_TIMEOUT`). A heal unit that is not installed
+   (`systemctl show -p LoadState` is not `loaded`, e.g. after `../vulnscan/install.sh --uninstall`) is skipped
+   before the lock: `heal: <feed> skip heal unit <unit> not installed`, no start, no `HEAL_STATE`/`HEAL_JOURNAL`
+   record, so no `HEAL_INTERVAL_HOURS` slot is used and the heal runs on the first run after a reinstall
+   ([`cf53d96`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/cf53d96e264fa2e15fe60e79924d355db57f7923), tested in [`../uninstfix`](../uninstfix/)).
 3. `pft-vulnscan-heal.service` (same sandbox as `pft-vulnscan.service`, no timer) runs `pft-vulnscan scan --force-fetch`:
    one unconditional GET with no ETag, `Cache-Control: no-cache` and the cache-busting `?pft-vulnscan-nocache=EPOCH`
    query, then a full scan, so `pft_vulnscan_feed_timestamp_seconds` moves too. It holds vulnscan's cache lock

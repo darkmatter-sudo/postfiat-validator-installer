@@ -50,25 +50,24 @@ edits of existing files (`sed -i`, appends) and changes on another host (pull/pe
 README sections mention the important ones in prose. A wrong classification is fixed in the checker with a test,
 never by an exception list; `reasons.tsv` is only for genuinely dynamic paths.
 
-## Code-level follow-ups (not fixed here)
+## Code-level follow-ups
 
-This task changed documentation only. The final run (`logs/uninstcheck/02-final.tsv`) shows these leftovers in the
-installer code; each needs its own change and test:
+This task changed documentation only. The final run (`logs/uninstcheck/02-final.tsv`) showed these leftovers in the
+installer code; each needs its own change and test. Items 1 and 4 are fixed in [`cf53d96`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/cf53d96e264fa2e15fe60e79924d355db57f7923) (red/green tests in
+[`../uninstfix`](../uninstfix/)); 2, 3 and 5 are open.
 
-1. **vulnscan: the heal unit survives the uninstall and can still run.** `vulnscan/install.sh` installs
-   `pft-vulnscan-heal.service` (no timer; `../upstreamwatch` starts it, `HEAL_UNIT` in `pft-upstreamwatch.sh`), but
-   `--uninstall` only disables `pft-vulnscan.timer`. Script and unit stay, so after a vulnscan uninstall a running
-   upstreamwatch can still start a scan. Fix: remove or mask the heal unit in the uninstall, or have upstreamwatch
-   skip the heal when `pft-vulnscan.timer` is not enabled.
+1. **FIXED in `cf53d96` - vulnscan: the heal unit survived the uninstall and could still run.** `--uninstall` now
+   stops, disables and removes `pft-vulnscan-heal.service` and runs `daemon-reload`; `../upstreamwatch` skips a heal
+   unit that is not installed (`heal: <feed> skip heal unit <unit> not installed`, no record, no rate-limit slot).
 2. **System users are never removed.** `budget` (`pft-budget`) and `histarchive` (`pft-histarchive`) create a system
    user with `useradd`; neither uninstall (nor any purge) runs `userdel`. Only `alertpath` and `watchdog` do.
-3. **No purge path in most add-ons.** 34 of the 43 add-ons with an uninstall mode keep their code (`/usr/local/bin`,
+3. **No purge path in most add-ons.** 34 of the 43 add-ons with an uninstall mode (counts from 02-final, before `patch` got one) keep their code (`/usr/local/bin`,
    `/usr/local/lib/pft-*`) and 32 keep their unit files; only `alertpath`, `maint`, `roundwatch` and `watchdog` have
    `--purge`. The README "Full removal by hand" blocks are the stand-in; an opt-in `--purge` in each installer
    (code, units, conf, state, user) would make decommissioning one command.
-4. **patch has no uninstall mode** although its installer enables `pft-patch-resume.service`. An `--uninstall` that
-   refuses while `/var/lib/pft-patch/run/resume.json` exists and then disables and removes the unit and binary would
-   match the other add-ons.
+4. **FIXED in `cf53d96` - patch had no uninstall mode.** `patch/install.sh --uninstall` exits 3 without changes
+   while `/var/lib/pft-patch/run/resume.json` exists, otherwise disables and removes `pft-patch-resume.service` and
+   `/usr/local/sbin/pft-patch`, runs `daemon-reload` and keeps `/etc/pft-patch/hosts.conf`.
 5. **Pull roles are separate uninstalls.** In add-ons with a `--pull` role, `--uninstall` and `--pull --uninstall`
    each disable only their own timer; a host that ran both installs needs both uninstalls. Documented in each README's
    usage block; a combined `--uninstall --all` would avoid a forgotten pull timer.

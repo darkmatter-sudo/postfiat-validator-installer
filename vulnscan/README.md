@@ -209,18 +209,23 @@ Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below ar
 
 ```
 sudo ./install.sh --uninstall | --pull --uninstall   disables the timer and removes that host's textfile (keeps
-    the feed cache, the script and OpenSCAP).
+    the feed cache, the script and OpenSCAP); --uninstall also stops, disables and removes pft-vulnscan-heal.service.
 ```
+
+Since [`cf53d96`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/cf53d96e264fa2e15fe60e79924d355db57f7923) (uninstcheck follow-up 1, [`../uninstfix`](../uninstfix/)) `--uninstall` also stops,
+disables and removes `pft-vulnscan-heal.service` and runs `systemctl daemon-reload`, so a running
+[`../upstreamwatch`](../upstreamwatch/README.md#bounded-heal) can no longer start a scan after the uninstall (it logs
+`heal: usn-host skip heal unit pft-vulnscan-heal.service not installed` instead, without using a heal slot).
+
+- **Removed:** `/etc/systemd/system/pft-vulnscan-heal.service` (stopped and disabled first)
 
 - **Disabled but kept (unit files):** `/etc/systemd/system/pft-vulnscan-pull.service`, `/etc/systemd/system/pft-vulnscan-pull.timer`, `/etc/systemd/system/pft-vulnscan.service`, `/etc/systemd/system/pft-vulnscan.timer`
 - **Kept (settings):** `/etc/pft-vulnscan.env` - settings/secrets, so a reinstall keeps its configuration
 - **Kept (code):** `/usr/local/bin/pft-vulnscan`, `/usr/local/lib/pft-vulnscan/` - the uninstall only stops the add-on; a reinstall overwrites them
-- **Kept (units):** `/etc/systemd/system/pft-vulnscan-heal.service` - unit files the uninstall does not remove
 
 Full removal by hand, after the uninstall above (nothing here touches postfiatd):
 
 ```bash
-sudo systemctl disable --now pft-vulnscan-heal.service 2>/dev/null || true
-sudo rm -rf /etc/pft-vulnscan.env /usr/local/bin/pft-vulnscan /usr/local/lib/pft-vulnscan/ /etc/systemd/system/pft-vulnscan-heal.service /etc/systemd/system/pft-vulnscan-pull.service /etc/systemd/system/pft-vulnscan-pull.timer /etc/systemd/system/pft-vulnscan.service /etc/systemd/system/pft-vulnscan.timer
+sudo rm -rf /etc/pft-vulnscan.env /usr/local/bin/pft-vulnscan /usr/local/lib/pft-vulnscan/ /etc/systemd/system/pft-vulnscan-pull.service /etc/systemd/system/pft-vulnscan-pull.timer /etc/systemd/system/pft-vulnscan.service /etc/systemd/system/pft-vulnscan.timer
 sudo systemctl daemon-reload
 ```
