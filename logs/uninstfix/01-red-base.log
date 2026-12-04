@@ -1,0 +1,193 @@
+uninstfix run 01-red-base - 2026-12-04T07:26:38Z - repo HEAD c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc (clean: yes) - Ubuntu 22.04.5 LTS
+base worktree HEAD e7f0b652a1bf589d751eac8399f4fbd37397e875 (expected e7f0b652a1bf589d751eac8399f4fbd37397e875), clean: yes
+
+$ bash uninstfix/run-harness.sh ~/.cache/uf-base red
+# uninstfix harness mode=red tree=e7f0b652a1bf589d751eac8399f4fbd37397e875 harness=c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc at 2026-12-04T07:26:38Z
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+# images: ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb ; uninstfix-py:22.04 sha256:e8db830a3e97e3cb58177a0310f91a36bcac047f0e07924e91dffb2c06149729
+== V1-vulnscan-uninstall-removes-heal
+2026-12-04T07:26:39Z disabled pft-vulnscan.timer, removed its textfile (kept /var/cache/pft-vulnscan, the script and OpenSCAP)
+  sc: disable --now pft-vulnscan.timer
+check exit 0 (rc 0): ok
+check timer disabled: ok
+check heal unit stopped: FAIL
+check heal unit disabled: FAIL
+check heal unit file removed: FAIL
+check daemon-reload after the heal unit stop: FAIL
+check heal unit LoadState not-found: FAIL
+check textfile removed: ok
+CASE V1-vulnscan-uninstall-removes-heal FAIL (5 failed checks)
+GRADE V1-vulnscan-uninstall-removes-heal                           FAIL (expected FAIL)
+== V2-control-vulnscan-uninstall-without-heal-unit
+2026-12-04T07:26:40Z disabled pft-vulnscan.timer, removed its textfile (kept /var/cache/pft-vulnscan, the script and OpenSCAP)
+  sc: disable --now pft-vulnscan.timer
+check exit 0 (rc 0): ok
+check timer disabled: ok
+check textfile removed: ok
+check script kept (documented): ok
+CASE V2-control-vulnscan-uninstall-without-heal-unit PASS
+GRADE V2-control-vulnscan-uninstall-without-heal-unit              PASS (expected PASS)
+== V3-control-vulnscan-pull-uninstall
+2026-12-04T07:26:42Z disabled pft-vulnscan-pull.timer, removed the pulled textfile
+  sc: disable --now pft-vulnscan-pull.timer
+check exit 0 (rc 0): ok
+check pull timer disabled: ok
+check pulled textfile removed: ok
+check no heal unit call: ok
+CASE V3-control-vulnscan-pull-uninstall PASS
+GRADE V3-control-vulnscan-pull-uninstall                           PASS (expected PASS)
+== P1-patch-uninstall-removes-unit-and-binary
+installed /usr/local/sbin/pft-patch sha256 3c893a4cf4aef5eca0f36cdd344de1b931d15bbaa5ce9afbde3677a9422c56b5
+enabled pft-patch-resume.service (runs only when /var/lib/pft-patch/run/resume.json exists)
+  sc: daemon-reload
+  sc: enable pft-patch-resume.service
+check exit 0 (rc 0): ok
+check resume unit disabled: FAIL
+check unit file removed: FAIL
+check binary removed: FAIL
+check daemon-reload after the disable: FAIL
+check hosts.conf kept unchanged: ok
+check run dir kept: ok
+CASE P1-patch-uninstall-removes-unit-and-binary FAIL (4 failed checks)
+GRADE P1-patch-uninstall-removes-unit-and-binary                   FAIL (expected FAIL)
+== P2-patch-uninstall-refuses-with-resume-json
+installed /usr/local/sbin/pft-patch sha256 3c893a4cf4aef5eca0f36cdd344de1b931d15bbaa5ce9afbde3677a9422c56b5
+enabled pft-patch-resume.service (runs only when /var/lib/pft-patch/run/resume.json exists)
+  sc: daemon-reload
+  sc: enable pft-patch-resume.service
+check exit 3 (rc 0): FAIL
+check no systemctl call: FAIL
+check file tree unchanged (snapshot 6b8fedf32f7687cd): FAIL
+check unit + binary still there: ok
+CASE P2-patch-uninstall-refuses-with-resume-json FAIL (3 failed checks)
+GRADE P2-patch-uninstall-refuses-with-resume-json                  FAIL (expected FAIL)
+== P3-patch-uninstall-host-only
+installed /usr/local/sbin/pft-patch sha256 3c893a4cf4aef5eca0f36cdd344de1b931d15bbaa5ce9afbde3677a9422c56b5
+wrote /etc/pft-patch/hosts.conf (edit it)
+enabled pft-patch-resume.service (runs only when /var/lib/pft-patch/run/resume.json exists)
+  sc: daemon-reload
+  sc: enable pft-patch-resume.service
+check exit 0 (rc 0): ok
+check binary removed: FAIL
+check daemon-reload: ok
+CASE P3-patch-uninstall-host-only FAIL (1 failed checks)
+GRADE P3-patch-uninstall-host-only                                 FAIL (expected FAIL)
+== P4-control-patch-install
+installed /usr/local/sbin/pft-patch sha256 3c893a4cf4aef5eca0f36cdd344de1b931d15bbaa5ce9afbde3677a9422c56b5
+wrote /etc/pft-patch/hosts.conf (edit it)
+enabled pft-patch-resume.service (runs only when /var/lib/pft-patch/run/resume.json exists)
+  sc: daemon-reload
+  sc: enable pft-patch-resume.service
+check exit 0 (rc 0): ok
+check binary installed: ok
+check unit installed + enabled: ok
+check hosts.conf written: ok
+CASE P4-control-patch-install PASS
+GRADE P4-control-patch-install                                     PASS (expected PASS)
+== U1_vulnscan_heal_unit_missing_is_skipped_without_records
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________ test_U1_vulnscan_heal_unit_missing_is_skipped_without_records _________
+
+henv = {'conf': PosixPath('/tmp/pytest-of-root/pytest-0/test_U1_vulnscan_heal_unit_mis0/conf'), 'data': PosixPath('/tmp/pytes...:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', ...}, 'srv': <test_upstreamwatch.Server object at 0x7fbdfb1f1cf0>, ...}
+
+    def test_U1_vulnscan_heal_unit_missing_is_skipped_without_records(henv):
+        stub(henv, "pft-vulnscan-heal.service")
+        r = t.sh(henv, "run")
+        print(r.stdout)
+        assert r.returncode == 0, r.stderr
+>       assert "heal: usn-host skip heal unit pft-vulnscan-heal.service not installed" in r.stdout
+E       assert 'heal: usn-host skip heal unit pft-vulnscan-heal.service not installed' in 'heal: usn-host start - usn-host: lag 5.0 h > LAG_HEAL_HOURS 2 h; systemctl start pft-vulnscan-heal.service\nheal: usn... 1.0.9)\n\nRESULT: ok=0 upstream_quiet=1 local_lagging=1 local_stale=0 fetch_failing=0 unreachable=0 release=current\n'
+E        +  where 'heal: usn-host start - usn-host: lag 5.0 h > LAG_HEAL_HOURS 2 h; systemctl start pft-vulnscan-heal.service\nheal: usn... 1.0.9)\n\nRESULT: ok=0 upstream_quiet=1 local_lagging=1 local_stale=0 fetch_failing=0 unreachable=0 release=current\n' = CompletedProcess(args=['bash', '/t/upstreamwatch/pft-upstreamwatch.sh', 'run'], returncode=0, stdout="heal: usn-host s...ESULT: ok=0 upstream_quiet=1 local_lagging=1 local_stale=0 fetch_failing=0 unreachable=0 release=current\n", stderr='').stdout
+
+h/tests/test_heal_unit_missing.py:63: AssertionError
+----------------------------- Captured stdout call -----------------------------
+heal: usn-host start - usn-host: lag 5.0 h > LAG_HEAL_HOURS 2 h; systemctl start pft-vulnscan-heal.service
+heal: usn-host failed - systemctl start pft-vulnscan-heal.service failed: Failed to start pft-vulnscan-heal.service: Unit pft-vulnscan-heal.service not found.  (rc 5)
+pft-upstreamwatch - host validator - 2026-11-23T01:40:00Z
+
+FEED                   STATE            FETCH AGE  CONTENT AGE      LAG  REASON
+usn-host               local_lagging        3.0 h       30.0 h    5.0 h  upstream content is 25.0 h newer than ours; published 5.0 h ago, within grace 30 h
+ubuntu-jammy           upstream_quiet       1.0 h       80.0 h    0.0 h  local copy is upstream's latest (upstream content clock is 0.0 h after ours (tolerance 6.0 h)); upstream has not published for 80.0 h
+heal usn-host: attempts 1, last 2026-11-23T01:40:00Z failed (rc 5) - systemctl start pft-vulnscan-heal.service failed: Failed to start pft-vulnscan-heal.service: Unit pft-vulnscan-heal.service not found. 
+
+release (postfiatd, agtipft/postfiatd:testnet-light-latest): current
+  digest  current  running sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                   registry sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  (testnet-light-latest digest equals the running image's)
+  version current  (this node 1.0.9 >= foundation 1.0.9)
+
+RESULT: ok=0 upstream_quiet=1 local_lagging=1 local_stale=0 fetch_failing=0 unreachable=0 release=current
+
+=========================== short test summary info ============================
+FAILED h/tests/test_heal_unit_missing.py::test_U1_vulnscan_heal_unit_missing_is_skipped_without_records
+1 failed in 4.90s
+GRADE U1_vulnscan_heal_unit_missing_is_skipped_without_records     FAIL (expected FAIL)
+== U2_imagescan_heal_unit_missing_is_skipped_without_records
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________ test_U2_imagescan_heal_unit_missing_is_skipped_without_records ________
+
+ihenv = {'conf': PosixPath('/tmp/pytest-of-root/pytest-0/test_U2_imagescan_heal_unit_mi0/conf'), 'data': PosixPath('/tmp/pytes...in:/usr/bin:/sbin:/bin', ...}, 'is': PosixPath('/tmp/pytest-of-root/pytest-0/test_U2_imagescan_heal_unit_mi0/is'), ...}
+
+    def test_U2_imagescan_heal_unit_missing_is_skipped_without_records(ihenv):
+        stub(ihenv, "pft-imagescan-heal.service")
+        r = t.sh(ihenv, "run")
+        print(r.stdout)
+        assert r.returncode == 0, r.stderr
+>       assert "heal: imagescan skip heal unit pft-imagescan-heal.service not installed" in r.stdout
+E       assert 'heal: imagescan skip heal unit pft-imagescan-heal.service not installed' in 'heal: imagescan start - ubuntu-jammy, ubuntu-noble: lag 5.0 h > LAG_HEAL_HOURS 2 h; systemctl start pft-imagescan-hea... 1.0.9)\n\nRESULT: ok=0 upstream_quiet=1 local_lagging=2 local_stale=0 fetch_failing=0 unreachable=0 release=current\n'
+E        +  where 'heal: imagescan start - ubuntu-jammy, ubuntu-noble: lag 5.0 h > LAG_HEAL_HOURS 2 h; systemctl start pft-imagescan-hea... 1.0.9)\n\nRESULT: ok=0 upstream_quiet=1 local_lagging=2 local_stale=0 fetch_failing=0 unreachable=0 release=current\n' = CompletedProcess(args=['bash', '/t/upstreamwatch/pft-upstreamwatch.sh', 'run'], returncode=0, stdout="heal: imagescan ...ESULT: ok=0 upstream_quiet=1 local_lagging=2 local_stale=0 fetch_failing=0 unreachable=0 release=current\n", stderr='').stdout
+
+h/tests/test_heal_unit_missing.py:75: AssertionError
+----------------------------- Captured stdout call -----------------------------
+heal: imagescan start - ubuntu-jammy, ubuntu-noble: lag 5.0 h > LAG_HEAL_HOURS 2 h; systemctl start pft-imagescan-heal.service
+heal: imagescan failed - systemctl start pft-imagescan-heal.service failed: Failed to start pft-imagescan-heal.service: Unit pft-imagescan-heal.service not found.  (rc 5)
+pft-upstreamwatch - host validator - 2026-11-23T01:40:00Z
+
+FEED                   STATE            FETCH AGE  CONTENT AGE      LAG  REASON
+usn-host               upstream_quiet      20.0 h       80.0 h    0.0 h  local copy is upstream's latest (upstream answered 304 to our ETag); upstream has not published for 80.0 h
+ubuntu-jammy           local_lagging        1.0 h       30.0 h    5.0 h  upstream content is 25.0 h newer than ours; published 5.0 h ago, within grace 30 h
+ubuntu-noble           local_lagging        1.0 h       30.0 h    5.0 h  upstream content is 25.0 h newer than ours; published 5.0 h ago, within grace 30 h
+heal imagescan: attempts 1, last 2026-11-23T01:40:00Z failed (rc 5) - systemctl start pft-imagescan-heal.service failed: Failed to start pft-imagescan-heal.service: Unit pft-imagescan-heal.service not found. 
+
+release (postfiatd, agtipft/postfiatd:testnet-light-latest): current
+  digest  current  running sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                   registry sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  (testnet-light-latest digest equals the running image's)
+  version current  (this node 1.0.9 >= foundation 1.0.9)
+
+RESULT: ok=0 upstream_quiet=1 local_lagging=2 local_stale=0 fetch_failing=0 unreachable=0 release=current
+
+=========================== short test summary info ============================
+FAILED h/tests/test_heal_unit_missing.py::test_U2_imagescan_heal_unit_missing_is_skipped_without_records
+1 failed in 6.14s
+GRADE U2_imagescan_heal_unit_missing_is_skipped_without_records    FAIL (expected FAIL)
+== U3_no_rate_limit_slot_used_heals_after_reinstall
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________ test_U3_no_rate_limit_slot_used_heals_after_reinstall _____________
+
+henv = {'conf': PosixPath('/tmp/pytest-of-root/pytest-0/test_U3_no_rate_limit_slot_use0/conf'), 'data': PosixPath('/tmp/pytes...:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', ...}, 'srv': <test_upstreamwatch.Server object at 0x7f1444c32410>, ...}
+
+    def test_U3_no_rate_limit_slot_used_heals_after_reinstall(henv):
+        stub(henv, "pft-vulnscan-heal.service")
+        r = t.sh(henv, "run")
+>       assert "skip heal unit pft-vulnscan-heal.service not installed" in r.stdout
+E       assert 'skip heal unit pft-vulnscan-heal.service not installed' in 'heal: usn-host start - usn-host: lag 5.0 h > LAG_HEAL_HOURS 2 h; systemctl start pft-vulnscan-heal.service\nheal: usn... 1.0.9)\n\nRESULT: ok=0 upstream_quiet=1 local_lagging=1 local_stale=0 fetch_failing=0 unreachable=0 release=current\n'
+E        +  where 'heal: usn-host start - usn-host: lag 5.0 h > LAG_HEAL_HOURS 2 h; systemctl start pft-vulnscan-heal.service\nheal: usn... 1.0.9)\n\nRESULT: ok=0 upstream_quiet=1 local_lagging=1 local_stale=0 fetch_failing=0 unreachable=0 release=current\n' = CompletedProcess(args=['bash', '/t/upstreamwatch/pft-upstreamwatch.sh', 'run'], returncode=0, stdout="heal: usn-host s...ESULT: ok=0 upstream_quiet=1 local_lagging=1 local_stale=0 fetch_failing=0 unreachable=0 release=current\n", stderr='').stdout
+
+h/tests/test_heal_unit_missing.py:83: AssertionError
+=========================== short test summary info ============================
+FAILED h/tests/test_heal_unit_missing.py::test_U3_no_rate_limit_slot_used_heals_after_reinstall
+1 failed in 4.61s
+GRADE U3_no_rate_limit_slot_used_heals_after_reinstall             FAIL (expected FAIL)
+== U4_control_installed_heal_unit_still_heals
+.                                                                        [100%]
+1 passed in 5.46s
+GRADE U4_control_installed_heal_unit_still_heals                   PASS (expected PASS)
+SUMMARY mode=red cases=11 pass=4 fail=7 unexpected=0
+RESULT PASS (red as expected)
+(exit 0)
+EXIT 0

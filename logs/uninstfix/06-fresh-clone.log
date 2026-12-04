@@ -1,0 +1,123 @@
+uninstfix fresh clone - 2026-12-04T07:58:30Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc
+
+$ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+$ git checkout -q c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc
+HEAD c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc | darkmatter-sudo 2026-12-04T07:26:03+00:00 uninstfix: README, fresh-clone script; vulnscan/patch/upstreamwatch/uninstcheck docs cite cf53d96
+
+$ sha256sum <changed files>
+ce22ced6a461f71f65f83a42cdb54f60739fa195df9ff038669063ca52041428  vulnscan/install.sh
+8c75495d59008acf459fc66cafaf69d01a7ca7aac4af6f73d429bd02043c9906  patch/install.sh
+300f680694cf301b47bffefcfbdf0e4d883fd36569604490bb5a6546cfa59e82  upstreamwatch/pft-upstreamwatch.sh
+f38515cc076e9fb0cf6f0f4738b1ff58e2a172fe98fb9375e544bb3ae1f7e436  upstreamwatch/tests/test_upstreamwatch.py
+1f07a5df47f1a33b46d0f7565dc36f89a40ec5467f72059ab250b0bae0edf7ee  uninstfix/cases.sh
+cbb7f3b3fb4ff1bd3033e90cdefe2a865419da5e2fe36b8a2c00c1f7b1d11aa8  uninstfix/run-harness.sh
+5005c678101afd70f475be82972c2e763f6fc85e9406720a06dfae6c044516f6  uninstfix/stub-systemctl
+92a33e22b0dc50f9ed94fe24be98dfd36bc4fd4034e07e612d0a56ceb826cccc  uninstfix/Dockerfile
+ba49c5d25a0332e3de9c2f55838e474d47b21d098b5aa446e22f190d6706ef9b  uninstfix/tests/test_heal_unit_missing.py
+
+$ bash uninstfix/run-harness.sh . green
+# uninstfix harness mode=green tree=c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc harness=c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc at 2026-12-04T07:58:35Z
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+# images: ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb ; uninstfix-py:22.04 sha256:e8db830a3e97e3cb58177a0310f91a36bcac047f0e07924e91dffb2c06149729
+== V1-vulnscan-uninstall-removes-heal
+2026-12-04T07:58:37Z disabled pft-vulnscan.timer, removed pft-vulnscan-heal.service + textfile (kept /var/cache/pft-vulnscan, script, OpenSCAP)
+  sc: disable --now pft-vulnscan.timer
+  sc: stop pft-vulnscan-heal.service
+  sc: disable pft-vulnscan-heal.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check timer disabled: ok
+check heal unit stopped: ok
+check heal unit disabled: ok
+check heal unit file removed: ok
+check daemon-reload after the heal unit stop: ok
+check heal unit LoadState not-found: ok
+check textfile removed: ok
+CASE V1-vulnscan-uninstall-removes-heal PASS
+GRADE V1-vulnscan-uninstall-removes-heal                           PASS (expected PASS)
+== V2-control-vulnscan-uninstall-without-heal-unit
+2026-12-04T07:58:38Z disabled pft-vulnscan.timer, removed pft-vulnscan-heal.service + textfile (kept /var/cache/pft-vulnscan, script, OpenSCAP)
+  sc: disable --now pft-vulnscan.timer
+  sc: stop pft-vulnscan-heal.service
+  sc: disable pft-vulnscan-heal.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check timer disabled: ok
+check textfile removed: ok
+check script kept (documented): ok
+CASE V2-control-vulnscan-uninstall-without-heal-unit PASS
+GRADE V2-control-vulnscan-uninstall-without-heal-unit              PASS (expected PASS)
+== V3-control-vulnscan-pull-uninstall
+2026-12-04T07:58:39Z disabled pft-vulnscan-pull.timer, removed the pulled textfile
+  sc: disable --now pft-vulnscan-pull.timer
+check exit 0 (rc 0): ok
+check pull timer disabled: ok
+check pulled textfile removed: ok
+check no heal unit call: ok
+CASE V3-control-vulnscan-pull-uninstall PASS
+GRADE V3-control-vulnscan-pull-uninstall                           PASS (expected PASS)
+== P1-patch-uninstall-removes-unit-and-binary
+removed pft-patch-resume.service and /usr/local/sbin/pft-patch (kept /etc/pft-patch/hosts.conf and /var/lib/pft-patch/)
+  sc: disable --now pft-patch-resume.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check resume unit disabled: ok
+check unit file removed: ok
+check binary removed: ok
+check daemon-reload after the disable: ok
+check hosts.conf kept unchanged: ok
+check run dir kept: ok
+CASE P1-patch-uninstall-removes-unit-and-binary PASS
+GRADE P1-patch-uninstall-removes-unit-and-binary                   PASS (expected PASS)
+== P2-patch-uninstall-refuses-with-resume-json
+refusing: /var/lib/pft-patch/run/resume.json exists (a pft-patch run is pending); finish or abort it first. Nothing changed.
+check exit 3 (rc 3): ok
+check no systemctl call: ok
+check file tree unchanged (snapshot ffeee9ff81c35b59): ok
+check unit + binary still there: ok
+CASE P2-patch-uninstall-refuses-with-resume-json PASS
+GRADE P2-patch-uninstall-refuses-with-resume-json                  PASS (expected PASS)
+== P3-patch-uninstall-host-only
+removed pft-patch-resume.service and /usr/local/sbin/pft-patch (kept /etc/pft-patch/hosts.conf and /var/lib/pft-patch/)
+  sc: disable --now pft-patch-resume.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check binary removed: ok
+check daemon-reload: ok
+CASE P3-patch-uninstall-host-only PASS
+GRADE P3-patch-uninstall-host-only                                 PASS (expected PASS)
+== P4-control-patch-install
+installed /usr/local/sbin/pft-patch sha256 3c893a4cf4aef5eca0f36cdd344de1b931d15bbaa5ce9afbde3677a9422c56b5
+wrote /etc/pft-patch/hosts.conf (edit it)
+enabled pft-patch-resume.service (runs only when /var/lib/pft-patch/run/resume.json exists)
+  sc: daemon-reload
+  sc: enable pft-patch-resume.service
+check exit 0 (rc 0): ok
+check binary installed: ok
+check unit installed + enabled: ok
+check hosts.conf written: ok
+CASE P4-control-patch-install PASS
+GRADE P4-control-patch-install                                     PASS (expected PASS)
+== U1_vulnscan_heal_unit_missing_is_skipped_without_records
+.                                                                        [100%]
+1 passed in 3.39s
+GRADE U1_vulnscan_heal_unit_missing_is_skipped_without_records     PASS (expected PASS)
+== U2_imagescan_heal_unit_missing_is_skipped_without_records
+.                                                                        [100%]
+1 passed in 4.51s
+GRADE U2_imagescan_heal_unit_missing_is_skipped_without_records    PASS (expected PASS)
+== U3_no_rate_limit_slot_used_heals_after_reinstall
+.                                                                        [100%]
+1 passed in 8.00s
+GRADE U3_no_rate_limit_slot_used_heals_after_reinstall             PASS (expected PASS)
+== U4_control_installed_heal_unit_still_heals
+.                                                                        [100%]
+1 passed in 4.33s
+GRADE U4_control_installed_heal_unit_still_heals                   PASS (expected PASS)
+SUMMARY mode=green cases=11 pass=11 fail=0 unexpected=0
+RESULT PASS (green as expected)
+
+FRESH CLONE c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc exit 0

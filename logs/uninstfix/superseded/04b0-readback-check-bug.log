@@ -1,0 +1,21 @@
+uninstfix run 04b-readback - 2026-12-04T07:54:03Z - repo HEAD c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc (clean: yes)
+X pft-upstreamwatch.sh sha256 300f680694cf301b47bffefcfbdf0e4d883fd36569604490bb5a6546cfa59e82
+$ sha256sum /usr/local/bin/pft-upstreamwatch   (validator, then sentry)
+300f680694cf301b47bffefcfbdf0e4d883fd36569604490bb5a6546cfa59e82  /usr/local/bin/pft-upstreamwatch
+300f680694cf301b47bffefcfbdf0e4d883fd36569604490bb5a6546cfa59e82  /usr/local/bin/pft-upstreamwatch
+CHECK ok   installed sha256 == X on both hosts (2/2)
+$ sudo pft-fleet skew | grep upstreamwatch
+sentry     upstreamwatch CURRENT    
+validator  upstreamwatch CURRENT    
+SUMMARY CURRENT=101 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+CHECK FAIL skew upstreamwatch CURRENT on both, not DIVERGED
+$ sudo pft-integrity verify | tail -1   (validator, then sentry)
+RESULT: PASS - 316 unchanged, 0 warn, 0 fail -> exit 0
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+CHECK ok   integrity PASS on both
+$ server_info (validator RPC) + pft_statewatch_server_state (Prometheus, both containers)
+validator rpc server_state=full validated_seq=8607065
+prometheus pft_statewatch_server_state{container="postfiatd",state="full"} 1
+prometheus pft_statewatch_server_state{container="postfiatd-sentry",state="full"} 1
+CHECK ok   postfiatd full on both
+04b done 2026-12-04T07:55:56Z: 1 check(s) failed -> FAIL

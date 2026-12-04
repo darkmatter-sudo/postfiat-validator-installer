@@ -1,0 +1,108 @@
+uninstfix run 02-green-fix - 2026-12-04T07:27:16Z - repo HEAD c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc (clean: yes) - Ubuntu 22.04.5 LTS
+
+$ bash uninstfix/run-harness.sh . green
+# uninstfix harness mode=green tree=c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc harness=c2d4ec2920cb6a0a573970c9ebb7ec94a67c58cc at 2026-12-04T07:27:16Z
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+            Install the buildx component to build images with BuildKit:
+            https://docs.docker.com/go/buildx/
+
+# images: ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb ; uninstfix-py:22.04 sha256:e8db830a3e97e3cb58177a0310f91a36bcac047f0e07924e91dffb2c06149729
+== V1-vulnscan-uninstall-removes-heal
+2026-12-04T07:27:18Z disabled pft-vulnscan.timer, removed pft-vulnscan-heal.service + textfile (kept /var/cache/pft-vulnscan, script, OpenSCAP)
+  sc: disable --now pft-vulnscan.timer
+  sc: stop pft-vulnscan-heal.service
+  sc: disable pft-vulnscan-heal.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check timer disabled: ok
+check heal unit stopped: ok
+check heal unit disabled: ok
+check heal unit file removed: ok
+check daemon-reload after the heal unit stop: ok
+check heal unit LoadState not-found: ok
+check textfile removed: ok
+CASE V1-vulnscan-uninstall-removes-heal PASS
+GRADE V1-vulnscan-uninstall-removes-heal                           PASS (expected PASS)
+== V2-control-vulnscan-uninstall-without-heal-unit
+2026-12-04T07:27:18Z disabled pft-vulnscan.timer, removed pft-vulnscan-heal.service + textfile (kept /var/cache/pft-vulnscan, script, OpenSCAP)
+  sc: disable --now pft-vulnscan.timer
+  sc: stop pft-vulnscan-heal.service
+  sc: disable pft-vulnscan-heal.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check timer disabled: ok
+check textfile removed: ok
+check script kept (documented): ok
+CASE V2-control-vulnscan-uninstall-without-heal-unit PASS
+GRADE V2-control-vulnscan-uninstall-without-heal-unit              PASS (expected PASS)
+== V3-control-vulnscan-pull-uninstall
+2026-12-04T07:27:20Z disabled pft-vulnscan-pull.timer, removed the pulled textfile
+  sc: disable --now pft-vulnscan-pull.timer
+check exit 0 (rc 0): ok
+check pull timer disabled: ok
+check pulled textfile removed: ok
+check no heal unit call: ok
+CASE V3-control-vulnscan-pull-uninstall PASS
+GRADE V3-control-vulnscan-pull-uninstall                           PASS (expected PASS)
+== P1-patch-uninstall-removes-unit-and-binary
+removed pft-patch-resume.service and /usr/local/sbin/pft-patch (kept /etc/pft-patch/hosts.conf and /var/lib/pft-patch/)
+  sc: disable --now pft-patch-resume.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check resume unit disabled: ok
+check unit file removed: ok
+check binary removed: ok
+check daemon-reload after the disable: ok
+check hosts.conf kept unchanged: ok
+check run dir kept: ok
+CASE P1-patch-uninstall-removes-unit-and-binary PASS
+GRADE P1-patch-uninstall-removes-unit-and-binary                   PASS (expected PASS)
+== P2-patch-uninstall-refuses-with-resume-json
+refusing: /var/lib/pft-patch/run/resume.json exists (a pft-patch run is pending); finish or abort it first. Nothing changed.
+check exit 3 (rc 3): ok
+check no systemctl call: ok
+check file tree unchanged (snapshot 52dfa0899143e421): ok
+check unit + binary still there: ok
+CASE P2-patch-uninstall-refuses-with-resume-json PASS
+GRADE P2-patch-uninstall-refuses-with-resume-json                  PASS (expected PASS)
+== P3-patch-uninstall-host-only
+removed pft-patch-resume.service and /usr/local/sbin/pft-patch (kept /etc/pft-patch/hosts.conf and /var/lib/pft-patch/)
+  sc: disable --now pft-patch-resume.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check binary removed: ok
+check daemon-reload: ok
+CASE P3-patch-uninstall-host-only PASS
+GRADE P3-patch-uninstall-host-only                                 PASS (expected PASS)
+== P4-control-patch-install
+installed /usr/local/sbin/pft-patch sha256 3c893a4cf4aef5eca0f36cdd344de1b931d15bbaa5ce9afbde3677a9422c56b5
+wrote /etc/pft-patch/hosts.conf (edit it)
+enabled pft-patch-resume.service (runs only when /var/lib/pft-patch/run/resume.json exists)
+  sc: daemon-reload
+  sc: enable pft-patch-resume.service
+check exit 0 (rc 0): ok
+check binary installed: ok
+check unit installed + enabled: ok
+check hosts.conf written: ok
+CASE P4-control-patch-install PASS
+GRADE P4-control-patch-install                                     PASS (expected PASS)
+== U1_vulnscan_heal_unit_missing_is_skipped_without_records
+.                                                                        [100%]
+1 passed in 3.29s
+GRADE U1_vulnscan_heal_unit_missing_is_skipped_without_records     PASS (expected PASS)
+== U2_imagescan_heal_unit_missing_is_skipped_without_records
+.                                                                        [100%]
+1 passed in 5.25s
+GRADE U2_imagescan_heal_unit_missing_is_skipped_without_records    PASS (expected PASS)
+== U3_no_rate_limit_slot_used_heals_after_reinstall
+.                                                                        [100%]
+1 passed in 7.06s
+GRADE U3_no_rate_limit_slot_used_heals_after_reinstall             PASS (expected PASS)
+== U4_control_installed_heal_unit_still_heals
+.                                                                        [100%]
+1 passed in 4.47s
+GRADE U4_control_installed_heal_unit_still_heals                   PASS (expected PASS)
+SUMMARY mode=green cases=11 pass=11 fail=0 unexpected=0
+RESULT PASS (green as expected)
+(exit 0)
+EXIT 0
