@@ -54,16 +54,19 @@ never by an exception list; `reasons.tsv` is only for genuinely dynamic paths.
 
 This task changed documentation only. The final run (`logs/uninstcheck/02-final.tsv`) showed these leftovers in the
 installer code; each needs its own change and test. Items 1 and 4 are fixed in [`cf53d96`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/cf53d96e264fa2e15fe60e79924d355db57f7923) (red/green tests in
-[`../uninstfix`](../uninstfix/)); 2, 3 and 5 are open.
+[`../uninstfix`](../uninstfix/)); item 2 is fixed in [`f92c3fd`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/f92c3fd385d2985df4d8300f90844959f9f8df8f) (red/green tests in [`../purgefix`](../purgefix/));
+3 and 5 are open.
 
 1. **FIXED in `cf53d96` - vulnscan: the heal unit survived the uninstall and could still run.** `--uninstall` now
    stops, disables and removes `pft-vulnscan-heal.service` and runs `daemon-reload`; `../upstreamwatch` skips a heal
    unit that is not installed (`heal: <feed> skip heal unit <unit> not installed`, no record, no rate-limit slot).
-2. **System users are never removed.** `budget` (`pft-budget`) and `histarchive` (`pft-histarchive`) create a system
-   user with `useradd`; neither uninstall (nor any purge) runs `userdel`. Only `alertpath` and `watchdog` do.
+2. **FIXED in `f92c3fd` - system users were never removed.** `budget` (`pft-budget`) and `histarchive`
+   (`pft-histarchive`) create a system user with `useradd`; neither had a purge. Both now have an opt-in
+   `--uninstall --purge` that removes units, code, conf and state, runs `daemon-reload` and `userdel`s the user when
+   present (plain `--uninstall` unchanged; `--purge` alone exits 3).
 3. **No purge path in most add-ons.** 34 of the 43 add-ons with an uninstall mode (counts from 02-final, before `patch` got one) keep their code (`/usr/local/bin`,
-   `/usr/local/lib/pft-*`) and 32 keep their unit files; only `alertpath`, `maint`, `roundwatch` and `watchdog` have
-   `--purge`. The README "Full removal by hand" blocks are the stand-in; an opt-in `--purge` in each installer
+   `/usr/local/lib/pft-*`) and 32 keep their unit files; only `alertpath`, `maint`, `roundwatch` and `watchdog` had
+   `--purge` (`budget` and `histarchive` since item 2). The README "Full removal by hand" blocks are the stand-in; an opt-in `--purge` in each installer
    (code, units, conf, state, user) would make decommissioning one command.
 4. **FIXED in `cf53d96` - patch had no uninstall mode.** `patch/install.sh --uninstall` exits 3 without changes
    while `/var/lib/pft-patch/run/resume.json` exists, otherwise disables and removes `pft-patch-resume.service` and

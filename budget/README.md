@@ -194,6 +194,7 @@ Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below ar
 
 ```
 sudo ./install.sh --uninstall   stops/disables the sampler and timer, removes the .prom file (keeps the data)
+sudo ./install.sh --uninstall --purge   the above, then deletes units, code, conf, data and the pft-budget user
 sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
 ```
 
@@ -203,10 +204,19 @@ sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the 
 - **Kept (code):** `/usr/local/bin/pft-budget`, `/usr/local/lib/pft-budget/` - the uninstall only stops the add-on; a reinstall overwrites them
 - **Kept (users):** `pft-budget` - system user
 
-Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+### Full removal: `--uninstall --purge` (since [`f92c3fd`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/f92c3fd385d2985df4d8300f90844959f9f8df8f))
+
+> **Destructive and not reversible.** `--purge` deletes `/var/lib/pft-budget/` - every sampled run and the whole
+> budget history - together with the conf. Copy the data dir first if you may want it back.
 
 ```bash
-sudo rm -rf /etc/pft-budget.env /var/lib/pft-budget/ /usr/local/bin/pft-budget /usr/local/lib/pft-budget/ /etc/systemd/system/pft-budget-collect.service /etc/systemd/system/pft-budget-collect.timer /etc/systemd/system/pft-budget-pull@.service /etc/systemd/system/pft-budget-pull@.timer /etc/systemd/system/pft-budget-sampler.service
-sudo systemctl daemon-reload
-sudo userdel pft-budget
+sudo ./install.sh --pull NAME --uninstall   # first, for every pull role on this host (purge refuses otherwise)
+sudo ./install.sh --uninstall --purge
 ```
+
+After the plain uninstall steps it removes the five unit files listed above, runs `systemctl daemon-reload`, removes
+`/usr/local/bin/pft-budget`, `/usr/local/lib/pft-budget/`, `/etc/pft-budget.env` and `/var/lib/pft-budget/`, and
+runs `userdel pft-budget` only when that user exists, so a second purge exits 0 and changes nothing. It refuses
+(exit 3, nothing changed) when given without `--uninstall`, together with `--pull`, or while a
+`pft-budget-pull@*.timer` is still enabled (its code would be gone). The shared `pft-rulecheck` textfile line stays
+(other hosts' pulled budget textfiles may use it). Nothing here touches postfiatd. Tests: [`../purgefix`](../purgefix/).

@@ -296,6 +296,8 @@ Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below ar
 
 ```
 sudo ./install.sh --uninstall   stop the follower and the timer, remove the textfiles (keeps data, conf, units)
+sudo ./install.sh --uninstall --purge   the above, then deletes units, code, conf, ALL of /var/lib/pft-histarchive/
+                                        (archive + age.key) and the pft-histarchive user
 ```
 
 - **Disabled but kept (unit files):** `/etc/systemd/system/pft-histarchive-periodic.service`, `/etc/systemd/system/pft-histarchive-periodic.timer`, `/etc/systemd/system/pft-histarchive.service`
@@ -304,10 +306,19 @@ sudo ./install.sh --uninstall   stop the follower and the timer, remove the text
 - **Kept (code):** `/usr/local/bin/pft-histarchive`, `/usr/local/lib/pft-histarchive/` - the uninstall only stops the add-on; a reinstall overwrites them
 - **Kept (users):** `pft-histarchive` - system user
 
-Full removal by hand, after the uninstall above (nothing here touches postfiatd):
+### Full removal: `--uninstall --purge` (since [`f92c3fd`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/f92c3fd385d2985df4d8300f90844959f9f8df8f))
+
+> **Destructive and not reversible.** `--purge` deletes all of `/var/lib/pft-histarchive/`: the local **archive**
+> (every archived ledger, `MANIFEST.jsonl`, `state.json`), the outbox, a replica stored on this host, and the
+> **age identity `age.key`**. Replicas on the peer are encrypted to that key: once it is deleted they can no longer
+> be decrypted. Back up `age.key` (e.g. into `../keyescrow`) and the archive first if you may want either back.
 
 ```bash
-sudo rm -rf /etc/pft-histarchive.env /var/lib/pft-histarchive/ /usr/local/bin/pft-histarchive /usr/local/lib/pft-histarchive/ /etc/systemd/system/pft-histarchive-periodic.service /etc/systemd/system/pft-histarchive-periodic.timer /etc/systemd/system/pft-histarchive.service
-sudo systemctl daemon-reload
-sudo userdel pft-histarchive
+sudo ./install.sh --uninstall --purge
 ```
+
+After the plain uninstall steps it removes the three unit files listed above, runs `systemctl daemon-reload`, removes
+`/usr/local/bin/pft-histarchive`, `/usr/local/lib/pft-histarchive/`, `/etc/pft-histarchive.env` and
+`/var/lib/pft-histarchive/`, and runs `userdel pft-histarchive` only when that user exists (the replica role has
+none), so a second purge exits 0 and changes nothing. `--purge` without `--uninstall` exits 3 and changes nothing.
+Nothing here touches postfiatd. Tests: [`../purgefix`](../purgefix/).
