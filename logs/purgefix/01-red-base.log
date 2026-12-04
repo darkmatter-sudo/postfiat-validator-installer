@@ -1,0 +1,123 @@
+purgefix 01-red-base - 2026-12-04T09:13:55Z - checkout HEAD 8bf630041d3ffc38fa99499d0d6acc2e263d3d7e (working tree: 0 changed path(s))
+BASE = detached git worktree of base 29b667bb9bc5a01df245edfa28d7348d7caee4e3
+
+$ bash -c bash purgefix/run-harness.sh "$BASE" red
+# purgefix harness mode=red tree=29b667bb9bc5a01df245edfa28d7348d7caee4e3 harness=8bf630041d3ffc38fa99499d0d6acc2e263d3d7e at 2026-12-04T09:13:55Z
+# image: ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+== B1-control-budget-plain-uninstall
+2026-12-04T09:13:56Z disabled pft-budget-sampler.service and pft-budget-collect.timer, removed the textfile (kept /var/lib/pft-budget)
+  sc: disable --now pft-budget-collect.timer pft-budget-sampler.service
+check exit 0 (rc 0): ok
+check only call: disable --now collect.timer + sampler: ok
+check no daemon-reload: ok
+check units, code, conf, data kept: ok
+check kept files byte-identical (32e3173397d12531): ok
+check user pft-budget kept: ok
+check own textfile removed: ok
+check rulecheck require line removed: ok
+CASE B1-control-budget-plain-uninstall PASS
+GRADE B1-control-budget-plain-uninstall             PASS (expected PASS)
+== B2-budget-purge
+  stderr: unknown argument: --purge
+check exit 0 (rc 3): FAIL
+check disable --now collect.timer + sampler: FAIL
+check daemon-reload after the disable: FAIL
+  still there: /etc/systemd/system/pft-budget-sampler.service
+check 5 unit files removed: FAIL
+  still there: /usr/local/bin/pft-budget
+check code removed: FAIL
+  still there: /etc/pft-budget.env
+check conf removed: FAIL
+  still there: /var/lib/pft-budget
+check data dir removed: FAIL
+check user + group pft-budget removed: FAIL
+  still there: /var/lib/pft-exporter/textfile/pft_budget_validator.prom
+check own textfile removed: FAIL
+check other add-on textfile kept: ok
+check rulecheck require line removed: FAIL
+CASE B2-budget-purge FAIL (10 failed checks)
+GRADE B2-budget-purge                               FAIL (expected FAIL)
+== B3-budget-purge-alone-rejected
+  stderr: unknown argument: --purge
+check --purge alone: exit 3 (rc 3): ok
+check --purge alone: says it needs --uninstall: FAIL
+  stderr: unknown argument: --purge
+check --pull --uninstall --purge: exit 3 (rc 3): ok
+check --pull --uninstall --purge: says host uninstall only: FAIL
+check no systemctl call: ok
+check file tree unchanged (snapshot 2878929c750930e1): ok
+check user pft-budget kept: ok
+CASE B3-budget-purge-alone-rejected FAIL (2 failed checks)
+GRADE B3-budget-purge-alone-rejected                FAIL (expected FAIL)
+== B4-budget-purge-twice
+  stderr: unknown argument: --purge
+  stderr: unknown argument: --purge
+check first purge exit 0 (rc 3): FAIL
+check second purge exit 0 (rc 3): FAIL
+check second purge: no userdel error: ok
+  still there: /etc/systemd/system/pft-budget-sampler.service
+check still all gone: FAIL
+check user + group still gone: FAIL
+CASE B4-budget-purge-twice FAIL (4 failed checks)
+GRADE B4-budget-purge-twice                         FAIL (expected FAIL)
+== B5-budget-purge-refused-with-pull-timer
+  stderr: unknown argument: --purge
+check exit 3 (rc 3): ok
+check names the enabled pull timer: FAIL
+check no systemctl call: ok
+check file tree unchanged (snapshot c6fc6db72783efcd): ok
+CASE B5-budget-purge-refused-with-pull-timer FAIL (1 failed checks)
+GRADE B5-budget-purge-refused-with-pull-timer       FAIL (expected FAIL)
+== H1-control-histarchive-plain-uninstall
+2026-12-04T09:14:03Z stopped the follower and the timer, removed the textfiles (kept /var/lib/pft-histarchive, /etc/pft-histarchive.env, the script and the units)
+  sc: disable --now pft-histarchive-periodic.timer pft-histarchive.service
+check exit 0 (rc 0): ok
+check only call: disable --now periodic.timer + follower: ok
+check no daemon-reload: ok
+check units, code, conf, archive, age.key kept: ok
+check kept files byte-identical (df0443ef40713948): ok
+check user pft-histarchive kept: ok
+check own textfile removed: ok
+CASE H1-control-histarchive-plain-uninstall PASS
+GRADE H1-control-histarchive-plain-uninstall        PASS (expected PASS)
+== H2-histarchive-purge
+  stderr: unknown argument: --purge
+check exit 0 (rc 3): FAIL
+check daemon-reload after the disable: FAIL
+  still there: /etc/systemd/system/pft-histarchive.service
+check 3 unit files removed: FAIL
+  still there: /usr/local/bin/pft-histarchive
+check code removed: FAIL
+  still there: /etc/pft-histarchive.env
+check conf removed: FAIL
+  still there: /var/lib/pft-histarchive/archive
+check archive, outbox, replica, age.key removed: FAIL
+check user + group pft-histarchive removed: FAIL
+  still there: /var/lib/pft-exporter/textfile/pft_histarchive.prom
+check own textfile removed: FAIL
+check other add-on textfile kept: ok
+CASE H2-histarchive-purge FAIL (8 failed checks)
+GRADE H2-histarchive-purge                          FAIL (expected FAIL)
+== H3-histarchive-purge-alone-rejected
+  stderr: unknown argument: --purge
+check exit 3 (rc 3): ok
+check says it needs --uninstall: FAIL
+check no systemctl call: ok
+check file tree unchanged (snapshot 3b391a37286e86b7): ok
+check user pft-histarchive kept: ok
+CASE H3-histarchive-purge-alone-rejected FAIL (1 failed checks)
+GRADE H3-histarchive-purge-alone-rejected           FAIL (expected FAIL)
+== H4-histarchive-purge-twice
+  stderr: unknown argument: --purge
+  stderr: unknown argument: --purge
+check first purge exit 0 (rc 3): FAIL
+check second purge exit 0 (rc 3): FAIL
+check second purge: no userdel error: ok
+  still there: /etc/systemd/system/pft-histarchive.service
+check still all gone: FAIL
+check user + group still gone: FAIL
+CASE H4-histarchive-purge-twice FAIL (4 failed checks)
+GRADE H4-histarchive-purge-twice                    FAIL (expected FAIL)
+SUMMARY mode=red cases=9 pass=2 fail=7 unexpected=0
+RESULT PASS (red as expected)
+(exit 0)

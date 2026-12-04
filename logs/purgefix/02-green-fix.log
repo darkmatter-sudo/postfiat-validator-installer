@@ -1,0 +1,128 @@
+purgefix 02-green-fix - 2026-12-04T09:13:37Z - checkout HEAD 8bf630041d3ffc38fa99499d0d6acc2e263d3d7e (working tree: 0 changed path(s))
+
+$ bash purgefix/run-harness.sh . green
+# purgefix harness mode=green tree=8bf630041d3ffc38fa99499d0d6acc2e263d3d7e harness=8bf630041d3ffc38fa99499d0d6acc2e263d3d7e at 2026-12-04T09:13:38Z
+# image: ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+== B1-control-budget-plain-uninstall
+2026-12-04T09:13:38Z disabled pft-budget-sampler.service and pft-budget-collect.timer, removed the textfile (kept /var/lib/pft-budget)
+  sc: disable --now pft-budget-collect.timer pft-budget-sampler.service
+check exit 0 (rc 0): ok
+check only call: disable --now collect.timer + sampler: ok
+check no daemon-reload: ok
+check units, code, conf, data kept: ok
+check kept files byte-identical (32e3173397d12531): ok
+check user pft-budget kept: ok
+check own textfile removed: ok
+check rulecheck require line removed: ok
+CASE B1-control-budget-plain-uninstall PASS
+GRADE B1-control-budget-plain-uninstall             PASS (expected PASS)
+== B2-budget-purge
+2026-12-04T09:13:39Z disabled pft-budget-sampler.service and pft-budget-collect.timer, removed the textfile; purging
+2026-12-04T09:13:39Z removed system user pft-budget
+2026-12-04T09:13:39Z purged: units, /usr/local/bin/pft-budget, /usr/local/lib/pft-budget, /etc/pft-budget.env, /var/lib/pft-budget
+  sc: disable --now pft-budget-collect.timer pft-budget-sampler.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check disable --now collect.timer + sampler: ok
+check daemon-reload after the disable: ok
+check 5 unit files removed: ok
+check code removed: ok
+check conf removed: ok
+check data dir removed: ok
+check user + group pft-budget removed: ok
+check own textfile removed: ok
+check other add-on textfile kept: ok
+check rulecheck require line removed: ok
+CASE B2-budget-purge PASS
+GRADE B2-budget-purge                               PASS (expected PASS)
+== B3-budget-purge-alone-rejected
+  stderr: --purge needs --uninstall (it deletes code, units, conf and data)
+check --purge alone: exit 3 (rc 3): ok
+check --purge alone: says it needs --uninstall: ok
+  stderr: --purge is for the host uninstall only, not with --pull
+check --pull --uninstall --purge: exit 3 (rc 3): ok
+check --pull --uninstall --purge: says host uninstall only: ok
+check no systemctl call: ok
+check file tree unchanged (snapshot 20307ea98d498d0d): ok
+check user pft-budget kept: ok
+CASE B3-budget-purge-alone-rejected PASS
+GRADE B3-budget-purge-alone-rejected                PASS (expected PASS)
+== B4-budget-purge-twice
+2026-12-04T09:13:41Z disabled pft-budget-sampler.service and pft-budget-collect.timer, removed the textfile; purging
+2026-12-04T09:13:41Z removed system user pft-budget
+2026-12-04T09:13:41Z purged: units, /usr/local/bin/pft-budget, /usr/local/lib/pft-budget, /etc/pft-budget.env, /var/lib/pft-budget
+2026-12-04T09:13:41Z disabled pft-budget-sampler.service and pft-budget-collect.timer, removed the textfile; purging
+2026-12-04T09:13:41Z purged: units, /usr/local/bin/pft-budget, /usr/local/lib/pft-budget, /etc/pft-budget.env, /var/lib/pft-budget
+  sc: disable --now pft-budget-collect.timer pft-budget-sampler.service
+  sc: daemon-reload
+check first purge exit 0 (rc 0): ok
+check second purge exit 0 (rc 0): ok
+check second purge: no userdel error: ok
+check still all gone: ok
+check user + group still gone: ok
+CASE B4-budget-purge-twice PASS
+GRADE B4-budget-purge-twice                         PASS (expected PASS)
+== B5-budget-purge-refused-with-pull-timer
+  stderr: pull timer still enabled: pft-budget-pull@sentry.timer; run --pull NAME --uninstall first (nothing changed)
+check exit 3 (rc 3): ok
+check names the enabled pull timer: ok
+check no systemctl call: ok
+check file tree unchanged (snapshot fddea675b0b5570d): ok
+CASE B5-budget-purge-refused-with-pull-timer PASS
+GRADE B5-budget-purge-refused-with-pull-timer       PASS (expected PASS)
+== H1-control-histarchive-plain-uninstall
+2026-12-04T09:13:42Z stopped the follower and the timer, removed the textfiles (kept /var/lib/pft-histarchive, /etc/pft-histarchive.env, the script and the units)
+  sc: disable --now pft-histarchive-periodic.timer pft-histarchive.service
+check exit 0 (rc 0): ok
+check only call: disable --now periodic.timer + follower: ok
+check no daemon-reload: ok
+check units, code, conf, archive, age.key kept: ok
+check kept files byte-identical (df0443ef40713948): ok
+check user pft-histarchive kept: ok
+check own textfile removed: ok
+CASE H1-control-histarchive-plain-uninstall PASS
+GRADE H1-control-histarchive-plain-uninstall        PASS (expected PASS)
+== H2-histarchive-purge
+2026-12-04T09:13:43Z stopped the follower and the timer, removed the textfiles; purging
+2026-12-04T09:13:43Z removed system user pft-histarchive
+2026-12-04T09:13:43Z purged: units, /usr/local/bin/pft-histarchive, /usr/local/lib/pft-histarchive, /etc/pft-histarchive.env, /var/lib/pft-histarchive (incl. age.key)
+  sc: disable --now pft-histarchive-periodic.timer pft-histarchive.service
+  sc: daemon-reload
+check exit 0 (rc 0): ok
+check daemon-reload after the disable: ok
+check 3 unit files removed: ok
+check code removed: ok
+check conf removed: ok
+check archive, outbox, replica, age.key removed: ok
+check user + group pft-histarchive removed: ok
+check own textfile removed: ok
+check other add-on textfile kept: ok
+CASE H2-histarchive-purge PASS
+GRADE H2-histarchive-purge                          PASS (expected PASS)
+== H3-histarchive-purge-alone-rejected
+  stderr: --purge needs --uninstall (it deletes code, units, conf, archive and age key)
+check exit 3 (rc 3): ok
+check says it needs --uninstall: ok
+check no systemctl call: ok
+check file tree unchanged (snapshot b084e2aced00d2bf): ok
+check user pft-histarchive kept: ok
+CASE H3-histarchive-purge-alone-rejected PASS
+GRADE H3-histarchive-purge-alone-rejected           PASS (expected PASS)
+== H4-histarchive-purge-twice
+2026-12-04T09:13:45Z stopped the follower and the timer, removed the textfiles; purging
+2026-12-04T09:13:45Z removed system user pft-histarchive
+2026-12-04T09:13:45Z purged: units, /usr/local/bin/pft-histarchive, /usr/local/lib/pft-histarchive, /etc/pft-histarchive.env, /var/lib/pft-histarchive (incl. age.key)
+2026-12-04T09:13:45Z stopped the follower and the timer, removed the textfiles; purging
+2026-12-04T09:13:45Z purged: units, /usr/local/bin/pft-histarchive, /usr/local/lib/pft-histarchive, /etc/pft-histarchive.env, /var/lib/pft-histarchive (incl. age.key)
+  sc: disable --now pft-histarchive-periodic.timer pft-histarchive.service
+  sc: daemon-reload
+check first purge exit 0 (rc 0): ok
+check second purge exit 0 (rc 0): ok
+check second purge: no userdel error: ok
+check still all gone: ok
+check user + group still gone: ok
+CASE H4-histarchive-purge-twice PASS
+GRADE H4-histarchive-purge-twice                    PASS (expected PASS)
+SUMMARY mode=green cases=9 pass=9 fail=0 unexpected=0
+RESULT PASS (green as expected)
+(exit 0)
