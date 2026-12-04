@@ -13,6 +13,10 @@
 #       this starts the follower, waits for its first ledger, runs one periodic through the sandboxed unit
 #       (verify + replicate must PASS), then enables the timer.
 #   sudo ./install.sh --uninstall   stop the follower and the timer, remove the textfiles (keeps data, conf, units)
+#   sudo ./install.sh --uninstall --purge   the above, then DELETES the units, the script + lib, the conf and all of
+#       /var/lib/pft-histarchive (archive, outbox, replica AND the age identity age.key: replicas encrypted to it can
+#       no longer be decrypted), runs daemon-reload and removes the system user pft-histarchive if present.
+#       --purge without --uninstall exits 3 without changes.
 # Alert rules: ../alerts/histarchive.rules.yml (listed in ../alerts/prometheus.yml with the install commit).
 # Afterwards: sudo pft-integrity accept --reason "<why>"; sudo pft-schedaudit accept + collect; sudo pft-jobwatch
 # inventory (new timer); pft-fleet manifest lines are in ../fleet/manifest.tsv.
@@ -24,7 +28,7 @@ LIBDIR=/usr/local/lib/pft-histarchive
 CONF=/etc/pft-histarchive.env
 KE=/etc/pft-keyescrow.env
 USER_NAME=pft-histarchive
-host=""; role=""; adopt=""; uninstall=false
+host=""; role=""; adopt=""; uninstall=false; purge=false
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 3; }
 while [ $# -gt 0 ]; do
@@ -33,15 +37,30 @@ while [ $# -gt 0 ]; do
     --role) role="${2:?}"; shift ;;
     --adopt) adopt="${2:?}"; shift ;;
     --uninstall) uninstall=true ;;
+    --purge) purge=true ;;
     *) echo "unknown argument: $1" >&2; exit 3 ;;
   esac
   shift
 done
+if $purge && ! $uninstall; then echo "--purge needs --uninstall (it deletes code, units, conf, archive and age key)" >&2; exit 3; fi
 
 if $uninstall; then
   systemctl disable --now pft-histarchive-periodic.timer pft-histarchive.service 2>/dev/null || true
   rm -f "$TEXTDIR"/pft_histarchive*.prom
-  log "stopped the follower and the timer, removed the textfiles (kept $STATEDIR, $CONF, the script and the units)"
+  if ! $purge; then
+    log "stopped the follower and the timer, removed the textfiles (kept $STATEDIR, $CONF, the script and the units)"
+    exit 0
+  fi
+  log "stopped the follower and the timer, removed the textfiles; purging"
+  # --purge only. Each removal keeps its own "$purge &&" guard so the line-based ../uninstcheck reports it as
+  # purge-only, not as part of the plain uninstall above.
+  $purge && rm -f /etc/systemd/system/pft-histarchive{.service,-periodic.service,-periodic.timer}
+  $purge && systemctl daemon-reload
+  $purge && rm -f /usr/local/bin/pft-histarchive && rm -rf "$LIBDIR"
+  $purge && rm -f "$CONF"
+  $purge && rm -rf "$STATEDIR"  # archive, outbox, replica and the age identity age.key
+  if $purge && id -u "$USER_NAME" >/dev/null 2>&1; then userdel "$USER_NAME"; log "removed system user $USER_NAME"; fi
+  log "purged: units, /usr/local/bin/pft-histarchive, $LIBDIR, $CONF, $STATEDIR (incl. age.key)"
   exit 0
 fi
 case "$role" in
