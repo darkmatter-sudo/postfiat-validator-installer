@@ -1,0 +1,367 @@
+# task_755f PR #532 review run start 2026-12-05T12:11:20Z
+# recorder sha256 8d7ab44de88f4bfcfa7273100982492ff46f70ff555deb7075a18e963bd75608 review-run.sh
+# harness  sha256 e2d6dc3151212a70ca1463be3a1e74804433e5f82b509dc4ce71c88f8108f1d0 devnet_review.py
+# wrapper  sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-05T12:11:43Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-04T07:47:40Z
+RESULT: PASS - 316 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-05T12:12:10Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+== 1. anonymous upstream clone
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git l1v2
+# exit=0
+$ git fetch -q origin pull/532/head:pr532
+# exit=0
+# pr532 head=fc55b10be68ae313087f243c9e8b371faff82422 expected=fc55b10be68ae313087f243c9e8b371faff82422 match=yes
+# merge-base(main, pr532)=d7a1fac51cbf4c084b4fa3c09d1e4932c7b06cc5 expected base=d7a1fac51cbf4c084b4fa3c09d1e4932c7b06cc5 match=yes
+$ git log --format=%H\ parent=%P\ %s d7a1fac51cbf4c084b4fa3c09d1e4932c7b06cc5..fc55b10be68ae313087f243c9e8b371faff82422
+fc55b10be68ae313087f243c9e8b371faff82422 parent=d7a1fac51cbf4c084b4fa3c09d1e4932c7b06cc5 top: show peers, RSS and history retention as unknown instead of the wrong numbers (#524)
+# exit=0
+$ git diff --name-status d7a1fac51cbf4c084b4fa3c09d1e4932c7b06cc5 fc55b10be68ae313087f243c9e8b371faff82422
+M	crates/node/src/validator_top.rs
+# exit=0
+$ git diff --numstat d7a1fac51cbf4c084b4fa3c09d1e4932c7b06cc5 fc55b10be68ae313087f243c9e8b371faff82422
+18	23	crates/node/src/validator_top.rs
+# exit=0
+$ git worktree add -q --detach ~/.cache/pr532rec.NOZJ0r/base d7a1fac51cbf4c084b4fa3c09d1e4932c7b06cc5
+# exit=0
+$ git worktree add -q --detach ~/.cache/pr532rec.NOZJ0r/head fc55b10be68ae313087f243c9e8b371faff82422
+# exit=0
+== 2. base: build + validator_top tests (d7a1fac51cbf4c084b4fa3c09d1e4932c7b06cc5)
+# target cache pr532-rec-base seeded from a copy of an earlier main build (dependencies only matter; postfiat-node is rebuilt below)
+$ [container base, target pr532-rec-base] cargo --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+$ [container base, target pr532-rec-base] cargo build --locked -p postfiat-node --bin postfiat-node
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 5m 15s
+# exit=0
+$ install -m 755 ~/.cache/pr532-rec-base/debug/postfiat-node ~/.cache/pr532rec.NOZJ0r/bin/postfiat-node-base
+# exit=0
+$ sha256sum ~/.cache/pr532rec.NOZJ0r/bin/postfiat-node-base
+3bdc8f4a820f45af6049c725b3bfe575b901505c1f732db32f9337ad7e2ac5c2  ~/.cache/pr532rec.NOZJ0r/bin/postfiat-node-base
+# exit=0
+$ [container base, target pr532-rec-base] cargo test --locked -p postfiat-node --lib validator_top
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Finished `test` profile [unoptimized] target(s) in 4m 36s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_node-356cb9d00ea5eafc)
+
+running 9 tests
+test validator_top::tests::top_collects_snapshot_from_mock_rpc_and_fails_soft_on_missing_feed ... ok
+test validator_top::tests::top_different_short_revision_still_reports_rolling_upgrade ... ok
+test validator_top::tests::top_enforces_loopback_and_refresh_bounds ... ok
+test validator_top::tests::top_full_installed_revision_matches_manifest_revision ... ok
+test validator_top::tests::top_mismatched_revision_on_activation_release_keeps_imminent_warning ... ok
+test validator_top::tests::top_missing_or_too_short_revision_is_not_up_to_date ... ok
+test validator_top::tests::top_short_installed_revision_matches_full_manifest_revision ... ok
+test validator_top::tests::top_short_revision_on_activation_release_is_up_to_date_without_imminent_warning ... ok
+test validator_top::tests::eligibility_panel_reads_only_a_feed_that_passed_every_check ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1038 filtered out; finished in 0.69s
+
+# exit=0
+== 2. head: build + validator_top tests (fc55b10be68ae313087f243c9e8b371faff82422)
+# target cache pr532-rec-head seeded from a copy of an earlier main build (dependencies only matter; postfiat-node is rebuilt below)
+$ [container head, target pr532-rec-head] cargo --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+$ [container head, target pr532-rec-head] cargo build --locked -p postfiat-node --bin postfiat-node
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 5m 18s
+# exit=0
+$ install -m 755 ~/.cache/pr532-rec-head/debug/postfiat-node ~/.cache/pr532rec.NOZJ0r/bin/postfiat-node-head
+# exit=0
+$ sha256sum ~/.cache/pr532rec.NOZJ0r/bin/postfiat-node-head
+7f0ab47533d2285a37ef446eb10ba3744b78d56dc61f37fffb5a6f6c02f6da07  ~/.cache/pr532rec.NOZJ0r/bin/postfiat-node-head
+# exit=0
+$ [container head, target pr532-rec-head] cargo test --locked -p postfiat-node --lib validator_top
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Finished `test` profile [unoptimized] target(s) in 4m 55s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_node-356cb9d00ea5eafc)
+
+running 9 tests
+test validator_top::tests::top_collects_snapshot_from_mock_rpc_and_fails_soft_on_missing_feed ... ok
+test validator_top::tests::top_different_short_revision_still_reports_rolling_upgrade ... ok
+test validator_top::tests::top_enforces_loopback_and_refresh_bounds ... ok
+test validator_top::tests::top_full_installed_revision_matches_manifest_revision ... ok
+test validator_top::tests::top_mismatched_revision_on_activation_release_keeps_imminent_warning ... ok
+test validator_top::tests::top_missing_or_too_short_revision_is_not_up_to_date ... ok
+test validator_top::tests::top_short_installed_revision_matches_full_manifest_revision ... ok
+test validator_top::tests::top_short_revision_on_activation_release_is_up_to_date_without_imminent_warning ... ok
+test validator_top::tests::eligibility_panel_reads_only_a_feed_that_passed_every_check ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1038 filtered out; finished in 0.91s
+
+# exit=0
+== 3. throwaway devnet review (container pr532-devnet, --network none)
+$ docker run --rm --name pr532-devnet --network none --memory 1g --cpus 1 --tmpfs /tmp:mode=1777 --user 1001:1001 -e HOME=/w/cwd -w /w/cwd -v ~/.cache/pr532rec.NOZJ0r/bin:/bin2:ro -v ~/work/postfiat-validator-installer/logs/l1v2-pr532-review:/tools:ro -v ~/.cache/pr532rec.NOZJ0r/head/docs/specs:/spec:ro -v ~/.cache/pr532rec.NOZJ0r/devnet:/w rust:1.95.0-bookworm python3 -u /tools/devnet_review.py /bin2/postfiat-node-base /bin2/postfiat-node-head /spec/validator-rpc-profiles-v1.md /w
+# spec /spec/validator-rpc-profiles-v1.md: top-level ['schema', 'captured_at_unix', 'rpc_endpoint', 'warnings']
+# spec node: ['node_id', 'role', 'chain_id', 'git_revision', 'status', 'upgrade_alert', 'latest_release_id', 'activation_height', 'blocks_until_activation']
+# spec height: ['finalized_height', 'view', 'block_tip_prefix', 'state_root_prefix', 'committee_epoch', 'height_lag']
+# spec peers_votes: ['configured_peers', 'connected_peers', 'quorum_size', 'latest_day_bps', 'mean_daily_participation_bps', 'last_voted_height']
+# spec signer: ['signer_mode', 'signer_reachable', 'signer_double_sign_protection', 'signer_key_matches_registry', 'separate_uid_enforced', 'custody_reasons']
+# spec disk_latency: ['data_dir_bytes', 'fs_free_bytes', 'upgrade_headroom_ok', 'rpc_read_p95_ms', 'last_status_ms', 'rss_mib', 'history_retention_mode', 'mempool_pending']
+# spec reward_eligibility: ['access_state', 'access_state_reason', 'observer_quorum', 'feed_age_seconds', 'observed_days', 'mean_daily_participation_bps', 'grace_remaining_seconds', 'recovery_streak_days', 'finance_hub_access', 'reward_eligible']
+CHECK ok   spec table parsed (6 panel objects) -- node,height,peers_votes,signer,disk_latency,reward_eligibility
+
+== 1. throwaway single-validator devnet (test keys only)
+$ /bin2/postfiat-node-head init --data-dir /w/node0 --chain-id postfiat-local --node-id validator-0 --faucet-key-output /w/private/faucet.json
+# exit=0
+# validators in genesis: 1
+CHECK ok   devnet produced certified block 1 -- steps=[('mempool-submit-transfer', 0), ('mempool-batch', 0), ('certify-batch', 0), ('apply-batch', 0)]
+# ground truth: storage backend = 'filesystem'; validator peers = 0 (single validator, --network none)
+
+== 2. top --once per revision, 0 and 3 idle RPC clients
+$ /bin2/postfiat-node-base rpc-serve --unsafe-devnet-json-storage --data-dir /w/node0 --port 27650 --bind-host 127.0.0.1 --ready-file /w/ready-base --max-requests 100000 &
+# rpc-serve pid=13 ready=yes
+# warm-up base private_readiness try=0 5.01s TimeoutError
+# warm-up base private_readiness try=1 5.00s TimeoutError
+# warm-up base private_readiness try=2 2.55s bytes=5102
+# warm-up base private_readiness try=3 0.02s bytes=5102
+$ /bin2/postfiat-node-base top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=25.8 stdout_bytes=2004 stderr_bytes=0
+$ /bin2/postfiat-node-base top --once --data-dir /w/node0 --rpc-port 27650 --no-color
+# exit=0 top_vmrss_peak_mib=24.0 stdout_bytes=726 stderr_bytes=0
+ROW {"client_sockets_before_top": 0, "clients": 0, "configured_peers": 1, "connected_peers": 1, "history_retention_mode": "filesystem", "json_exit": 0, "rev": "base", "rpc_serve_vmrss_after_mib": 64.1, "rpc_serve_vmrss_mib": 63.0, "rss_mib": 22.5, "storage_backend": "filesystem", "text_exit": 0, "text_peers": "1/1", "text_rss": "24.0MiB", "top_json_vmrss_peak_mib": 25.8, "top_text_vmrss_peak_mib": 24.0}
+SNAP base clients=0 {"captured_at_unix": 1796474181, "disk_latency": {"data_dir_bytes": 55485, "fs_free_bytes": 23072919552, "history_retention_mode": "filesystem", "last_status_ms": 41.18, "mempool_pending": 0, "rpc_read_p95_ms": 41.18, "rss_mib": 22.5, "upgrade_headroom_ok": true}, "height": {"block_tip_prefix": "c258c67cd2db", "committee_epoch": 0, "finalized_height": 1, "height_lag": null, "state_root_prefix": "968d434663b1", "view": null}, "node": {"activation_height": null, "blocks_until_activation": null, "chain_id": "postfiat-local", "git_revision": "unknown", "latest_release_id": null, "node_id": "validator-0", "role": "validator", "status": "initialized", "upgrade_alert": "UNCHECKED"}, "peers_votes": {"configured_peers": 1, "connected_peers": 1, "last_voted_height": null, "latest_day_bps": null, "mean_daily_participation_bps": null, "quorum_size": 1}, "reward_eligibility": {"access_state": "not_configured", "access_state_reason": null, "feed_age_seconds": null, "finance_hub_access": null, "grace_remaining_seconds": null, "mean_daily_participation_bps": null, "observed_days": null, "observer_quorum": "none", "recovery_streak_days": null, "reward_eligible": null}, "rpc_endpoint": "127.0.0.1:27650", "schema": "postfiat-node-top-snapshot-v1", "signer": {"custody_reasons": ["store_not_transactional", "validator_signer_none", "shielded_atomic_batch_activation_absent", "asset_orchard_pricing_enforcement_activation_absent", "orchard_ingress_binding_v1_activation_absent", "asset_orchard_sound_circuits_activation_absent", "a666_pfusdc_route_absent"], "separate_uid_enforced": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "signer_mode": "none", "signer_reachable": null}, "warnings": []}
+TEXT[3] [3] Peers & Votes : peers=1/1 quorum=1 day_bps=- mean30d_bps=- last_vote_h=-
+TEXT[5] [5] Disk & RPC    : data=55485B free=21.49GiB upgrade_2x_ok=yes rpc_p95=8.40ms rss=24.0MiB mempool=0
+CHECK ok   base clients=0 JSON matches postfiat-node-top-snapshot-v1 table
+$ /bin2/postfiat-node-base top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=23.9 stdout_bytes=2004 stderr_bytes=0
+$ /bin2/postfiat-node-base top --once --data-dir /w/node0 --rpc-port 27650 --no-color
+# exit=0 top_vmrss_peak_mib=23.9 stdout_bytes=727 stderr_bytes=0
+ROW {"client_sockets_before_top": 3, "clients": 3, "configured_peers": 1, "connected_peers": 4, "history_retention_mode": "filesystem", "json_exit": 0, "rev": "base", "rpc_serve_vmrss_after_mib": 64.2, "rpc_serve_vmrss_mib": 64.1, "rss_mib": 23.9, "storage_backend": "filesystem", "text_exit": 0, "text_peers": "4/1", "text_rss": "23.9MiB", "top_json_vmrss_peak_mib": 23.9, "top_text_vmrss_peak_mib": 23.9}
+SNAP base clients=3 {"captured_at_unix": 1796474182, "disk_latency": {"data_dir_bytes": 55485, "fs_free_bytes": 23072907264, "history_retention_mode": "filesystem", "last_status_ms": 11.89, "mempool_pending": 0, "rpc_read_p95_ms": 14.28, "rss_mib": 23.9, "upgrade_headroom_ok": true}, "height": {"block_tip_prefix": "c258c67cd2db", "committee_epoch": 0, "finalized_height": 1, "height_lag": null, "state_root_prefix": "968d434663b1", "view": null}, "node": {"activation_height": null, "blocks_until_activation": null, "chain_id": "postfiat-local", "git_revision": "unknown", "latest_release_id": null, "node_id": "validator-0", "role": "validator", "status": "initialized", "upgrade_alert": "UNCHECKED"}, "peers_votes": {"configured_peers": 1, "connected_peers": 4, "last_voted_height": null, "latest_day_bps": null, "mean_daily_participation_bps": null, "quorum_size": 1}, "reward_eligibility": {"access_state": "not_configured", "access_state_reason": null, "feed_age_seconds": null, "finance_hub_access": null, "grace_remaining_seconds": null, "mean_daily_participation_bps": null, "observed_days": null, "observer_quorum": "none", "recovery_streak_days": null, "reward_eligible": null}, "rpc_endpoint": "127.0.0.1:27650", "schema": "postfiat-node-top-snapshot-v1", "signer": {"custody_reasons": ["store_not_transactional", "validator_signer_none", "shielded_atomic_batch_activation_absent", "asset_orchard_pricing_enforcement_activation_absent", "orchard_ingress_binding_v1_activation_absent", "asset_orchard_sound_circuits_activation_absent", "a666_pfusdc_route_absent"], "separate_uid_enforced": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "signer_mode": "none", "signer_reachable": null}, "warnings": []}
+TEXT[3] [3] Peers & Votes : peers=4/1 quorum=1 day_bps=- mean30d_bps=- last_vote_h=-
+TEXT[5] [5] Disk & RPC    : data=55485B free=21.49GiB upgrade_2x_ok=yes rpc_p95=25.27ms rss=23.9MiB mempool=0
+CHECK ok   base clients=3 JSON matches postfiat-node-top-snapshot-v1 table
+# rpc-serve pid=13 stopped rc=-15
+$ /bin2/postfiat-node-head rpc-serve --unsafe-devnet-json-storage --data-dir /w/node0 --port 27650 --bind-host 127.0.0.1 --ready-file /w/ready-head --max-requests 100000 &
+# rpc-serve pid=73 ready=yes
+# warm-up head private_readiness try=0 5.00s TimeoutError
+# warm-up head private_readiness try=1 5.01s TimeoutError
+# warm-up head private_readiness try=2 1.75s bytes=5102
+# captured replies for the replay server: status=2038B, server_info=2954B, metrics=2264B, private_readiness=5102B, validators=4549B, fastpay_recovery_committee=329B
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=23.4 stdout_bytes=1999 stderr_bytes=0
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --no-color
+# exit=0 top_vmrss_peak_mib=24.1 stdout_bytes=723 stderr_bytes=0
+ROW {"client_sockets_before_top": 0, "clients": 0, "configured_peers": 1, "connected_peers": null, "history_retention_mode": null, "json_exit": 0, "rev": "head", "rpc_serve_vmrss_after_mib": 64.6, "rpc_serve_vmrss_mib": 64.6, "rss_mib": null, "storage_backend": "filesystem", "text_exit": 0, "text_peers": "-/1", "text_rss": "-MiB", "top_json_vmrss_peak_mib": 23.4, "top_text_vmrss_peak_mib": 24.1}
+SNAP head clients=0 {"captured_at_unix": 1796474196, "disk_latency": {"data_dir_bytes": 55485, "fs_free_bytes": 23072587776, "history_retention_mode": null, "last_status_ms": 11.01, "mempool_pending": 0, "rpc_read_p95_ms": 11.53, "rss_mib": null, "upgrade_headroom_ok": true}, "height": {"block_tip_prefix": "c258c67cd2db", "committee_epoch": 0, "finalized_height": 1, "height_lag": null, "state_root_prefix": "968d434663b1", "view": null}, "node": {"activation_height": null, "blocks_until_activation": null, "chain_id": "postfiat-local", "git_revision": "unknown", "latest_release_id": null, "node_id": "validator-0", "role": "validator", "status": "initialized", "upgrade_alert": "UNCHECKED"}, "peers_votes": {"configured_peers": 1, "connected_peers": null, "last_voted_height": null, "latest_day_bps": null, "mean_daily_participation_bps": null, "quorum_size": 1}, "reward_eligibility": {"access_state": "not_configured", "access_state_reason": null, "feed_age_seconds": null, "finance_hub_access": null, "grace_remaining_seconds": null, "mean_daily_participation_bps": null, "observed_days": null, "observer_quorum": "none", "recovery_streak_days": null, "reward_eligible": null}, "rpc_endpoint": "127.0.0.1:27650", "schema": "postfiat-node-top-snapshot-v1", "signer": {"custody_reasons": ["store_not_transactional", "validator_signer_none", "shielded_atomic_batch_activation_absent", "asset_orchard_pricing_enforcement_activation_absent", "orchard_ingress_binding_v1_activation_absent", "asset_orchard_sound_circuits_activation_absent", "a666_pfusdc_route_absent"], "separate_uid_enforced": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "signer_mode": "none", "signer_reachable": null}, "warnings": []}
+TEXT[3] [3] Peers & Votes : peers=-/1 quorum=1 day_bps=- mean30d_bps=- last_vote_h=-
+TEXT[5] [5] Disk & RPC    : data=55485B free=21.49GiB upgrade_2x_ok=yes rpc_p95=9.68ms rss=-MiB mempool=0
+CHECK ok   head clients=0 JSON matches postfiat-node-top-snapshot-v1 table
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=24.0 stdout_bytes=1999 stderr_bytes=0
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --no-color
+# exit=0 top_vmrss_peak_mib=24.0 stdout_bytes=724 stderr_bytes=0
+ROW {"client_sockets_before_top": 3, "clients": 3, "configured_peers": 1, "connected_peers": null, "history_retention_mode": null, "json_exit": 0, "rev": "head", "rpc_serve_vmrss_after_mib": 64.7, "rpc_serve_vmrss_mib": 64.6, "rss_mib": null, "storage_backend": "filesystem", "text_exit": 0, "text_peers": "-/1", "text_rss": "-MiB", "top_json_vmrss_peak_mib": 24.0, "top_text_vmrss_peak_mib": 24.0}
+SNAP head clients=3 {"captured_at_unix": 1796474197, "disk_latency": {"data_dir_bytes": 55485, "fs_free_bytes": 23072567296, "history_retention_mode": null, "last_status_ms": 23.55, "mempool_pending": 0, "rpc_read_p95_ms": 23.55, "rss_mib": null, "upgrade_headroom_ok": true}, "height": {"block_tip_prefix": "c258c67cd2db", "committee_epoch": 0, "finalized_height": 1, "height_lag": null, "state_root_prefix": "968d434663b1", "view": null}, "node": {"activation_height": null, "blocks_until_activation": null, "chain_id": "postfiat-local", "git_revision": "unknown", "latest_release_id": null, "node_id": "validator-0", "role": "validator", "status": "initialized", "upgrade_alert": "UNCHECKED"}, "peers_votes": {"configured_peers": 1, "connected_peers": null, "last_voted_height": null, "latest_day_bps": null, "mean_daily_participation_bps": null, "quorum_size": 1}, "reward_eligibility": {"access_state": "not_configured", "access_state_reason": null, "feed_age_seconds": null, "finance_hub_access": null, "grace_remaining_seconds": null, "mean_daily_participation_bps": null, "observed_days": null, "observer_quorum": "none", "recovery_streak_days": null, "reward_eligible": null}, "rpc_endpoint": "127.0.0.1:27650", "schema": "postfiat-node-top-snapshot-v1", "signer": {"custody_reasons": ["store_not_transactional", "validator_signer_none", "shielded_atomic_batch_activation_absent", "asset_orchard_pricing_enforcement_activation_absent", "orchard_ingress_binding_v1_activation_absent", "asset_orchard_sound_circuits_activation_absent", "a666_pfusdc_route_absent"], "separate_uid_enforced": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "signer_mode": "none", "signer_reachable": null}, "warnings": []}
+TEXT[3] [3] Peers & Votes : peers=-/1 quorum=1 day_bps=- mean30d_bps=- last_vote_h=-
+TEXT[5] [5] Disk & RPC    : data=55485B free=21.49GiB upgrade_2x_ok=yes rpc_p95=10.35ms rss=-MiB mempool=0
+CHECK ok   head clients=3 JSON matches postfiat-node-top-snapshot-v1 table
+# rpc-serve pid=73 stopped rc=-15
+
+== 2b. expected results
+CHECK ok   base clients=0: base reports RPC clients as peers (connected_peers >= clients+1) -- connected_peers=1 real validator peers=0
+CHECK ok   base clients=0: base rss_mib is top's own RSS, not rpc-serve's -- rss_mib=22.5 top_peak=25.8 rpc_serve=63.0
+CHECK ok   base clients=0: base history_retention_mode is the storage backend -- 'filesystem' vs backend 'filesystem'
+CHECK ok   base clients=3: base reports RPC clients as peers (connected_peers >= clients+1) -- connected_peers=4 real validator peers=0
+CHECK ok   base clients=3: base rss_mib is top's own RSS, not rpc-serve's -- rss_mib=23.9 top_peak=23.9 rpc_serve=64.1
+CHECK ok   base clients=3: base history_retention_mode is the storage backend -- 'filesystem' vs backend 'filesystem'
+CHECK ok   head clients=0: head connected_peers null, rss_mib null, history_retention_mode null -- None/None/None
+CHECK ok   head clients=0: head text peers=-/N and rss=-MiB -- peers=-/1 rss=-MiB
+CHECK ok   head clients=3: head connected_peers null, rss_mib null, history_retention_mode null -- None/None/None
+CHECK ok   head clients=3: head text peers=-/N and rss=-MiB -- peers=-/1 rss=-MiB
+CHECK ok   all top runs exited 0
+
+== 3. base vs head snapshot diff (same devnet, clients=0; volatile keys excluded)
+# clients=0: excluded ['captured_at_unix', 'disk_latency.fs_free_bytes', 'disk_latency.last_status_ms', 'disk_latency.rpc_read_p95_ms', 'rpc_endpoint']
+DIFF clients=0 disk_latency.history_retention_mode: base='filesystem' head=None
+DIFF clients=0 disk_latency.rss_mib: base=22.5 head=None
+DIFF clients=0 peers_votes.connected_peers: base=1 head=None
+CHECK ok   clients=0: only the three PR fields differ -- diffs=['disk_latency.history_retention_mode', 'disk_latency.rss_mib', 'peers_votes.connected_peers']
+# clients=3: excluded ['captured_at_unix', 'disk_latency.fs_free_bytes', 'disk_latency.last_status_ms', 'disk_latency.rpc_read_p95_ms', 'rpc_endpoint']
+DIFF clients=3 disk_latency.history_retention_mode: base='filesystem' head=None
+DIFF clients=3 disk_latency.rss_mib: base=23.9 head=None
+DIFF clients=3 peers_votes.connected_peers: base=4 head=None
+CHECK ok   clients=3: only the three PR fields differ -- diffs=['disk_latency.history_retention_mode', 'disk_latency.rss_mib', 'peers_votes.connected_peers']
+
+== 4a. RPC endpoint unreachable (nothing listens on 127.0.0.1:27651), head then base
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27651 --json
+# exit=1 top_vmrss_peak_mib=17.4 stdout_bytes=0 stderr_bytes=66877
+# head json: stdout_bytes=0 stderr_lines=405 stderr_first='error: connect `127.0.0.1:27651` failed: Connection refused (os error 111)' stderr_line2='usage:'
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27651 --no-color
+# exit=1 top_vmrss_peak_mib=14.2 stdout_bytes=0 stderr_bytes=66877
+# head text: stdout_bytes=0 stderr_lines=405 stderr_first='error: connect `127.0.0.1:27651` failed: Connection refused (os error 111)' stderr_line2='usage:'
+$ /bin2/postfiat-node-base top --once --data-dir /w/node0 --rpc-port 27651 --json
+# exit=1 top_vmrss_peak_mib=17.5 stdout_bytes=0 stderr_bytes=66877
+# base json: stdout_bytes=0 stderr_lines=405 stderr_first='error: connect `127.0.0.1:27651` failed: Connection refused (os error 111)' stderr_line2='usage:'
+$ /bin2/postfiat-node-base top --once --data-dir /w/node0 --rpc-port 27651 --no-color
+# exit=1 top_vmrss_peak_mib=17.3 stdout_bytes=0 stderr_bytes=66877
+# base text: stdout_bytes=0 stderr_lines=405 stderr_first='error: connect `127.0.0.1:27651` failed: Connection refused (os error 111)' stderr_line2='usage:'
+CHECK ok   unreachable head json: fails closed (exit != 0, nothing on stdout, connect error on stderr) -- rc=1
+CHECK ok   unreachable json: head and base behave the same (exit code and stderr)
+CHECK ok   unreachable head text: fails closed (exit != 0, nothing on stdout, connect error on stderr) -- rc=1
+CHECK ok   unreachable text: head and base behave the same (exit code and stderr)
+
+== 4b. head: snapshots while blocks are produced (heights 2..6)
+$ /bin2/postfiat-node-head rpc-serve --unsafe-devnet-json-storage --data-dir /w/node0 --port 27650 --bind-host 127.0.0.1 --ready-file /w/ready-head-blocks --max-requests 100000 &
+# rpc-serve pid=148 ready=yes
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=24.2 stdout_bytes=1676 stderr_bytes=0
+SHOT rc=0 finalized_height=1 overlapped_steps=['mempool-submit-transfer@2', 'mempool-batch@2', 'certify-batch@2', 'apply-batch@2', 'mempool-submit-transfer@3'] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=21.3 stdout_bytes=1677 stderr_bytes=0
+SHOT rc=0 finalized_height=2 overlapped_steps=['certify-batch@3', 'apply-batch@3', 'mempool-submit-transfer@4', 'mempool-batch@4'] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=24.4 stdout_bytes=1678 stderr_bytes=0
+SHOT rc=0 finalized_height=3 overlapped_steps=['certify-batch@4', 'apply-batch@4'] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=24.3 stdout_bytes=1678 stderr_bytes=0
+SHOT rc=0 finalized_height=4 overlapped_steps=[] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=24.0 stdout_bytes=2000 stderr_bytes=0
+SHOT rc=0 finalized_height=4 overlapped_steps=['certify-batch@5', 'apply-batch@5'] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=24.1 stdout_bytes=2000 stderr_bytes=0
+SHOT rc=0 finalized_height=5 overlapped_steps=[] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=24.0 stdout_bytes=2000 stderr_bytes=0
+SHOT rc=0 finalized_height=5 overlapped_steps=[] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=23.9 stdout_bytes=2000 stderr_bytes=0
+SHOT rc=0 finalized_height=5 overlapped_steps=[] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=23.9 stdout_bytes=2002 stderr_bytes=0
+SHOT rc=0 finalized_height=5 overlapped_steps=[] schema_ok=True three_null=True
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27650 --json
+# exit=0 top_vmrss_peak_mib=24.1 stdout_bytes=2002 stderr_bytes=0
+SHOT rc=0 finalized_height=6 overlapped_steps=['apply-batch@6'] schema_ok=True three_null=True
+# rpc-serve pid=148 stopped rc=-15
+# producer steps: mempool-submit-transfer@2 rc=0 0.40s, mempool-batch@2 rc=0 0.35s, certify-batch@2 rc=0 3.32s, apply-batch@2 rc=0 0.78s, mempool-submit-transfer@3 rc=0 0.59s, mempool-batch@3 rc=0 0.29s, certify-batch@3 rc=0 4.30s, apply-batch@3 rc=0 1.05s, mempool-submit-transfer@4 rc=0 0.66s, mempool-batch@4 rc=0 0.30s, certify-batch@4 rc=0 5.78s, apply-batch@4 rc=0 0.76s, mempool-submit-transfer@5 rc=0 0.49s, mempool-batch@5 rc=0 0.20s, certify-batch@5 rc=0 8.36s, apply-batch@5 rc=0 0.95s, mempool-submit-transfer@6 rc=0 0.39s, mempool-batch@6 rc=0 0.12s, certify-batch@6 rc=0 4.90s, apply-batch@6 rc=0 0.45s
+CHECK ok   producer made blocks 2..6
+CHECK ok   every snapshot during production exited 0 and matches the schema table -- 10 snapshots
+CHECK ok   every snapshot during production keeps the three fields null
+CHECK ok   at least one snapshot overlapped a block step
+CHECK ok   finalized_height never decreases and advances -- [1, 2, 3, 4, 4, 5, 5, 5, 5, 6]
+
+== 4c. private_readiness unavailable (replay server on 127.0.0.1:27652; outside the PR's lines)
+$ /bin2/postfiat-node-base top --once --data-dir /w/node0 --rpc-port 27652 --json
+# exit=0 top_vmrss_peak_mib=23.8 stdout_bytes=2003 stderr_bytes=0
+SIGNER drop=[] base rc=0 signer={"custody_reasons": ["store_not_transactional", "validator_signer_none", "shielded_atomic_batch_activation_absent", "asset_orchard_pricing_enforcement_activation_absent", "orchard_ingress_binding_v1_activation_absent", "asset_orchard_sound_circuits_activation_absent", "a666_pfusdc_route_absent"], "separate_uid_enforced": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "signer_mode": "none", "signer_reachable": null} warnings=[]
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27652 --json
+# exit=0 top_vmrss_peak_mib=24.0 stdout_bytes=1998 stderr_bytes=0
+SIGNER drop=[] head rc=0 signer={"custody_reasons": ["store_not_transactional", "validator_signer_none", "shielded_atomic_batch_activation_absent", "asset_orchard_pricing_enforcement_activation_absent", "orchard_ingress_binding_v1_activation_absent", "asset_orchard_sound_circuits_activation_absent", "a666_pfusdc_route_absent"], "separate_uid_enforced": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "signer_mode": "none", "signer_reachable": null} warnings=[]
+# replay server saw methods: ['fastpay_recovery_committee', 'metrics', 'private_readiness', 'server_info', 'status', 'validators']
+$ /bin2/postfiat-node-base top --once --data-dir /w/node0 --rpc-port 27652 --json
+# exit=0 top_vmrss_peak_mib=21.3 stdout_bytes=1681 stderr_bytes=0
+SIGNER drop=['private_readiness'] base rc=0 signer={"custody_reasons": [], "separate_uid_enforced": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "signer_mode": "none", "signer_reachable": null} warnings=[]
+$ /bin2/postfiat-node-head top --once --data-dir /w/node0 --rpc-port 27652 --json
+# exit=0 top_vmrss_peak_mib=21.3 stdout_bytes=1676 stderr_bytes=0
+SIGNER drop=['private_readiness'] head rc=0 signer={"custody_reasons": [], "separate_uid_enforced": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "signer_mode": "none", "signer_reachable": null} warnings=[]
+# replay server saw methods: ['fastpay_recovery_committee', 'metrics', 'private_readiness', 'server_info', 'status', 'validators']
+CHECK ok   replay with every method: head signer panel matches the live devnet snapshot -- {"signer_mode": "none", "signer_reachable": null, "signer_double_sign_protection": null, "signer_key_matches_registry": null, "separate_uid_enforced": null, "custody_reasons": ["store_not_transactiona
+CHECK ok   readiness dropped: base and head identical (behaviour predates the PR)
+FINDING readiness dropped -> custody_reasons=[] signer_mode='none', new warnings=[] (with readiness: 7 reasons)
+
+RESULT PASS fails=0 []
+# exit=0
+# leftover pr532 containers: 0
+== 4. live nodes after
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-05T12:37:36Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-04T07:47:40Z
+RESULT: PASS - 316 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-05T12:37:58Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# task_755f PR #532 review run end 2026-12-05T12:38:13Z recorder_fails=0
+exit=0
