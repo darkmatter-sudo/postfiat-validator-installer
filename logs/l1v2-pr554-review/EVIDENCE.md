@@ -3,10 +3,11 @@
 - Reviewed: head `6286023085422ccc7853d669afab95df9a111e7a`, merge-base `cd480946c5ea48a96d1ca20aafbcfe77341dc210`
 - Run artifacts pinned at `821087c4adfa3d8d4909f5b24c9b5630eb3b32b3` (harness, scripts, `01-review-run.log`, `growth-1m/`, `SHA256SUMS`).
   Its child 7ba2081 adds only `EVIDENCE.md`, `02-fresh-clone.log` and `03-current-head.log`; the next commit adds `current-head.sh`
-  (the script behind `03-current-head.log`; its sha256 is printed at L3 of that log).
+  (the script behind `03-current-head.log`; its sha256 is printed at L2 of that log).
 - `01-review-run.log`: recorded run, 2026-12-05T21:32:45Z to 21:58:22Z, `recorder_fails=0`, 15 `CHECK ok`, 0 `CHECK FAIL` (L2707).
 - `02-fresh-clone.log`: anonymous clone of this repo at the pin. 17/17 SHA256SUMS OK. Harness rebuilt with `--locked`. Vectors 11/11 and recovery 9/9 again. `fails=0` (L186).
-- `03-current-head.log`: supplementary run at the later PR head 96b3c47, `recorder_fails=0` (L2235).
+- `03-current-head.log`: supplementary run at the later PR head 96b3c47, `recorder_fails=0` (L2235). A further head, 58863bf
+  (22:08:03Z, "Pace checkpoint writeback ..."), appeared after that run and was not tested.
 
 ## Deviations from the card
 
@@ -32,7 +33,7 @@
 | 2. two-process opens | f1 from L2545, f2 to L2581; total `RESULT edge cases: 61/61 matched` L2583 |
 | 3. 1M growth + host specs, labelled incomparable | host L11-L33; growth L2618-L2671 (medians L2630-L2636, root series L2633/L2637, overlap vs PR data L2638-L2640, scans L2641-L2642, compactions L2643-L2644); raw CSVs in `growth-1m/` |
 | 4. harness, redacted logs, SHA256SUMS at one pinned commit | pin 821087c; `02-fresh-clone.log` L6 (HEAD = pin), SHA256SUMS OK lines, L186 `fails=0` |
-| 5. COMMENT review + API twin | the Task Node submission carries the review URL and its `api.github.com` twin |
+| 5. COMMENT review + API twin | https://github.com/postfiatorg/postfiatl1v2/pull/554#pullrequestreview-6206387945 (state COMMENTED, commit_id 6286023, 2026-12-05T22:08:58Z); twin https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/554/reviews/6206387945 (anonymous HTTP 200) |
 
 ## Growth leg (1M only; shared 4-vCPU KVM guest, ext4 on a virtual disk; not comparable)
 
