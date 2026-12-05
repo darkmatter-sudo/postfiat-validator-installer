@@ -1,0 +1,62 @@
+$ date -u
+2026-12-05T22:38:07Z
+$ gh pr view 554 -R postfiatorg/postfiatl1v2 --json headRefOid
+{"headRefOid":"58863bfb96c515646664bf1607269929ed12e584"}
+$ git fetch origin pull/554/head && git rev-parse 58863bf
+58863bfb96c515646664bf1607269929ed12e584
+$ git diff --name-status 6286023085422ccc7853d669afab95df9a111e7a 58863bf -- crates/state_engine
+M	crates/state_engine/Cargo.toml
+M	crates/state_engine/README.md
+M	crates/state_engine/examples/growth/compaction.rs
+M	crates/state_engine/examples/growth/measure.rs
+M	crates/state_engine/src/api.rs
+M	crates/state_engine/src/codec.rs
+M	crates/state_engine/src/lib.rs
+M	crates/state_engine/src/migrate.rs
+M	crates/state_engine/src/pack.rs
+A	crates/state_engine/src/reads.rs
+M	crates/state_engine/src/resources.rs
+M	crates/state_engine/src/store.rs
+M	crates/state_engine/src/tree.rs
+M	crates/state_engine/tests/durability.rs
+A	crates/state_engine/tests/resources.rs
+[exit 0]
+$ git diff --stat 6286023085422ccc7853d669afab95df9a111e7a 58863bf -- crates/state_engine
+ crates/state_engine/Cargo.toml                    |   2 +
+ crates/state_engine/README.md                     |  10 +-
+ crates/state_engine/examples/growth/compaction.rs |  62 ++-
+ crates/state_engine/examples/growth/measure.rs    |  43 +-
+ crates/state_engine/src/api.rs                    |  66 ++-
+ crates/state_engine/src/codec.rs                  | 127 ++++--
+ crates/state_engine/src/lib.rs                    |   1 +
+ crates/state_engine/src/migrate.rs                |  17 +-
+ crates/state_engine/src/pack.rs                   | 323 +++++++++++---
+ crates/state_engine/src/reads.rs                  |  65 +++
+ crates/state_engine/src/resources.rs              | 116 ++++-
+ crates/state_engine/src/store.rs                  | 498 ++++++++++++++++------
+ crates/state_engine/src/tree.rs                   | 376 +++++++++++++++-
+ crates/state_engine/tests/durability.rs           |  10 +
+ crates/state_engine/tests/resources.rs            | 266 ++++++++++++
+ 15 files changed, 1687 insertions(+), 295 deletions(-)
+$ git log --oneline 6286023085422ccc7853d669afab95df9a111e7a..58863bf
+58863bfb Pace checkpoint writeback and publish the one-million-row qualification
+96b3c470 Bound checkpoint recovery and batch authenticated state reads
+a050f5e5 Release a reader slot when the owning snapshot drops
+65742f35 Publish cold growth results and both live checkpoints at every tested size
+$ git diff --name-status 96b3c470 58863bf -- crates/state_engine
+M	crates/state_engine/examples/growth/compaction.rs
+M	crates/state_engine/src/api.rs
+M	crates/state_engine/src/codec.rs
+M	crates/state_engine/src/pack.rs
+M	crates/state_engine/src/resources.rs
+M	crates/state_engine/src/store.rs
+M	crates/state_engine/src/tree.rs
+M	crates/state_engine/tests/resources.rs
+$ git diff --stat 96b3c470 58863bf -- crates/state_engine/src
+ crates/state_engine/src/api.rs       | 12 +++++--
+ crates/state_engine/src/codec.rs     |  3 +-
+ crates/state_engine/src/pack.rs      | 69 ++++++++++++++++++++++++++++++------
+ crates/state_engine/src/resources.rs | 20 ++++++++---
+ crates/state_engine/src/store.rs     | 11 ++++++
+ crates/state_engine/src/tree.rs      | 59 ++++++++++++++++++++++--------
+ 6 files changed, 142 insertions(+), 32 deletions(-)

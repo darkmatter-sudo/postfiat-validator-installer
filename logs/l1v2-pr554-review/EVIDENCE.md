@@ -7,7 +7,11 @@
 - `01-review-run.log`: recorded run, 2026-12-05T21:32:45Z to 21:58:22Z, `recorder_fails=0`, 15 `CHECK ok`, 0 `CHECK FAIL` (L2707).
 - `02-fresh-clone.log`: anonymous clone of this repo at the pin. 17/17 SHA256SUMS OK. Harness rebuilt with `--locked`. Vectors 11/11 and recovery 9/9 again. `fails=0` (L186).
 - `03-current-head.log`: supplementary run at the later PR head 96b3c47, `recorder_fails=0` (L2235). A further head, 58863bf
-  (22:08:03Z, "Pace checkpoint writeback ..."), appeared after that run and was not tested.
+  (22:08:03Z, "Pace checkpoint writeback ..."), appeared after that run and was not tested in the first submission.
+- `04-head-58863bf.log`: the same script at 58863bf (added for the verification request), `recorder_fails=0` (L2237):
+  tests 35 passed / 0 failed / 1 ignored (L121), vectors 11/11 (L190), recovery 9/9 (L205), edge 60/61 (L2235); e4 threshold
+  5525504..5558272 bytes free vs 8178651 replayed record bytes (L2130), the same as at 96b3c47.
+- `05-diff-6286023-58863bf.log`: `git diff --name-status 6286023 58863bf -- crates/state_engine` (15 files) and 96b3c47..58863bf.
 
 ## Deviations from the card
 
