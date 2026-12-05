@@ -1,0 +1,631 @@
+# task_8869 PR #496 review run start 2026-12-05T19:15:09Z
+# script sha256 98ef7ad65d19ae2d5eaa8f2ca921e9f090a509e79442abb0ba4347cdcd643d37 review-run.sh
+# script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# script sha256 d5af7b582d17207abe15b470372ce96ae085c3236d34bfd8004ae549e711b8ea edge.py
+# script sha256 57ee69e102cffb36cbc774f7f052ffc00889575101bdb8ed625644ef19535541 compare.py
+# script sha256 c4ad77b2608a6ee27a35fd49022e64bc61d1b6bfac6d5aba0efcc1399a6a5907 pr-table.txt
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-05T19:15:30Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-04T07:47:40Z
+RESULT: PASS - 316 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-05T19:15:50Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+== 1. anonymous upstream clone
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git l1v2
+# exit=0
+$ git fetch -q origin pull/496/head:pr496
+# exit=0
+# pr496 head=be321eb45b344eecad5548bf1d047d34bfb63c3d expected=be321eb45b344eecad5548bf1d047d34bfb63c3d match=yes
+# merge-base(origin/main, pr496)=bcf8c08f92b8741138270a51a19ac7df96d31ba0 expected base=bcf8c08f92b8741138270a51a19ac7df96d31ba0 match=yes
+# origin/main=cd480946c5ea48a96d1ca20aafbcfe77341dc210
+$ git log --format=%H\ parent=%P\ %s bcf8c08f92b8741138270a51a19ac7df96d31ba0..be321eb45b344eecad5548bf1d047d34bfb63c3d
+be321eb45b344eecad5548bf1d047d34bfb63c3d parent=62b5e89f8c8cc6719d0c6f8b1596196f6433723e Run locked regression gates and publish the replay transcript in CI
+62b5e89f8c8cc6719d0c6f8b1596196f6433723e parent=ef90051f95a1592b4660cebbdff81c922ba89154 Checkpoint certified catch-up and resume SDK reads across process restarts
+ef90051f95a1592b4660cebbdff81c922ba89154 parent=bcf8c08f92b8741138270a51a19ac7df96d31ba0 Define the opt-in ledger history checkpoint contract
+# exit=0
+$ git diff --numstat bcf8c08f92b8741138270a51a19ac7df96d31ba0 be321eb45b344eecad5548bf1d047d34bfb63c3d
+51	0	.github/workflows/ledger-history-resume.yml
+99	0	crates/node/src/ledger_history_checkpoint.rs
+1	0	crates/node/src/main.rs
+8	1	crates/node/src/main_parts/cli_dispatch_parts/group_04.rs
+1	1	crates/node/src/main_parts/runtime_helpers.rs
+15	0	crates/node/src/rpc_cli.rs
+41	0	docs/python/quickstart.md
+130	0	python/postfiat_rpc/history_sync.py
+58	0	python/tests/test_ledger_history_resume.py
+141	0	scripts/test-ledger-history-resume.py
+# exit=0
+$ git worktree add -q --detach ~/.cache/pr496rec.qi2u3z/merge origin/main
+# exit=0
+$ git -C ~/.cache/pr496rec.qi2u3z/merge -c user.name=review -c user.email=review@invalid merge --no-commit --no-ff -q be321eb45b344eecad5548bf1d047d34bfb63c3d
+Auto-merging crates/node/src/main_parts/runtime_helpers.rs
+Auto-merging crates/node/src/rpc_cli.rs
+Automatic merge went well; stopped before committing as requested
+# exit=0
+# trial merge into origin/main: staged files 10, unmerged paths 0
+$ git -C ~/.cache/pr496rec.qi2u3z/merge merge --abort
+# exit=0
+$ git worktree remove --force ~/.cache/pr496rec.qi2u3z/merge
+# exit=0
+$ git worktree add -q --detach ~/.cache/pr496rec.qi2u3z/base bcf8c08f92b8741138270a51a19ac7df96d31ba0
+# exit=0
+$ git worktree add -q --detach ~/.cache/pr496rec.qi2u3z/head be321eb45b344eecad5548bf1d047d34bfb63c3d
+# exit=0
+== 2. base: build + rpc_catch_up tests (bcf8c08f92b8741138270a51a19ac7df96d31ba0)
+# target cache pr496-rec-base: empty (0 entries)
+$ [container base, target pr496-rec-base] cargo --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0 (expected 0)
+$ docker run --rm --user 1001:1001 -e RUSTUP_HOME=/rustup -v ~/.cache/l1v2-rustup:/rustup:ro -v ~/.cache/pr496rec.qi2u3z/base:/src:ro -w /src rust:1.95.0-bookworm rustc --version
+rustc 1.95.0 (59807616e 2026-04-14)
+# exit=0
+$ [container base, target pr496-rec-base] cargo build --locked -p postfiat-node --bin postfiat-node
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 6m 09s
+# exit=0 (expected 0)
+$ sha256sum ~/.cache/pr496-rec-base/debug/postfiat-node
+40ed51b7b07219a5f4b1276de2ffe87e2448e74672c7996e7470efca3a48b9b7  ~/.cache/pr496-rec-base/debug/postfiat-node
+# exit=0
+$ [container base, target pr496-rec-base] cargo test --locked -p postfiat-node --bin postfiat-node rpc_catch_up
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Finished `test` profile [unoptimized] target(s) in 3m 48s
+     Running unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+
+running 3 tests
+test rpc_catch_up_window_tests::a_reply_that_is_too_large_is_asked_for_again_in_smaller_parts ... ok
+test rpc_dispatch::rpc_cli_tests::rpc_catch_up_terminal_audit_catches_corruption_left_by_deferred_steps ... ok
+test rpc_dispatch::rpc_cli_tests::rpc_catch_up_final_verification_fails_closed_on_history_mismatch ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 384 filtered out; finished in 0.63s
+
+# exit=0 (expected 0)
+# base rpc_catch_up: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 384 filtered out; finished in 0.63s
+== 2. head: build + rpc_catch_up tests (be321eb45b344eecad5548bf1d047d34bfb63c3d)
+# target cache pr496-rec-head: empty (0 entries)
+$ [container head, target pr496-rec-head] cargo --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0 (expected 0)
+$ docker run --rm --user 1001:1001 -e RUSTUP_HOME=/rustup -v ~/.cache/l1v2-rustup:/rustup:ro -v ~/.cache/pr496rec.qi2u3z/head:/src:ro -w /src rust:1.95.0-bookworm rustc --version
+rustc 1.95.0 (59807616e 2026-04-14)
+# exit=0
+$ [container head, target pr496-rec-head] cargo build --locked -p postfiat-node --bin postfiat-node
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 6m 25s
+# exit=0 (expected 0)
+$ sha256sum ~/.cache/pr496-rec-head/debug/postfiat-node
+f9ab50c724fc716746b77dbd899ba3bdf72d4a0f9f1596966ef0fe78d1ed514a  ~/.cache/pr496-rec-head/debug/postfiat-node
+# exit=0
+$ [container head, target pr496-rec-head] cargo test --locked -p postfiat-node --bin postfiat-node rpc_catch_up
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Finished `test` profile [unoptimized] target(s) in 4m 09s
+     Running unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+
+running 3 tests
+test rpc_catch_up_window_tests::a_reply_that_is_too_large_is_asked_for_again_in_smaller_parts ... ok
+test rpc_dispatch::rpc_cli_tests::rpc_catch_up_terminal_audit_catches_corruption_left_by_deferred_steps ... ok
+test rpc_dispatch::rpc_cli_tests::rpc_catch_up_final_verification_fails_closed_on_history_mismatch ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 384 filtered out; finished in 0.56s
+
+# exit=0 (expected 0)
+# head rpc_catch_up: test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 384 filtered out; finished in 0.56s
+$ [container head, target pr496-rec-head] cargo fmt --all -- --check
+Warning: can't set `indent_style = Block`, unstable features are only available in nightly channel.
+Warning: can't set `wrap_comments = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_code_in_doc_comments = true`, unstable features are only available in nightly channel.
+Warning: can't set `doc_comment_code_block_width = 100`, unstable features are only available in nightly channel.
+Warning: can't set `comment_width = 80`, unstable features are only available in nightly channel.
+Warning: can't set `normalize_comments = false`, unstable features are only available in nightly channel.
+Warning: can't set `normalize_doc_attributes = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_strings = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_macro_matchers = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_macro_bodies = true`, unstable features are only available in nightly channel.
+Warning: can't set `skip_macro_invocations = MacroSelectors([])`, unstable features are only available in nightly channel.
+Warning: can't set `hex_literal_case = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `empty_item_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `struct_lit_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `fn_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `where_single_line = false`, unstable features are only available in nightly channel.
+Warning: can't set `imports_indent = Block`, unstable features are only available in nightly channel.
+Warning: can't set `imports_layout = Mixed`, unstable features are only available in nightly channel.
+Warning: can't set `imports_granularity = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `group_imports = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `reorder_impl_items = true`, unstable features are only available in nightly channel.
+Warning: can't set `type_punctuation_density = Wide`, unstable features are only available in nightly channel.
+Warning: can't set `space_before_colon = false`, unstable features are only available in nightly channel.
+Warning: can't set `space_after_colon = true`, unstable features are only available in nightly channel.
+Warning: can't set `spaces_around_ranges = false`, unstable features are only available in nightly channel.
+Warning: can't set `binop_separator = Front`, unstable features are only available in nightly channel.
+Warning: can't set `combine_control_expr = true`, unstable features are only available in nightly channel.
+Warning: can't set `overflow_delimited_expr = false`, unstable features are only available in nightly channel.
+Warning: can't set `struct_field_align_threshold = 0`, unstable features are only available in nightly channel.
+Warning: can't set `enum_discrim_align_threshold = 0`, unstable features are only available in nightly channel.
+Warning: can't set `match_arm_blocks = true`, unstable features are only available in nightly channel.
+Warning: can't set `force_multiline_blocks = false`, unstable features are only available in nightly channel.
+Warning: can't set `brace_style = SameLineWhere`, unstable features are only available in nightly channel.
+Warning: can't set `control_brace_style = AlwaysSameLine`, unstable features are only available in nightly channel.
+Warning: can't set `trailing_semicolon = true`, unstable features are only available in nightly channel.
+Warning: can't set `trailing_comma = Vertical`, unstable features are only available in nightly channel.
+Warning: can't set `blank_lines_upper_bound = 2`, unstable features are only available in nightly channel.
+Warning: can't set `blank_lines_lower_bound = 0`, unstable features are only available in nightly channel.
+Warning: can't set `version = One`, unstable features are only available in nightly channel.
+Warning: can't set `inline_attribute_width = 0`, unstable features are only available in nightly channel.
+Warning: can't set `format_generated_files = true`, unstable features are only available in nightly channel.
+Warning: can't set `condense_wildcard_suffixes = false`, unstable features are only available in nightly channel.
+Warning: can't set `color = Auto`, unstable features are only available in nightly channel.
+Warning: can't set `required_version = "1.7.1"`, unstable features are only available in nightly channel.
+Warning: can't set `unstable_features = false`, unstable features are only available in nightly channel.
+Warning: can't set `skip_children = false`, unstable features are only available in nightly channel.
+Warning: can't set `show_parse_errors = true`, unstable features are only available in nightly channel.
+Warning: can't set `error_on_line_overflow = false`, unstable features are only available in nightly channel.
+Warning: can't set `error_on_unformatted = false`, unstable features are only available in nightly channel.
+Warning: can't set `ignore = IgnoreList { path_set: {}, rustfmt_toml_path: "" }`, unstable features are only available in nightly channel.
+Warning: can't set `emit_mode = Files`, unstable features are only available in nightly channel.
+Warning: can't set `make_backup = false`, unstable features are only available in nightly channel.
+Warning: can't set `indent_style = Block`, unstable features are only available in nightly channel.
+Warning: can't set `wrap_comments = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_code_in_doc_comments = true`, unstable features are only available in nightly channel.
+Warning: can't set `doc_comment_code_block_width = 100`, unstable features are only available in nightly channel.
+Warning: can't set `comment_width = 80`, unstable features are only available in nightly channel.
+Warning: can't set `normalize_comments = false`, unstable features are only available in nightly channel.
+Warning: can't set `normalize_doc_attributes = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_strings = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_macro_matchers = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_macro_bodies = true`, unstable features are only available in nightly channel.
+Warning: can't set `skip_macro_invocations = MacroSelectors([])`, unstable features are only available in nightly channel.
+Warning: can't set `hex_literal_case = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `empty_item_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `struct_lit_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `fn_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `where_single_line = false`, unstable features are only available in nightly channel.
+Warning: can't set `imports_indent = Block`, unstable features are only available in nightly channel.
+Warning: can't set `imports_layout = Mixed`, unstable features are only available in nightly channel.
+Warning: can't set `imports_granularity = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `group_imports = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `reorder_impl_items = true`, unstable features are only available in nightly channel.
+Warning: can't set `type_punctuation_density = Wide`, unstable features are only available in nightly channel.
+Warning: can't set `space_before_colon = false`, unstable features are only available in nightly channel.
+Warning: can't set `space_after_colon = true`, unstable features are only available in nightly channel.
+Warning: can't set `spaces_around_ranges = false`, unstable features are only available in nightly channel.
+Warning: can't set `binop_separator = Front`, unstable features are only available in nightly channel.
+Warning: can't set `combine_control_expr = true`, unstable features are only available in nightly channel.
+Warning: can't set `overflow_delimited_expr = false`, unstable features are only available in nightly channel.
+Warning: can't set `struct_field_align_threshold = 0`, unstable features are only available in nightly channel.
+Warning: can't set `enum_discrim_align_threshold = 0`, unstable features are only available in nightly channel.
+Warning: can't set `match_arm_blocks = true`, unstable features are only available in nightly channel.
+Warning: can't set `force_multiline_blocks = false`, unstable features are only available in nightly channel.
+Warning: can't set `brace_style = SameLineWhere`, unstable features are only available in nightly channel.
+Warning: can't set `control_brace_style = AlwaysSameLine`, unstable features are only available in nightly channel.
+Warning: can't set `trailing_semicolon = true`, unstable features are only available in nightly channel.
+Warning: can't set `trailing_comma = Vertical`, unstable features are only available in nightly channel.
+Warning: can't set `blank_lines_upper_bound = 2`, unstable features are only available in nightly channel.
+Warning: can't set `blank_lines_lower_bound = 0`, unstable features are only available in nightly channel.
+Warning: can't set `version = One`, unstable features are only available in nightly channel.
+Warning: can't set `inline_attribute_width = 0`, unstable features are only available in nightly channel.
+Warning: can't set `format_generated_files = true`, unstable features are only available in nightly channel.
+Warning: can't set `condense_wildcard_suffixes = false`, unstable features are only available in nightly channel.
+Warning: can't set `color = Auto`, unstable features are only available in nightly channel.
+Warning: can't set `required_version = "1.7.1"`, unstable features are only available in nightly channel.
+Warning: can't set `unstable_features = false`, unstable features are only available in nightly channel.
+Warning: can't set `skip_children = false`, unstable features are only available in nightly channel.
+Warning: can't set `show_parse_errors = true`, unstable features are only available in nightly channel.
+Warning: can't set `error_on_line_overflow = false`, unstable features are only available in nightly channel.
+Warning: can't set `error_on_unformatted = false`, unstable features are only available in nightly channel.
+Warning: can't set `ignore = IgnoreList { path_set: {}, rustfmt_toml_path: "" }`, unstable features are only available in nightly channel.
+Warning: can't set `emit_mode = Files`, unstable features are only available in nightly channel.
+Warning: can't set `make_backup = false`, unstable features are only available in nightly channel.
+Warning: can't set `indent_style = Block`, unstable features are only available in nightly channel.
+Warning: can't set `wrap_comments = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_code_in_doc_comments = true`, unstable features are only available in nightly channel.
+Warning: can't set `doc_comment_code_block_width = 100`, unstable features are only available in nightly channel.
+Warning: can't set `comment_width = 80`, unstable features are only available in nightly channel.
+Warning: can't set `normalize_comments = false`, unstable features are only available in nightly channel.
+Warning: can't set `normalize_doc_attributes = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_strings = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_macro_matchers = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_macro_bodies = true`, unstable features are only available in nightly channel.
+Warning: can't set `skip_macro_invocations = MacroSelectors([])`, unstable features are only available in nightly channel.
+Warning: can't set `hex_literal_case = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `empty_item_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `struct_lit_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `fn_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `where_single_line = false`, unstable features are only available in nightly channel.
+Warning: can't set `imports_indent = Block`, unstable features are only available in nightly channel.
+Warning: can't set `imports_layout = Mixed`, unstable features are only available in nightly channel.
+Warning: can't set `imports_granularity = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `group_imports = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `reorder_impl_items = true`, unstable features are only available in nightly channel.
+Warning: can't set `type_punctuation_density = Wide`, unstable features are only available in nightly channel.
+Warning: can't set `space_before_colon = false`, unstable features are only available in nightly channel.
+Warning: can't set `space_after_colon = true`, unstable features are only available in nightly channel.
+Warning: can't set `spaces_around_ranges = false`, unstable features are only available in nightly channel.
+Warning: can't set `binop_separator = Front`, unstable features are only available in nightly channel.
+Warning: can't set `combine_control_expr = true`, unstable features are only available in nightly channel.
+Warning: can't set `overflow_delimited_expr = false`, unstable features are only available in nightly channel.
+Warning: can't set `struct_field_align_threshold = 0`, unstable features are only available in nightly channel.
+Warning: can't set `enum_discrim_align_threshold = 0`, unstable features are only available in nightly channel.
+Warning: can't set `match_arm_blocks = true`, unstable features are only available in nightly channel.
+Warning: can't set `force_multiline_blocks = false`, unstable features are only available in nightly channel.
+Warning: can't set `brace_style = SameLineWhere`, unstable features are only available in nightly channel.
+Warning: can't set `control_brace_style = AlwaysSameLine`, unstable features are only available in nightly channel.
+Warning: can't set `trailing_semicolon = true`, unstable features are only available in nightly channel.
+Warning: can't set `trailing_comma = Vertical`, unstable features are only available in nightly channel.
+Warning: can't set `blank_lines_upper_bound = 2`, unstable features are only available in nightly channel.
+Warning: can't set `blank_lines_lower_bound = 0`, unstable features are only available in nightly channel.
+Warning: can't set `version = One`, unstable features are only available in nightly channel.
+Warning: can't set `inline_attribute_width = 0`, unstable features are only available in nightly channel.
+Warning: can't set `format_generated_files = true`, unstable features are only available in nightly channel.
+Warning: can't set `condense_wildcard_suffixes = false`, unstable features are only available in nightly channel.
+Warning: can't set `color = Auto`, unstable features are only available in nightly channel.
+Warning: can't set `required_version = "1.7.1"`, unstable features are only available in nightly channel.
+Warning: can't set `unstable_features = false`, unstable features are only available in nightly channel.
+Warning: can't set `skip_children = false`, unstable features are only available in nightly channel.
+Warning: can't set `show_parse_errors = true`, unstable features are only available in nightly channel.
+Warning: can't set `error_on_line_overflow = false`, unstable features are only available in nightly channel.
+Warning: can't set `error_on_unformatted = false`, unstable features are only available in nightly channel.
+Warning: can't set `ignore = IgnoreList { path_set: {}, rustfmt_toml_path: "" }`, unstable features are only available in nightly channel.
+Warning: can't set `emit_mode = Files`, unstable features are only available in nightly channel.
+Warning: can't set `make_backup = false`, unstable features are only available in nightly channel.
+Warning: can't set `indent_style = Block`, unstable features are only available in nightly channel.
+Warning: can't set `wrap_comments = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_code_in_doc_comments = true`, unstable features are only available in nightly channel.
+Warning: can't set `doc_comment_code_block_width = 100`, unstable features are only available in nightly channel.
+Warning: can't set `comment_width = 80`, unstable features are only available in nightly channel.
+Warning: can't set `normalize_comments = false`, unstable features are only available in nightly channel.
+Warning: can't set `normalize_doc_attributes = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_strings = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_macro_matchers = false`, unstable features are only available in nightly channel.
+Warning: can't set `format_macro_bodies = true`, unstable features are only available in nightly channel.
+Warning: can't set `skip_macro_invocations = MacroSelectors([])`, unstable features are only available in nightly channel.
+Warning: can't set `hex_literal_case = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `empty_item_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `struct_lit_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `fn_single_line = true`, unstable features are only available in nightly channel.
+Warning: can't set `where_single_line = false`, unstable features are only available in nightly channel.
+Warning: can't set `imports_indent = Block`, unstable features are only available in nightly channel.
+Warning: can't set `imports_layout = Mixed`, unstable features are only available in nightly channel.
+Warning: can't set `imports_granularity = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `group_imports = Preserve`, unstable features are only available in nightly channel.
+Warning: can't set `reorder_impl_items = true`, unstable features are only available in nightly channel.
+Warning: can't set `type_punctuation_density = Wide`, unstable features are only available in nightly channel.
+Warning: can't set `space_before_colon = false`, unstable features are only available in nightly channel.
+Warning: can't set `space_after_colon = true`, unstable features are only available in nightly channel.
+Warning: can't set `spaces_around_ranges = false`, unstable features are only available in nightly channel.
+Warning: can't set `binop_separator = Front`, unstable features are only available in nightly channel.
+Warning: can't set `combine_control_expr = true`, unstable features are only available in nightly channel.
+Warning: can't set `overflow_delimited_expr = false`, unstable features are only available in nightly channel.
+Warning: can't set `struct_field_align_threshold = 0`, unstable features are only available in nightly channel.
+Warning: can't set `enum_discrim_align_threshold = 0`, unstable features are only available in nightly channel.
+Warning: can't set `match_arm_blocks = true`, unstable features are only available in nightly channel.
+Warning: can't set `force_multiline_blocks = false`, unstable features are only available in nightly channel.
+Warning: can't set `brace_style = SameLineWhere`, unstable features are only available in nightly channel.
+Warning: can't set `control_brace_style = AlwaysSameLine`, unstable features are only available in nightly channel.
+Warning: can't set `trailing_semicolon = true`, unstable features are only available in nightly channel.
+Warning: can't set `trailing_comma = Vertical`, unstable features are only available in nightly channel.
+Warning: can't set `blank_lines_upper_bound = 2`, unstable features are only available in nightly channel.
+Warning: can't set `blank_lines_lower_bound = 0`, unstable features are only available in nightly channel.
+Warning: can't set `version = One`, unstable features are only available in nightly channel.
+Warning: can't set `inline_attribute_width = 0`, unstable features are only available in nightly channel.
+Warning: can't set `format_generated_files = true`, unstable features are only available in nightly channel.
+Warning: can't set `condense_wildcard_suffixes = false`, unstable features are only available in nightly channel.
+Warning: can't set `color = Auto`, unstable features are only available in nightly channel.
+Warning: can't set `required_version = "1.7.1"`, unstable features are only available in nightly channel.
+Warning: can't set `unstable_features = false`, unstable features are only available in nightly channel.
+Warning: can't set `skip_children = false`, unstable features are only available in nightly channel.
+Warning: can't set `show_parse_errors = true`, unstable features are only available in nightly channel.
+Warning: can't set `error_on_line_overflow = false`, unstable features are only available in nightly channel.
+Warning: can't set `error_on_unformatted = false`, unstable features are only available in nightly channel.
+Warning: can't set `ignore = IgnoreList { path_set: {}, rustfmt_toml_path: "" }`, unstable features are only available in nightly channel.
+Warning: can't set `emit_mode = Files`, unstable features are only available in nightly channel.
+Warning: can't set `make_backup = false`, unstable features are only available in nightly channel.
+# exit=0 (expected 0)
+== 2c. counts
+CHECK ok   base and head rpc_catch_up: same passed count, 0 failed, >0 tests
+$ grep -E \^test\ .\*\ \\.\\.\\.\ \(ok\|FAILED\|ignored\)\$ ~/.cache/pr496rec.qi2u3z/out/head-catchup.txt
+test rpc_catch_up_window_tests::a_reply_that_is_too_large_is_asked_for_again_in_smaller_parts ... ok
+test rpc_dispatch::rpc_cli_tests::rpc_catch_up_terminal_audit_catches_corruption_left_by_deferred_steps ... ok
+test rpc_dispatch::rpc_cli_tests::rpc_catch_up_final_verification_fails_closed_on_history_mismatch ... ok
+# exit=0
+# head fmt: 208 nightly-only-option warnings, 0 diffs
+CHECK ok   head cargo fmt --check reported no diff
+== 3. the PR's replay script on head
+$ [container head, --network none] python3 -P -s /src/scripts/test-ledger-history-resume.py --node /head/postfiat-node
+boundary=1 Rust records and state root match; restarted SDK sequence matches
+boundary=2 Rust records and state root match; restarted SDK sequence matches
+boundary=3 Rust records and state root match; restarted SDK sequence matches
+uninterrupted baseline (height, block hash, state root): [[1, "fa6782ce6719441a79e3f37b761188e9cc2b5e139c27c4a2f2181523e904a0fb9f76a5eb0bd63ae9ed9356147a50f212", "c9e7a784eef7748ecc84386bc2a94adfbbb26474cd894bb3c43c3203388385312355d8430241d52035028bef39d21128"], [2, "219e3227b9bdb1b5743340264818b681f84baf2c29639d8ebe9a14cfeb92c8cc15e6c2bd79f091ca9792bfa216855632", "585c82cface2493a54ccab31ac47df1ecf2fffa33fa44b0e0a6e85616886b071961e566e5d2a3acec8d09a995f6e8ec6"], [3, "233ee59ce24d3698ea9d218e879fdd05dd54cd50f5360742c87a742449bffd49f982d7e3f5c473f0136566545c77b2bc", "650e22fc018b3d9d45c53aa7eac8ee45f0c2c55af98a75b427a75e1dadee3419e3cc333a28fabb03dbd3eae2a519e713"], [4, "2bae89c7dd9d15c28fe9b83e425265475997cbb4b4dec72751033420d4dd9b6f1fadf10a29b46ffcc20fca119a050884", "c91c25674d734c48614642217c86f91ff3cbceb1d7a41f0f8e6aa187019cbe9e9534aa97e15b1d170b5dc52dd8d59c71"]]
+# exit=0
+CHECK ok   replay run 1 printed boundary 1, 2 and 3 match lines
+$ [container head, --network none] python3 -P -s /src/scripts/test-ledger-history-resume.py --node /head/postfiat-node
+boundary=1 Rust records and state root match; restarted SDK sequence matches
+boundary=2 Rust records and state root match; restarted SDK sequence matches
+boundary=3 Rust records and state root match; restarted SDK sequence matches
+uninterrupted baseline (height, block hash, state root): [[1, "adac97b549924279e90bac1e9551d75b53cf57afe07c965cbfb35341fcc38232b2321bae9b7d13a3b8482de05fc048f1", "057e3160ea26afec0edc41a52f3dad00a70c105ecb8ca81afb0e37fe17b39996808c2f30ef91f1b29c279f0e19847988"], [2, "dccb3567c73bf6fb6a730b8270210da353b4cc098ccc55cd023b75077064809d0a4d807915fd50a4b3c8bb84e59cf375", "8f544a2b81ecd2e2abc0533e462ce63db888fa55937fa305b1b7da271f3beffe0a6c02ec05b963f5f6edda8bb7ac6f31"], [3, "6c58c9f392729912298db6c0111089cb34d41c499289effec004a19dbd8a1515b61dd4fce92a2d45e6fca4064a0f7cbe", "7aea3e9ff8527854ff9bd1e3a064c29e4edebbfed5e3d0afd0e538daf3a24db46ba07919994e0bc7d29406664d82041f"], [4, "5cec26be73c02fd7f68be6795e4477a4fe9e54509e84adb5a879d3414d38f0bb7660ab5d056fd5cfba8df078fb879d79", "d125babc826904414bbb026c67673dd8df9e9c6d1a9090ec2873ba65822cb30d071b61571f95e695f2dab5ee7778918c"]]
+# exit=0
+CHECK ok   replay run 2 printed boundary 1, 2 and 3 match lines
+$ python3 -I ~/work/postfiat-validator-installer/logs/l1v2-pr496-review/compare.py ~/.cache/pr496rec.qi2u3z/out/replay1.txt ~/.cache/pr496rec.qi2u3z/out/replay2.txt ~/work/postfiat-validator-installer/logs/l1v2-pr496-review/pr-table.txt
+height 1: run1 vs PR table hash DIFF root DIFF; run1 vs run2 hash DIFF root DIFF
+  run1 fa6782ce6719441a79e3f37b761188e9cc2b5e139c27c4a2f2181523e904a0fb9f76a5eb0bd63ae9ed9356147a50f212 c9e7a784eef7748ecc84386bc2a94adfbbb26474cd894bb3c43c3203388385312355d8430241d52035028bef39d21128
+  run2 adac97b549924279e90bac1e9551d75b53cf57afe07c965cbfb35341fcc38232b2321bae9b7d13a3b8482de05fc048f1 057e3160ea26afec0edc41a52f3dad00a70c105ecb8ca81afb0e37fe17b39996808c2f30ef91f1b29c279f0e19847988
+  PR   b91c89e9e69f6193fce5a0a870a3f6559c9cf18c9f85f515e8d250918d23868726ef0e332ccf41a2d8bd7464ac4d4ce2 85985521492c9db07e77faf0ba57378b1b9f5a1a8d25cdbed39dd5f9cadef3c3eda783ecac8b95ecef62f979e2e80cd0
+height 2: run1 vs PR table hash DIFF root DIFF; run1 vs run2 hash DIFF root DIFF
+  run1 219e3227b9bdb1b5743340264818b681f84baf2c29639d8ebe9a14cfeb92c8cc15e6c2bd79f091ca9792bfa216855632 585c82cface2493a54ccab31ac47df1ecf2fffa33fa44b0e0a6e85616886b071961e566e5d2a3acec8d09a995f6e8ec6
+  run2 dccb3567c73bf6fb6a730b8270210da353b4cc098ccc55cd023b75077064809d0a4d807915fd50a4b3c8bb84e59cf375 8f544a2b81ecd2e2abc0533e462ce63db888fa55937fa305b1b7da271f3beffe0a6c02ec05b963f5f6edda8bb7ac6f31
+  PR   1cf8af10c3bc927cc8edccf38941d788850e41e512269774df3fd8868460b49cf4b2c1ceaca9a47b8883ef6f439a0be4 cb01edcd29b9ceb8a99702e5510d86f331fc92e72e1826d70f0787620bcfc7b9b7bc8f5fd7cf05f9e68acbe6f932a29c
+height 3: run1 vs PR table hash DIFF root DIFF; run1 vs run2 hash DIFF root DIFF
+  run1 233ee59ce24d3698ea9d218e879fdd05dd54cd50f5360742c87a742449bffd49f982d7e3f5c473f0136566545c77b2bc 650e22fc018b3d9d45c53aa7eac8ee45f0c2c55af98a75b427a75e1dadee3419e3cc333a28fabb03dbd3eae2a519e713
+  run2 6c58c9f392729912298db6c0111089cb34d41c499289effec004a19dbd8a1515b61dd4fce92a2d45e6fca4064a0f7cbe 7aea3e9ff8527854ff9bd1e3a064c29e4edebbfed5e3d0afd0e538daf3a24db46ba07919994e0bc7d29406664d82041f
+  PR   f9d8de1f80ebb239e72b56d511da0e013ebb206df356d86a69e0b0eb285f3d732bfa7685b220b925767a7583d73ecfa9 1fa4ad106a7b20bdf88806c31e40f12866412a50d8c96a3511692f7a4bf37c913c7d21a575615ef7a54e19787e9f3964
+height 4: run1 vs PR table hash DIFF root DIFF; run1 vs run2 hash DIFF root DIFF
+  run1 2bae89c7dd9d15c28fe9b83e425265475997cbb4b4dec72751033420d4dd9b6f1fadf10a29b46ffcc20fca119a050884 c91c25674d734c48614642217c86f91ff3cbceb1d7a41f0f8e6aa187019cbe9e9534aa97e15b1d170b5dc52dd8d59c71
+  run2 5cec26be73c02fd7f68be6795e4477a4fe9e54509e84adb5a879d3414d38f0bb7660ab5d056fd5cfba8df078fb879d79 d125babc826904414bbb026c67673dd8df9e9c6d1a9090ec2873ba65822cb30d071b61571f95e695f2dab5ee7778918c
+  PR   7959be746baa30b0dca235a2de91d8eec65561a7eb71d69d5235682706729e1377551238fd928e844c47199eee13dd4d 33abe3d53ac44168d5d8cfbc8396dfe6dbaefbfc7feda1c353b96e96de940b0be9e9fbff50ad643520d2d568561916e9
+COMPARE heights=4 run1_vs_pr same_hash=0 same_root=0 run1_vs_run2 same_hash=0 same_root=0
+# exit=0
+CHECK ok   each replay run produced 4 baseline (height, hash, root) entries
+== 4. edge cases on a throwaway devnet (head; base only for the absent flag)
+$ [container head, --network none] python3 -I /h/edge.py --node /head/postfiat-node --base-node /base/postfiat-node
+# uid=1001 node=/head/postfiat-node base=/base/postfiat-node
+# devnet source: height=4 chain_id=postfiat-local protocol_version=1 port=47805
+== a. concurrent cursor writers
+CASE MATCH a1 lock held by another process (flock), --checkpoint-history
+     expected: refuse 'locking history checkpoint', ledger unchanged
+     actual:   exit=1 stderr_last='error: locking history checkpoint: lock acquisition failed because the operation would block'
+     ledger:   h0 -> h0 root_same=True
+     cursor:   None -> None
+CASE MATCH a2 lock held, plain rpc-catch-up (no flag) on the same data dir
+     expected: accept
+     actual:   exit=0 stderr_last=''
+     ledger:   h0 -> h4 root_same=False
+     cursor:   None -> None
+     note:     plain catch-up does not take the cursor lock (by design: lock is per cursor file)
+CASE MATCH a3 after a2: lock released, --checkpoint-history again
+     expected: accept, ledger unchanged
+     actual:   exit=0 stderr_last=''
+     ledger:   h4 -> h4 root_same=True
+     cursor:   None -> h=4 hash=4a30368c7684
+     note:     no cursor existed; reconcile saves the local tip without a boundary check
+CASE MATCH a4 two --checkpoint-history processes started together
+     expected: at least one exit 0; any loser refused with a lock error; final cursor == tip h4
+     actual:   exits=[0, 1] lock_errors=1 stderr_last=['', 'error: locking history checkpoint: lock acquisition failed because the operation would block']
+     final:    ledger h4 cursor h4 cursor_matches_tip=True
+== b. wrong chain / genesis / protocol / schema metadata (local h2)
+CASE MATCH b1 chain_id differs
+     expected: refuse 'domain or height mismatch', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint domain or height mismatch'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+CASE MATCH b2 genesis_hash differs
+     expected: refuse 'domain or height mismatch', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint domain or height mismatch'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+CASE MATCH b3 protocol_version +1 differs
+     expected: refuse 'domain or height mismatch', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint domain or height mismatch'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+CASE MATCH b4 schema v2 differs
+     expected: refuse 'domain or height mismatch', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint domain or height mismatch'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+== c. malformed checkpoints (local h2)
+CASE MATCH c1 not JSON
+     expected: refuse 'invalid history checkpoint', ledger unchanged
+     actual:   exit=1 stderr_last='error: invalid history checkpoint: key must be a string at line 1 column 2'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   <unparseable> -> <unparseable>
+CASE MATCH c2 empty file
+     expected: refuse 'invalid history checkpoint', ledger unchanged
+     actual:   exit=1 stderr_last='error: invalid history checkpoint: EOF while parsing a value at line 1 column 0'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   <unparseable> -> <unparseable>
+CASE MATCH c3 missing state_root
+     expected: refuse 'invalid history checkpoint', ledger unchanged
+     actual:   exit=1 stderr_last='error: invalid history checkpoint: missing field `state_root` at line 1 column 347'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+CASE MATCH c4 height as string
+     expected: refuse 'invalid history checkpoint', ledger unchanged
+     actual:   exit=1 stderr_last='error: invalid history checkpoint: invalid type: string "2", expected u64 at line 1 column 234'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+CASE MATCH c5 negative height
+     expected: refuse 'invalid history checkpoint', ledger unchanged
+     actual:   exit=1 stderr_last='error: invalid history checkpoint: invalid value: integer `-1`, expected u64 at line 1 column 233'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=-1 hash=886bfc15f102 -> h=-1 hash=886bfc15f102
+CASE MATCH c6 JSON array
+     expected: refuse 'invalid history checkpoint', ledger unchanged
+     actual:   exit=1 stderr_last='error: invalid history checkpoint: invalid length 0, expected struct Checkpoint with 7 elements at line 1 column 2'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   <json list> -> <json list>
+CASE MATCH c7 unknown extra field
+     expected: accept
+     actual:   exit=0 stderr_last=''
+     ledger:   h2 -> h4 root_same=False
+     cursor:   h=2 hash=886bfc15f102 -> h=4 hash=4a30368c7684
+     note:     serde ignores unknown fields (no deny_unknown_fields)
+CASE MATCH c8 checkpoint path is a directory
+     expected: refuse 'reading history checkpoint', ledger unchanged
+     actual:   exit=1 stderr_last='error: reading history checkpoint: Is a directory (os error 21)'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   <directory> -> <directory>
+== d. height beyond the local / source tip
+CASE MATCH d1 cursor = real h3 while local is h2 (ahead of local, within source)
+     expected: refuse 'domain or height mismatch', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint domain or height mismatch'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=3 hash=0a48fffcfc41 -> h=3 hash=0a48fffcfc41
+CASE MATCH d2 cursor h99 (beyond source tip h4)
+     expected: refuse 'domain or height mismatch', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint domain or height mismatch'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=99 hash=886bfc15f102 -> h=99 hash=886bfc15f102
+CASE MATCH d3 cursor h0
+     expected: refuse 'domain or height mismatch', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint domain or height mismatch'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=0 hash=886bfc15f102 -> h=0 hash=886bfc15f102
+CASE MATCH d4 cursor h99 on a fully synced dir (local = source = h4)
+     expected: refuse 'domain or height mismatch', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint domain or height mismatch'
+     ledger:   h4 -> h4 root_same=True
+     cursor:   h=99 hash=4a30368c7684 -> h=99 hash=4a30368c7684
+== e. block-hash / root mismatch (local h2)
+CASE MATCH e1 equal height, wrong block_hash
+     expected: refuse 'differs from local tip', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint differs from local tip'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=abababababab -> h=2 hash=abababababab
+CASE MATCH e2 stale cursor h1 with wrong block_hash
+     expected: refuse 'differs from retained local history', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint differs from retained local history'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=1 hash=abababababab -> h=1 hash=abababababab
+CASE MATCH e3 stale cursor h1 with wrong state_root
+     expected: refuse 'differs from retained local history', ledger unchanged
+     actual:   exit=1 stderr_last='error: history checkpoint differs from retained local history'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=1 hash=7dbb9801d3a5 -> h=1 hash=7dbb9801d3a5
+CASE MATCH e4 control: stale but correct cursor h1 fast-forwards
+     expected: accept
+     actual:   exit=0 stderr_last=''
+     ledger:   h2 -> h4 root_same=False
+     cursor:   h=1 hash=7dbb9801d3a5 -> h=4 hash=4a30368c7684
+== f. read-only cursor storage
+CASE MATCH f1 data dir read-only, no lock file yet
+     expected: refuse 'opening history checkpoint lock', ledger unchanged
+     actual:   exit=1 stderr_last='error: opening history checkpoint lock: Permission denied (os error 13)'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+CASE MATCH f2 lock file read-only (dir writable)
+     expected: refuse 'opening history checkpoint lock', ledger unchanged
+     actual:   exit=1 stderr_last='error: opening history checkpoint lock: Permission denied (os error 13)'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+CASE MATCH f3 cursor file read-only (dir writable)
+     expected: accept
+     actual:   exit=0 stderr_last=''
+     ledger:   h2 -> h4 root_same=False
+     cursor:   h=2 hash=886bfc15f102 -> h=4 hash=4a30368c7684
+     note:     atomic_write replaces the file by rename, so file mode does not block it
+     f3 cursor mode after: 0o644
+== g. flag combinations
+CASE MATCH g1 --checkpoint-history --follow
+     expected: refuse 'requires full-audit rpc-catch-up', ledger unchanged
+     actual:   exit=1 stderr_last='error: --checkpoint-history requires full-audit rpc-catch-up'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+CASE MATCH g2 rpc-catch-up-certified-delta --checkpoint-history
+     expected: refuse 'requires full-audit rpc-catch-up', ledger unchanged
+     actual:   exit=1 stderr_last='error: --checkpoint-history requires full-audit rpc-catch-up'
+     ledger:   h2 -> h2 root_same=True
+     cursor:   h=2 hash=886bfc15f102 -> h=2 hash=886bfc15f102
+== base binary: flag absent on base (informational, not counted)
+INFO base rpc-catch-up --checkpoint-history: exit=0 stderr_last='' ledger h0 -> h4 cursor=None
+RESULT edge cases: 29/29 matched expectation, 0 differed
+# exit=0
+CHECK ok   edge.py: every case matched its expectation
+== 5. live nodes after
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-05T19:39:19Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-04T07:47:40Z
+RESULT: PASS - 316 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-05T19:39:33Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# leftover rust containers: 0
+# task_8869 PR #496 review run end 2026-12-05T19:39:37Z recorder_fails=0
