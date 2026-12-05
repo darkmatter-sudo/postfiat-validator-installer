@@ -120,7 +120,7 @@ check "3b: every failure panicked at an assertion in fastpay_reveal_pruning_test
 check "3b: the 2 passing tests are the no-cleanup/atomicity tests" bash -c \
   "grep -E '^test .* \.\.\. ok$' '$OUT/red-b.txt' | grep -oE '[a-z_]+ \.\.\. ok$' | sort | tr '\n' ' ' | grep -qx 'failed_reveal_does_not_commit_cleanup ... ok live_reveals_at_full_capacity_are_preserved_and_refusal_is_atomic ... ok '"
 echo "== 4. genesis probe on head (scratch test, removed afterwards)"
-x install -m 644 "$HERE/genesis_gate_probe.rs" "$WORK/head/crates/types/tests/genesis_gate_probe.rs"
+x install -D -m 644 "$HERE/genesis_gate_probe.rs" "$WORK/head/crates/types/tests/genesis_gate_probe.rs"
 c 0 genesis "$WORK/head" pr502-rec-head test --locked -p postfiat-types --test genesis_gate_probe -- --nocapture
 x rm "$WORK/head/crates/types/tests/genesis_gate_probe.rs"
 rmdir "$WORK/head/crates/types/tests" 2>/dev/null
