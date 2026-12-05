@@ -1,0 +1,955 @@
+# task_5133 PR #502 review run start 2026-12-05T16:07:32Z
+# script sha256 afe93b67b1fc0ec70c8ece4cffbcac6600b0422701d56b6627841936e80583db review-run.sh
+# script sha256 56820d7c7282601b593337f415eebc7c8a88f36af09f4b4801b3c5e46332dd4c red-tree.sh
+# script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# script sha256 ca080714008fe8505b77bb7974d9ee52a16dff206effed7e060acde2190c92e8 mutate.py
+# script sha256 955e2786963adbf5b8b365167b4d2957e0c4c2e9e0d7d77fcb542f0b9f07626c genesis_gate_probe.rs
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-05T16:08:04Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-04T07:47:40Z
+RESULT: PASS - 316 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-05T16:08:26Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+== 1. anonymous upstream clone
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git l1v2
+# exit=0
+$ git fetch -q origin pull/502/head:pr502
+# exit=0
+# pr502 head=855c1bc262c718e52d741d34c5dcd6898d703125 expected=855c1bc262c718e52d741d34c5dcd6898d703125 match=yes
+# merge-base(origin/main, pr502)=719b949adf682bc5675045b649af1031f095ab7f expected base=719b949adf682bc5675045b649af1031f095ab7f match=yes
+# origin/main=cd480946c5ea48a96d1ca20aafbcfe77341dc210
+$ git log --format=%H\ parent=%P\ %s 719b949adf682bc5675045b649af1031f095ab7f..855c1bc262c718e52d741d34c5dcd6898d703125
+855c1bc262c718e52d741d34c5dcd6898d703125 parent=719b949adf682bc5675045b649af1031f095ab7f fix: gate final-fence recovery reveal pruning
+# exit=0
+$ git diff --name-status 719b949adf682bc5675045b649af1031f095ab7f 855c1bc262c718e52d741d34c5dcd6898d703125
+M	crates/consensus_cobalt/src/internal_validation.rs
+M	crates/consensus_cobalt/src/tests.rs
+M	crates/execution/src/fastlane_primary.rs
+M	crates/execution/src/fastpay_recovery_v2_tests.rs
+A	crates/execution/src/fastpay_reveal_pruning_tests.rs
+M	crates/execution/src/nft_escrow_asset_execution.rs
+M	crates/execution/src/owned_transfer_recovery.rs
+M	crates/node/src/execution_actions.rs
+M	crates/node/src/main_parts/cli_dispatch.rs
+M	crates/node/src/main_parts/cli_dispatch_parts/group_03.rs
+M	crates/node/src/main_parts/runtime_helpers.rs
+M	crates/node/src/tests/governance_amendment_replay_tests.rs
+M	crates/node/src/tests/governance_bft_quorum.rs
+M	crates/node/src/tests/train_a_review_tests.rs
+M	crates/types/src/shielded_bridge_governance.rs
+M	docs/status/OPEN-SOURCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json
+A	docs/status/fastpay-reveal-pruning-20261204.md
+# exit=0
+$ git diff --numstat 719b949adf682bc5675045b649af1031f095ab7f 855c1bc262c718e52d741d34c5dcd6898d703125
+1	0	crates/consensus_cobalt/src/internal_validation.rs
+1	0	crates/consensus_cobalt/src/tests.rs
+9	0	crates/execution/src/fastlane_primary.rs
+1	0	crates/execution/src/fastpay_recovery_v2_tests.rs
+376	0	crates/execution/src/fastpay_reveal_pruning_tests.rs
+20	0	crates/execution/src/nft_escrow_asset_execution.rs
+45	0	crates/execution/src/owned_transfer_recovery.rs
+15	0	crates/node/src/execution_actions.rs
+1	0	crates/node/src/main_parts/cli_dispatch.rs
+5	0	crates/node/src/main_parts/cli_dispatch_parts/group_03.rs
+1	0	crates/node/src/main_parts/runtime_helpers.rs
+5	0	crates/node/src/tests/governance_amendment_replay_tests.rs
+1	0	crates/node/src/tests/governance_bft_quorum.rs
+4	0	crates/node/src/tests/train_a_review_tests.rs
+9	0	crates/types/src/shielded_bridge_governance.rs
+8	1	docs/status/OPEN-SOURCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json
+43	0	docs/status/fastpay-reveal-pruning-20261204.md
+# exit=0
+$ git worktree add -q --detach ~/.cache/pr502rec.Tro5Wt/merge origin/main
+# exit=0
+$ git -C ~/.cache/pr502rec.Tro5Wt/merge -c user.name=review -c user.email=review@invalid merge --no-commit --no-ff -q 855c1bc262c718e52d741d34c5dcd6898d703125
+Auto-merging docs/status/OPEN-SOURCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json
+Automatic merge went well; stopped before committing as requested
+# exit=0
+# trial merge into origin/main: staged files 17, unmerged paths 0
+$ git -C ~/.cache/pr502rec.Tro5Wt/merge merge --abort
+# exit=0
+$ git worktree remove --force ~/.cache/pr502rec.Tro5Wt/merge
+# exit=0
+$ git worktree add -q --detach ~/.cache/pr502rec.Tro5Wt/base 719b949adf682bc5675045b649af1031f095ab7f
+# exit=0
+$ git worktree add -q --detach ~/.cache/pr502rec.Tro5Wt/head 855c1bc262c718e52d741d34c5dcd6898d703125
+# exit=0
+== 2. base: build + suites (719b949adf682bc5675045b649af1031f095ab7f)
+# target cache pr502-rec-base: empty (0 entries)
+$ [container base, target pr502-rec-base] cargo --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0 (expected 0)
+$ docker run --rm --user 1001:1001 -e RUSTUP_HOME=/rustup -v ~/.cache/l1v2-rustup:/rustup:ro rust:1.95.0-bookworm rustc --version
+rustc 1.95.0 (59807616e 2026-04-14)
+# exit=0
+$ [container base, target pr502-rec-base] cargo build --locked -p postfiat-node --bin postfiat-node
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 9m 08s
+# exit=0 (expected 0)
+$ sha256sum ~/.cache/pr502-rec-base/debug/postfiat-node
+ecf946232f3142a853055d6520eb8609d566e6f0c0711934d2b888c33678fa76  ~/.cache/pr502-rec-base/debug/postfiat-node
+# exit=0
+$ [container base, target pr502-rec-base] cargo test --locked -p postfiat-execution --lib owned_transfer_recovery_tests
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+    Finished `test` profile [unoptimized] target(s) in 2m 22s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_execution-e1f685d304a4b4a1)
+
+running 25 tests
+test owned_transfer_recovery_tests::abandoned_lock_cancels_at_boundary_and_delayed_certificate_is_fenced ... ok
+test owned_transfer_recovery_tests::complete_certificate_reveal_confirms_after_expiry_and_conserves ... ok
+test owned_transfer_recovery_tests::conflicting_recovery_certificates_halt_without_mutation ... ok
+test owned_transfer_recovery_tests::fence_status_context_and_encoding_are_distinct_from_every_fastpay_message ... ok
+test owned_transfer_recovery_tests::fence_status_false_high_observed_height_cannot_blame_honest_terminal_statuses ... ok
+test owned_transfer_recovery_tests::fastpay_epoch_two_installed_far_below_deadline_activates_at_previous_end_plus_one ... ok
+test owned_transfer_recovery_tests::fence_status_false_low_bound_cannot_turn_honest_history_into_a_veto ... ok
+test owned_transfer_recovery_tests::fence_status_quorum_verifies_real_ml_dsa_signatures_under_its_context ... ok
+test owned_transfer_recovery_tests::recovery_v2::cancel_attestation_context_and_tag_are_distinct ... ok
+test owned_transfer_recovery_tests::recovery_v2::cancel_waits_while_two_committees_can_certify_the_inputs ... ok
+test owned_transfer_recovery_tests::governed_committee_rotation_preserves_old_recovery_and_fences_overlap ... ok
+test owned_transfer_recovery_tests::recovery_v2::decision_requests_and_replays_are_bound_to_the_owner_after_activation ... ok
+test owned_transfer_recovery_tests::recovery_v2::duplicate_reveal_at_full_table ... ok
+test owned_transfer_recovery_tests::recovery_v2::requests_without_attestations_keep_their_encoding ... ok
+test owned_transfer_recovery_tests::recovery_v2::honest_cancel_of_unvoted_order_succeeds_with_attestations ... ok
+test owned_transfer_recovery_tests::recovery_v2::revealed_certificate_blocks_cross_lock_cancel ... ok
+test owned_transfer_recovery_tests::recovery_v2::timing_attack_shadow_cancel_is_refused_after_activation ... ok
+test owned_transfer_recovery_tests::recovery_v2::two_quorum_subsets_deadlock_before_activation_and_confirm_after ... ok
+test owned_transfer_recovery_tests::transfer_certificate_bounds_and_unknown_voters_reject_before_mutation ... ok
+test owned_transfer_recovery_tests::unwrap_certificate_bounds_and_unknown_voters_reject_before_mutation ... ok
+test owned_transfer_recovery_tests::v2_installation_rejects_historical_overbound_certificates_atomically ... ok
+test owned_transfer_recovery_tests::v3_certificate_applies_only_inside_window_with_exact_derived_lock ... ok
+test owned_transfer_recovery_tests::v3_certificate_digest_is_vote_order_independent_and_duplicate_fail_closed ... ok
+test owned_transfer_recovery_tests::v3_direct_apply_is_identical_across_honest_validator_tip_heights ... ok
+test owned_transfer_recovery_tests::v3_tampered_lock_duplicate_vote_and_foreign_epoch_do_not_mutate ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 313 filtered out; finished in 32.90s
+
+# exit=0 (expected 0)
+$ [container base, target pr502-rec-base] cargo test --locked -p postfiat-execution --lib fastlane_primary::tests
+    Finished `test` profile [unoptimized] target(s) in 0.65s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_execution-e1f685d304a4b4a1)
+
+running 6 tests
+test fastlane_primary::tests::canonical_primary_deposit_is_accepted_once_with_exact_code ... ok
+test fastlane_primary::tests::ordered_fastpay_recovery_cancels_and_permanently_fences_a_late_certificate ... ok
+test fastlane_primary::tests::signed_owned_deposit_failure_matrix_never_mutates ... ok
+test fastlane_primary::tests::signed_owned_deposit_is_atomic_conserving_and_replay_safe ... ok
+test fastlane_primary::tests::ordered_fastpay_recovery_reveal_confirms_exactly_once_with_conservation ... ok
+test fastlane_primary::tests::signed_owned_deposit_rejects_the_declared_object_cap_without_mutation ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 332 filtered out; finished in 1.12s
+
+# exit=0 (expected 0)
+$ [container base, target pr502-rec-base] cargo test --locked -p postfiat-node --lib -- governance_amendment_replay_tests governance_bft_quorum train_a_review_tests
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Finished `test` profile [unoptimized] target(s) in 6m 09s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_node-356cb9d00ea5eafc)
+
+running 27 tests
+test tests::governance_amendment_replay_tests::governance_amendment_current_value_every_arm_verifies_supersession_and_rollback ... ok
+test tests::governance_amendment_replay_tests::governance_group_a_second_amendment_verifies_governance_and_blocks ... ok
+test tests::governance_amendment_replay_tests::governance_extension_earliest_kinds_record_zero_previous_and_verify has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_extension_earliest_kinds_record_zero_previous_and_verify ... ok
+test tests::governance_amendment_replay_tests::governance_group_a_third_amendment_after_non_improving_and_rollback_verify has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_group_a_third_amendment_after_non_improving_and_rollback_verify ... ok
+test tests::governance_amendment_replay_tests::governance_group_b_third_amendment_after_non_improving_and_rollback_verify has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_last_wins_kinds_preserve_latest_previous_value has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_last_wins_kinds_preserve_latest_previous_value ... ok
+test tests::governance_bft_quorum::fastpay_signing_and_committee_prepare_follow_governed_membership ... ok
+test tests::governance_bft_quorum::governance_bft_drafting_preserves_stricter_kind_quorums_after_gate ... ok
+test tests::governance_bft_quorum::governance_bft_every_plain_kind_needs_the_bft_quorum has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_group_b_third_amendment_after_non_improving_and_rollback_verify ... ok
+test tests::governance_bft_quorum::governance_bft_genesis_option_and_earliest_height ... ok
+test tests::governance_bft_quorum::governance_bft_init_from_genesis_file_enforces_gate_at_block_one ... ok
+test tests::governance_bft_quorum::governance_bft_kind_list_matches_the_cobalt_whitelist ... ok
+test tests::governance_bft_quorum::governance_bft_one_validator_cannot_rotate_another_validators_key ... ok
+test tests::governance_bft_quorum::governance_bft_one_validator_cannot_schedule_or_pull_activation_heights ... ok
+test tests::governance_bft_quorum::governance_bft_ratify_tools_draft_at_the_bft_quorum_after_the_gate ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_a_registry_update_beyond_the_horizon ... ok
+test tests::governance_bft_quorum::governance_bft_every_plain_kind_needs_the_bft_quorum ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_a_registry_update_whose_root_does_not_follow ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_two_registry_updates_in_one_batch ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_unsigned_dry_run_records ... ok
+test tests::governance_bft_quorum::owned_input_locks_hold_across_registry_roots ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_a_second_registry_update_while_one_is_pending ... ok
+test tests::governance_bft_quorum::validator_registry_for_committed_block_skips_unreflected_future_and_checkpoint_updates ... ok
+test tests::train_a_review_tests::asset_fee_quote_includes_the_implicit_line_fee_after_the_asset_gate ... ok
+test tests::train_a_review_tests::fastpay_recovery_v2_activates_from_genesis_or_governance ... ok
+test tests::train_a_review_tests::mempool_admission_uses_the_block_rules_after_train_a_activation ... ok
+test tests::train_a_review_tests::train_a_activation_kinds_ratify_certify_apply_and_switch_at_the_height ... ok
+test tests::governance_bft_quorum::registry_update_pending_rule_is_inactive_below_the_gate ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 1008 filtered out; finished in 474.26s
+
+# exit=0 (expected 0)
+$ [container base, target pr502-rec-base] cargo test --locked -p postfiat-consensus-cobalt --lib
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+    Finished `test` profile [unoptimized] target(s) in 1m 28s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_consensus_cobalt-0ac3e632bd51c809)
+
+running 90 tests
+test tests::abba_validation_rejects_bad_round_and_tampered_id ... ok
+test tests::builds_nonuniform_trust_graph_and_linkage_report ... ok
+test tests::canonical_unl_trust_graph_g0_reproduces_canonical_validator_set ... ok
+test tests::certificate_tracks_sorted_unique_votes ... ok
+test tests::certifies_validator_registry_update_and_rejects_tampering ... ok
+test tests::cobalt_committee_builds_from_registry_entries ... ok
+test tests::abba_messages_have_round_state_and_signed_payloads ... ok
+test tests::cobalt_cover_extractor_dedupes_shared_subset_rows ... ok
+test tests::cobalt_cover_extractor_completes_before_unsafe_intersection_rejection ... ok
+test tests::cobalt_cover_extractor_detects_witness_cover_omission ... ok
+test tests::cobalt_cover_extractor_fails_closed_on_inactive_subset ... ok
+test tests::cobalt_cover_extractor_derives_complete_cover_and_hash ... ok
+test tests::cobalt_cover_extractor_rejects_oversized_profile_limit ... ok
+test tests::cobalt_quorum_overlap_property_matches_minimum_possible_quorum_intersection ... ok
+test tests::cobalt_cover_extractor_rejects_budget_above_weakest_subset ... ok
+test tests::cobalt_safety_witness_accepts_bounded_single_rotation ... ok
+test tests::cobalt_safety_witness_rejects_ab_to_hijkl_unsafe_transition ... ok
+test tests::cobalt_safety_witness_rejects_budget_above_weakest_subset ... ok
+test tests::cobalt_safety_witness_rejects_missing_challenge_clearance ... ok
+test tests::cobalt_safety_witness_rejects_oversized_cover ... ok
+test tests::cobalt_safety_witness_rejects_rotation_without_honest_quorum_overlap ... ok
+test tests::cobalt_safety_witness_rejects_stale_parent_root ... ok
+test tests::dabc_lineage_anchor_extends_across_registry_and_trust_graph_roots ... ok
+test tests::dabc_ratifies_first_nonidentical_trust_graph_g1 ... ok
+test tests::dabc_ratifies_validator_lifecycle_payloads ... ok
+test tests::detects_abba_byzantine_equivocation_without_divergent_decision ... ok
+test tests::dabc_replay_bundle_verifies_order_and_activation_heights ... ok
+test tests::deterministic_abba_test_crs_is_simulation_only ... ok
+test tests::domain_changes_cobalt_ids ... ok
+test tests::detects_conflicting_rbc_accepts_from_linked_validators ... ok
+test tests::evaluates_abba_support_and_finish_consistency_against_local_view ... ok
+test tests::evaluates_strong_and_weak_support_against_local_view ... ok
+test tests::example_report_path_rejects_escape_and_absolute_without_override ... ok
+test tests::example_report_path_uses_configured_root_for_relative_reports ... ok
+test tests::fastswap_bootstrap_governance_kind_is_exact_hash_bound ... ok
+test tests::evaluates_rbc_echo_and_ready_support_against_local_view ... ok
+test tests::governance_accepts_canonical_asset_orchard_egress_policy_kinds ... ok
+test tests::governance_accepts_only_canonical_vault_bridge_route_authority_kinds ... ok
+test tests::governance_amendment_lifecycle_metadata_is_bound ... ok
+test tests::linked_views_cannot_have_disjoint_strong_support_outside_fault_bound ... ok
+test tests::mvba_valid_input_selection_is_deterministic_across_linked_views ... ok
+test tests::mvba_valid_input_set_rejects_candidate_flood_before_dedup ... ok
+test tests::nonuniform_mode_rejects_canonical_governance_amendments ... ok
+test tests::nonuniform_support_ignores_authenticated_messages_outside_local_view ... ok
+test tests::pq_governance_binds_the_fee_and_withdrawal_recipient ... ok
+test tests::pq_off_domain_matches_base_unknown_kind ... ok
+test tests::ratifies_atomic_swap_activation_and_boolean_pause_values ... ok
+test tests::ratifies_crypto_policy_and_bridge_witness_epoch ... ok
+test tests::ratifies_dabc_amendments_as_linear_parent_hash_chain ... ok
+test tests::ratifies_recipient_fee_and_memo_activation_heights ... ok
+test tests::ratifies_with_full_essential_subset_support ... ok
+test tests::rbc_messages_have_canonical_ids_and_signed_payloads ... ok
+test tests::full_knowledge_checkpoint_candidate_binding_property_gates_dabc_activation ... ok
+test tests::rbc_nonidentical_trust_views_accept_one_payload ... ok
+test tests::rbc_signed_validation_rejects_empty_forged_and_non_committee_signatures ... ok
+test tests::rbc_validation_rejects_tampered_bindings ... ok
+test tests::registry_update_binds_trust_graph_transition ... ok
+test tests::rejects_insufficient_support ... ok
+test tests::rejects_malformed_cobalt_domain ... ok
+test tests::rejects_malformed_essential_subset_config ... ok
+test tests::rejects_nonuniform_certificate_for_wrong_local_view ... ok
+test tests::rejects_nonuniform_certificate_with_inactive_or_stale_graph_evidence ... ok
+test tests::reports_unsafe_nonuniform_graph_with_counterexample_pair ... ok
+test tests::second_release_decision_quorum_starts_at_its_height ... ok
+test tests::solana_exit_minimum_kind_is_signable_only_under_the_second_release ... ok
+test tests::solana_exit_refund_kind_is_signable_only_under_the_second_release ... ok
+test tests::the_wan_chain_checks_decisions_as_the_first_release_below_1890_and_as_the_second_from_it ... ok
+test tests::transaction_network_membership_binds_cobalt_block_metadata ... ok
+test tests::rbc_signed_support_dedupes_signers_and_rejects_non_committee ... ok
+test tests::transaction_network_transition_rejects_old_set_after_activation ... ok
+test tests::transaction_network_replacement_drill_ratifies_new_network_after_ordering_failure ... ok
+test tests::trust_graph_lifecycle_updates_reject_unsafe_graphs_before_activation ... ok
+test tests::unauthenticated_signed_beacon_cannot_select_a_live_coin ... ok
+test tests::unset_second_release_checks_decisions_exactly_as_the_first_release ... ok
+test tests::validates_essential_subset_math_from_cobalt_paper ... ok
+test tests::validates_registry_update_lifecycle_shapes ... ok
+test tests::validator_admission_policy_admits_clean_independent_candidate ... ok
+test tests::validator_admission_policy_fails_closed_on_unknown_model_field ... ok
+test tests::validator_admission_policy_holds_contradictory_release_and_funding_evidence ... ok
+test tests::validator_admission_policy_holds_missing_domain_proof ... ok
+test tests::validator_admission_policy_rejects_shared_control_groups ... ok
+test tests::verifies_certificate_backed_amendment_and_rejects_tampering ... ok
+test tests::verifies_nonuniform_governance_certificate_against_local_views ... ok
+test validator_entry_profile_tests::validator_entry_profile_decision_is_marked_shadow_only ... ok
+test validator_entry_profile_tests::validator_entry_profile_flag_only_withholds_a_new_seat ... ok
+test validator_entry_profile_tests::validator_entry_profile_flagged_real_operator_is_eligible_after_four_clean_rounds ... ok
+test tests::trust_graph_rollback_restores_authority_graph_after_bad_activation ... ok
+test validator_entry_profile_tests::validator_entry_profile_missing_or_invalid_flag_input_is_no_flag ... ok
+test validator_entry_profile_tests::validator_entry_profile_worked_example_and_round_28_counts ... ok
+test validator_entry_profile_tests::validator_entry_profile_reproduces_every_shared_fixture_byte_for_byte ... ok
+
+test result: ok. 90 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.23s
+
+# exit=0 (expected 0)
+# base recovery: test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 313 filtered out; finished in 32.90s
+# base fastlane: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 332 filtered out; finished in 1.12s
+# base node: test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 1008 filtered out; finished in 474.26s
+# base cobalt: test result: ok. 90 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.23s
+== 2. head: build + suites (855c1bc262c718e52d741d34c5dcd6898d703125)
+# target cache pr502-rec-head: empty (0 entries)
+$ [container head, target pr502-rec-head] cargo --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0 (expected 0)
+$ docker run --rm --user 1001:1001 -e RUSTUP_HOME=/rustup -v ~/.cache/l1v2-rustup:/rustup:ro rust:1.95.0-bookworm rustc --version
+rustc 1.95.0 (59807616e 2026-04-14)
+# exit=0
+$ [container head, target pr502-rec-head] cargo build --locked -p postfiat-node --bin postfiat-node
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 7m 09s
+# exit=0 (expected 0)
+$ sha256sum ~/.cache/pr502-rec-head/debug/postfiat-node
+280548eda48d286c6756942a204d217e5fe98c2e505983dfb12b9e8596c05d4d  ~/.cache/pr502-rec-head/debug/postfiat-node
+# exit=0
+$ [container head, target pr502-rec-head] cargo test --locked -p postfiat-execution --lib owned_transfer_recovery_tests
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+    Finished `test` profile [unoptimized] target(s) in 2m 16s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_execution-e1f685d304a4b4a1)
+
+running 34 tests
+test owned_transfer_recovery_tests::abandoned_lock_cancels_at_boundary_and_delayed_certificate_is_fenced ... ok
+test owned_transfer_recovery_tests::complete_certificate_reveal_confirms_after_expiry_and_conserves ... ok
+test owned_transfer_recovery_tests::conflicting_recovery_certificates_halt_without_mutation ... ok
+test owned_transfer_recovery_tests::fence_status_context_and_encoding_are_distinct_from_every_fastpay_message ... ok
+test owned_transfer_recovery_tests::fence_status_false_high_observed_height_cannot_blame_honest_terminal_statuses ... ok
+test owned_transfer_recovery_tests::fastpay_epoch_two_installed_far_below_deadline_activates_at_previous_end_plus_one ... ok
+test owned_transfer_recovery_tests::fence_status_false_low_bound_cannot_turn_honest_history_into_a_veto ... ok
+test owned_transfer_recovery_tests::fence_status_quorum_verifies_real_ml_dsa_signatures_under_its_context ... ok
+test owned_transfer_recovery_tests::recovery_v2::cancel_attestation_context_and_tag_are_distinct ... ok
+test owned_transfer_recovery_tests::governed_committee_rotation_preserves_old_recovery_and_fences_overlap ... ok
+test owned_transfer_recovery_tests::recovery_v2::cancel_waits_while_two_committees_can_certify_the_inputs ... ok
+test owned_transfer_recovery_tests::recovery_v2::decision_requests_and_replays_are_bound_to_the_owner_after_activation ... ok
+test owned_transfer_recovery_tests::recovery_v2::duplicate_reveal_at_full_table ... ok
+test owned_transfer_recovery_tests::recovery_v2::honest_cancel_of_unvoted_order_succeeds_with_attestations ... ok
+test owned_transfer_recovery_tests::recovery_v2::requests_without_attestations_keep_their_encoding ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::cleanup_preserves_live_cross_lock_cancel_protection ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::failed_reveal_does_not_commit_cleanup ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::live_reveals_at_full_capacity_are_preserved_and_refusal_is_atomic ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect ... ok
+test owned_transfer_recovery_tests::recovery_v2::revealed_certificate_blocks_cross_lock_cancel ... ok
+test owned_transfer_recovery_tests::recovery_v2::timing_attack_shadow_cancel_is_refused_after_activation ... ok
+test owned_transfer_recovery_tests::recovery_v2::two_quorum_subsets_deadlock_before_activation_and_confirm_after ... ok
+test owned_transfer_recovery_tests::transfer_certificate_bounds_and_unknown_voters_reject_before_mutation ... ok
+test owned_transfer_recovery_tests::unwrap_certificate_bounds_and_unknown_voters_reject_before_mutation ... ok
+test owned_transfer_recovery_tests::v3_certificate_applies_only_inside_window_with_exact_derived_lock ... ok
+test owned_transfer_recovery_tests::v3_certificate_digest_is_vote_order_independent_and_duplicate_fail_closed ... ok
+test owned_transfer_recovery_tests::v2_installation_rejects_historical_overbound_certificates_atomically ... ok
+test owned_transfer_recovery_tests::v3_direct_apply_is_identical_across_honest_validator_tip_heights ... ok
+test owned_transfer_recovery_tests::v3_tampered_lock_duplicate_vote_and_foreign_epoch_do_not_mutate ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 313 filtered out; finished in 41.01s
+
+# exit=0 (expected 0)
+$ [container head, target pr502-rec-head] cargo test --locked -p postfiat-execution --lib fastlane_primary::tests
+    Finished `test` profile [unoptimized] target(s) in 0.64s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_execution-e1f685d304a4b4a1)
+
+running 6 tests
+test fastlane_primary::tests::canonical_primary_deposit_is_accepted_once_with_exact_code ... ok
+test fastlane_primary::tests::ordered_fastpay_recovery_cancels_and_permanently_fences_a_late_certificate ... ok
+test fastlane_primary::tests::ordered_fastpay_recovery_reveal_confirms_exactly_once_with_conservation ... ok
+test fastlane_primary::tests::signed_owned_deposit_failure_matrix_never_mutates ... ok
+test fastlane_primary::tests::signed_owned_deposit_is_atomic_conserving_and_replay_safe ... ok
+test fastlane_primary::tests::signed_owned_deposit_rejects_the_declared_object_cap_without_mutation ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 341 filtered out; finished in 1.18s
+
+# exit=0 (expected 0)
+$ [container head, target pr502-rec-head] cargo test --locked -p postfiat-node --lib -- governance_amendment_replay_tests governance_bft_quorum train_a_review_tests
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Finished `test` profile [unoptimized] target(s) in 5m 47s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_node-356cb9d00ea5eafc)
+
+running 27 tests
+test tests::governance_amendment_replay_tests::governance_amendment_current_value_every_arm_verifies_supersession_and_rollback ... ok
+test tests::governance_amendment_replay_tests::governance_group_a_second_amendment_verifies_governance_and_blocks ... ok
+test tests::governance_amendment_replay_tests::governance_extension_earliest_kinds_record_zero_previous_and_verify has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_extension_earliest_kinds_record_zero_previous_and_verify ... ok
+test tests::governance_amendment_replay_tests::governance_group_a_third_amendment_after_non_improving_and_rollback_verify has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_group_b_third_amendment_after_non_improving_and_rollback_verify has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_group_a_third_amendment_after_non_improving_and_rollback_verify ... ok
+test tests::governance_amendment_replay_tests::governance_last_wins_kinds_preserve_latest_previous_value has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_last_wins_kinds_preserve_latest_previous_value ... ok
+test tests::governance_bft_quorum::fastpay_signing_and_committee_prepare_follow_governed_membership ... ok
+test tests::governance_bft_quorum::governance_bft_drafting_preserves_stricter_kind_quorums_after_gate ... ok
+test tests::governance_bft_quorum::governance_bft_every_plain_kind_needs_the_bft_quorum has been running for over 60 seconds
+test tests::governance_amendment_replay_tests::governance_group_b_third_amendment_after_non_improving_and_rollback_verify ... ok
+test tests::governance_bft_quorum::governance_bft_genesis_option_and_earliest_height ... ok
+test tests::governance_bft_quorum::governance_bft_init_from_genesis_file_enforces_gate_at_block_one ... ok
+test tests::governance_bft_quorum::governance_bft_kind_list_matches_the_cobalt_whitelist ... ok
+test tests::governance_bft_quorum::governance_bft_one_validator_cannot_rotate_another_validators_key ... ok
+test tests::governance_bft_quorum::governance_bft_one_validator_cannot_schedule_or_pull_activation_heights ... ok
+test tests::governance_bft_quorum::governance_bft_every_plain_kind_needs_the_bft_quorum ... ok
+test tests::governance_bft_quorum::governance_bft_ratify_tools_draft_at_the_bft_quorum_after_the_gate ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_a_registry_update_beyond_the_horizon ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_a_registry_update_whose_root_does_not_follow ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_two_registry_updates_in_one_batch ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_unsigned_dry_run_records ... ok
+test tests::governance_bft_quorum::owned_input_locks_hold_across_registry_roots ... ok
+test tests::governance_bft_quorum::governance_bft_refuses_a_second_registry_update_while_one_is_pending ... ok
+test tests::governance_bft_quorum::validator_registry_for_committed_block_skips_unreflected_future_and_checkpoint_updates ... ok
+test tests::governance_bft_quorum::registry_update_pending_rule_is_inactive_below_the_gate ... ok
+test tests::train_a_review_tests::fastpay_recovery_v2_activates_from_genesis_or_governance ... ok
+test tests::train_a_review_tests::asset_fee_quote_includes_the_implicit_line_fee_after_the_asset_gate ... ok
+test tests::train_a_review_tests::train_a_activation_kinds_ratify_certify_apply_and_switch_at_the_height ... ok
+test tests::train_a_review_tests::mempool_admission_uses_the_block_rules_after_train_a_activation ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 1008 filtered out; finished in 463.76s
+
+# exit=0 (expected 0)
+$ [container head, target pr502-rec-head] cargo test --locked -p postfiat-consensus-cobalt --lib
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+    Finished `test` profile [unoptimized] target(s) in 1m 36s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_consensus_cobalt-0ac3e632bd51c809)
+
+running 90 tests
+test tests::abba_validation_rejects_bad_round_and_tampered_id ... ok
+test tests::builds_nonuniform_trust_graph_and_linkage_report ... ok
+test tests::canonical_unl_trust_graph_g0_reproduces_canonical_validator_set ... ok
+test tests::certificate_tracks_sorted_unique_votes ... ok
+test tests::certifies_validator_registry_update_and_rejects_tampering ... ok
+test tests::cobalt_committee_builds_from_registry_entries ... ok
+test tests::abba_messages_have_round_state_and_signed_payloads ... ok
+test tests::cobalt_cover_extractor_dedupes_shared_subset_rows ... ok
+test tests::cobalt_cover_extractor_completes_before_unsafe_intersection_rejection ... ok
+test tests::cobalt_cover_extractor_derives_complete_cover_and_hash ... ok
+test tests::cobalt_cover_extractor_detects_witness_cover_omission ... ok
+test tests::cobalt_cover_extractor_rejects_budget_above_weakest_subset ... ok
+test tests::cobalt_cover_extractor_fails_closed_on_inactive_subset ... ok
+test tests::cobalt_quorum_overlap_property_matches_minimum_possible_quorum_intersection ... ok
+test tests::cobalt_cover_extractor_rejects_oversized_profile_limit ... ok
+test tests::cobalt_safety_witness_accepts_bounded_single_rotation ... ok
+test tests::cobalt_safety_witness_rejects_ab_to_hijkl_unsafe_transition ... ok
+test tests::cobalt_safety_witness_rejects_budget_above_weakest_subset ... ok
+test tests::cobalt_safety_witness_rejects_missing_challenge_clearance ... ok
+test tests::cobalt_safety_witness_rejects_oversized_cover ... ok
+test tests::cobalt_safety_witness_rejects_rotation_without_honest_quorum_overlap ... ok
+test tests::cobalt_safety_witness_rejects_stale_parent_root ... ok
+test tests::dabc_lineage_anchor_extends_across_registry_and_trust_graph_roots ... ok
+test tests::dabc_ratifies_first_nonidentical_trust_graph_g1 ... ok
+test tests::dabc_ratifies_validator_lifecycle_payloads ... ok
+test tests::detects_abba_byzantine_equivocation_without_divergent_decision ... ok
+test tests::dabc_replay_bundle_verifies_order_and_activation_heights ... ok
+test tests::deterministic_abba_test_crs_is_simulation_only ... ok
+test tests::domain_changes_cobalt_ids ... ok
+test tests::detects_conflicting_rbc_accepts_from_linked_validators ... ok
+test tests::evaluates_abba_support_and_finish_consistency_against_local_view ... ok
+test tests::evaluates_strong_and_weak_support_against_local_view ... ok
+test tests::example_report_path_rejects_escape_and_absolute_without_override ... ok
+test tests::example_report_path_uses_configured_root_for_relative_reports ... ok
+test tests::fastswap_bootstrap_governance_kind_is_exact_hash_bound ... ok
+test tests::evaluates_rbc_echo_and_ready_support_against_local_view ... ok
+test tests::governance_accepts_canonical_asset_orchard_egress_policy_kinds ... ok
+test tests::governance_accepts_only_canonical_vault_bridge_route_authority_kinds ... ok
+test tests::governance_amendment_lifecycle_metadata_is_bound ... ok
+test tests::linked_views_cannot_have_disjoint_strong_support_outside_fault_bound ... ok
+test tests::mvba_valid_input_selection_is_deterministic_across_linked_views ... ok
+test tests::mvba_valid_input_set_rejects_candidate_flood_before_dedup ... ok
+test tests::nonuniform_mode_rejects_canonical_governance_amendments ... ok
+test tests::nonuniform_support_ignores_authenticated_messages_outside_local_view ... ok
+test tests::pq_governance_binds_the_fee_and_withdrawal_recipient ... ok
+test tests::pq_off_domain_matches_base_unknown_kind ... ok
+test tests::ratifies_atomic_swap_activation_and_boolean_pause_values ... ok
+test tests::ratifies_crypto_policy_and_bridge_witness_epoch ... ok
+test tests::ratifies_dabc_amendments_as_linear_parent_hash_chain ... ok
+test tests::ratifies_recipient_fee_and_memo_activation_heights ... ok
+test tests::ratifies_with_full_essential_subset_support ... ok
+test tests::rbc_messages_have_canonical_ids_and_signed_payloads ... ok
+test tests::rbc_nonidentical_trust_views_accept_one_payload ... ok
+test tests::full_knowledge_checkpoint_candidate_binding_property_gates_dabc_activation ... ok
+test tests::rbc_signed_validation_rejects_empty_forged_and_non_committee_signatures ... ok
+test tests::rbc_validation_rejects_tampered_bindings ... ok
+test tests::registry_update_binds_trust_graph_transition ... ok
+test tests::rejects_insufficient_support ... ok
+test tests::rejects_malformed_cobalt_domain ... ok
+test tests::rejects_malformed_essential_subset_config ... ok
+test tests::rejects_nonuniform_certificate_for_wrong_local_view ... ok
+test tests::rejects_nonuniform_certificate_with_inactive_or_stale_graph_evidence ... ok
+test tests::reports_unsafe_nonuniform_graph_with_counterexample_pair ... ok
+test tests::second_release_decision_quorum_starts_at_its_height ... ok
+test tests::solana_exit_minimum_kind_is_signable_only_under_the_second_release ... ok
+test tests::solana_exit_refund_kind_is_signable_only_under_the_second_release ... ok
+test tests::rbc_signed_support_dedupes_signers_and_rejects_non_committee ... ok
+test tests::transaction_network_membership_binds_cobalt_block_metadata ... ok
+test tests::the_wan_chain_checks_decisions_as_the_first_release_below_1890_and_as_the_second_from_it ... ok
+test tests::transaction_network_transition_rejects_old_set_after_activation ... ok
+test tests::transaction_network_replacement_drill_ratifies_new_network_after_ordering_failure ... ok
+test tests::trust_graph_lifecycle_updates_reject_unsafe_graphs_before_activation ... ok
+test tests::unauthenticated_signed_beacon_cannot_select_a_live_coin ... ok
+test tests::unset_second_release_checks_decisions_exactly_as_the_first_release ... ok
+test tests::validates_essential_subset_math_from_cobalt_paper ... ok
+test tests::validates_registry_update_lifecycle_shapes ... ok
+test tests::validator_admission_policy_admits_clean_independent_candidate ... ok
+test tests::validator_admission_policy_fails_closed_on_unknown_model_field ... ok
+test tests::validator_admission_policy_holds_contradictory_release_and_funding_evidence ... ok
+test tests::validator_admission_policy_holds_missing_domain_proof ... ok
+test tests::validator_admission_policy_rejects_shared_control_groups ... ok
+test tests::verifies_certificate_backed_amendment_and_rejects_tampering ... ok
+test tests::verifies_nonuniform_governance_certificate_against_local_views ... ok
+test validator_entry_profile_tests::validator_entry_profile_decision_is_marked_shadow_only ... ok
+test validator_entry_profile_tests::validator_entry_profile_flag_only_withholds_a_new_seat ... ok
+test validator_entry_profile_tests::validator_entry_profile_flagged_real_operator_is_eligible_after_four_clean_rounds ... ok
+test tests::trust_graph_rollback_restores_authority_graph_after_bad_activation ... ok
+test validator_entry_profile_tests::validator_entry_profile_reproduces_every_shared_fixture_byte_for_byte ... ok
+test validator_entry_profile_tests::validator_entry_profile_missing_or_invalid_flag_input_is_no_flag ... ok
+test validator_entry_profile_tests::validator_entry_profile_worked_example_and_round_28_counts ... ok
+
+test result: ok. 90 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.35s
+
+# exit=0 (expected 0)
+# head recovery: test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 313 filtered out; finished in 41.01s
+# head fastlane: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 341 filtered out; finished in 1.18s
+# head node: test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 1008 filtered out; finished in 463.76s
+# head cobalt: test result: ok. 90 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.35s
+== 2c. counts
+CHECK ok   head recovery suite has the 9 reveal_retention tests, all ok
+CHECK ok   base recovery suite has no reveal_retention tests
+CHECK ok   head recovery = base recovery + 9 tests
+CHECK ok   fastlane: same passed count on base and head, 0 failed
+CHECK ok   node: same passed count on base and head, 0 failed
+CHECK ok   cobalt: same passed count on base and head, 0 failed
+== 3. red tree: the PR's tests against base production code
+$ git worktree add -q --detach ~/.cache/pr502rec.Tro5Wt/red 719b949adf682bc5675045b649af1031f095ab7f
+# exit=0
+# target cache pr502-rec-red: empty (0 entries)
+$ bash ~/work/postfiat-validator-installer/logs/l1v2-pr502-review/red-tree.sh tests-only ~/.cache/pr502rec.Tro5Wt/red ~/.cache/pr502rec.Tro5Wt/l1v2 855c1bc262c718e52d741d34c5dcd6898d703125
+ M crates/execution/src/fastpay_recovery_v2_tests.rs
+?? crates/execution/src/fastpay_reveal_pruning_tests.rs
+# exit=0
+$ [container red, target pr502-rec-red] cargo test --locked -p postfiat-execution --lib reveal_retention
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+error[E0425]: cannot find function `prune_fastpay_recovery_reveals_v1` in the crate root
+   --> crates/execution/src/fastpay_reveal_pruning_tests.rs:255:16
+    |
+255 |           crate::prune_fastpay_recovery_reveals_v1(&mut ledger);
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/execution/src/owned_transfer_recovery.rs:818:1
+    |
+818 | / pub fn record_fastpay_recovery_reveal_v1(
+819 | |     ledger: &mut LedgerState,
+820 | |     certificate: postfiat_types::FastPayCertificateV1,
+821 | |     context: FastPayRecoveryVerificationContext<'_>,
+...   |
+886 | |     Ok(reveal)
+887 | | }
+    | |_- similarly named function `record_fastpay_recovery_reveal_v1` defined here
+    |
+help: a function with a similar name exists
+    |
+255 -         crate::prune_fastpay_recovery_reveals_v1(&mut ledger);
+255 +         crate::record_fastpay_recovery_reveal_v1(&mut ledger);
+    |
+
+error[E0599]: no method named `with_fastpay_reveal_pruning_v1_activation_height` found for struct `AssetExecutionCompatibility` in the current scope
+   --> crates/execution/src/fastpay_reveal_pruning_tests.rs:6:16
+    |
+  6 |         post().with_fastpay_reveal_pruning_v1_activation_height(Some(1))
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/execution/src/nft_escrow_asset_execution.rs:830:1
+    |
+830 | pub struct AssetExecutionCompatibility {
+    | -------------------------------------- method `with_fastpay_reveal_pruning_v1_activation_height` not found for this struct
+    |
+help: there is a method `with_fastpay_fee_v1_activation_height` with a similar name
+    |
+  6 -         post().with_fastpay_reveal_pruning_v1_activation_height(Some(1))
+  6 +         post().with_fastpay_fee_v1_activation_height(Some(1))
+    |
+
+error[E0599]: no method named `with_fastpay_reveal_pruning_v1_activation_height` found for struct `AssetExecutionCompatibility` in the current scope
+   --> crates/execution/src/fastpay_reveal_pruning_tests.rs:193:27
+    |
+193 |                     rules.with_fastpay_reveal_pruning_v1_activation_height(activation),
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/execution/src/nft_escrow_asset_execution.rs:830:1
+    |
+830 | pub struct AssetExecutionCompatibility {
+    | -------------------------------------- method `with_fastpay_reveal_pruning_v1_activation_height` not found for this struct
+    |
+help: there is a method `with_fastpay_fee_v1_activation_height` with a similar name
+    |
+193 -                     rules.with_fastpay_reveal_pruning_v1_activation_height(activation),
+193 +                     rules.with_fastpay_fee_v1_activation_height(activation),
+    |
+
+error[E0599]: no method named `with_fastpay_reveal_pruning_v1_activation_height` found for struct `AssetExecutionCompatibility` in the current scope
+   --> crates/execution/src/fastpay_reveal_pruning_tests.rs:202:32
+    |
+202 |             let compat = rules.with_fastpay_reveal_pruning_v1_activation_height(Some(120));
+    |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/execution/src/nft_escrow_asset_execution.rs:830:1
+    |
+830 | pub struct AssetExecutionCompatibility {
+    | -------------------------------------- method `with_fastpay_reveal_pruning_v1_activation_height` not found for this struct
+    |
+help: there is a method `with_fastpay_fee_v1_activation_height` with a similar name
+    |
+202 -             let compat = rules.with_fastpay_reveal_pruning_v1_activation_height(Some(120));
+202 +             let compat = rules.with_fastpay_fee_v1_activation_height(Some(120));
+    |
+
+error[E0599]: no method named `with_fastpay_reveal_pruning_v1_activation_height` found for struct `AssetExecutionCompatibility` in the current scope
+   --> crates/execution/src/fastpay_reveal_pruning_tests.rs:229:28
+    |
+229 |         let compat = pre().with_fastpay_reveal_pruning_v1_activation_height(Some(112));
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/execution/src/nft_escrow_asset_execution.rs:830:1
+    |
+830 | pub struct AssetExecutionCompatibility {
+    | -------------------------------------- method `with_fastpay_reveal_pruning_v1_activation_height` not found for this struct
+    |
+help: there is a method `with_fastpay_fee_v1_activation_height` with a similar name
+    |
+229 -         let compat = pre().with_fastpay_reveal_pruning_v1_activation_height(Some(112));
+229 +         let compat = pre().with_fastpay_fee_v1_activation_height(Some(112));
+    |
+
+Some errors have detailed explanations: E0425, E0599.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `postfiat-execution` (lib test) due to 5 previous errors
+# exit=101 (expected 101)
+CHECK ok   3a fails at compile time (missing PR API), no test ran
+$ bash ~/work/postfiat-validator-installer/logs/l1v2-pr502-review/red-tree.sh plumbing ~/.cache/pr502rec.Tro5Wt/red ~/.cache/pr502rec.Tro5Wt/l1v2 855c1bc262c718e52d741d34c5dcd6898d703125
+# exit=0
+# red tree commit 774fb7dccacd02acf442d883e93664b2ebbe8676 parent=719b949adf682bc5675045b649af1031f095ab7f (local only, never pushed)
+$ git -C ~/.cache/pr502rec.Tro5Wt/red diff --name-status 719b949adf682bc5675045b649af1031f095ab7f 774fb7dccacd02acf442d883e93664b2ebbe8676
+M	crates/execution/src/fastpay_recovery_v2_tests.rs
+A	crates/execution/src/fastpay_reveal_pruning_tests.rs
+M	crates/execution/src/nft_escrow_asset_execution.rs
+M	crates/execution/src/owned_transfer_recovery.rs
+# exit=0
+$ git -C ~/.cache/pr502rec.Tro5Wt/red diff 719b949adf682bc5675045b649af1031f095ab7f 774fb7dccacd02acf442d883e93664b2ebbe8676 -- crates/execution/src/fastpay_recovery_v2_tests.rs crates/execution/src/owned_transfer_recovery.rs
+diff --git a/crates/execution/src/fastpay_recovery_v2_tests.rs b/crates/execution/src/fastpay_recovery_v2_tests.rs
+index af93c158..d184dc7c 100644
+--- a/crates/execution/src/fastpay_recovery_v2_tests.rs
++++ b/crates/execution/src/fastpay_recovery_v2_tests.rs
+@@ -803,4 +803,5 @@ mod recovery_v2 {
+             assert!(!FASTPAY_CANCEL_ATTESTATION_SIGNING_TAG_V1.starts_with(tag));
+         }
+     }
++    include!("fastpay_reveal_pruning_tests.rs");
+ }
+diff --git a/crates/execution/src/owned_transfer_recovery.rs b/crates/execution/src/owned_transfer_recovery.rs
+index fab1ce4c..0a599da6 100644
+--- a/crates/execution/src/owned_transfer_recovery.rs
++++ b/crates/execution/src/owned_transfer_recovery.rs
+@@ -815,6 +815,12 @@ fn unwrap_confirmed_fence(
+     Ok(fence)
+ }
+ 
++/// RED-TREE STUB (review only, not part of PR #502): same signature as the
++/// PR's pruning function, but prunes nothing, so the PR's tests compile
++/// against base behaviour and fail by assertion where pruning is required.
++#[allow(dead_code)]
++pub(crate) fn prune_fastpay_recovery_reveals_v1(_ledger: &mut LedgerState) {}
++
+ pub fn record_fastpay_recovery_reveal_v1(
+     ledger: &mut LedgerState,
+     certificate: postfiat_types::FastPayCertificateV1,
+# exit=0
+$ git -C ~/.cache/pr502rec.Tro5Wt/red diff --stat 855c1bc262c718e52d741d34c5dcd6898d703125 774fb7dccacd02acf442d883e93664b2ebbe8676 -- crates/execution/src/fastpay_reveal_pruning_tests.rs crates/execution/src/fastpay_recovery_v2_tests.rs crates/execution/src/nft_escrow_asset_execution.rs
+# exit=0
+$ [container red, target pr502-rec-red] cargo test --locked -p postfiat-execution --lib reveal_retention
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+    Finished `test` profile [unoptimized] target(s) in 31.72s
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_execution-e1f685d304a4b4a1)
+
+running 9 tests
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::cleanup_preserves_live_cross_lock_cancel_protection ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::failed_reveal_does_not_commit_cleanup ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::live_reveals_at_full_capacity_are_preserved_and_refusal_is_atomic ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect ... FAILED
+
+failures:
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions stdout ----
+
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions' (41) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:238:9:
+assertion failed: ledger.fastpay_recovery_reveals.is_empty()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::cleanup_preserves_live_cross_lock_cancel_protection stdout ----
+
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::cleanup_preserves_live_cross_lock_cancel_protection' (42) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:173:9:
+assertion failed: ledger.fastpay_recovery_reveals.is_empty()
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals stdout ----
+
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals' (43) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:71:9:
+assertion `left == right` failed
+  left: 3
+ right: 1
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes stdout ----
+
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes' (44) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:208:13:
+assertion failed: active.fastpay_recovery_reveals.is_empty()
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic stdout ----
+
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic' (45) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:298:9:
+assertion `left == right` failed
+  left: 2
+ right: 1
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal stdout ----
+
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal' (47) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:101:9:
+Receipt { tx_id: "a68ae36ab320ecf75c52f221dc7c93d854aba14fbc9c37f2f71549a3e5e937cc0f0a85fdb47e7b7a7a37a665374e94c2", accepted: false, code: "fastpay_recovery_reveal_rejected", message: "FastPay recovery reveal rejected: ResourceLimitExceeded", fee_charged: 0, fee_burned: 0, minimum_fee: 0, account_reserve: 0, state_expansion_fee: 0, nft_issuer_transfer_fee: 0, nft_issuer_transfer_fee_recipient: None, nft_collection_flags: 0, offer_id: None, offer_fills: [], atomic_swap_legs: None, bridge_hold_events: [] }
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect stdout ----
+
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect' (49) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:372:9:
+assertion failed: ledger.fastpay_recovery_reveals.is_empty()
+
+
+failures:
+    owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions
+    owned_transfer_recovery_tests::recovery_v2::reveal_retention::cleanup_preserves_live_cross_lock_cancel_protection
+    owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals
+    owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes
+    owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic
+    owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal
+    owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect
+
+test result: FAILED. 2 passed; 7 failed; 0 ignored; 0 measured; 338 filtered out; finished in 6.15s
+
+error: test failed, to rerun pass `-p postfiat-execution --lib`
+# exit=101 (expected 101)
+# red 3b: test result: FAILED. 2 passed; 7 failed; 0 ignored; 0 measured; 338 filtered out; finished in 6.15s
+$ grep -E \^test\ .\*reveal_retention::.\*\ \\.\\.\\.\ \(ok\|FAILED\)\$ ~/.cache/pr502rec.Tro5Wt/out/red-b.txt
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::cleanup_preserves_live_cross_lock_cancel_protection ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::failed_reveal_does_not_commit_cleanup ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::live_reveals_at_full_capacity_are_preserved_and_refusal_is_atomic ... ok
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal ... FAILED
+test owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect ... FAILED
+# exit=0
+$ grep -E -A3 panicked\ at ~/.cache/pr502rec.Tro5Wt/out/red-b.txt
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions' (41) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:238:9:
+assertion failed: ledger.fastpay_recovery_reveals.is_empty()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+--
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::cleanup_preserves_live_cross_lock_cancel_protection' (42) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:173:9:
+assertion failed: ledger.fastpay_recovery_reveals.is_empty()
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals stdout ----
+--
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals' (43) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:71:9:
+assertion `left == right` failed
+  left: 3
+ right: 1
+--
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes' (44) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:208:13:
+assertion failed: active.fastpay_recovery_reveals.is_empty()
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic stdout ----
+--
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic' (45) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:298:9:
+assertion `left == right` failed
+  left: 2
+ right: 1
+--
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal' (47) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:101:9:
+Receipt { tx_id: "a68ae36ab320ecf75c52f221dc7c93d854aba14fbc9c37f2f71549a3e5e937cc0f0a85fdb47e7b7a7a37a665374e94c2", accepted: false, code: "fastpay_recovery_reveal_rejected", message: "FastPay recovery reveal rejected: ResourceLimitExceeded", fee_charged: 0, fee_burned: 0, minimum_fee: 0, account_reserve: 0, state_expansion_fee: 0, nft_issuer_transfer_fee: 0, nft_issuer_transfer_fee_recipient: None, nft_collection_flags: 0, offer_id: None, offer_fills: [], atomic_swap_legs: None, bridge_hold_events: [] }
+
+---- owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect stdout ----
+--
+thread 'owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect' (49) panicked at crates/execution/src/fastpay_reveal_pruning_tests.rs:372:9:
+assertion failed: ledger.fastpay_recovery_reveals.is_empty()
+
+
+# exit=0
+CHECK ok   3b compiled (no error[E)
+CHECK ok   3b: 7 failed, 2 passed
+CHECK ok   3b: every failure panicked at an assertion in fastpay_reveal_pruning_tests.rs
+CHECK ok   3b: the 2 passing tests are the no-cleanup/atomicity tests
+== 4. genesis probe on head (scratch test, removed afterwards)
+$ install -D -m 644 ~/work/postfiat-validator-installer/logs/l1v2-pr502-review/genesis_gate_probe.rs ~/.cache/pr502rec.Tro5Wt/head/crates/types/tests/genesis_gate_probe.rs
+# exit=0
+$ [container head, target pr502-rec-head] cargo test --locked -p postfiat-types --test genesis_gate_probe -- --nocapture
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+    Finished `test` profile [unoptimized] target(s) in 52.41s
+     Running tests/genesis_gate_probe.rs (/target/debug/deps/genesis_gate_probe-c1e04adceb0de8e9)
+
+running 1 test
+genesis with fastpay_reveal_pruning_v1_activation_height -> unknown field `fastpay_reveal_pruning_v1_activation_height`, expected one of `chain_id`, `protocol_version`, `validator_count`, `native_supply_atoms`, `replicated_state_v2_activation_height`, `ordered_history_v2_activation_height`, `bridge_verification_activation_height`, `orchard_aware_bridge_claim_activation_height`, `pfusdc_source_series_activation_height`, `atomic_swap_activation_height`, `consensus_v2_activation_height`, `external_lanes`, `external_lane_export_root_activation_height`, `consensus_v2_timeout_qc_merge_activation_height`, `governance_bft_quorum_v1_activation_height`, `fastpay_recovery_v2_activation_height`, `orchard_ingress_binding_v1_activation_height`, `heartbeat_block_activation_height`, `block_clock_activation_height`, `late_vote_window_ms`
+test genesis_cannot_set_the_reveal_pruning_gate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# exit=0 (expected 0)
+$ rm ~/.cache/pr502rec.Tro5Wt/head/crates/types/tests/genesis_gate_probe.rs
+# exit=0
+CHECK ok   genesis naming the gate is refused as an unknown field
+CHECK ok   head worktree clean after the probe
+== 5. mutation probe on head (pruning logic + gate)
+$ python3 -u mutate.py ~/.cache/pr502rec.Tro5Wt/head pr502-rec-head ~/work/postfiat-validator-installer/logs/l1v2-pr502-review/l1v2-cargo.sh
+# worktree HEAD 855c1bc262c718e52d741d34c5dcd6898d703125 clean=yes
+BASELINE rc=[0, 0] results=[('ok', '9', '0'), ('ok', '6', '0')] (12s) -> PASS
+M1 SURVIVED (44s) [same-lock fences no longer prune] diff=1	1	crates/execution/src/owned_transfer_recovery.rs results=[('ok', '9', '0'), ('ok', '6', '0')]
+M2 CAUGHT (44s) [cross-lock (input) fences no longer prune] diff=1	1	crates/execution/src/owned_transfer_recovery.rs results=[('FAILED', '7', '2'), ('ok', '6', '0')]
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals
+M3 CAUGHT (37s) [input match ignores the version (old-version fence prunes a later version)] diff=1	1	crates/execution/src/owned_transfer_recovery.rs results=[('FAILED', '8', '1'), ('ok', '6', '0')]
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions
+M4 CAUGHT (44s) [prune every reveal once any fence exists] diff=1	1	crates/execution/src/owned_transfer_recovery.rs results=[('FAILED', '6', '3'), ('ok', '6', '0')]
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic
+M5 CAUGHT (40s) [no cleanup before an ordered reveal] diff=0	3	crates/execution/src/fastlane_primary.rs results=[('FAILED', '8', '1'), ('ok', '6', '0')]
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal
+M6 SURVIVED (36s) [no cleanup before an ordered decision (historical fences)] diff=0	3	crates/execution/src/fastlane_primary.rs results=[('ok', '9', '0'), ('ok', '6', '0')]
+M7 CAUGHT (41s) [no cleanup of the new fence after a successful decision] diff=0	3	crates/execution/src/fastlane_primary.rs results=[('FAILED', '3', '6'), ('ok', '6', '0')]
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::cleanup_preserves_live_cross_lock_cancel_protection
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::confirmation_prunes_same_lock_and_cross_lock_inputs_but_keeps_other_reveals
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::unwrap_confirmation_prunes_reveal_and_keeps_fence_and_account_effect
+M8 CAUGHT (39s) [gate off by one (active only after the activation height)] diff=1	1	crates/execution/src/nft_escrow_asset_execution.rs results=[('FAILED', '7', '2'), ('ok', '6', '0')]
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::cancellation_prunes_only_inputs_actually_fenced_and_preserves_later_versions
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes
+M9 CAUGHT (38s) [gate on when unset or zero (pre-activation byte identity)] diff=1	1	crates/execution/src/nft_escrow_asset_execution.rs results=[('FAILED', '5', '4'), ('ok', '6', '0')]
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::dedicated_height_preserves_full_ledger_bytes_before_activation_in_both_modes
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::failed_reveal_does_not_commit_cleanup
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::finalized_fences_free_full_table_for_a_new_valid_reveal
+M10 CAUGHT (38s) [ungated extra cleanup after a decision] diff=1	0	crates/execution/src/fastlane_primary.rs results=[('FAILED', '7', '2'), ('ok', '6', '0')]
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::expired_unfenced_reveals_are_not_pruned_and_failed_decisions_are_atomic
+    FAILED owned_transfer_recovery_tests::recovery_v2::reveal_retention::failed_reveal_does_not_commit_cleanup
+RESULT caught=8 survived=2 harness_fail=0 worktree_restored=yes
+# exit=0
+CHECK ok   mutation probe: baseline PASS, no harness failure, worktree restored
+== 6. live nodes after
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-05T17:14:52Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-04T07:47:40Z
+RESULT: PASS - 316 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-05T17:15:12Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# leftover rust containers: 0
+# task_5133 PR #502 review run end 2026-12-05T17:15:15Z recorder_fails=0
+exit=0
