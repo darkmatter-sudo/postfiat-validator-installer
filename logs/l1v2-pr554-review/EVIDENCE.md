@@ -2,7 +2,8 @@
 
 - Reviewed: head `6286023085422ccc7853d669afab95df9a111e7a`, merge-base `cd480946c5ea48a96d1ca20aafbcfe77341dc210`
 - Run artifacts pinned at `821087c4adfa3d8d4909f5b24c9b5630eb3b32b3` (harness, scripts, `01-review-run.log`, `growth-1m/`, `SHA256SUMS`).
-  This commit (its child) adds only `EVIDENCE.md`, `02-fresh-clone.log` and `03-current-head.log`.
+  Its child 7ba2081 adds only `EVIDENCE.md`, `02-fresh-clone.log` and `03-current-head.log`; the next commit adds `current-head.sh`
+  (the script behind `03-current-head.log`; its sha256 is printed at L3 of that log).
 - `01-review-run.log`: recorded run, 2026-12-05T21:32:45Z to 21:58:22Z, `recorder_fails=0`, 15 `CHECK ok`, 0 `CHECK FAIL` (L2707).
 - `02-fresh-clone.log`: anonymous clone of this repo at the pin. 17/17 SHA256SUMS OK. Harness rebuilt with `--locked`. Vectors 11/11 and recovery 9/9 again. `fails=0` (L186).
 - `03-current-head.log`: supplementary run at the later PR head 96b3c47, `recorder_fails=0` (L2235).
