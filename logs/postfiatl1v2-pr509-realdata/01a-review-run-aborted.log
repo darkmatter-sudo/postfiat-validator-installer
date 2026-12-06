@@ -1,0 +1,248 @@
+# task_4e7b PR #509 real-export review run start 2026-12-06T17:02:41Z
+# script sha256 8b74fcdf13b173cb08b8fc19a62d3be480e5c362f71dc17f81abf26abb9b8ef1 review-run.sh
+# script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# script sha256 e8fffc027634da04c7a41509023b05adb9261c31cdbd68182ff3f25618ccc530 devnet.sh
+# script sha256 8bf0503382da43a6be4101073d6fdf83c4e10cc1faa7709ff6577907b5e55879 export.sh
+# script sha256 0cb4c77aba9adc4a3fabcf076fde62a40a3f41094878dcc4efe0e631adb4f4f3 neg.py
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-06T17:03:05Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-06T17:03:25Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+## 1. anonymous clone, pins
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr509rec.JSdlKX/src
+# exit=0
+$ git -C ~/.cache/pr509rec.JSdlKX/src fetch -q origin pull/509/head
+# exit=0
+CHECK ok   PR head = 7f91bd6d903696b8157657c573c2dbb11440e1ec
+$ git -C ~/.cache/pr509rec.JSdlKX/src -c advice.detachedHead=false checkout -q 7f91bd6d903696b8157657c573c2dbb11440e1ec
+# exit=0
+CHECK ok   merge-base(head, origin/main) = bdf79d75df66c4943afe5bf71d52dcb8e1557914
+$ git -C ~/.cache/pr509rec.JSdlKX/src diff --stat bdf79d75df66c4943afe5bf71d52dcb8e1557914 7f91bd6d903696b8157657c573c2dbb11440e1ec
+ .github/workflows/ledger-history-audit.yml         |  35 ++++++
+ docs/runbooks/ledger-history-audit.md              |  30 +++++
+ mkdocs.yml                                         |   1 +
+ python/postfiat_ops/ledger_history_audit.py        | 128 +++++++++++++++++++++
+ .../fixtures/ledger_history_audit/checkpoint.json  |  16 +++
+ .../tests/fixtures/ledger_history_audit/tip.json   |  12 ++
+ .../tests/fixtures/ledger_history_audit/valid.json |  58 ++++++++++
+ python/tests/test_ledger_history_audit.py          | 117 +++++++++++++++++++
+ scripts/ledger-history-audit                       |  10 ++
+ 9 files changed, 407 insertions(+)
+# exit=0
+## 2. build (empty target dir pr509-rec-20261206T170241Z) + versions + the PR's unittest
+CHECK ok   target dir is new/empty
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr509-realdata/l1v2-cargo.sh ~/.cache/pr509rec.JSdlKX/src pr509-rec-20261206T170241Z --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+$ docker run --rm rust:1.95.0-bookworm sh -c rustc\ --version\;\ cargo\ --version\;\ python3\ --version
+rustc 1.95.0 (59807616e 2026-04-14)
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+Python 3.11.2
+# exit=0
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 6m 20s
+# cargo build exit=0 build_seconds=382
+# binary sha256 e561989f28349584d3953db48bb557e59a5ace9a81da1d377e73af79086214ce
+$ [container, --network none] AUDIT_EVIDENCE_DIR=/w/author-evidence python3 -m unittest discover -s python/tests -p test_ledger_history_audit.py -v
+test_matrix (test_ledger_history_audit.AuditMatrix.test_matrix) ... valid run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":3,"checkpoint_height":2,"history_base_height":0,"ok":true,"tip_hash":"f06a1c548f8a85d92faa26291d46809e17cafa7b9c8928a6066cc6ec51efb3b253730c7be08728e7e5fb2520955b42d2","tip_height":3}
+valid run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":3,"checkpoint_height":2,"history_base_height":0,"ok":true,"tip_hash":"f06a1c548f8a85d92faa26291d46809e17cafa7b9c8928a6066cc6ec51efb3b253730c7be08728e7e5fb2520955b42d2","tip_height":3}
+gap run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":3,"code":"height_mismatch","expected":2,"location":"history.blocks[1].header.height","ok":false}
+gap run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":3,"code":"height_mismatch","expected":2,"location":"history.blocks[1].header.height","ok":false}
+reordered run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"height_mismatch","expected":1,"location":"history.blocks[0].header.height","ok":false}
+reordered run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"height_mismatch","expected":1,"location":"history.blocks[0].header.height","ok":false}
+broken-link run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"parent_mismatch","expected":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","location":"history.blocks[2].header.parent_hash","ok":false}
+broken-link run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"parent_mismatch","expected":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","location":"history.blocks[2].header.parent_hash","ok":false}
+checkpoint-hash run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","code":"checkpoint_hash_mismatch","expected":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","location":"history.blocks[1].header.block_hash","ok":false}
+checkpoint-hash run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","code":"checkpoint_hash_mismatch","expected":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","location":"history.blocks[1].header.block_hash","ok":false}
+checkpoint-root run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"6a43d8be9a0c3ca4231acd21dce755e5849ae914597b55b1ba1bf7627a356f538239f3b281c4802d8b7abc7667f68a39","code":"checkpoint_root_mismatch","expected":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","location":"history.blocks[1].header.state_root","ok":false}
+checkpoint-root run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"6a43d8be9a0c3ca4231acd21dce755e5849ae914597b55b1ba1bf7627a356f538239f3b281c4802d8b7abc7667f68a39","code":"checkpoint_root_mismatch","expected":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","location":"history.blocks[1].header.state_root","ok":false}
+checkpoint-certificate run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"11967d6ab08d8c99f35534c98be99be351b1e4eed8f083361be95a962096015229f42f34a8bcf8b1cd4c44370de12c5b","code":"checkpoint_certificate_mismatch","expected":"other","location":"history.blocks[1].header.certificate_id","ok":false}
+checkpoint-certificate run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"11967d6ab08d8c99f35534c98be99be351b1e4eed8f083361be95a962096015229f42f34a8bcf8b1cd4c44370de12c5b","code":"checkpoint_certificate_mismatch","expected":"other","location":"history.blocks[1].header.certificate_id","ok":false}
+chain run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"other","code":"identity_mismatch","expected":"audit-fixture","location":"tip.chain_id","ok":false}
+chain run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"other","code":"identity_mismatch","expected":"audit-fixture","location":"tip.chain_id","ok":false}
+genesis run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"identity_mismatch","expected":"a43636e6aa0dfa8b3f5c6391ffcfd1ab5848ab4ae1bccb56b4e9aa2c233409f54f0102098fab56cadd7db42fee23b705","location":"tip.genesis_hash","ok":false}
+genesis run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"identity_mismatch","expected":"a43636e6aa0dfa8b3f5c6391ffcfd1ab5848ab4ae1bccb56b4e9aa2c233409f54f0102098fab56cadd7db42fee23b705","location":"tip.genesis_hash","ok":false}
+protocol run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"identity_mismatch","expected":1,"location":"tip.protocol_version","ok":false}
+protocol run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"identity_mismatch","expected":1,"location":"tip.protocol_version","ok":false}
+unverified run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":false,"code":"unverified_checkpoint","expected":true,"location":"checkpoint.verified","ok":false}
+unverified run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":false,"code":"unverified_checkpoint","expected":true,"location":"checkpoint.verified","ok":false}
+tip-root run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"tip_root_mismatch","expected":"35673f7313613109d1157a2d7581efd13d1d9259401a654df66ce333cd916eca784ece4cb0ddc707d9b62a604ef312f3","location":"tip.state_root","ok":false}
+tip-root run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"tip_root_mismatch","expected":"35673f7313613109d1157a2d7581efd13d1d9259401a654df66ce333cd916eca784ece4cb0ddc707d9b62a604ef312f3","location":"tip.state_root","ok":false}
+truncated run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"tip_height_mismatch","expected":3,"location":"history.blocks.length","ok":false}
+truncated run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"tip_height_mismatch","expected":3,"location":"history.blocks.length","ok":false}
+pruned run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":1,"checkpoint_height":2,"history_base_height":2,"ok":true,"tip_hash":"f06a1c548f8a85d92faa26291d46809e17cafa7b9c8928a6066cc6ec51efb3b253730c7be08728e7e5fb2520955b42d2","tip_height":3}
+pruned run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":1,"checkpoint_height":2,"history_base_height":2,"ok":true,"tip_hash":"f06a1c548f8a85d92faa26291d46809e17cafa7b9c8928a6066cc6ec51efb3b253730c7be08728e7e5fb2520955b42d2","tip_height":3}
+pruned-empty run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":0,"checkpoint_height":2,"history_base_height":2,"ok":true,"tip_hash":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","tip_height":2}
+pruned-empty run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":0,"checkpoint_height":2,"history_base_height":2,"ok":true,"tip_hash":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","tip_height":2}
+wrong-anchor run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"checkpoint_out_of_range","history_base_height":1,"location":"checkpoint.checkpoint_height","ok":false,"tip_height":3}
+wrong-anchor run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"checkpoint_out_of_range","history_base_height":1,"location":"checkpoint.checkpoint_height","ok":false,"tip_height":3}
+bool-height run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 2 {"code":"invalid_field","location":"tip.height","ok":false}
+bool-height run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 2 {"code":"invalid_field","location":"tip.height","ok":false}
+duplicate-key run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 2 {"code":"invalid_json","location":"history","ok":false}
+duplicate-key run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 2 {"code":"invalid_json","location":"history","ok":false}
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.699s
+
+OK
+# exit=0
+# author case dirs: 18; CLI process lines: 36
+## 3. throwaway devnet + exports (same stopped data dir)
+$ ctr 1200 /h/devnet.sh 12
+warning: node state `n1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+t=5s validator-0 height=0 validator-1 height=0
+t=10s validator-0 height=0 validator-1 height=0
+t=15s validator-0 height=0 validator-1 height=0
+t=20s validator-0 height=0 validator-1 height=1
+t=25s validator-0 height=2 validator-1 height=1
+t=30s validator-0 height=2 validator-1 height=3
+t=35s validator-0 height=3 validator-1 height=3
+t=40s validator-0 height=4 validator-1 height=4
+t=45s validator-0 height=5 validator-1 height=5
+t=50s validator-0 height=5 validator-1 height=5
+t=55s validator-0 height=6 validator-1 height=6
+t=60s validator-0 height=6 validator-1 height=7
+t=65s validator-0 height=7 validator-1 height=7
+t=70s validator-0 height=8 validator-1 height=8
+t=75s validator-0 height=8 validator-1 height=8
+t=80s validator-0 height=9 validator-1 height=9
+t=85s validator-0 height=9 validator-1 height=9
+t=90s validator-0 height=10 validator-1 height=10
+t=95s validator-0 height=10 validator-1 height=10
+t=100s validator-0 height=10 validator-1 height=11
+t=105s validator-0 height=11 validator-1 height=11
+t=110s validator-0 height=12 validator-1 height=11
+stopping both validators (SIGTERM)
+validator-loop block events: n0=5 n1=6
+# exit=0
+$ ctr 600 /h/export.sh
+docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "/h/export.sh": permission denied
+
+Run 'docker run --help' for more information
+# exit=126
+~/work/postfiat-validator-installer/logs/postfiatl1v2-pr509-realdata/review-run.sh: line 81: cd: ~/.cache/pr509rec.JSdlKX/w/exp: No such file or directory
+$ python3 - ~/.cache/pr509rec.JSdlKX/w/exp
+Traceback (most recent call last):
+  File "<stdin>", line 4, in <module>
+  File "/usr/lib/python3.10/pathlib.py", line 1134, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+  File "/usr/lib/python3.10/pathlib.py", line 1119, in open
+    return self._accessor.open(self, mode, buffering, encoding, errors,
+FileNotFoundError: [Errno 2] No such file or directory: '~/.cache/pr509rec.JSdlKX/w/exp/full/chain_tip.json'
+# exit=1
+## 4. auditor on the real exports
+## audit full-raw-tip: --history full/blocks.json --tip full/chain_tip.raw.json --checkpoint full/checkpoint-report.json (expect exit 2)
+{"code":"unreadable_file","location":"history","ok":false}
+# exit=2 (expected 2)
+## audit full-blocks-cli: --history full/blocks-cli.json --tip full/chain_tip.json --checkpoint full/checkpoint-report.json (expect exit 2)
+{"code":"unreadable_file","location":"history","ok":false}
+# exit=2 (expected 2)
+## audit full-append-jsonl: --history full/blocks.append.jsonl --tip full/chain_tip.json --checkpoint full/checkpoint-report.json (expect exit 2)
+{"code":"unreadable_file","location":"history","ok":false}
+# exit=2 (expected 2)
+## audit full: --history full/blocks.json --tip full/chain_tip.json --checkpoint full/checkpoint-report.json (expect exit 0)
+{"code":"unreadable_file","location":"history","ok":false}
+# exit=2 (expected 0)
+## audit full-repeat: --history full/blocks.json --tip full/chain_tip.json --checkpoint full/checkpoint-report.json (expect exit 0)
+{"code":"unreadable_file","location":"history","ok":false}
+# exit=2 (expected 0)
+## audit pruned: --history pruned/blocks.json --tip pruned/chain_tip.json --checkpoint pruned/checkpoint-report.json (expect exit 1)
+{"code":"unreadable_file","location":"history","ok":false}
+# exit=2 (expected 1)
+## 5. five negative controls on copies
+$ ctr 300 python3 /h/neg.py /w/exp/full /w/neg /src/scripts/ledger-history-audit
+Traceback (most recent call last):
+  File "/h/neg.py", line 47, in <module>
+    before = digest()
+             ^^^^^^^^
+  File "/h/neg.py", line 15, in digest
+    return {f: hashlib.sha256((src / f).read_bytes()).hexdigest() for f in FILES}
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/h/neg.py", line 15, in <dictcomp>
+    return {f: hashlib.sha256((src / f).read_bytes()).hexdigest() for f in FILES}
+                              ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/pathlib.py", line 1051, in read_bytes
+    with self.open(mode='rb') as f:
+         ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.11/pathlib.py", line 1045, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/w/exp/full/blocks.json'
+# exit=1
+## 6. live guard + publish
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-06T17:12:47Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-06T17:13:07Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+CHECK ok   postfiatd StartedAt/RestartCount unchanged (2026-12-03T00:10:46.403186101Z 0)
+CHECK ok   postfiatd-sentry StartedAt/RestartCount unchanged (2026-12-02T23:55:50.164145377Z 0)
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/full/blocks.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/full/chain_tip.raw.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/full/chain_tip.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/full/chain_tip.trailer': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/full/checkpoint-report.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/full/history_checkpoint.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/pruned/blocks.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/pruned/chain_tip.raw.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/pruned/chain_tip.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/pruned/chain_tip.trailer': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/pruned/checkpoint-report.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.JSdlKX/w/exp/pruned/history_checkpoint.json': No such file or directory
+sha256sum: 'full/*': No such file or directory
+sha256sum: 'pruned/*': No such file or directory
+# not published (size), hashes only:
+~/work/postfiat-validator-installer/logs/postfiatl1v2-pr509-realdata/review-run.sh: line 123: cd: ~/.cache/pr509rec.JSdlKX/w/exp: No such file or directory
+CHECK ok   no private key material in published exports
+# cleanup: target dir and scratch (throwaway devnet keys) removed
+# task_4e7b review run end 2026-12-06T17:13:09Z fails=6

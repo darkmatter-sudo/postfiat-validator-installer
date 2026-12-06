@@ -1,0 +1,665 @@
+# task_4e7b PR #509 real-export review run start 2026-12-06T17:13:15Z
+# script sha256 8b74fcdf13b173cb08b8fc19a62d3be480e5c362f71dc17f81abf26abb9b8ef1 review-run.sh
+# script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# script sha256 d726ad1614ccd708261cc4434b40aff5a44e61bdef7b5f400098c373e0a59486 devnet.sh
+# script sha256 dcfef2f2d524deb2591551a6ad5c834e486de0433d3b44bf7bf1293c509bdc01 export.sh
+# script sha256 0cb4c77aba9adc4a3fabcf076fde62a40a3f41094878dcc4efe0e631adb4f4f3 neg.py
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-06T17:13:37Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-06T17:13:53Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+## 1. anonymous clone, pins
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr509rec.CzJW0m/src
+# exit=0
+$ git -C ~/.cache/pr509rec.CzJW0m/src fetch -q origin pull/509/head
+# exit=0
+CHECK ok   PR head = 7f91bd6d903696b8157657c573c2dbb11440e1ec
+$ git -C ~/.cache/pr509rec.CzJW0m/src -c advice.detachedHead=false checkout -q 7f91bd6d903696b8157657c573c2dbb11440e1ec
+# exit=0
+CHECK ok   merge-base(head, origin/main) = bdf79d75df66c4943afe5bf71d52dcb8e1557914
+$ git -C ~/.cache/pr509rec.CzJW0m/src diff --stat bdf79d75df66c4943afe5bf71d52dcb8e1557914 7f91bd6d903696b8157657c573c2dbb11440e1ec
+ .github/workflows/ledger-history-audit.yml         |  35 ++++++
+ docs/runbooks/ledger-history-audit.md              |  30 +++++
+ mkdocs.yml                                         |   1 +
+ python/postfiat_ops/ledger_history_audit.py        | 128 +++++++++++++++++++++
+ .../fixtures/ledger_history_audit/checkpoint.json  |  16 +++
+ .../tests/fixtures/ledger_history_audit/tip.json   |  12 ++
+ .../tests/fixtures/ledger_history_audit/valid.json |  58 ++++++++++
+ python/tests/test_ledger_history_audit.py          | 117 +++++++++++++++++++
+ scripts/ledger-history-audit                       |  10 ++
+ 9 files changed, 407 insertions(+)
+# exit=0
+## 2. build (empty target dir pr509-rec-20261206T171315Z) + versions + the PR's unittest
+CHECK ok   target dir is new/empty
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr509-realdata/l1v2-cargo.sh ~/.cache/pr509rec.CzJW0m/src pr509-rec-20261206T171315Z --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+$ docker run --rm rust:1.95.0-bookworm sh -c rustc\ --version\;\ cargo\ --version\;\ python3\ --version
+rustc 1.95.0 (59807616e 2026-04-14)
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+Python 3.11.2
+# exit=0
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 6m 14s
+# cargo build exit=0 build_seconds=375
+# binary sha256 e561989f28349584d3953db48bb557e59a5ace9a81da1d377e73af79086214ce
+$ [container, --network none] AUDIT_EVIDENCE_DIR=/w/author-evidence python3 -m unittest discover -s python/tests -p test_ledger_history_audit.py -v
+test_matrix (test_ledger_history_audit.AuditMatrix.test_matrix) ... valid run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":3,"checkpoint_height":2,"history_base_height":0,"ok":true,"tip_hash":"f06a1c548f8a85d92faa26291d46809e17cafa7b9c8928a6066cc6ec51efb3b253730c7be08728e7e5fb2520955b42d2","tip_height":3}
+valid run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":3,"checkpoint_height":2,"history_base_height":0,"ok":true,"tip_hash":"f06a1c548f8a85d92faa26291d46809e17cafa7b9c8928a6066cc6ec51efb3b253730c7be08728e7e5fb2520955b42d2","tip_height":3}
+gap run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":3,"code":"height_mismatch","expected":2,"location":"history.blocks[1].header.height","ok":false}
+gap run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":3,"code":"height_mismatch","expected":2,"location":"history.blocks[1].header.height","ok":false}
+reordered run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"height_mismatch","expected":1,"location":"history.blocks[0].header.height","ok":false}
+reordered run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"height_mismatch","expected":1,"location":"history.blocks[0].header.height","ok":false}
+broken-link run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"parent_mismatch","expected":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","location":"history.blocks[2].header.parent_hash","ok":false}
+broken-link run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"parent_mismatch","expected":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","location":"history.blocks[2].header.parent_hash","ok":false}
+checkpoint-hash run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","code":"checkpoint_hash_mismatch","expected":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","location":"history.blocks[1].header.block_hash","ok":false}
+checkpoint-hash run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","code":"checkpoint_hash_mismatch","expected":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","location":"history.blocks[1].header.block_hash","ok":false}
+checkpoint-root run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"6a43d8be9a0c3ca4231acd21dce755e5849ae914597b55b1ba1bf7627a356f538239f3b281c4802d8b7abc7667f68a39","code":"checkpoint_root_mismatch","expected":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","location":"history.blocks[1].header.state_root","ok":false}
+checkpoint-root run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"6a43d8be9a0c3ca4231acd21dce755e5849ae914597b55b1ba1bf7627a356f538239f3b281c4802d8b7abc7667f68a39","code":"checkpoint_root_mismatch","expected":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","location":"history.blocks[1].header.state_root","ok":false}
+checkpoint-certificate run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"11967d6ab08d8c99f35534c98be99be351b1e4eed8f083361be95a962096015229f42f34a8bcf8b1cd4c44370de12c5b","code":"checkpoint_certificate_mismatch","expected":"other","location":"history.blocks[1].header.certificate_id","ok":false}
+checkpoint-certificate run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"11967d6ab08d8c99f35534c98be99be351b1e4eed8f083361be95a962096015229f42f34a8bcf8b1cd4c44370de12c5b","code":"checkpoint_certificate_mismatch","expected":"other","location":"history.blocks[1].header.certificate_id","ok":false}
+chain run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"other","code":"identity_mismatch","expected":"audit-fixture","location":"tip.chain_id","ok":false}
+chain run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"other","code":"identity_mismatch","expected":"audit-fixture","location":"tip.chain_id","ok":false}
+genesis run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"identity_mismatch","expected":"a43636e6aa0dfa8b3f5c6391ffcfd1ab5848ab4ae1bccb56b4e9aa2c233409f54f0102098fab56cadd7db42fee23b705","location":"tip.genesis_hash","ok":false}
+genesis run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"identity_mismatch","expected":"a43636e6aa0dfa8b3f5c6391ffcfd1ab5848ab4ae1bccb56b4e9aa2c233409f54f0102098fab56cadd7db42fee23b705","location":"tip.genesis_hash","ok":false}
+protocol run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"identity_mismatch","expected":1,"location":"tip.protocol_version","ok":false}
+protocol run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"identity_mismatch","expected":1,"location":"tip.protocol_version","ok":false}
+unverified run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":false,"code":"unverified_checkpoint","expected":true,"location":"checkpoint.verified","ok":false}
+unverified run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":false,"code":"unverified_checkpoint","expected":true,"location":"checkpoint.verified","ok":false}
+tip-root run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"tip_root_mismatch","expected":"35673f7313613109d1157a2d7581efd13d1d9259401a654df66ce333cd916eca784ece4cb0ddc707d9b62a604ef312f3","location":"tip.state_root","ok":false}
+tip-root run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000","code":"tip_root_mismatch","expected":"35673f7313613109d1157a2d7581efd13d1d9259401a654df66ce333cd916eca784ece4cb0ddc707d9b62a604ef312f3","location":"tip.state_root","ok":false}
+truncated run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"tip_height_mismatch","expected":3,"location":"history.blocks.length","ok":false}
+truncated run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"tip_height_mismatch","expected":3,"location":"history.blocks.length","ok":false}
+pruned run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":1,"checkpoint_height":2,"history_base_height":2,"ok":true,"tip_hash":"f06a1c548f8a85d92faa26291d46809e17cafa7b9c8928a6066cc6ec51efb3b253730c7be08728e7e5fb2520955b42d2","tip_height":3}
+pruned run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":1,"checkpoint_height":2,"history_base_height":2,"ok":true,"tip_hash":"f06a1c548f8a85d92faa26291d46809e17cafa7b9c8928a6066cc6ec51efb3b253730c7be08728e7e5fb2520955b42d2","tip_height":3}
+pruned-empty run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":0,"checkpoint_height":2,"history_base_height":2,"ok":true,"tip_hash":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","tip_height":2}
+pruned-empty run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 0 {"blocks_checked":0,"checkpoint_height":2,"history_base_height":2,"ok":true,"tip_hash":"999593d22465378c9470637c27403f325233913bb7dfeb5d5a75f51cfe808317670d5acc7e795a5ab25cb849ec9ffd69","tip_height":2}
+wrong-anchor run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"checkpoint_out_of_range","history_base_height":1,"location":"checkpoint.checkpoint_height","ok":false,"tip_height":3}
+wrong-anchor run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 1 {"actual":2,"code":"checkpoint_out_of_range","history_base_height":1,"location":"checkpoint.checkpoint_height","ok":false,"tip_height":3}
+bool-height run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 2 {"code":"invalid_field","location":"tip.height","ok":false}
+bool-height run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 2 {"code":"invalid_field","location":"tip.height","ok":false}
+duplicate-key run 1: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 2 {"code":"invalid_json","location":"history","ok":false}
+duplicate-key run 2: ledger-history-audit --history history.json --tip tip.json --checkpoint checkpoint.json -> exit 2 {"code":"invalid_json","location":"history","ok":false}
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.710s
+
+OK
+# exit=0
+# author case dirs: 18; CLI process lines: 36
+## 3. throwaway devnet + exports (same stopped data dir)
+$ ctr 1200 /h/devnet.sh 12
+$ /bin509/postfiat-node topology-consensus-v2 --chain-id pr509-devnet --validators 2 --activation-height 1 --heartbeat-activation-height 1 --base-port 27650 --output topo.json
+$ /bin509/postfiat-node init-consensus-v2 --data-dir n0 --chain-id pr509-devnet --validators 2 --activation-height 1 --heartbeat-activation-height 1 --node-id validator-0 --faucet-key-output faucet.json
+$ /bin509/postfiat-node validator-keys --data-dir n0 --validators 2
+$ /bin509/postfiat-node storage-integrity-migrate-legacy --data-dir n1 --offline-confirmed
+warning: node state `n1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+t=5s validator-0 height=0 validator-1 height=0
+t=10s validator-0 height=0 validator-1 height=0
+t=15s validator-0 height=0 validator-1 height=0
+t=20s validator-0 height=1 validator-1 height=1
+t=25s validator-0 height=2 validator-1 height=1
+t=30s validator-0 height=2 validator-1 height=2
+t=35s validator-0 height=3 validator-1 height=3
+t=40s validator-0 height=4 validator-1 height=4
+t=45s validator-0 height=4 validator-1 height=4
+t=50s validator-0 height=5 validator-1 height=5
+t=55s validator-0 height=6 validator-1 height=5
+t=60s validator-0 height=6 validator-1 height=6
+t=65s validator-0 height=7 validator-1 height=7
+t=70s validator-0 height=7 validator-1 height=7
+t=75s validator-0 height=8 validator-1 height=8
+t=80s validator-0 height=8 validator-1 height=8
+t=85s validator-0 height=9 validator-1 height=9
+t=90s validator-0 height=9 validator-1 height=9
+t=95s validator-0 height=10 validator-1 height=10
+t=100s validator-0 height=10 validator-1 height=10
+t=105s validator-0 height=11 validator-1 height=11
+t=110s validator-0 height=11 validator-1 height=11
+t=115s validator-0 height=12 validator-1 height=12
+stopping both validators (SIGTERM)
+validator-loop block events: n0=6 n1=6
+# exit=0
+$ ctr 600 /h/export.sh
+$ cp -a n0 snap-n0
+$ cp snap-n0/chain_tip.json exp/full/chain_tip.raw.json
+$ /bin509/postfiat-node verify-finalized-checkpoint --data-dir snap-n0
+$ /bin509/postfiat-node snapshot-export-finalized-checkpoint --data-dir snap-n0 --snapshot-dir exp/full/snapshot
+$ cp exp/full/snapshot/blocks.json exp/full/blocks.json
+$ cp exp/full/snapshot/history_checkpoint.json exp/full/history_checkpoint.json
+$ /bin509/postfiat-node blocks --data-dir snap-n0 --limit 100000
+error: blocks failed: blocks query limit must not exceed 512
+usage:
+  postfiat-node init [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N] [--native-supply-atoms N] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node init --genesis-file PATH [--data-dir PATH] [--node-id ID] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node init-consensus-v2 [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N] [--native-supply-atoms N] --activation-height N [--storage-activation-height N] [--heartbeat-activation-height N] [--block-clock-activation-height N] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node topology [--chain-id ID] [--validators N] [--native-supply-atoms N] [--base-port PORT] [--hosts CSV --rpc-base-port PORT] [--output PATH]
+  postfiat-node topology --genesis-file PATH [--base-port PORT] [--hosts CSV --rpc-base-port PORT] [--output PATH]
+  postfiat-node topology-consensus-v2 [--chain-id ID] [--validators N] [--native-supply-atoms N] [--base-port PORT] [--hosts CSV --rpc-base-port PORT] --activation-height N [--storage-activation-height N] [--heartbeat-activation-height N] [--block-clock-activation-height N] [--output PATH]
+  postfiat-node validator-keys [--data-dir PATH] [--validators N]
+  postfiat-node validator-key-stage [--data-dir PATH] --source-key-file PATH --validator-id NODE_ID [--source-validator-id NODE_ID] [--replace]
+  postfiat-node validate-local-keys [--data-dir PATH] [--validators N] [--local-only]
+  postfiat-node run --unsafe-devnet-json-storage [--data-dir PATH] [--mode once|peer-certified] [--topology PATH] [--batch-kind transparent|governance|shielded|bridge] [--batch-dir PATH] [--key-file PATH] [--proposal-key-file PATH] [--artifact-root PATH] [--processed-dir PATH] [--max-rounds N] [--start-height N] [--poll-ms MS] [--timeout-ms MS] [--idle-timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS] [--allow-nonlocal-proposer] [--allow-unsigned-proposal] [--allow-peer-failures] [--quorum-early-full-propagation] [--local-apply-before-certified-send] [--defer-certified-sends]
+  postfiat-node status [--data-dir PATH] [--expect-height N]
+  postfiat-node history-status [--data-dir PATH] [--mode partial|archive|full] [--retain-recent-blocks N] [--retain-recent-receipts N] [--retain-recent-batches N] [--retain-recent-governance N] [--minimum-replay-window-blocks N] [--automatic-prune] [--archive-handoff-not-required]
+  postfiat-node history-prune-plan [--data-dir PATH] [--up-to-height N] [--archive-handoff-file PATH] [--retain-recent-blocks N] [--minimum-replay-window-blocks N] [--archive-handoff-not-required]
+  postfiat-node history-can-prune [--data-dir PATH] [--up-to-height N] [--archive-handoff-file PATH] [--retain-recent-blocks N] [--minimum-replay-window-blocks N] [--archive-handoff-not-required]
+  postfiat-node history-prune [--data-dir PATH] --up-to-height N --archive-handoff-file PATH [--retain-recent-blocks N] [--minimum-replay-window-blocks N]
+  postfiat-node history-prune-recover [--data-dir PATH]
+  postfiat-node history-checkpoint-rebuild-from-archive [--data-dir PATH] --backup-file PATH  # offline only; rebuilds v1 from imported archive windows
+  postfiat-node history-archive-handoff-create [--data-dir PATH] --from-height N --to-height N [--archive-uri URI] --output PATH [--overwrite]
+  postfiat-node history-archive-handoff-verify [--data-dir PATH] --proof-file PATH
+  postfiat-node archive-export-window [--data-dir PATH] --from-height N --to-height N [--archive-uri URI] --output PATH [--overwrite]
+  postfiat-node archive-window-verify --bundle-file PATH
+  postfiat-node archive-window-import [--data-dir PATH] --bundle-file PATH [--overwrite]
+  postfiat-node archive-window-backfill [--data-dir PATH] --source-host HOST --source-rpc-port PORT --from-height N --to-height N [--archive-uri URI] [--work-dir PATH] [--timeout-ms MS] [--overwrite]
+  postfiat-node block-proposer [--data-dir PATH] --height N [--view N]
+  postfiat-node private-action-resolve [--data-dir PATH] --intent-id ID [--abandon --reason TEXT]
+  postfiat-node transport-listen [--data-dir PATH] --topology PATH [--bind-host HOST] [--max-peers N] [--timeout-ms MS]
+  postfiat-node transport-dial [--data-dir PATH] --topology PATH --to NODE_ID [--timeout-ms MS]
+  postfiat-node transport-batch-listen [--data-dir PATH] --topology PATH [--bind-host HOST] [--max-peers N] [--timeout-ms MS]
+  postfiat-node transport-batch-serve [--data-dir PATH] --topology PATH [--bind-host HOST] [--max-batches N] [--timeout-ms MS] [--event-log PATH]
+  postfiat-node transport-batch-send [--data-dir PATH] --topology PATH --to NODE_ID [--batch-kind transparent|governance|shielded|bridge] --batch-file PATH --certificate-file PATH [--timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS]
+  postfiat-node transport-block-vote-listen [--unsafe-devnet-file-signer] [--unsafe-devnet-json-storage] [--data-dir PATH] --topology PATH --key-file PATH --vote-dir PATH [--bind-host HOST] [--max-requests N] [--timeout-ms MS] [--allow-unsigned-proposal]
+  postfiat-node transport-validator-serve [--unsafe-devnet-json-storage] [--data-dir PATH] --topology PATH (--unsafe-devnet-file-signer --key-file PATH | --finality-signer-socket PATH) --vote-dir PATH [--bind-host HOST] [--max-connections N] [--timeout-ms MS] [--event-log PATH] [--allow-unsigned-proposal]
+  postfiat-node transport-validator-node [--unsafe-devnet-json-storage] [--data-dir PATH] --topology PATH (--unsafe-devnet-file-signer --key-file PATH | --finality-signer-socket PATH) --vote-dir PATH [--bind-host HOST] [--max-connections N] [--timeout-ms MS] [--event-log PATH] [--heartbeat-ms MS (default 300000)] [--view-timeout-ms MS (default 30000; doubles per view)] [--max-view-timeout-ms MS (default 300000)] [--poll-ms MS] [--max-block-transactions N (default 1024)] [--max-block-bytes BYTES (default 2000000)] [--round-timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS] [--no-quorum-early-full-propagation]
+      (transport-validator-serve plus the validator block loop: shares submitted transactions with every validator, proposes a block with many transactions on its turn, an empty heartbeat block after --heartbeat-ms idle, and signs and gathers timeout votes to skip a dead proposer; no outside coordinator)
+  postfiat-node transport-block-vote-request [--data-dir PATH] --topology PATH --to NODE_ID [--batch-kind transparent|governance|shielded|bridge] --batch-file PATH --proposal-file PATH [--timeout-certificate-file PATH] --vote-file PATH --height N [--timeout-ms MS]
+  postfiat-node transport-certified-batch-round [--data-dir PATH] --topology PATH [--batch-kind transparent|governance|shielded|bridge] --batch-file PATH --validator-key-dir PATH --artifact-dir PATH [--height N] [--view N] [--timeout-certificate-file PATH] [--timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS]
+  postfiat-node transport-peer-certified-batch-round [--data-dir PATH] --topology PATH [--batch-kind transparent|governance|shielded|bridge] --batch-file PATH --key-file PATH [--proposal-key-file PATH] [--require-local-proposer] [--allow-unsigned-proposal] [--allow-peer-failures] [--quorum-early-full-propagation] [--local-apply-before-certified-send] [--defer-certified-sends] --artifact-dir PATH [--height N] [--view N] [--timeout-certificate-file PATH] [--timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS]
+  postfiat-node transport-peer-certified-mempool-round [--data-dir PATH] --topology PATH --key-file PATH [--proposal-key-file PATH] [--require-local-proposer] [--allow-unsigned-proposal] [--allow-peer-failures] [--quorum-early-full-propagation] [--local-apply-before-certified-send] [--defer-certified-sends] --artifact-dir PATH [--height N] [--view N] [--timeout-certificate-file PATH] [--timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS] [--max-transactions N] [--signed-transfer-file PATH|--signed-transfer-json JSON|--signed-asset-transaction-json JSON]
+  postfiat-node pftl-submit-certified-asset-ops [--data-dir PATH] --topology PATH --key-file PATH [--proposal-key-file PATH] (--ops-file PATH | --bundle DIR [--proposer-key-file PATH] [--attestor-key-file PATH] [--finalizer-key-file PATH] [--claimer-key-file PATH] [--owner-key-file PATH]) --artifact-dir PATH [--max-transactions N] [--require-local-proposer] [--allow-unsigned-proposal] [--allow-peer-failures] [--quorum-early-full-propagation] [--local-apply-before-certified-send] [--defer-certified-sends] [--height N] [--view N] [--timeout-certificate-file PATH] [--timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS] [--allow-existing-mempool] [--resume|--overwrite] [--prepare-only|--batch-only]
+  postfiat-node pftl-certified-asset-ops-from-bundle --bundle DIR --output PATH [--proposer-key-file PATH] [--attestor-key-file PATH] [--finalizer-key-file PATH] [--claimer-key-file PATH] [--owner-key-file PATH] [--overwrite]
+  postfiat-node transport-certified-batch-loop --unsafe-devnet-json-storage [--data-dir PATH] --topology PATH [--batch-kind transparent|governance|shielded|bridge] --batch-dir PATH --validator-key-dir PATH --artifact-root PATH [--processed-dir PATH] [--max-rounds N] [--start-height N] [--poll-ms MS] [--timeout-ms MS] [--idle-timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS]
+  postfiat-node transport-peer-certified-batch-loop --unsafe-devnet-json-storage [--data-dir PATH] --topology PATH [--batch-kind transparent|governance|shielded|bridge] --batch-dir PATH --key-file PATH [--proposal-key-file PATH] [--require-local-proposer] [--allow-unsigned-proposal] [--allow-peer-failures] [--quorum-early-full-propagation] [--local-apply-before-certified-send] [--defer-certified-sends] --artifact-root PATH [--processed-dir PATH] [--max-rounds N] [--start-height N] [--poll-ms MS] [--timeout-ms MS] [--idle-timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS]
+  postfiat-node transport-certified-send-outbox-resume [--data-dir PATH] --topology PATH [--max-jobs N]
+  postfiat-node transport-certified-send-outbox-witness [--data-dir PATH] --topology PATH --job-file PATH
+  postfiat-node transport-certified-send-outbox-verify [--data-dir PATH]
+  postfiat-node transport-peer-certified-private-egress-loop --unsafe-devnet-json-storage [--data-dir PATH] --topology PATH --egress-dir PATH --batch-dir PATH --key-file PATH [--proposal-key-file PATH] [--require-local-proposer] [--allow-unsigned-proposal] [--allow-peer-failures] [--quorum-early-full-propagation] [--local-apply-before-certified-send] [--defer-certified-sends] --artifact-root PATH [--ready-file PATH] [--processed-egress-dir PATH] [--processed-batch-dir PATH] [--max-rounds N] [--start-height N] [--poll-ms MS] [--timeout-ms MS] [--idle-timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS]
+  Plaintext transport listeners must bind only to loopback or a private overlay address; public and wildcard binds are rejected.
+  Resident transport readiness markers: set POSTFIAT_TRANSPORT_VALIDATOR_READY_FILE or POSTFIAT_TRANSPORT_BLOCK_VOTE_READY_FILE to write a JSON ready file after prewarm and bind, before accepting client traffic.
+  postfiat-node rpc-probe --port PORT [--host HOST] [--timeout-ms MS]
+  postfiat-node validator-signer-serve --key-file PATH [--proposal-key-file PATH] --state-dir PATH [--initialize-state] [--min-height N] [--import-consensus-marks FILE] [--import-owned-locks DIR] [--import-fastswap-state FILE] [--chain-id ID --genesis-hash HASH] --socket PATH [--socket-group NAME|GID] --allow-peer-uid UID [--allow-peer-uid UID ...] [--deadline-ms MS]
+  postfiat-node validator-signer-lower-marks --state-dir PATH --committed-height N --to-height N --reason TEXT [--consensus-export PATH --key-file PATH [--proposal-key-file PATH]]
+  postfiat-node rpc-serve [--unsafe-devnet-json-storage] [--data-dir PATH] [--spool-dir PATH] [--ready-file PATH] --port PORT [--bind-host HOST] [--max-requests N] [--timeout-ms MS] [--child-timeout-ms MS] [--event-log PATH] [--allow-mempool-submit] [--allow-mempool-submit-finality] [--finality-topology PATH] [--finality-key-file PATH [--finality-proposal-key-file PATH] | --finality-signer-socket PATH] [--finality-artifact-root PATH] [--finality-timeout-ms MS] [--finality-send-retries N] [--finality-retry-backoff-ms MS] [--finality-vote-phase-deadline-ms MS] [--finality-quorum-early-full-propagation] [--max-mempool-submit-per-peer N] [--max-mempool-submit-total N] [--allow-orchard-batch-create] [--max-orchard-batch-create-per-peer N] [--max-orchard-batch-create-total N] [--max-orchard-batch-create-concurrent N] [--max-child-dispatch-concurrent N] [--max-child-dispatch-per-peer N] [--allow-owned-lane | --disable-owned-lane] [--keep-alive]
+  postfiat-node validator-receipt-make --body-file PATH --print-signing-message
+  postfiat-node validator-receipt-make --body-file PATH --new-key-file PATH --validator-id NODE_ID --old-signature-file PATH --out PATH
+  postfiat-node validator-receipt-check --receipt-file PATH --expected-chain-id CHAIN_ID --expected-old-public-key MASTER_KEY --expected-genesis-round-id ROUND_ID [--deadline-close-time N]
+  postfiat-node tasknode-bind --validator-id NODE_ID (--signer-socket PATH | --key-file PATH) < CHALLENGE
+      (signs the one-time Task Node challenge read from stdin and prints the proof; opens no network connection)
+  postfiat-node rpc-catch-up [--data-dir PATH] --source-host HOST --source-rpc-port PORT [--work-dir PATH] [--max-blocks N] [--timeout-ms MS] [--follow] [--source-tip-file PATH]
+  postfiat-node rpc-replica-audit [--data-dir PATH]
+  postfiat-node rpc-catch-up-certified-delta [--data-dir PATH] --source-host HOST --source-rpc-port PORT --expected-height N --expected-block-hash HASH --expected-state-root HASH [--work-dir PATH] [--max-blocks N] [--timeout-ms MS]
+  postfiat-node metrics [--data-dir PATH]
+  postfiat-node export-envelope-bundle [--data-dir PATH] --asset-id ASSET_ID --epoch N --bundle DIR [--overwrite]
+  postfiat-node replay-envelope --bundle DIR
+  postfiat-node market-ops-status [--data-dir PATH] --asset-id ASSET_ID [--epoch N]
+  postfiat-node market-ops-operation-bundle [--data-dir PATH] --asset-id ASSET_ID [--issuer ACCOUNT] [--epoch N] --policy-file PATH --policy-inputs-file PATH --bundle DIR --evm-chain-id N --adapter-address ADDRESS --vault-address ADDRESS --mint-controller-address ADDRESS --funded-alignment-reserve-usd-e8 N --data-window-start UNIX --data-window-end UNIX --valid-after UNIX --expires-at UNIX [--encoding-version N] [--discount-trigger-bps N] [--premium-trigger-bps N] [--cooldown-seconds N] [--nonce BYTES32] [--previous-market-state-hash BYTES32] [--overwrite]
+  postfiat-node navcoin-bridge-routes [--data-dir PATH]
+  postfiat-node navcoin-bridge-packet [--data-dir PATH] --route-id ID --packet-hash HASH
+  postfiat-node navcoin-bridge-claims [--data-dir PATH] --route-id ID [--limit N] [--include-terminal]
+  postfiat-node navcoin-bridge-supply-status [--data-dir PATH] --route-id ID
+  postfiat-node navcoin-bridge-receipt-replay [--data-dir PATH] --route-id ID
+  postfiat-node navcoin-bridge-route-init [--data-dir PATH] --config-file PATH --ethereum-chain-id N --latest-finalized-nav-epoch N --return-finality-blocks N [--replace]
+  postfiat-node navcoin-bridge-primary-subscribe [--data-dir PATH] --request-file PATH
+  postfiat-node navcoin-bridge-export-debit [--data-dir PATH] --request-file PATH
+  postfiat-node navcoin-bridge-destination-consume [--data-dir PATH] --route-id ID --packet-hash HASH
+  postfiat-node navcoin-bridge-refund-source [--data-dir PATH] --route-id ID --request-file PATH
+  postfiat-node navcoin-bridge-return-burn-request [--data-dir PATH] --route-id ID --ethereum-sender ADDRESS --pftl-recipient ACCOUNT --amount-atoms N --return-nonce BYTES32 --burn-height N --output-file PATH [--overwrite]
+  postfiat-node navcoin-bridge-record-return-burn [--data-dir PATH] --route-id ID --request-file PATH
+  postfiat-node navcoin-bridge-import-return [--data-dir PATH] --route-id ID --burn-event-hash HASH --pftl-recipient ACCOUNT
+  postfiat-node vault-bridge-status [--data-dir PATH] --asset-id ASSET_ID
+  postfiat-node vault-bridge-conservation-audit [--data-dir PATH] --asset-id ASSET_ID --source-rpc-url URL|CHAIN_ID=URL[,CHAIN_ID=URL] --vault-interface-lineage-manifest PATH [--cast-bin PATH]
+  postfiat-node vault-bridge-receipts [--data-dir PATH] --asset-id ASSET_ID [--bucket-id BUCKET_ID]
+  postfiat-node vault-bridge-asset-id --pftl-chain-id CHAIN_ID --issuer ACCOUNT --asset-code CODE [--asset-version N] [--env-file PATH --overwrite]
+  postfiat-node vault-bridge-bootstrap-bundle --pftl-chain-id CHAIN_ID --source-chain-id CHAIN_ID --vault-address ADDRESS --token-address ADDRESS --issuer ACCOUNT --asset-code CODE --asset-precision N --valuation-unit UNIT --valuation-policy-hash HASH --bundle DIR [--reserve-operator ACCOUNT --redemption-account ACCOUNT --asset-version N --asset-display-name NAME --max-supply N --verifier-kind KIND --max-snapshot-age-blocks N --challenge-window-blocks N --max-epoch-gap-blocks N --settle-deadline-blocks N --min-challenge-bond N --min-attestations N --tolerance-bp N --bridge-observer-min-confirmations N --vault-bridge-route-policy-hash HASH --sp1-program-vkey VKEY --sp1-proof-encoding ENCODING --max-proof-bytes N --max-public-values-bytes N --trust-accounts ACCOUNT[,ACCOUNT...] --trust-limit N --trust-reserve-paid N --overwrite]
+  postfiat-node vault-bridge-deposit-intent --source-chain-id CHAIN_ID --vault-address ADDRESS --token-address ADDRESS --depositor ADDRESS --amount-atoms AMOUNT --pftl-recipient ACCOUNT --nonce BYTES32 --asset-id ASSET_ID --policy-hash ROUTE_PROFILE_HASH --route-epoch EPOCH [--proposer ACCOUNT --expires-at-height HEIGHT --bundle DIR]
+  postfiat-node vault-bridge-deposit-plan (--log-file EVM_LOG_JSON | --receipt-file EVM_RECEIPT_JSON [--vault-address ADDRESS] [--token-address ADDRESS]) --asset-id ASSET_ID --policy-hash HASH [--route-epoch EPOCH] --proposer ADDRESS [--finalizer ADDRESS] [--claimer ADDRESS] [--attestor ADDRESS] --expires-at-height HEIGHT [--source-proof-kind KIND [--source-proof-hash HASH] [--source-public-values-hash HASH] [--source-proof-file PATH --source-public-values-file PATH]]
+  postfiat-node vault-bridge-deposit-relay-bundle (--log-file EVM_LOG_JSON | --receipt-file EVM_RECEIPT_JSON [--vault-address ADDRESS] [--token-address ADDRESS]) --asset-id ASSET_ID --policy-hash HASH [--route-epoch EPOCH] --proposer ADDRESS [--finalizer ADDRESS] [--claimer ADDRESS] [--attestor ADDRESS] --expires-at-height HEIGHT --bundle DIR [--overwrite] [--source-proof-kind KIND [--source-proof-hash HASH] [--source-public-values-hash HASH] [--source-proof-file PATH --source-public-values-file PATH]]
+  postfiat-node vault-bridge-deposit-relay-rpc-bundle --source-rpc-url URL --tx-hash HASH [--cast-bin PATH] [--vault-address ADDRESS] [--token-address ADDRESS] --asset-id ASSET_ID --policy-hash HASH [--route-epoch EPOCH] --proposer ADDRESS [--finalizer ADDRESS] [--claimer ADDRESS] [--attestor ADDRESS] --expires-at-height HEIGHT --bundle DIR [--overwrite] [--source-proof-kind KIND [--source-proof-hash HASH] [--source-public-values-hash HASH] [--source-proof-file PATH --source-public-values-file PATH]]
+  postfiat-node pfusdc-ingress-preflight [--data-dir PATH] --asset-id ASSET_ID --recipient PFTL_ADDRESS --depositor ETHEREUM_ADDRESS --amount-atoms ATOMS
+  postfiat-node vault-bridge-burn-to-redeem-bundle [--data-dir PATH] --owner ACCOUNT --asset-id ASSET_ID --amount-atoms AMOUNT --destination-ref evm-erc20:CHAIN_ID:ADDRESS --bundle DIR [--issuer ACCOUNT] [--bucket-id BUCKET_ID] [--epoch N] [--reserve-packet-hash HASH] [--overwrite]
+  postfiat-node vault-bridge-withdrawal-plan [--data-dir PATH] --asset-id ASSET_ID --redemption-id ID [--pftl-finalized-height HEIGHT] [--evm-chain-id CHAIN_ID --verifier-address ADDRESS] [--signatures-file SIGNATURES_JSON]
+  postfiat-node vault-bridge-withdrawal-signature-bundle [--data-dir PATH] --asset-id ASSET_ID --redemption-id ID --evm-chain-id CHAIN_ID --verifier-address ADDRESS --bundle DIR [--relay-bundle DIR] [--overwrite] [--pftl-finalized-height HEIGHT]
+  postfiat-node vault-bridge-withdrawal-relay-bundle [--data-dir PATH] --asset-id ASSET_ID --redemption-id ID --bundle DIR [--overwrite] [--pftl-finalized-height HEIGHT] [--evm-chain-id CHAIN_ID --verifier-address ADDRESS] [--signatures-file SIGNATURES_JSON]
+  postfiat-node vault-bridge-export-reserve-packet [--data-dir PATH] --asset-id ASSET_ID --epoch N --bundle DIR [--overwrite]
+  postfiat-node vault-bridge-replay-reserve-packet --bundle DIR
+  postfiat-node faucet [--data-dir PATH | --key-file PATH]
+  postfiat-node wallet-keygen [--chain-id ID] (--master-seed-hex HEX | --master-seed-hex-file PATH) [--account-index N] --key-file PATH --backup-file PATH [--overwrite]
+  postfiat-node wallet-restore --backup-file PATH --key-file PATH [--overwrite]
+  postfiat-node wallet-sign-transfer --key-file PATH --quote-file QUOTE_JSON
+  postfiat-node wallet-sign-transfer --key-file PATH --chain-id ID --genesis-hash HASH --protocol-version N --to ADDRESS --amount AMOUNT --fee FEE --sequence N
+  postfiat-node wallet-sign-asset-transaction --key-file PATH --quote-file ASSET_QUOTE_JSON
+  postfiat-node wallet-sign-asset-transaction --key-file PATH --chain-id ID --genesis-hash HASH --protocol-version N --fee FEE --sequence N --operation-json JSON
+  postfiat-node wallet-sign-escrow-transaction --key-file PATH --quote-file ESCROW_QUOTE_JSON
+  postfiat-node wallet-sign-escrow-transaction --key-file PATH --chain-id ID --genesis-hash HASH --protocol-version N --fee FEE --sequence N --operation-json JSON
+  postfiat-node wallet-sign-offer-transaction --key-file PATH --quote-file OFFER_QUOTE_JSON
+  postfiat-node wallet-sign-offer-transaction --key-file PATH --chain-id ID --genesis-hash HASH --protocol-version N --fee FEE --sequence N --operation-json JSON
+  postfiat-node wallet-test-vector [--chain-id ID] [--validators N] (--master-seed-hex HEX | --master-seed-hex-file PATH) [--account-index N] --to ADDRESS --amount AMOUNT [--sequence N] [--signature-seed-hex HEX | --signature-seed-hex-file PATH]
+  postfiat-node orchard-test-vector [--chain-id ID] [--validators N] [--spending-key-seed-hex HEX] [--value N] [--fee N] [--build-seed-hex HEX] [--proof-seed-hex HEX] [--signature-seed-hex HEX] [--external-binding-hash HEX | --no-external-binding]
+postfiat-node transfer [--data-dir PATH] [--key-file PATH] --to ADDRESS --amount AMOUNT
+postfiat-node batch-transfer [--data-dir PATH] [--key-file PATH] --to ADDRESS --amount AMOUNT --batch-file PATH
+postfiat-node mempool-submit-transfer [--data-dir PATH] [--key-file PATH] --to ADDRESS --amount AMOUNT
+  postfiat-node mempool-submit-signed-transfer [--data-dir PATH] --transfer-file PATH
+  postfiat-node mempool-submit-signed-payment-v2 [--data-dir PATH] --signed-payment-v2-json JSON
+  postfiat-node mempool-submit-signed-asset-transaction [--data-dir PATH] --signed-asset-transaction-json JSON
+  postfiat-node mempool-submit-signed-escrow-transaction [--data-dir PATH] --signed-escrow-transaction-json JSON
+  postfiat-node mempool-submit-signed-nft-transaction [--data-dir PATH] --signed-nft-transaction-json JSON
+  postfiat-node mempool-submit-signed-offer-transaction [--data-dir PATH] --signed-offer-transaction-json JSON
+  postfiat-node mempool-batch [--data-dir PATH] --batch-file PATH [--max-transactions N]
+  postfiat-node signed-asset-batch [--data-dir PATH] --batch-file PATH --signed-asset-transaction-files CSV
+  postfiat-node mempool-status [--data-dir PATH]
+  postfiat-node asset-fee-quote [--data-dir PATH] --source ADDRESS --operation-json JSON [--sequence N]
+  postfiat-node asset-info [--data-dir PATH] --asset-id ID
+  postfiat-node account-lines [--data-dir PATH] --account ADDRESS [--issuer ADDRESS] [--asset-id ID] [--limit N]
+  postfiat-node account-assets [--data-dir PATH] --account ADDRESS [--asset-id ID] [--limit N]
+  postfiat-node issuer-assets [--data-dir PATH] --issuer ADDRESS [--limit N]
+  postfiat-node escrow-fee-quote [--data-dir PATH] --source ADDRESS --operation-json JSON [--sequence N]
+  postfiat-node nft-fee-quote [--data-dir PATH] --source ADDRESS --operation-json JSON [--sequence N]
+  postfiat-node offer-fee-quote [--data-dir PATH] --source ADDRESS --operation-json JSON [--sequence N]
+  postfiat-node atomic-settlement-template [--data-dir PATH] --left-owner ADDRESS --left-recipient ADDRESS --left-asset-id PFT_OR_ASSET_ID --left-amount AMOUNT --right-owner ADDRESS --right-recipient ADDRESS --right-asset-id PFT_OR_ASSET_ID --right-amount AMOUNT --condition TEXT --cancel-after HEIGHT [--finish-after HEIGHT] [--left-sequence N] [--right-sequence N]
+  postfiat-node escrow-info [--data-dir PATH] --escrow-id ID
+  postfiat-node account-escrows [--data-dir PATH] --account ADDRESS [--role owner|recipient] [--state open|finished|canceled] [--limit N]
+  postfiat-node propose-batch [--data-dir PATH] [--batch-kind transparent|governance|shielded|bridge] --batch-file PATH --proposal-file PATH [--view N] [--timeout-certificate-file PATH] [--key-file PATH] [--validator ID]
+  postfiat-node apply-batch [--data-dir PATH] --batch-file PATH [--certificate-file PATH]
+  postfiat-node ratify-validator-set [--data-dir PATH] --validators CSV [--support CSV] --validator-count N [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-crypto-policy [--data-dir PATH] --validators CSV [--support CSV] --version N [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-bridge-witness-epoch [--data-dir PATH] --validators CSV [--support CSV] --witness-epoch N [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-authority-mode [--data-dir PATH] --validators CSV [--support CSV] --mode foundation|cobalt-ratified [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-orchard-pool-pause [--data-dir PATH] --validators CSV [--support CSV] --state paused|resumed [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-atomic-swap-pause [--data-dir PATH] --validators CSV [--support CSV] --state paused|resumed [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-atomic-swap-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-rejected-tx-fee-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-require-memo-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-orchard-aware-bridge-claim-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-pfusdc-source-series-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-solana-exit-open [--data-dir PATH] --validators CSV [--support CSV] --height H --amendment-file PATH
+  postfiat-node ratify-solana-exit-retire [--data-dir PATH] --validators CSV [--support CSV] --height H --amendment-file PATH
+  postfiat-node ratify-solana-exit-close [--data-dir PATH] --validators CSV [--support CSV] --height H --amendment-file PATH
+  postfiat-node ratify-solana-exit-paid [--data-dir PATH] --validators CSV [--support CSV] --height H --packet-hash HEX --solana-slot SLOT --payout-index N --signature-hex HEX --amendment-file PATH
+  postfiat-node ratify-solana-exit-min-withdrawal [--data-dir PATH] --validators CSV [--support CSV] --height H --atoms N --amendment-file PATH
+  postfiat-node ratify-solana-exit-refund [--data-dir PATH] --validators CSV [--support CSV] --height H --packet-hash HEX --solana-slot SLOT --signature-hex HEX --amendment-file PATH
+  postfiat-node ratify-solana-bridge-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-shielded-atomic-batch-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-asset-orchard-pricing-enforcement-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-asset-orchard-pricing-max-nav-age-blocks [--data-dir PATH] --validators CSV [--support CSV] --height N [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-asset-orchard-egress-policy-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-asset-orchard-egress-policy [--data-dir PATH] --validators CSV [--support CSV] --asset-id ID --policy-id ID --disclosure-schema-hash HASH --effective-height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-external-lane-release-cap [--data-dir PATH] --validators CSV [--support CSV] --lane-id ID --cap-bps N --activation-height SLOT --amendment-file PATH
+      (validators: the full active set; support: at least the registry threshold ⌊2n/3⌋ + 1 of it, the protocol minimum and this amendment's quorum, so one offline validator cannot block it; SLOT: the next block height the amendment is signed for, so each request, a repeated halt included, is a new amendment)
+  postfiat-node ratify-external-lane-committee-epoch [--data-dir PATH] --validators CSV [--support CSV] --lane-id ID --committee-epoch N --committee-root HEX48 --activation-height SLOT --amendment-file PATH
+      (the newest registered, unfenced committee; validators: the full active set; support: at least the registry threshold ⌊2n/3⌋ + 1 of it, the protocol minimum and the move's quorum; SLOT: the next block height the move is signed for. Signing an externally prepared move does not re-run the ledger checks; execution refuses it in the block receipt)
+  postfiat-node external-lane-committee-binding --lane-id ID --committee-epoch N --committee-root HEX48
+      (read-only: prints the committee move kind and its binding, SHA3-384 over the domain, the lane id, the epoch and the root)
+  postfiat-node ratify-recipient-format-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-rejected-tx-fee-v2-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-require-memo-v2-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-recipient-format-v2-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-fastpay-fee-v1-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-nft-scaling-v1-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-asset-gate-v1-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-navcoin-vault-safety-v1-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-orchard-ingress-binding-v1-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-asset-orchard-sound-circuits-v1-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-governance-bft-quorum-v1-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-fastpay-committee-rules-v1-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-fastpay-recovery-v2-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+      (execution gates for the rejected-transaction fee, require-memo and recipient-format rules; the original kinds are stored but no longer gate execution)
+  postfiat-node ratify-vault-bridge-route-authority-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-replicated-state-v2-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-bridge-exit-root-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-external-lane-export-root-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node ratify-consensus-v2-timeout-qc-merge-activation-height [--data-dir PATH] --validators CSV [--support CSV] --height H [--activation-height H] [--veto-until-height H] [--paused] --amendment-file PATH
+  postfiat-node governance-authorization-sign [--data-dir PATH] --amendment-file PATH --validator NODE_ID --validator-key-file PATH --proposal-slot H --expires-at-height H --authorization-file PATH
+  postfiat-node governance-amendment-assemble [--data-dir PATH] --amendment-file PATH --authorization-files CSV --proposal-slot H --output PATH
+  postfiat-node ethereum-checkpoint-observe [--data-dir PATH] --route-id ID --ethereum-rpc http://HOST:PORT[/PATH] [--block-number N] --checkpoint-file PATH
+  postfiat-node ethereum-receipt-proof-build [--data-dir PATH] --route-id ID --ethereum-rpc http://HOST:PORT[/PATH] --transaction-hash 0xHASH --proof-file PATH
+  postfiat-node external-lane-export-proof-input [--data-dir PATH] --lane-id ID (--export-nonce N | --tx-id 96_HEX) --prior-checkpoint 96_HEX --output-dir PATH
+  postfiat-node pfusdc-egress-witness [--data-dir PATH] --withdrawal-id 96_HEX [--prior-checkpoint 96_HEX]
+  postfiat-node pfusdc-checkpoint-witness [--data-dir PATH] --prior-checkpoint 96_HEX --target-block 96_HEX
+  postfiat-node pftl-uniswap-receipt-witness [--data-dir PATH] --packet-hash 96_HEX --prior-checkpoint 96_HEX
+  postfiat-node pftl-uniswap-mint-packet-digest --packet-file PATH
+  postfiat-node ethereum-checkpoint-vote-sign [--data-dir PATH] --checkpoint-file PATH --ethereum-rpc http://HOST:PORT[/PATH] --validator NODE_ID --validator-key-file PATH --vote-file PATH
+  postfiat-node ethereum-checkpoint-certificate-assemble [--data-dir PATH] --checkpoint-file PATH --vote-files CSV --certificate-file PATH
+  postfiat-node external-lane-checkpoint-observe [--data-dir PATH] --lane-id ID --base-rpc http://HOST:PORT[/PATH] [--block-number N] --checkpoint-file PATH
+      (the lane checkpoint of the Base `finalized` block, or of block N at or below it: chain id, confirmation depth and pinned runtime code hashes of the lane policy, the lane's active committee)
+  postfiat-node external-lane-checkpoint-sign [--data-dir PATH] --checkpoint-file PATH --base-rpc http://HOST:PORT[/PATH] --validator NODE_ID --validator-key-file PATH --vote-file PATH
+      (an active committee member's vote after re-observing the block from its own Base RPC; one checkpoint per lane, committee epoch and block number)
+  postfiat-node external-lane-checkpoint-assemble [--data-dir PATH] --checkpoint-file PATH --vote-files CSV --certificate-file PATH
+      (the certificate of exactly the committee quorum; every vote must be a distinct active member's on this checkpoint)
+  postfiat-node external-lane-lock-proof [--data-dir PATH] --lane-id ID --base-rpc http://HOST:PORT[/PATH] --transaction-hash 0xHASH --certificate-file PATH --submitter ADDRESS [--log-index N] --operation-file PATH
+      (the external_lane_release_v1 operation of a Lock in the certificate's block, for wallet-sign-asset-transaction --operation-json)
+  postfiat-node external-lane-export [--data-dir PATH] (--key-file PATH [--sender ADDRESS] | --dry-run --sender ADDRESS) --lane-id ID --amount-atoms N --base-recipient 0xADDRESS [--max-fee-atoms N]
+      (checks the lane, the recipient and the balance before signing, after this node's pending transactions; signs as wallet-sign-asset-transaction, submits it and prints the tx id; --dry-run stops after the checks and prints the quote: it opens no key file and signs nothing, so it needs --sender (refused without it); when signing, --sender must be the key file's address; a quoted minimum fee above --max-fee-atoms (default 92, a safety ceiling: 4x the largest fee an export can be charged today) is refused (external_lane_export_fee_above_ceiling); every refusal the command can know from the node's current state comes before signing; the cases that can still come after signing, all at admission and without a fee, are: a pending escrow, NFT or offer entry the export makes stale (mempool admission blocked by stale pending): send the export again once that entry is in a block or has left the mempool; a transaction admitted between the check and the submission; and, only if the fee rule changes, a block between the quote and the submission that raises the minimum fee (fee_too_low): run the command again; under the current fee rule an export's minimum fee does not depend on the ledger, so this cannot happen for an export now)
+  postfiat-node external-lane-export-status [--data-dir PATH] --lane-id ID (--tx-id ID | --export-nonce N) [--audit] [--sender ADDRESS]
+      (the export packet, in_committed_block: its receipt is linked from a block in this node's committed log, and base_payout: what the payout on Base needs; --audit replays the block log and prints block_log_verified; the export nonce is the lane's, not the sender's: --sender refuses a packet of another sender)
+  postfiat-node fastswap-control-prepare [--data-dir PATH] --kind activate-committee --epoch N --committee-root HEX --control-file PATH
+  postfiat-node fastswap-control-prepare [--data-dir PATH] --kind stop-prepare --policy-epoch N --control-file PATH
+  postfiat-node fastswap-signer-export --data-dir PATH --validator-id NODE_ID --output PATH
+  postfiat-node consensus-signer-export --data-dir PATH --validator-id NODE_ID --output PATH
+  postfiat-node fastswap-control-vote-sign [--data-dir PATH] --control-file PATH --validator NODE_ID (--validator-key-file PATH | --signer-socket PATH) --vote-file PATH
+  postfiat-node fastswap-control-assemble [--data-dir PATH] --control-file PATH --vote-files CSV --certificate-file PATH
+  postfiat-node validator-registry-root [--data-dir PATH] [--registry-file PATH] --validators CSV
+  postfiat-node validator-registry-update [--data-dir PATH] --validators CSV [--support CSV] --activation-height N --previous-registry-root HASH --new-registry-root HASH [--previous-validators CSV] [--new-validators CSV] --operation admit|remove|suspend|reactivate|rotate_key --subject-node-id NODE_ID [--previous-record-file PATH] [--new-record-file PATH] --update-file PATH
+  postfiat-node validator-registry-authorization-sign [--data-dir PATH] --update-file PATH --validator NODE_ID --validator-key-file PATH --proposal-slot H --expires-at-height H --authorization-file PATH
+  postfiat-node validator-registry-update-assemble [--data-dir PATH] --update-file PATH --authorization-files CSV --proposal-slot H --output PATH
+  postfiat-node validator-registry-update-verify [--data-dir PATH] --update-file PATH [--previous-registry-file PATH] [--new-registry-file PATH]
+  postfiat-node validator-registry-update-apply [--data-dir PATH] --update-file PATH --current-height N [--previous-registry-file PATH] --output-registry-file NEW_OFFLINE_PATH
+  postfiat-node validator-registry-lifecycle-replay-verify --bundle-file PATH
+  postfiat-node governance-replay-build [--data-dir PATH] [--genesis-bundle-file PATH] --previous-registry-file PATH --update-file PATH --new-registry-file PATH [--amendment-replay-bundle-file PATH] [--governance-batch-file PATH] [--post-change-block-file PATH --post-change-batch-file PATH --post-change-certificate-file PATH] --output PATH [--overwrite]
+  postfiat-node governance-replay-verify [--data-dir PATH] --package-file PATH
+  postfiat-node governance-amendment-replay-verify --bundle-file PATH
+  postfiat-node operator-onboarding-keygen --validator-id NODE_ID --master-key-file PATH --validator-key-file PATH [--overwrite]
+  postfiat-node operator-manifest-create --master-key-file PATH --chain-id ID --network NAME --validator-id NODE_ID --hot-public-key-hex HEX --operator NAME --contact CONTACT --provider-group NAME --region-group NAME --jurisdiction-group NAME --legal-domain-group NAME --funding-domain-group NAME [--rotation-state active|staged|retiring|suspended|removed] [--effective-height N] [--trust-graph-root HASH --trust-graph-version N --trust-view-id HASH --trust-view-version N] [--section2-packet-root HASH --source-commit HASH --release-binary-sha256 HASH --onboarding-challenge-id HASH --provider-account-fingerprint HASH --host-admin-fingerprint HASH --key-custody-fingerprint HASH --provider-attestation-hash HASH --host-control-attestation-hash HASH --custody-attestation-hash HASH] --output PATH [--overwrite]
+  postfiat-node operator-manifest-verify --manifest-file PATH
+  postfiat-node operator-attestation-create --master-key-file PATH --validator-id NODE_ID --onboarding-challenge-id HASH --operator NAME --observed-at RFC3339 --kind provider|host|custody [kind-specific flags] --output PATH [--overwrite]
+  postfiat-node operator-attestation-verify --attestation-file PATH
+  postfiat-node operator-independence-verify [--data-dir PATH] --manifest-dir PATH --attestation-dir PATH --validators CSV --quorum N --network NAME --section2-packet-root HASH --source-commit HASH --release-binary-sha256 HASH [--min-operator-groups N] [--min-infrastructure-domains N]
+  postfiat-node governance-genesis-bundle [--data-dir PATH] --manifest-dir PATH --validators CSV --quorum N --network NAME --output PATH
+  postfiat-node governance-genesis-verify [--data-dir PATH] --bundle-file PATH
+  postfiat-node governance-agent-gate1-5 [--agent-dir PATH] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-model-request [--agent-dir PATH] [--cobalt-certificate-hash HASH --round-id ID --round-domain DOMAIN] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate3-5 --outputs-dir PATH [--model-request PATH] [--expected-count N] [--cobalt-certificate-hash HASH --round-id ID --round-domain DOMAIN] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate3-6 [--agent-dir PATH] [--cobalt-certificate-hash HASH --round-id ID --round-domain DOMAIN] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate7-5 [--ruleset PATH] [--evidence PATH] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate7-6 [--ruleset PATH] [--comparison-dir PATH] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate8-5 [--agent-dir PATH] [--ruleset PATH] [--evidence PATH] [--output PATH] [--replay-bundle-output PATH] [--overwrite]
+  postfiat-node governance-agent-gate9-5 [--agent-dir PATH] [--ruleset PATH] [--evidence PATH] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate10-1 [--model-request PATH] [--ruleset PATH] [--gate-9_5-report PATH] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate10-5 [--model-request PATH] [--ruleset PATH] [--gate-9_5-report PATH] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate14 [--model-request PATH] [--ruleset PATH] [--gate-9_5-report PATH] [--receipt-report PATH] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-gate15 [--model-request PATH] [--ruleset PATH] [--gate-9_5-report PATH] [--receipt-report PATH] [--gate-14-report PATH] [--output PATH] [--overwrite]
+  postfiat-node governance-agent-evidence-lineage-audit [--model-request PATH] [--gate-3_5-report PATH] [--gate-3_6-report PATH] [--gate-10_1-report PATH] [--gate-10_5-report PATH|--receipt-report PATH] [--gate-14-report PATH] [--gate-15-report PATH]
+  postfiat-node governance-agent-implementation-execution [--work-item PATH] [--output PATH] [--overwrite]
+  postfiat-node apply-amendment [--data-dir PATH] --amendment-file PATH
+  postfiat-node cobalt-authority-transition-create [--data-dir PATH] --activation-height H [--cobalt-lock-hash HASH --trust-graph-root HASH] --transition-file PATH
+  postfiat-node cobalt-authority-transition-sign [--data-dir PATH] --transition-file PATH --validator NODE_ID --validator-key-file PATH --expires-at-height H --approval-file PATH
+  postfiat-node cobalt-authority-transition-assemble [--data-dir PATH] --transition-file PATH --approval-files CSV --output-file PATH
+  postfiat-node cobalt-authority-transition-batch [--data-dir PATH] --transition-file PATH --batch-file PATH
+  postfiat-node governance-batch [--data-dir PATH] [--amendment-file PATH] [--registry-update-file PATH] --batch-file PATH
+  postfiat-node fastswap-governance-bootstrap [--data-dir PATH] --validators CSV [--support CSV] --payload-file PATH --amendment-file PATH --batch-file PATH [--governance-activation-height H] [--veto-until-height H] [--paused]
+  postfiat-node fastswap-governance-bootstrap-assemble [--data-dir PATH] --payload-file PATH --signed-amendment-file PATH --proposal-slot H --batch-file PATH
+  postfiat-node fastpay-recovery-governance-bootstrap [--data-dir PATH] --validators CSV [--support CSV] [--veto-until-height H] --payload-file PATH --amendment-file PATH --batch-file PATH
+  postfiat-node fastpay-recovery-governance-bootstrap-assemble [--data-dir PATH] --payload-file PATH --signed-amendment-file PATH --proposal-slot H --batch-file PATH
+  postfiat-node fastpay-committee-prepare [--data-dir PATH] [--registry-file PATH] [--valid-from H] [--new-orders-through H] [--min-window-blocks N] [--commitment-version 1|2] [--verify-batch PATH [--proposal-slot H]]
+  postfiat-node fastpay-committee-check [--data-dir PATH]
+  postfiat-node fastpay-admission-export [--data-dir PATH] --out FILE
+  postfiat-node fastswap-store-migrate --data-dir PATH [--dry-run] [--backup-dir PATH]
+  postfiat-node fastswap-committee-migrate --data-dir PATH --committee-file PATH --anchor-file PATH [--backup-dir PATH] [--validator-id ID] [--dry-run]
+  postfiat-node apply-governance-batch [--data-dir PATH] --batch-file PATH [--certificate-file PATH]
+  postfiat-node account [--data-dir PATH] --address ADDRESS
+  postfiat-node account-tx [--data-dir PATH] --address ADDRESS [--from-height HEIGHT] [--to-height HEIGHT] [--limit N]
+  postfiat-node account-tx-index-build [--data-dir PATH]
+  postfiat-node account-tx-index-status [--data-dir PATH]
+  postfiat-node owned-objects [--data-dir PATH] --owner-public-key-hex HEX [--asset ASSET] [--limit N] [--cursor CURSOR] [--omit-owner-keys] [--include-inventory-revision]
+  postfiat-node receipts [--data-dir PATH] [--tx-id ID] [--limit N]
+  postfiat-node rpc --method server_info [--data-dir PATH]
+  postfiat-node rpc --method ledger [--data-dir PATH] [--limit N]
+  postfiat-node rpc --method tx [--data-dir PATH] --tx-id ID [--audit-block-log]
+  postfiat-node rpc --method validators [--data-dir PATH]
+  postfiat-node rpc --method manifests [--data-dir PATH]
+  postfiat-node rpc --method fee [--data-dir PATH]
+  postfiat-node rpc --method nft_fee_quote [--data-dir PATH] --source ADDRESS --operation-json JSON [--sequence N]
+  postfiat-node rpc --method offer_fee_quote [--data-dir PATH] --source ADDRESS --operation-json JSON [--sequence N]
+  postfiat-node rpc --method offer_info [--data-dir PATH] --offer-id ID
+  postfiat-node rpc --method account_offers [--data-dir PATH] --account ADDRESS [--state open|filled|canceled|unfunded] [--limit N]
+  postfiat-node rpc --method book_offers [--data-dir PATH] --taker-gets-asset-id ASSET --taker-pays-asset-id ASSET [--limit N]
+  postfiat-node rpc --method asset_info [--data-dir PATH] --asset-id ID
+  postfiat-node rpc --method fx_fix_list [--data-dir PATH] [--base-asset-id ID] [--quote-asset-id ID] [--active-only] [--limit N]
+  postfiat-node rpc --method fx_fix_info [--data-dir PATH] --fix-packet-hash HASH
+  postfiat-node rpc --method fx_fix_reservation_info [--data-dir PATH] --reservation-id ID
+  postfiat-node rpc --method asset_orchard_action_status [--data-dir PATH] --nullifier-1 HEX --nullifier-2 HEX --output-commitment-1 HEX --output-commitment-2 HEX
+  postfiat-node rpc --method fx_fix_quote [--data-dir PATH] --fix-packet-hash HASH --base-atoms N
+  postfiat-node rpc --method asset_orchard_pricing_claim [--data-dir PATH] --base-asset-id ID --quote-asset-id ID --inclusion-height N
+  postfiat-node rpc --method asset_orchard_private_egress_binding [--data-dir PATH] --base-asset-id ID --quote-asset-id ID --inclusion-height N
+  postfiat-node rpc --method private_pool_snapshot [--data-dir PATH] --pool-id ID [--address ADDRESS] [--base-asset-id ID --quote-asset-id ID] [--inclusion-height N]
+  postfiat-node rpc --method private_pool_page [--data-dir PATH] --snapshot-token TOKEN --section commitments|nullifiers|accepted_anchors|outputs|assets [--cursor CURSOR] [--limit N]
+  postfiat-node rpc --method private_account_lines [--data-dir PATH] --snapshot-token TOKEN --address ADDRESS
+  postfiat-node rpc --method private_pool_receipts [--data-dir PATH] --snapshot-token TOKEN [--cursor CURSOR] [--limit N] [--address ADDRESS] [--session-scope SCOPE]
+  postfiat-node rpc --method private_pool_market [--data-dir PATH] --snapshot-token TOKEN --base-asset-id ID --quote-asset-id ID [--inclusion-height N]
+  postfiat-node rpc --method private_readiness [--data-dir PATH] [--pool-id ID]
+  postfiat-node rpc --method account_lines [--data-dir PATH] --account ADDRESS [--issuer ADDRESS] [--asset-id ID] [--limit N]
+  postfiat-node rpc --method account_assets [--data-dir PATH] --account ADDRESS [--asset-id ID] [--limit N]
+  postfiat-node rpc --method owned_objects [--data-dir PATH] --owner-public-key-hex HEX [--asset ASSET] [--limit N] [--cursor CURSOR] [--omit-owner-keys] [--include-inventory-revision]
+  postfiat-node rpc --method issuer_assets [--data-dir PATH] --issuer ADDRESS [--limit N]
+  postfiat-node rpc --method escrow_info [--data-dir PATH] --escrow-id ID
+  postfiat-node rpc --method account_escrows [--data-dir PATH] --account ADDRESS [--role owner|recipient] [--state open|finished|canceled] [--limit N]
+  postfiat-node rpc --method nft_info [--data-dir PATH] --nft-id ID
+  postfiat-node rpc --method account_nfts [--data-dir PATH] --account ADDRESS [--include-burned] [--limit N]
+  postfiat-node rpc --method issuer_nfts [--data-dir PATH] --issuer ADDRESS [--collection-id ID] [--include-burned] [--limit N]
+  postfiat-node blocks [--data-dir PATH] [--from-height HEIGHT] [--limit N]
+  postfiat-node block-attendance [--data-dir PATH] --from-height HEIGHT [--to-height HEIGHT]
+  postfiat-node block-vote [--data-dir PATH] [--key-file PATH] [--validator ID] [--height N] [--proposal-file PATH --batch-file PATH] [--timeout-certificate-file PATH] --vote-file PATH [--skip-block-log-verify]
+  postfiat-node block-vote-equivocation [--data-dir PATH] --first-proposal-file PATH --second-proposal-file PATH --first-vote-file PATH --second-vote-file PATH --evidence-file PATH
+  postfiat-node block-vote-equivocation-verify [--data-dir PATH] --first-proposal-file PATH --second-proposal-file PATH --first-vote-file PATH --second-vote-file PATH --evidence-file PATH
+  postfiat-node block-proposal-equivocation [--data-dir PATH] --first-proposal-file PATH --second-proposal-file PATH --evidence-file PATH
+  postfiat-node block-proposal-equivocation-verify [--data-dir PATH] --first-proposal-file PATH --second-proposal-file PATH --evidence-file PATH
+  postfiat-node block-certificate [--data-dir PATH] [--height N] [--proposal-file PATH --batch-file PATH] [--timeout-certificate-file PATH] --vote-files CSV --certificate-file PATH [--skip-block-log-verify]
+  postfiat-node block-certificate-from-archive [--data-dir PATH] --block-file PATH --batch-file PATH --certificate-file PATH
+  postfiat-node block-timeout-vote [--data-dir PATH] [--key-file PATH] [--validator ID] --height N --view N --high-qc ID --vote-file PATH
+  postfiat-node block-timeout-certificate [--data-dir PATH] --height N --view N --vote-files CSV --certificate-file PATH
+  postfiat-node block-timeout-verify [--data-dir PATH] --certificate-file PATH
+  postfiat-node certify-batch [--data-dir PATH] [--batch-kind transparent|governance|shielded|bridge] --batch-file PATH --validator-key-dir PATH --proposal-file PATH --vote-dir PATH --certificate-file PATH [--height N] [--view N] [--timeout-certificate-file PATH] [--skip-block-log-verify]
+  postfiat-node batch-archive [--data-dir PATH] [--batch-kind KIND] [--batch-id ID] [--limit N]
+  postfiat-node verify-state [--data-dir PATH]
+  postfiat-node verify-payment-finality --data-dir PATH --chain-id ID --genesis-hash HASH --genesis-registry-root HASH [--historical-committee-pins PATH] (--tx-id ID | --signed-payment FILE)
+  postfiat-node verify-blocks [--data-dir PATH]
+  postfiat-node verify-governance [--data-dir PATH] [--cobalt-mode canonical|non-uniform] [--trust-graph-root HASH]
+  postfiat-node verify-bridge [--data-dir PATH]
+  postfiat-node verify-mempool [--data-dir PATH]
+  postfiat-node verify-shielded [--data-dir PATH]
+  postfiat-node orchard-action [--data-dir PATH] --action-file PATH [--apply]
+  postfiat-node orchard-operator-policy [--data-dir PATH] [--privacy-enabled] [--max-concurrent-verifiers N] [--verifier-timeout-ms MS] [--root-retention-roots N] [--indexing-role disabled|local|public]
+  postfiat-node orchard-fee-resource-policy [--data-dir PATH]
+  postfiat-node orchard-frontier-cache-warm [--data-dir PATH]
+  postfiat-node orchard-pool-report [--data-dir PATH]
+  postfiat-node orchard-output-create [--data-dir PATH] (--recipient-view-key-file PATH | --recipient-key-file PATH | --recipient-address-raw-hex HEX) --action-file PATH [--value N] [--memo-hex HEX] [--fee N] [--overwrite]
+  postfiat-node orchard-deposit-create [--data-dir PATH] [--key-file PATH] (--recipient-view-key-file PATH | --recipient-key-file PATH | --recipient-address-raw-hex HEX) --deposit-file PATH --amount N [--fee N] [--memo-hex HEX] [--policy-id ID] [--disclosure-hash HEX] [--overwrite]
+  postfiat-node asset-orchard-ingress-create [--data-dir PATH] --key-file PATH --asset-id ASSET --amount N [--note-seed-hex HEX] --ingress-file PATH --note-file PATH [--fee N] [--overwrite]
+  postfiat-node pftl-swap-quote [--data-dir PATH] --route-id ID --direction issue|redeem --amount-atoms N [--output-mode private|transparent] [--ttl-blocks N] [--maximum-fee-atoms N]
+  postfiat-node asset-orchard-egress-create [--data-dir PATH] --note-file PATH --to ACCOUNT --egress-file PATH [--amount N] [--overwrite]
+  postfiat-node asset-orchard-private-egress-create [--data-dir PATH] --note-file PATH --to ACCOUNT --policy-id ID --disclosure-hash HASH --egress-file PATH [--asset-id ASSET] [--amount N] [--fee 0] [--pending-output-commitments HEX[,HEX]] [--overwrite]
+  postfiat-node asset-orchard-private-primary-issue-create [--data-dir PATH] --note-file PATH --output-note-seed-hex HEX --output-note-file PATH --route-id ID --subscriber ACCOUNT --ethereum-recipient ADDRESS --reservation-id HEX --subscription-nonce HEX --mint-amount-atoms N --settlement-value-atoms N --expires-at-height N --action-file PATH [--pending-output-commitments HEX[,HEX]] [--overwrite]
+  postfiat-node asset-orchard-private-primary-redeem-create [--data-dir PATH] --note-file PATH --output-note-seed-hex HEX --output-note-file PATH --route-id ID --owner ACCOUNT --settlement-recipient ACCOUNT --redemption-id HEX --redemption-nonce HEX --nav-amount-atoms N --settlement-output-atoms N --expires-at-height N --action-file PATH [--pending-output-commitments HEX[,HEX]] [--overwrite]
+  postfiat-node asset-orchard-note-status [--data-dir PATH] --note-file PATH
+  postfiat-node asset-orchard-scan [--data-dir PATH] --note-seed-hex HEX --note-file PATH [--overwrite]
+  postfiat-node asset-orchard-swap-create [--data-dir PATH] --input-note-file-a PATH --input-note-file-b PATH --output-note-seed-hex-a HEX --output-note-seed-hex-b HEX --pricing-claim-file PATH --action-file PATH --output-note-file-a PATH --output-note-file-b PATH [--overwrite]
+  postfiat-node asset-orchard-swap-live-round [--data-dir PATH] --topology PATH --input-note-file-a PATH --input-note-file-b PATH --output-note-seed-hex-a HEX --output-note-seed-hex-b HEX --pricing-claim-file PATH --action-file PATH --output-note-file-a PATH --output-note-file-b PATH --batch-file PATH --key-file PATH --artifact-dir PATH [round flags]
+  postfiat-node orchard-spend-create [--data-dir PATH] (--key-file PATH | --spending-key-hex HEX) --input-output-index N (--recipient-view-key-file PATH | --recipient-key-file PATH | --recipient-address-raw-hex HEX) --action-file PATH [--amount N] [--change-recipient-view-key-file PATH | --change-recipient-key-file PATH | --change-recipient-address-raw-hex HEX] [--memo-hex HEX] [--fee N] [--overwrite]
+  postfiat-node orchard-withdraw-create [--data-dir PATH] (--key-file PATH | --spending-key-hex HEX) --input-output-index N --to ADDRESS --amount N --action-file PATH [--change-recipient-view-key-file PATH | --change-recipient-key-file PATH | --change-recipient-address-raw-hex HEX] [--memo-hex HEX] [--fee N] [--policy-id ID] [--disclosure-hash HEX] [--overwrite]
+  postfiat-node orchard-keygen (--master-seed-hex HEX | --master-seed-hex-file PATH) [--account-index N] --key-file PATH [--overwrite]
+  postfiat-node orchard-view-key-export --key-file PATH --view-key-file PATH [--overwrite]
+  postfiat-node orchard-scan [--data-dir PATH] (--view-key-file PATH | --key-file PATH | --spending-key-hex HEX)
+  postfiat-node orchard-disclose [--data-dir PATH] (--view-key-file PATH | --key-file PATH | --spending-key-hex HEX) --output-index N --packet-file PATH [--overwrite]
+  postfiat-node orchard-disclosure-verify [--data-dir PATH] --packet-file PATH
+  postfiat-node shield-mint [--data-dir PATH] --owner OWNER --amount AMOUNT [--asset-id ASSET] [--memo MEMO]
+  postfiat-node shield-spend [--data-dir PATH] --note-id NOTE --to OWNER --amount AMOUNT [--memo MEMO]
+  postfiat-node shield-batch-mint [--data-dir PATH] --owner OWNER --amount AMOUNT --batch-file PATH [--asset-id ASSET] [--memo MEMO]
+  postfiat-node shield-batch-spend [--data-dir PATH] --note-id NOTE --to OWNER --amount AMOUNT --batch-file PATH [--memo MEMO]
+  postfiat-node shield-batch-migrate [--data-dir PATH] --note-id NOTE --target-pool POOL --batch-file PATH [--memo MEMO]
+  postfiat-node shield-batch-orchard [--data-dir PATH] --action-file PATH --batch-file PATH
+  postfiat-node shield-batch-orchard-deposit [--data-dir PATH] --deposit-file PATH --batch-file PATH
+  postfiat-node shield-batch-asset-orchard-ingress [--data-dir PATH] --ingress-file PATH --batch-file PATH
+  postfiat-node shield-batch-asset-orchard-egress [--data-dir PATH] --egress-file PATH --batch-file PATH
+  postfiat-node shield-batch-asset-orchard-private-egress [--data-dir PATH] --egress-file PATH --batch-file PATH
+  postfiat-node shield-batch-asset-orchard-private-primary-issue [--data-dir PATH] --action-file PATH --batch-file PATH
+  postfiat-node shield-batch-asset-orchard-private-primary-redeem [--data-dir PATH] --action-file PATH --batch-file PATH
+  postfiat-node shield-batch-orchard-withdraw [--data-dir PATH] --action-file PATH --to ADDRESS --amount N --fee N --batch-file PATH [--policy-id ID] [--disclosure-hash HEX]
+  postfiat-node shield-batch-swap [--data-dir PATH] --swap-file PATH --batch-file PATH
+  postfiat-node shield-batch-atomic [--data-dir PATH] --source-batch-files PATH[,PATH] --batch-file PATH
+  postfiat-node shield-batch-simulate [--data-dir PATH] --batch-file PATH
+  postfiat-node shield-batch-conformance [--data-dir PATH] [--prefix-batch-files PATH[,PATH]] --batch-file PATH
+  postfiat-node apply-shield-batch [--data-dir PATH] --batch-file PATH [--certificate-file PATH]
+  postfiat-node shield-scan [--data-dir PATH] --owner OWNER
+  postfiat-node shield-disclose [--data-dir PATH] --note-id NOTE
+  postfiat-node shield-turnstile [--data-dir PATH]
+  postfiat-node shield-root [--data-dir PATH]
+  postfiat-node bridge-domain [--data-dir PATH] [--domain-id ID] [--name NAME] [--source-chain ID] [--target-chain ID] [--bridge-id ID] [--door-account ID] --inbound-cap AMOUNT --outbound-cap AMOUNT
+  postfiat-node bridge-transfer [--data-dir PATH] [--domain-id ID] [--direction inbound|outbound] --from SOURCE --to DEST --amount AMOUNT --witness-id ID [--witness-epoch N] [--asset-id ASSET]
+  postfiat-node bridge-pause [--data-dir PATH] [--domain-id ID]
+  postfiat-node bridge-resume [--data-dir PATH] [--domain-id ID]
+  postfiat-node bridge-status [--data-dir PATH]
+  postfiat-node bridge-batch-domain [--data-dir PATH] [--domain-id ID] [--name NAME] [--source-chain ID] [--target-chain ID] [--bridge-id ID] [--door-account ID] --inbound-cap AMOUNT --outbound-cap AMOUNT --batch-file PATH
+  postfiat-node bridge-batch-transfer [--data-dir PATH] [--domain-id ID] [--direction inbound|outbound] --from SOURCE --to DEST --amount AMOUNT --witness-id ID [--witness-epoch N] --batch-file PATH [--asset-id ASSET]
+  postfiat-node bridge-batch-pause [--data-dir PATH] [--domain-id ID] --batch-file PATH
+  postfiat-node bridge-batch-resume [--data-dir PATH] [--domain-id ID] --batch-file PATH
+  postfiat-node apply-bridge-batch [--data-dir PATH] --batch-file PATH [--certificate-file PATH]
+  postfiat-node snapshot-export [--data-dir PATH] --snapshot-dir PATH
+  postfiat-node snapshot-export-finalized-checkpoint [--data-dir PATH] --snapshot-dir PATH
+  postfiat-node snapshot-import [--data-dir PATH] --snapshot-dir PATH [--node-id ID]
+  postfiat-node snapshot-import-finalized-checkpoint [--data-dir PATH] --snapshot-dir PATH [--node-id ID]
+  postfiat-node snapshot-publisher-key-export --publisher-key-file PATH --public-key-file PATH
+  postfiat-node snapshot-export-signed [--data-dir PATH] --snapshot-dir PATH --publisher-key-file PATH
+  postfiat-node snapshot-export-signed-finalized-checkpoint [--data-dir PATH] --snapshot-dir PATH --publisher-key-file PATH
+  postfiat-node snapshot-import-signed [--data-dir PATH] --snapshot-dir PATH --trusted-publisher-key-file PATH [--node-id ID]
+  postfiat-node snapshot-import-signed-finalized-checkpoint [--data-dir PATH] --snapshot-dir PATH --trusted-publisher-key-file PATH [--node-id ID]
+  postfiat-node verify-finalized-checkpoint [--data-dir PATH]
+  postfiat-node storage-activation-template [--data-dir PATH] --activation-height N --record-file PATH
+  postfiat-node storage-activation-ratify [--data-dir PATH] --record-file PATH --validators CSV [--support CSV] --amendment-file PATH
+  postfiat-node storage-activation-batch [--data-dir PATH] --record-file PATH --authorization-amendment-file PATH --batch-file PATH
+  postfiat-node storage-cancellation-template [--data-dir PATH] --activation-id HASH --reason TEXT --record-file PATH
+  postfiat-node storage-cancellation-ratify [--data-dir PATH] --record-file PATH --validators CSV [--support CSV] --amendment-file PATH
+  postfiat-node storage-cancellation-batch [--data-dir PATH] --record-file PATH --authorization-amendment-file PATH --batch-file PATH
+  postfiat-node storage-backend-configure [--data-dir PATH] --mode transactional|bounded-jsonl|legacy-jsonl --offline-confirmed [--unsafe-comparison-mode]
+  postfiat-node ordered-history-index-rebuild [--data-dir PATH] --offline-confirmed
+  postfiat-node storage-rebuild-transactional [--data-dir PATH] --output-dir PATH --expected-tip HASH --expected-state-root HASH [--verify-only] --offline-confirmed
+  postfiat-node storage-integrity-migrate-legacy [--data-dir PATH] --offline-confirmed
+  postfiat-node deployment-publisher-key-create --publisher-key-file PATH
+  postfiat-node deployment-publisher-key-export --publisher-key-file PATH --public-key-file PATH
+  postfiat-node deployment-validator-units-stage --release-id ID --topology-file PATH --binary-file PATH --swap-circuit-metadata-file PATH --private-egress-circuit-metadata-file PATH --output-dir PATH [--signer-shape two-user|key-file] [--key-file-validators ID,...]
+  postfiat-node deployment-manifest-create --deployment-id ID --valid-from-unix N --valid-until-unix N --chain-id ID --genesis-hash HASH --git-revision REV --binary-file PATH --build-profile PROFILE --build-features CSV --protocol-version N --rpc-schema SCHEMA --service-unit-file PATH --environment-file PATH --validator-bindings-file PATH --topology-file PATH --swap-circuit-metadata-file PATH --private-egress-circuit-metadata-file PATH --publisher-key-file PATH --manifest-file PATH
+  postfiat-node deployment-manifest-verify --manifest-file PATH --trusted-publisher-key-file PATH [--now-unix N] [--validator-id ID --validator-bindings-file PATH] [--runtime-binary-file PATH --runtime-topology-file PATH --runtime-swap-circuit-metadata-file PATH --runtime-private-egress-circuit-metadata-file PATH]
+  postfiat-node rpc --method METHOD [--id ID] [--data-dir PATH] [method flags]
+  postfiat-node rpc --request-file PATH [--data-dir PATH]
+
+Direct state mutation commands require POSTFIAT_ALLOW_DIRECT_STATE=1 and are debug-only; ordered batch and mempool commands are the normal path.
+# exit=1
+CHECK ok   full: chain_tip.json + trailer == chain_tip.raw.json (sha256)
+# full trailer: pftmac1:... (105 bytes)
+cat: pruned/chain_tip.json: No such file or directory
+cat: pruned/chain_tip.trailer: No such file or directory
+~/work/postfiat-validator-installer/logs/postfiatl1v2-pr509-realdata/review-run.sh: line 82: pruned/chain_tip.raw.json: No such file or directory
+CHECK FAIL pruned: chain_tip.json + trailer == chain_tip.raw.json (sha256)
+cut: pruned/chain_tip.trailer: No such file or directory
+~/work/postfiat-validator-installer/logs/postfiatl1v2-pr509-realdata/review-run.sh: line 84: pruned/chain_tip.trailer: No such file or directory
+# pruned trailer: ... ( bytes)
+$ python3 - ~/.cache/pr509rec.CzJW0m/w/exp
+Traceback (most recent call last):
+  File "<stdin>", line 8, in <module>
+  File "/usr/lib/python3.10/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+  File "/usr/lib/python3.10/json/decoder.py", line 337, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+  File "/usr/lib/python3.10/json/decoder.py", line 355, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+# exit=1
+## 4. auditor on the real exports
+## audit full-raw-tip: --history full/blocks.json --tip full/chain_tip.raw.json --checkpoint full/checkpoint-report.json (expect exit 2)
+{"code":"invalid_json","location":"tip","ok":false}
+# exit=2 (expected 2)
+## audit full-blocks-cli: --history full/blocks-cli.json --tip full/chain_tip.json --checkpoint full/checkpoint-report.json (expect exit 2)
+{"code":"invalid_json","location":"history","ok":false}
+# exit=2 (expected 2)
+## audit full-append-jsonl: --history full/blocks.append.jsonl --tip full/chain_tip.json --checkpoint full/checkpoint-report.json (expect exit 2)
+{"code":"unreadable_file","location":"history","ok":false}
+# exit=2 (expected 2)
+## audit full: --history full/blocks.json --tip full/chain_tip.json --checkpoint full/checkpoint-report.json (expect exit 0)
+{"blocks_checked":12,"checkpoint_height":12,"history_base_height":0,"ok":true,"tip_hash":"bbb8986f19a1a7b7bf56a43f1c44240c1630d23524463e0c0323b1ebc5578b3682d1376554e3558464c1de0ce71e1522","tip_height":12}
+# exit=0 (expected 0)
+## audit full-repeat: --history full/blocks.json --tip full/chain_tip.json --checkpoint full/checkpoint-report.json (expect exit 0)
+{"blocks_checked":12,"checkpoint_height":12,"history_base_height":0,"ok":true,"tip_hash":"bbb8986f19a1a7b7bf56a43f1c44240c1630d23524463e0c0323b1ebc5578b3682d1376554e3558464c1de0ce71e1522","tip_height":12}
+# exit=0 (expected 0)
+## audit pruned: --history pruned/blocks.json --tip pruned/chain_tip.json --checkpoint pruned/checkpoint-report.json (expect exit 1)
+{"code":"unreadable_file","location":"history","ok":false}
+# exit=2 (expected 1)
+## 5. five negative controls on copies
+$ ctr 300 python3 /h/neg.py /w/exp/full /w/neg /src/scripts/ledger-history-audit
+originals before: {"blocks.json": "b449f8c6909db1d40af5c991e479e4bfa08582ecc1e5d02a27e3e59758a40b14", "chain_tip.json": "a90c5c2c7f6431abd858b5fe5651683bec2e390ed60a0bd66b5dc6886e89b3cf", "checkpoint-report.json": "b8a480a7b0174d14eb121a804bfe89c41c83c7f2eca001196ee7897c8337154f"}
+ok   parent: expected exit 1 parent_mismatch; got exit 1 {"actual":"a0c3cf100e69db3193908fe0b17926edb1968983e9ab0d32900bb389fa470259cbb4521302a63b25e1e03fa96c30f560","code":"parent_mismatch","expected":"a0c3cf100e69db3193908fe0b17926edb1968983e9ab0d32900bb389fa470259cbb4521302a63b25e1e03fa96c30f563","location":"history.blocks[5].header.parent_hash","ok":false}
+ok   tip_root: expected exit 1 tip_root_mismatch; got exit 1 {"actual":"085588b921d288e31a9c2db6e49eb8627022a7991e977bc7cc198c60a737306e20973525948bde1006ab1d0b255a2040","code":"tip_root_mismatch","expected":"085588b921d288e31a9c2db6e49eb8627022a7991e977bc7cc198c60a737306e20973525948bde1006ab1d0b255a204f","location":"tip.state_root","ok":false}
+ok   report_hash: expected exit 1 checkpoint_hash_mismatch; got exit 1 {"actual":"bbb8986f19a1a7b7bf56a43f1c44240c1630d23524463e0c0323b1ebc5578b3682d1376554e3558464c1de0ce71e1522","code":"checkpoint_hash_mismatch","expected":"bbb8986f19a1a7b7bf56a43f1c44240c1630d23524463e0c0323b1ebc5578b3682d1376554e3558464c1de0ce71e1520","location":"history.blocks[11].header.block_hash","ok":false}
+ok   chain_id: expected exit 1 identity_mismatch; got exit 1 {"actual":"pr509-devnet","code":"identity_mismatch","expected":"pr509-devnet-other","location":"tip.chain_id","ok":false}
+ok   continuity: expected exit 1 height_mismatch; got exit 1 {"actual":7,"code":"height_mismatch","expected":6,"location":"history.blocks[5].header.height","ok":false}
+originals after:  {"blocks.json": "b449f8c6909db1d40af5c991e479e4bfa08582ecc1e5d02a27e3e59758a40b14", "chain_tip.json": "a90c5c2c7f6431abd858b5fe5651683bec2e390ed60a0bd66b5dc6886e89b3cf", "checkpoint-report.json": "b8a480a7b0174d14eb121a804bfe89c41c83c7f2eca001196ee7897c8337154f"}
+originals unchanged: True
+# exit=0
+## 6. live guard + publish
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-06T17:23:14Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-06T17:23:35Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+CHECK ok   postfiatd StartedAt/RestartCount unchanged (2026-12-03T00:10:46.403186101Z 0)
+CHECK ok   postfiatd-sentry StartedAt/RestartCount unchanged (2026-12-02T23:55:50.164145377Z 0)
+cp: cannot stat '~/.cache/pr509rec.CzJW0m/w/exp/pruned/blocks.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.CzJW0m/w/exp/pruned/chain_tip.raw.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.CzJW0m/w/exp/pruned/chain_tip.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.CzJW0m/w/exp/pruned/chain_tip.trailer': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.CzJW0m/w/exp/pruned/checkpoint-report.json': No such file or directory
+cp: cannot stat '~/.cache/pr509rec.CzJW0m/w/exp/pruned/history_checkpoint.json': No such file or directory
+b449f8c6909db1d40af5c991e479e4bfa08582ecc1e5d02a27e3e59758a40b14  full/blocks.json
+a90c5c2c7f6431abd858b5fe5651683bec2e390ed60a0bd66b5dc6886e89b3cf  full/chain_tip.json
+f773a789b8d374341cb35204632501858af8156d4fe6f741fd893d1e30e39985  full/chain_tip.raw.json
+29942e786bf4a3c82451df4a0902a3a1db035ea005926b151bc7ccad84ca4412  full/chain_tip.trailer
+b8a480a7b0174d14eb121a804bfe89c41c83c7f2eca001196ee7897c8337154f  full/checkpoint-report.json
+38e0b9de817f645c4bec37c0d4a3e58baecccb040f5718dc069a72c7385a0bed  full/history_checkpoint.json
+sha256sum: 'pruned/*': No such file or directory
+# not published (size), hashes only:
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  full/blocks-cli.json
+sha256sum: full/blocks.append.jsonl: No such file or directory
+sha256sum: pruned/blocks-cli.json: No such file or directory
+sha256sum: pruned/blocks.append.jsonl: No such file or directory
+CHECK ok   no private key material in published exports
+# cleanup: target dir and scratch (throwaway devnet keys) removed
+# task_4e7b review run end 2026-12-06T17:23:37Z fails=3
