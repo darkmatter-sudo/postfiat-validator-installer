@@ -3,7 +3,7 @@
 # commit: checks the published PR #53 review files against SHA256SUMS, syntax-checks the
 # scripts, reads the headline lines of the recorded logs, and re-checks the byte-identity
 # verdict from an anonymous clone of postfiatd and raw files of XRPLF/rippled 2.5.0.
-# Usage: fresh-clone.sh <pinned-commit-sha>
+# Usage: fresh-clone.sh <pinned-commit-sha>   (caller tees stdout to 04-fresh-clone.log)
 set -uo pipefail
 PIN=${1:?pinned commit}
 HEAD_SHA=4f7187114ae6c27ef61feddad5cd4ce8c9cfda48
@@ -26,8 +26,9 @@ x sha256sum -c SHA256SUMS
 for f in *.sh; do x bash -n "$f"; done
 echo "# headline lines of the recorded logs (grep -n)"
 x grep -n -E '^(== .*run-build (start|end)|gcc |cmake version|Conan version|nproc=|cmake_build_seconds|conan_install_seconds)' 01-build.log
-x grep -n -E '^(UT |MUTANT |BYTES |CHECK |# rippled |# task_ac62 PR #53 review run end)' 02-review-run.log
-echo "# CHECK FAIL lines in 02: $(grep -c '^CHECK FAIL' 02-review-run.log)"
+x grep -n -E '^(UT |FINDING |MUTANT |BYTES |CHECK |# rippled |# task_ac62 PR #53 review run end)' 02-review-run.log
+x grep -n -E '^(FINDING |UT |CHECK |# task_ac62 validatorFlapping candidate-fix run end)' 03-flapfix-run.log
+echo "# CHECK FAIL lines in 02: $(grep -c '^CHECK FAIL' 02-review-run.log) in 03: $(grep -c '^CHECK FAIL' 03-flapfix-run.log)"
 echo "== byte identity re-check from anonymous sources"
 cd "$WORK" || exit 2
 x git clone -q --filter=blob:none --no-checkout https://github.com/postfiatorg/postfiatd.git pfd

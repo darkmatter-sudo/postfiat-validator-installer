@@ -1,0 +1,128 @@
+# task_ac62 PR #53 validatorFlapping candidate-fix run start 2026-12-06T05:32:25Z
+# script sha256 ddc407c43196e8ecb2b3b20840f8857da8967cbee843b5cea90cb41bec15f9d6 flapfix-run.sh
+# script sha256 724704295b586b4a38186a24663a8d51a4079b66eb3e6191c082f1f2a04be17a pr53-run.sh
+CHECK ok   worktree at head 4f7187114ae6c27ef61feddad5cd4ce8c9cfda48 and clean
+# head binary sha256 6e8895bd90a747fd6c213f163455d5bd2238c867b737eb72c36f14ede4395911
+== 1. candidate test-only change (testValidatorFlapping)
+# anchors matched before edit: 3 (expected 3)
+CHECK ok   exactly 3 anchors
+$ g diff -U2 -- src/test/app/AmendmentTable_test.cpp
+diff --git a/src/test/app/AmendmentTable_test.cpp b/src/test/app/AmendmentTable_test.cpp
+index 30ddddfb1..6ad9faaf5 100644
+--- a/src/test/app/AmendmentTable_test.cpp
++++ b/src/test/app/AmendmentTable_test.cpp
+@@ -1347,5 +1347,5 @@ public:
+             // Make two lists of validators, one with a missing validator, to
+             // make it easy to simulate validator flapping.
+-            auto const allValidators = makeValidators(11, table);
++            auto const allValidators = makeValidators(10, table);
+             decltype(allValidators) const mostValidators(
+                 allValidators.begin() + 1, allValidators.end());
+@@ -1358,5 +1358,5 @@ public:
+             std::vector<uint256> ourVotes;
+ 
+-            votes.emplace_back(testAmendment, allValidators.size() - 2);
++            votes.emplace_back(testAmendment, allValidators.size() - 3);
+ 
+             int delay = flapRateHours;
+@@ -1368,5 +1368,5 @@ public:
+                 delay = delay == flapRateHours ? 0 : delay + 1;
+ 
+-                votes.front().second = thisHoursValidators.size() - 2;
++                votes.front().second = thisHoursValidators.size() - 3;
+ 
+                 using namespace std::chrono;
+# exit=0
+CHECK ok   only the test file changed
+$ [container] cmake --build .build -j 1 --target postfiatd -- 'CXX_FLAGS=<flags.make> --param ggc-min-expand=10 --param ggc-min-heapsize=65536'
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirtest/app/AmendmentTable_test.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build flapfix exit=0 seconds=78 postfiatd_sha256=4f13ac170324e5b422813eec612b347280dfd01d89c2f1df9e3738c189e86f97
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # flapfix
+UT flapfix exit=0 | 4.5s, 1 suite, 19 cases, 1445 tests total, 0 failures
+CHECK ok   AmendmentTable suite passes with the candidate change (0 failures)
+$ grep -E \^ripple\\.app\\.AmendmentTable\  ~/.cache/pr53flap.aFMLWe/ut-flapfix.txt
+ripple.app.AmendmentTable Construction
+ripple.app.AmendmentTable Name to ID mapping
+ripple.app.AmendmentTable Bad Config
+ripple.app.AmendmentTable enable and veto
+ripple.app.AmendmentTable hasUnsupportedEnabled
+ripple.app.AmendmentTable Vote NO on unknown
+ripple.app.AmendmentTable Vote NO on vetoed
+ripple.app.AmendmentTable voteEnable
+ripple.app.AmendmentTable detectMajority
+ripple.app.AmendmentTable lostMajority
+ripple.app.AmendmentTable voteReplayOrderIndependent
+ripple.app.AmendmentTable Vote NO on unknown
+ripple.app.AmendmentTable Vote NO on vetoed
+ripple.app.AmendmentTable voteEnable
+ripple.app.AmendmentTable detectMajority
+ripple.app.AmendmentTable lostMajority
+ripple.app.AmendmentTable changedUNL
+ripple.app.AmendmentTable validatorFlapping
+ripple.app.AmendmentTable voteReplayOrderIndependent
+ripple.app.AmendmentTable had 0 failures.
+# exit=0
+== 2. restore the head
+$ g checkout -q -- src/test/app/AmendmentTable_test.cpp
+# exit=0
+CHECK ok   worktree back at head and clean
+$ [container] cmake --build .build -j 1 --target postfiatd -- 'CXX_FLAGS=<flags.make> --param ggc-min-expand=10 --param ggc-min-heapsize=65536'
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirtest/app/AmendmentTable_test.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build restored exit=0 seconds=80 postfiatd_sha256=6e8895bd90a747fd6c213f163455d5bd2238c867b737eb72c36f14ede4395911
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # restored
+  x1 #436 failed: AmendmentTable_test.cpp(1396)
+  x1 #488 failed: AmendmentTable_test.cpp(1396)
+  x1 #540 failed: AmendmentTable_test.cpp(1396)
+  x1 #592 failed: AmendmentTable_test.cpp(1396)
+  x1 #644 failed: AmendmentTable_test.cpp(1396)
+  x1 #696 failed: AmendmentTable_test.cpp(1396)
+  x1 #721 failed: AmendmentTable_test.cpp(1387)
+  x1 #722 failed: AmendmentTable_test.cpp(1396)
+  x1 #723 failed: AmendmentTable_test.cpp(1387)
+  x1 #724 failed: AmendmentTable_test.cpp(1396)
+  x1 #725 failed: AmendmentTable_test.cpp(1387)
+  x1 #726 failed: AmendmentTable_test.cpp(1396)
+  x1 #727 failed: AmendmentTable_test.cpp(1387)
+  x1 #728 failed: AmendmentTable_test.cpp(1396)
+  x1 #729 failed: AmendmentTable_test.cpp(1387)
+  x1 #730 failed: AmendmentTable_test.cpp(1396)
+  x1 #731 failed: AmendmentTable_test.cpp(1387)
+  x1 #732 failed: AmendmentTable_test.cpp(1396)
+  x1 #733 failed: AmendmentTable_test.cpp(1387)
+  x1 #734 failed: AmendmentTable_test.cpp(1396)
+  x1 #735 failed: AmendmentTable_test.cpp(1387)
+  x1 #736 failed: AmendmentTable_test.cpp(1396)
+  x1 #737 failed: AmendmentTable_test.cpp(1387)
+  x1 #738 failed: AmendmentTable_test.cpp(1396)
+  x1 #739 failed: AmendmentTable_test.cpp(1387)
+  x1 #740 failed: AmendmentTable_test.cpp(1396)
+  x1 #741 failed: AmendmentTable_test.cpp(1387)
+  x1 #742 failed: AmendmentTable_test.cpp(1396)
+  x1 #743 failed: AmendmentTable_test.cpp(1387)
+  x1 #744 failed: AmendmentTable_test.cpp(1396)
+  x1 #745 failed: AmendmentTable_test.cpp(1387)
+  x1 #746 failed: AmendmentTable_test.cpp(1396)
+  x1 #747 failed: AmendmentTable_test.cpp(1387)
+  x1 #749 failed: AmendmentTable_test.cpp(1387)
+  x1 #750 failed: AmendmentTable_test.cpp(1396)
+  x1 #751 failed: AmendmentTable_test.cpp(1387)
+  x1 #752 failed: AmendmentTable_test.cpp(1396)
+  x1 #753 failed: AmendmentTable_test.cpp(1387)
+  x1 #754 failed: AmendmentTable_test.cpp(1396)
+  x1 #755 failed: AmendmentTable_test.cpp(1387)
+  x1 #756 failed: AmendmentTable_test.cpp(1396)
+  x1 #757 failed: AmendmentTable_test.cpp(1387)
+  x1 #758 failed: AmendmentTable_test.cpp(1396)
+  x1 #759 failed: AmendmentTable_test.cpp(1387)
+  x1 #760 failed: AmendmentTable_test.cpp(1396)
+  x1 #761 failed: AmendmentTable_test.cpp(1387)
+  x1 #762 failed: AmendmentTable_test.cpp(1396)
+  x1 #763 failed: AmendmentTable_test.cpp(1387)
+  x1 #764 failed: AmendmentTable_test.cpp(1396)
+  x1 #765 failed: AmendmentTable_test.cpp(1387)
+  x1 #766 failed: AmendmentTable_test.cpp(1396)
+UT restored exit=1 | 4.7s, 1 suite, 19 cases, 1445 tests total, 51 failures
+# restored failing cases: validatorFlapping:51
+# task_ac62 validatorFlapping candidate-fix run end 2026-12-06T05:35:18Z recorder_fails=0

@@ -1,0 +1,913 @@
+# task_ac62 PR #53 review run start 2026-12-06T05:13:10Z
+# script sha256 42e3c4b2f40df4b6ae27bf5dd0f72c029b3d1e2cdc03f719d7352bb5f88714c7 review-run.sh
+# script sha256 724704295b586b4a38186a24663a8d51a4079b66eb3e6191c082f1f2a04be17a pr53-run.sh
+# script sha256 a6d606a3f65e775d37437fcb2fb9df7990dea8be46628dc3f80f941bde7c2971 run-build.sh
+# script sha256 9e66182582433fe948e9e8f53992764a4f9729573f53bb670458a46fd0dbfef4 build.sh
+# script sha256 53c067f2daebcc9316de4cc9a863bcb0caaf10a65ba882c3551e7a752ebe81f1 Dockerfile
+== 0. host and container
+$ uname -m
+x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+$ bash -c lscpu\ \|\ grep\ -E\ \'\^\(Model\ name\|CPU\\\(s\\\)\|Thread\|Core\|Socket\)\'\;\ free\ -b\ \|\ head\ -2
+CPU(s):                                  4
+Model name:                              AMD EPYC Processor (with IBPB)
+Thread(s) per core:                      1
+Core(s) per socket:                      4
+Socket(s):                               1
+               total        used        free      shared  buff/cache   available
+Mem:      8322867200  2096590848  3394695168     1798144  2831581184  5902516224
+# exit=0
+$ docker image inspect pr53-build:24.04 --format pr53-build:24.04\ id=\{\{.Id\}\}
+pr53-build:24.04 id=sha256:54c8eb6205d840e222c809c88e99e4d41f60fc77c06a5ce33d6b988fc655c7be
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatd-pr53-review/pr53-run.sh ~/.cache/pr53/src ~/.cache/pr53/conan bash -c gcc\ --version\ \|\ head\ -1\;\ cmake\ --version\ \|\ head\ -1\;\ conan\ --version\;\ echo\ nproc=\$\(nproc\)\ mem_limit_bytes=\$\(cat\ /sys/fs/cgroup/memory.max\)
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cmake version 3.28.3
+Conan version 2.35.0
+nproc=4 mem_limit_bytes=4718592000
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ image=\{\{.Image\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd image=sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ image=\{\{.Image\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry image=sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-06T05:13:36Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-06T05:13:49Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+== 1. pins
+$ git -C ~/.cache/pr53/src fetch -q https://github.com/postfiatorg/postfiatd.git pull/53/head main
+# exit=0
+# worktree HEAD=4f7187114ae6c27ef61feddad5cd4ce8c9cfda48 expected=4f7187114ae6c27ef61feddad5cd4ce8c9cfda48 match=yes
+# current PR head (FETCH_HEAD line 1)=4f7187114ae6c27ef61feddad5cd4ce8c9cfda48
+# merge-base(HEAD, upstream main)=0085a1ff885d6a446369cf73a4430f75af22be55 expected base=0085a1ff885d6a446369cf73a4430f75af22be55
+$ g log --format=%H\ %s 0085a1ff885d6a446369cf73a4430f75af22be55..4f7187114ae6c27ef61feddad5cd4ce8c9cfda48
+4f7187114ae6c27ef61feddad5cd4ce8c9cfda48 Run ripple.app.AmendmentTable suite in PR checks
+48fa9ccad327f0091b599107c75a3971b163d325 Add amendment vote replay order regression test
+# exit=0
+$ g diff --name-status 0085a1ff885d6a446369cf73a4430f75af22be55 4f7187114ae6c27ef61feddad5cd4ce8c9cfda48
+M	.github/workflows/pr-check.yml
+M	src/test/app/AmendmentTable_test.cpp
+# exit=0
+CHECK ok   production code identical at base and head (diff outside src/test/app/AmendmentTable_test.cpp and .github is empty)
+CHECK ok   worktree clean before the run
+CHECK ok   head binary exists from the full build
+# head postfiatd sha256 6e8895bd90a747fd6c213f163455d5bd2238c867b737eb72c36f14ede4395911
+== 2. head 4f7187114ae6c27ef61feddad5cd4ce8c9cfda48: AmendmentTable + every pr-check.yml suite
+$ grep -n -- --unittest= ~/.cache/pr53/src/.github/workflows/pr-check.yml
+69:        .build/postfiatd --unittest=ripple.overlay.manifest_flood
+70:        .build/postfiatd --unittest=ripple.overlay.object_by_hash
+71:        .build/postfiatd --unittest=ripple.app.Manifest
+72:        .build/postfiatd --unittest=ripple.app.ValidatorList
+73:        .build/postfiatd --unittest=ripple.overlay.compression
+74:        .build/postfiatd --unittest=ripple.resource.ResourceManager
+78:        .build/postfiatd --unittest=ripple.protocol.STValidation
+79:        .build/postfiatd --unittest=ripple.protocol.STObject
+80:        .build/postfiatd --unittest=ripple.protocol.STParsedJSON
+81:        .build/postfiatd --unittest=ripple.consensus.Consensus
+82:        .build/postfiatd --unittest=ripple.app.LedgerReplay
+83:        .build/postfiatd --unittest=ripple.app.SHAMapStore
+84:        .build/postfiatd --unittest=ripple.overlay.reduce_relay
+85:        .build/postfiatd --unittest=ripple.peerfinder.PeerFinder
+86:        .build/postfiatd --unittest=beast.beast.IPEndpoint
+90:        .build/postfiatd --unittest=ripple.protocol.Serializer
+91:        .build/postfiatd --unittest=ripple.shamap.SHAMapNodeID
+95:        .build/postfiatd --unittest=ripple.app.Invariants
+96:        .build/postfiatd --unittest=ripple.app.PayStrand
+97:        .build/postfiatd --unittest=ripple.app.Flow
+98:        .build/postfiatd --unittest=ripple.app.ReducedOffer
+99:        .build/postfiatd --unittest=ripple.app.OfferBaseUtil
+100:        .build/postfiatd --unittest=ripple.app.OfferWTakerDryOffer
+101:        .build/postfiatd --unittest=ripple.app.OfferWOSmallQOffers
+102:        .build/postfiatd --unittest=ripple.app.OfferWOFillOrKill
+103:        .build/postfiatd --unittest=ripple.app.OfferWOPermDEX
+104:        .build/postfiatd --unittest=ripple.app.OfferAllFeatures
+108:        .build/postfiatd --unittest=ripple.app.AmendmentTable
+# exit=0
+# pr-check.yml suites: 28
+$ [container] .build/postfiatd --unittest=ripple.overlay.manifest_flood   # head-ripple.overlay.manifest_flood
+UT head-ripple.overlay.manifest_flood suite=ripple.overlay.manifest_flood exit=0 result=pass expected=pass | 1.2s, 1 suite, 8 cases, 21099 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.overlay.object_by_hash   # head-ripple.overlay.object_by_hash
+UT head-ripple.overlay.object_by_hash suite=ripple.overlay.object_by_hash exit=0 result=pass expected=pass | 102ms, 1 suite, 4 cases, 4179 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.Manifest   # head-ripple.app.Manifest
+UT head-ripple.app.Manifest suite=ripple.app.Manifest exit=0 result=pass expected=pass | 409ms, 1 suite, 15 cases, 309 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.ValidatorList   # head-ripple.app.ValidatorList
+UT head-ripple.app.ValidatorList suite=ripple.app.ValidatorList exit=0 result=pass expected=pass | 1.1s, 1 suite, 10 cases, 4234 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.overlay.compression   # head-ripple.overlay.compression
+UT head-ripple.overlay.compression suite=ripple.overlay.compression exit=0 result=pass expected=pass | 5.3s, 1 suite, 15 cases, 104 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.resource.ResourceManager   # head-ripple.resource.ResourceManager
+UT head-ripple.resource.ResourceManager suite=ripple.resource.ResourceManager exit=0 result=pass expected=pass | 102ms, 1 suite, 5 cases, 7 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.protocol.STValidation   # head-ripple.protocol.STValidation
+UT head-ripple.protocol.STValidation suite=ripple.protocol.STValidation exit=0 result=pass expected=pass | 104ms, 1 suite, 6 cases, 212 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.protocol.STObject   # head-ripple.protocol.STObject
+UT head-ripple.protocol.STObject suite=ripple.protocol.STObject exit=0 result=pass expected=pass | 303ms, 1 suite, 3 cases, 2150 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.protocol.STParsedJSON   # head-ripple.protocol.STParsedJSON
+UT head-ripple.protocol.STParsedJSON suite=ripple.protocol.STParsedJSON exit=0 result=pass expected=pass | 302ms, 1 suite, 22 cases, 383 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.consensus.Consensus   # head-ripple.consensus.Consensus
+UT head-ripple.consensus.Consensus suite=ripple.consensus.Consensus exit=0 result=pass expected=pass | 203ms, 1 suite, 14 cases, 1377 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.LedgerReplay   # head-ripple.app.LedgerReplay
+UT head-ripple.app.LedgerReplay suite=ripple.app.LedgerReplay exit=0 result=pass expected=pass | 12.7s, 2 suites, 20 cases, 2974 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.SHAMapStore   # head-ripple.app.SHAMapStore
+UT head-ripple.app.SHAMapStore suite=ripple.app.SHAMapStore exit=0 result=pass expected=pass | 1.2s, 1 suite, 4 cases, 263 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.overlay.reduce_relay   # head-ripple.overlay.reduce_relay
+UT head-ripple.overlay.reduce_relay suite=ripple.overlay.reduce_relay exit=0 result=pass expected=pass | 304ms, 1 suite, 17 cases, 73 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.peerfinder.PeerFinder   # head-ripple.peerfinder.PeerFinder
+UT head-ripple.peerfinder.PeerFinder suite=ripple.peerfinder.PeerFinder exit=0 result=pass expected=pass | 231ms, 1 suite, 19 cases, 593 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=beast.beast.IPEndpoint   # head-beast.beast.IPEndpoint
+UT head-beast.beast.IPEndpoint suite=beast.beast.IPEndpoint exit=0 result=pass expected=pass | 102ms, 1 suite, 6 cases, 268 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.protocol.Serializer   # head-ripple.protocol.Serializer
+UT head-ripple.protocol.Serializer suite=ripple.protocol.Serializer exit=0 result=pass expected=pass | 7ms, 1 suite, 2 cases, 25 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.shamap.SHAMapNodeID   # head-ripple.shamap.SHAMapNodeID
+UT head-ripple.shamap.SHAMapNodeID suite=ripple.shamap.SHAMapNodeID exit=0 result=pass expected=pass | 5ms, 1 suite, 1 case, 85 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.Invariants   # head-ripple.app.Invariants
+UT head-ripple.app.Invariants suite=ripple.app.Invariants exit=0 result=pass expected=pass | 21.3s, 1 suite, 30 cases, 6077 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.PayStrand   # head-ripple.app.PayStrand
+UT head-ripple.app.PayStrand suite=ripple.app.PayStrand exit=0 result=pass expected=pass | 5.0s, 1 suite, 8 cases, 1947 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.Flow   # head-ripple.app.Flow
+UT head-ripple.app.Flow suite=ripple.app.Flow exit=0 result=pass expected=pass | 23.6s, 1 suite, 33 cases, 7224 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.ReducedOffer   # head-ripple.app.ReducedOffer
+UT head-ripple.app.ReducedOffer suite=ripple.app.ReducedOffer exit=0 result=pass expected=pass | 71.2s, 1 suite, 5 cases, 19610 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferBaseUtil   # head-ripple.app.OfferBaseUtil
+UT head-ripple.app.OfferBaseUtil suite=ripple.app.OfferBaseUtil exit=0 result=pass expected=pass | 23.6s, 1 suite, 60 cases, 7910 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferWTakerDryOffer   # head-ripple.app.OfferWTakerDryOffer
+UT head-ripple.app.OfferWTakerDryOffer suite=ripple.app.OfferWTakerDryOffer exit=0 result=pass expected=pass | 23.7s, 1 suite, 59 cases, 7897 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferWOSmallQOffers   # head-ripple.app.OfferWOSmallQOffers
+UT head-ripple.app.OfferWOSmallQOffers suite=ripple.app.OfferWOSmallQOffers exit=0 result=pass expected=pass | 17.8s, 1 suite, 59 cases, 7903 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferWOFillOrKill   # head-ripple.app.OfferWOFillOrKill
+UT head-ripple.app.OfferWOFillOrKill suite=ripple.app.OfferWOFillOrKill exit=0 result=pass expected=pass | 22.4s, 1 suite, 59 cases, 7897 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferWOPermDEX   # head-ripple.app.OfferWOPermDEX
+UT head-ripple.app.OfferWOPermDEX suite=ripple.app.OfferWOPermDEX exit=0 result=pass expected=pass | 20.1s, 1 suite, 59 cases, 7897 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferAllFeatures   # head-ripple.app.OfferAllFeatures
+UT head-ripple.app.OfferAllFeatures suite=ripple.app.OfferAllFeatures exit=0 result=pass expected=pass | 17.6s, 1 suite, 59 cases, 7897 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # head-ripple.app.AmendmentTable
+  x1 #436 failed: AmendmentTable_test.cpp(1396)
+  x1 #488 failed: AmendmentTable_test.cpp(1396)
+  x1 #540 failed: AmendmentTable_test.cpp(1396)
+  x1 #592 failed: AmendmentTable_test.cpp(1396)
+  x1 #644 failed: AmendmentTable_test.cpp(1396)
+  x1 #696 failed: AmendmentTable_test.cpp(1396)
+  x1 #721 failed: AmendmentTable_test.cpp(1387)
+  x1 #722 failed: AmendmentTable_test.cpp(1396)
+  x1 #723 failed: AmendmentTable_test.cpp(1387)
+  x1 #724 failed: AmendmentTable_test.cpp(1396)
+  x1 #725 failed: AmendmentTable_test.cpp(1387)
+  x1 #726 failed: AmendmentTable_test.cpp(1396)
+  x1 #727 failed: AmendmentTable_test.cpp(1387)
+  x1 #728 failed: AmendmentTable_test.cpp(1396)
+  x1 #729 failed: AmendmentTable_test.cpp(1387)
+  x1 #730 failed: AmendmentTable_test.cpp(1396)
+  x1 #731 failed: AmendmentTable_test.cpp(1387)
+  x1 #732 failed: AmendmentTable_test.cpp(1396)
+  x1 #733 failed: AmendmentTable_test.cpp(1387)
+  x1 #734 failed: AmendmentTable_test.cpp(1396)
+  x1 #735 failed: AmendmentTable_test.cpp(1387)
+  x1 #736 failed: AmendmentTable_test.cpp(1396)
+  x1 #737 failed: AmendmentTable_test.cpp(1387)
+  x1 #738 failed: AmendmentTable_test.cpp(1396)
+  x1 #739 failed: AmendmentTable_test.cpp(1387)
+  x1 #740 failed: AmendmentTable_test.cpp(1396)
+  x1 #741 failed: AmendmentTable_test.cpp(1387)
+  x1 #742 failed: AmendmentTable_test.cpp(1396)
+  x1 #743 failed: AmendmentTable_test.cpp(1387)
+  x1 #744 failed: AmendmentTable_test.cpp(1396)
+  x1 #745 failed: AmendmentTable_test.cpp(1387)
+  x1 #746 failed: AmendmentTable_test.cpp(1396)
+  x1 #747 failed: AmendmentTable_test.cpp(1387)
+  x1 #749 failed: AmendmentTable_test.cpp(1387)
+  x1 #750 failed: AmendmentTable_test.cpp(1396)
+  x1 #751 failed: AmendmentTable_test.cpp(1387)
+  x1 #752 failed: AmendmentTable_test.cpp(1396)
+  x1 #753 failed: AmendmentTable_test.cpp(1387)
+  x1 #754 failed: AmendmentTable_test.cpp(1396)
+  x1 #755 failed: AmendmentTable_test.cpp(1387)
+  x1 #756 failed: AmendmentTable_test.cpp(1396)
+  x1 #757 failed: AmendmentTable_test.cpp(1387)
+  x1 #758 failed: AmendmentTable_test.cpp(1396)
+  x1 #759 failed: AmendmentTable_test.cpp(1387)
+  x1 #760 failed: AmendmentTable_test.cpp(1396)
+  x1 #761 failed: AmendmentTable_test.cpp(1387)
+  x1 #762 failed: AmendmentTable_test.cpp(1396)
+  x1 #763 failed: AmendmentTable_test.cpp(1387)
+  x1 #764 failed: AmendmentTable_test.cpp(1396)
+  x1 #765 failed: AmendmentTable_test.cpp(1387)
+  x1 #766 failed: AmendmentTable_test.cpp(1396)
+UT head-ripple.app.AmendmentTable suite=ripple.app.AmendmentTable exit=1 result=fail expected=any | 5.5s, 1 suite, 19 cases, 1445 tests total, 51 failures
+FINDING head AmendmentTable failing cases: validatorFlapping:51
+CHECK ok   head AmendmentTable failures confined to validatorFlapping
+# validatorFlapping failing lines at head: 1387 1396 
+#   L1387: BEAST_EXPECT(enabled.empty());
+#   L1396: BEAST_EXPECT(majority.empty() != expectMajority);
+$ grep -n -E testValidatorFlapping\|flapRateHours\ :\ \\\{\|size\\\(\\\)\ -\ 2\\\)\;\|expectMajority ~/.cache/pr53/src/src/test/app/AmendmentTable_test.cpp
+1231:            votes.emplace_back(testAmendment, validators.size() - 2);
+1322:    testValidatorFlapping(FeatureBitset const& feat)
+1336:        for (int flapRateHours : {23, 25})
+1360:            votes.emplace_back(testAmendment, allValidators.size() - 2);
+1393:                    bool const expectMajority = (delay <= 24)
+1396:                    BEAST_EXPECT(majority.empty() != expectMajority);
+1706:        testValidatorFlapping(feat);
+# exit=0
+$ grep -n -E voteReplayOrderIndependent\|detectMajority\|lostMajority\|changedUNL ~/.cache/pr53rec.j5OHPM/ut-head-ripple.app.AmendmentTable.txt
+9:ripple.app.AmendmentTable detectMajority
+10:ripple.app.AmendmentTable lostMajority
+11:ripple.app.AmendmentTable voteReplayOrderIndependent
+15:ripple.app.AmendmentTable detectMajority
+16:ripple.app.AmendmentTable lostMajority
+17:ripple.app.AmendmentTable changedUNL
+70:ripple.app.AmendmentTable voteReplayOrderIndependent
+# exit=0
+== 3. base 0085a1ff885d6a446369cf73a4430f75af22be55: own test file (before), then only the PR test file swapped in (after)
+$ g checkout -q --detach 0085a1ff885d6a446369cf73a4430f75af22be55
+# exit=0
+# worktree HEAD=0085a1ff885d6a446369cf73a4430f75af22be55
+$ g diff --stat 4f7187114ae6c27ef61feddad5cd4ce8c9cfda48 HEAD
+ .github/workflows/pr-check.yml       |   4 -
+ src/test/app/AmendmentTable_test.cpp | 448 +----------------------------------
+ 2 files changed, 13 insertions(+), 439 deletions(-)
+# exit=0
+# base test file sha256 6b6abba2c8f6c106a8ab19bf0615c3826d2ae42b8974022ee6453740d38c0f3b
+# boundary assertions in the BASE test file (grep -n)
+$ grep -n -E i\ \<\ 13\\\)\|i\ \<\ 15\\\)\|i\ ==\ 15\\\)\|i\ \<\ 4\\\)\|validators.size\\\(\\\)\ -\ 2 ~/.cache/pr53/src/src/test/app/AmendmentTable_test.cpp
+873:            if (i < 13)  // 13 => 13/16 = 0.8125 => > 80%
+880:            else if (i < 15)
+887:            else if (i == 15)
+964:            if (i < 4)  // 16 - 3 = 13 => 13/16 = 0.8125 => > 80%
+1011:            votes.emplace_back(testAmendment, validators.size() - 2);
+1057:            votes.emplace_back(testAmendment, validators.size() - 2);
+1082:            votes.emplace_back(testAmendment, validators.size() - 2);
+1101:            votes.front().second = validators.size() - 2;
+1123:            votes.front().second = validators.size() - 2;
+# exit=0
+# threshold constants in the BASE production include (grep -n)
+$ grep -n -E AmendmentMajorityCalcThreshold ~/.cache/pr53/src/include/xrpl/protocol/SystemParameters.h
+83:constexpr std::ratio<204, 256> preFixAmendmentMajorityCalcThreshold;
+85:constexpr std::ratio<67, 100> postFixAmendmentMajorityCalcThreshold;
+# exit=0
+$ [container] cmake --build .build -j 1 --target postfiatd -- 'CXX_FLAGS=<flags.make> --param ggc-min-expand=10 --param ggc-min-heapsize=65536'
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirtest/app/AmendmentTable_test.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build base-own exit=0 seconds=73 postfiatd_sha256=99503f1e2c941f8b92109f450e4f40947518b0481db67c8dbe97f86d1e94d65c
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # base-own
+  x1 #10 failed: AmendmentTable_test.cpp(1136)
+  x1 #13 failed: AmendmentTable_test.cpp(975)
+  x1 #16 failed: AmendmentTable_test.cpp(975)
+  x1 #2 failed: AmendmentTable_test.cpp(1024)
+  x1 #36 failed: AmendmentTable_test.cpp(878)
+  x1 #39 failed: AmendmentTable_test.cpp(878)
+  x1 #41 failed: AmendmentTable_test.cpp(884)
+  x1 #42 failed: AmendmentTable_test.cpp(885)
+  x1 #43 failed: AmendmentTable_test.cpp(883)
+  x1 #436 failed: AmendmentTable_test.cpp(1218)
+  x1 #44 failed: AmendmentTable_test.cpp(884)
+  x1 #45 failed: AmendmentTable_test.cpp(885)
+  x1 #46 failed: AmendmentTable_test.cpp(890)
+  x1 #488 failed: AmendmentTable_test.cpp(1218)
+  x1 #540 failed: AmendmentTable_test.cpp(1218)
+  x1 #592 failed: AmendmentTable_test.cpp(1218)
+  x1 #6 failed: AmendmentTable_test.cpp(1095)
+  x1 #644 failed: AmendmentTable_test.cpp(1218)
+  x1 #696 failed: AmendmentTable_test.cpp(1218)
+  x1 #721 failed: AmendmentTable_test.cpp(1209)
+  x1 #722 failed: AmendmentTable_test.cpp(1218)
+  x1 #723 failed: AmendmentTable_test.cpp(1209)
+  x1 #724 failed: AmendmentTable_test.cpp(1218)
+  x1 #725 failed: AmendmentTable_test.cpp(1209)
+  x1 #726 failed: AmendmentTable_test.cpp(1218)
+  x1 #727 failed: AmendmentTable_test.cpp(1209)
+  x1 #728 failed: AmendmentTable_test.cpp(1218)
+  x1 #729 failed: AmendmentTable_test.cpp(1209)
+  x1 #730 failed: AmendmentTable_test.cpp(1218)
+  x1 #731 failed: AmendmentTable_test.cpp(1209)
+  x1 #732 failed: AmendmentTable_test.cpp(1218)
+  x1 #733 failed: AmendmentTable_test.cpp(1209)
+  x1 #734 failed: AmendmentTable_test.cpp(1218)
+  x1 #735 failed: AmendmentTable_test.cpp(1209)
+  x1 #736 failed: AmendmentTable_test.cpp(1218)
+  x1 #737 failed: AmendmentTable_test.cpp(1209)
+  x1 #738 failed: AmendmentTable_test.cpp(1218)
+  x1 #739 failed: AmendmentTable_test.cpp(1209)
+  x1 #740 failed: AmendmentTable_test.cpp(1218)
+  x1 #741 failed: AmendmentTable_test.cpp(1209)
+  x1 #742 failed: AmendmentTable_test.cpp(1218)
+  x1 #743 failed: AmendmentTable_test.cpp(1209)
+  x1 #744 failed: AmendmentTable_test.cpp(1218)
+  x1 #745 failed: AmendmentTable_test.cpp(1209)
+  x1 #746 failed: AmendmentTable_test.cpp(1218)
+  x1 #747 failed: AmendmentTable_test.cpp(1209)
+  x1 #749 failed: AmendmentTable_test.cpp(1209)
+  x1 #750 failed: AmendmentTable_test.cpp(1218)
+  x1 #751 failed: AmendmentTable_test.cpp(1209)
+  x1 #752 failed: AmendmentTable_test.cpp(1218)
+  x1 #753 failed: AmendmentTable_test.cpp(1209)
+  x1 #754 failed: AmendmentTable_test.cpp(1218)
+  x1 #755 failed: AmendmentTable_test.cpp(1209)
+  x1 #756 failed: AmendmentTable_test.cpp(1218)
+  x1 #757 failed: AmendmentTable_test.cpp(1209)
+  x1 #758 failed: AmendmentTable_test.cpp(1218)
+  x1 #759 failed: AmendmentTable_test.cpp(1209)
+  x1 #760 failed: AmendmentTable_test.cpp(1218)
+  x1 #761 failed: AmendmentTable_test.cpp(1209)
+  x1 #762 failed: AmendmentTable_test.cpp(1218)
+  x1 #763 failed: AmendmentTable_test.cpp(1209)
+  x1 #764 failed: AmendmentTable_test.cpp(1218)
+  x1 #765 failed: AmendmentTable_test.cpp(1209)
+  x1 #766 failed: AmendmentTable_test.cpp(1218)
+UT base-own suite=ripple.app.AmendmentTable exit=1 result=fail expected=any | 3.2s, 1 suite, 17 cases, 1179 tests total, 64 failures
+# failing BASE test-file lines: 878 883 884 885 890 975 1024 1095 1136 1209 1218 
+#   L878: BEAST_EXPECT(majority.empty());
+#   L883: BEAST_EXPECT(!ourVotes.empty());
+#   L884: BEAST_EXPECT(!majority.empty());
+#   L885: BEAST_EXPECT(enabled.empty());
+#   L890: BEAST_EXPECT(!ourVotes.empty());
+#   L975: BEAST_EXPECT(majority.empty());
+#   L1024: BEAST_EXPECT(majority.empty());
+#   L1095: BEAST_EXPECT(majority.empty());
+#   L1136: BEAST_EXPECT(majority.empty());
+#   L1209: BEAST_EXPECT(enabled.empty());
+#   L1218: BEAST_EXPECT(majority.empty() != expectMajority);
+$ grep -E \^ripple\\.app\\.AmendmentTable\  ~/.cache/pr53rec.j5OHPM/ut-base-own.txt
+ripple.app.AmendmentTable Construction
+ripple.app.AmendmentTable Name to ID mapping
+ripple.app.AmendmentTable Bad Config
+ripple.app.AmendmentTable enable and veto
+ripple.app.AmendmentTable hasUnsupportedEnabled
+ripple.app.AmendmentTable Vote NO on unknown
+ripple.app.AmendmentTable Vote NO on vetoed
+ripple.app.AmendmentTable voteEnable
+ripple.app.AmendmentTable detectMajority
+ripple.app.AmendmentTable lostMajority
+ripple.app.AmendmentTable Vote NO on unknown
+ripple.app.AmendmentTable Vote NO on vetoed
+ripple.app.AmendmentTable voteEnable
+ripple.app.AmendmentTable detectMajority
+ripple.app.AmendmentTable lostMajority
+ripple.app.AmendmentTable changedUNL
+ripple.app.AmendmentTable validatorFlapping
+# exit=0
+# case -> failing lines (case header followed by its '#N failed' lines)
+  x1 ripple.app.AmendmentTable changedUNL :: #10 failed: AmendmentTable_test.cpp(1136)
+  x1 ripple.app.AmendmentTable changedUNL :: #2 failed: AmendmentTable_test.cpp(1024)
+  x1 ripple.app.AmendmentTable changedUNL :: #6 failed: AmendmentTable_test.cpp(1095)
+  x1 ripple.app.AmendmentTable detectMajority :: #36 failed: AmendmentTable_test.cpp(878)
+  x1 ripple.app.AmendmentTable detectMajority :: #39 failed: AmendmentTable_test.cpp(878)
+  x1 ripple.app.AmendmentTable detectMajority :: #41 failed: AmendmentTable_test.cpp(884)
+  x1 ripple.app.AmendmentTable detectMajority :: #42 failed: AmendmentTable_test.cpp(885)
+  x1 ripple.app.AmendmentTable detectMajority :: #43 failed: AmendmentTable_test.cpp(883)
+  x1 ripple.app.AmendmentTable detectMajority :: #44 failed: AmendmentTable_test.cpp(884)
+  x1 ripple.app.AmendmentTable detectMajority :: #45 failed: AmendmentTable_test.cpp(885)
+  x1 ripple.app.AmendmentTable detectMajority :: #46 failed: AmendmentTable_test.cpp(890)
+  x1 ripple.app.AmendmentTable lostMajority :: #13 failed: AmendmentTable_test.cpp(975)
+  x1 ripple.app.AmendmentTable lostMajority :: #16 failed: AmendmentTable_test.cpp(975)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #436 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #488 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #540 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #592 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #644 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #696 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #721 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #722 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #723 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #724 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #725 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #726 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #727 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #728 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #729 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #730 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #731 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #732 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #733 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #734 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #735 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #736 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #737 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #738 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #739 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #740 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #741 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #742 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #743 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #744 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #745 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #746 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #747 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #749 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #750 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #751 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #752 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #753 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #754 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #755 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #756 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #757 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #758 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #759 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #760 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #761 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #762 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #763 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #764 failed: AmendmentTable_test.cpp(1218)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #765 failed: AmendmentTable_test.cpp(1209)
+  x1 ripple.app.AmendmentTable validatorFlapping :: #766 failed: AmendmentTable_test.cpp(1218)
+$ bash -c git\ -C\ \'~/.cache/pr53/src\'\ show\ \'4f7187114ae6c27ef61feddad5cd4ce8c9cfda48:src/test/app/AmendmentTable_test.cpp\'\ \>\ \'~/.cache/pr53/src/src/test/app/AmendmentTable_test.cpp\'
+# exit=0
+# swapped test file sha256 721f93bbd3598219e32735b378c5546270008b21f95f421d1f2d4ec192d6fc06 (PR head blob)
+$ g status --short --untracked-files=no
+ M src/test/app/AmendmentTable_test.cpp
+# exit=0
+CHECK ok   only the test file differs from base
+# re-thresholded boundary assertions in the PR test file (grep -n)
+$ grep -n -E majorityWeek\|enableWeek\|lostWeek\|validators.size\\\(\\\)\ -\ 4 ~/.cache/pr53/src/src/test/app/AmendmentTable_test.cpp
+1013:        int const majorityWeek = fixOn ? 11 : 13;
+1014:        int const enableWeek = majorityWeek + 2;
+1034:            if (i < majorityWeek)
+1041:            else if (i < enableWeek)
+1048:            else if (i == enableWeek)
+1114:        int const lostWeek = fixOn ? 6 : 4;
+1134:            if (i < lostWeek)
+1185:            votes.emplace_back(testAmendment, validators.size() - 4);
+1259:            votes.emplace_back(testAmendment, validators.size() - 4);
+1301:            votes.front().second = validators.size() - 4;
+# exit=0
+$ [container] cmake --build .build -j 1 --target postfiatd -- 'CXX_FLAGS=<flags.make> --param ggc-min-expand=10 --param ggc-min-heapsize=65536'
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirtest/app/AmendmentTable_test.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build base-pr exit=0 seconds=73 postfiatd_sha256=6e8895bd90a747fd6c213f163455d5bd2238c867b737eb72c36f14ede4395911
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # base-pr
+  x1 #436 failed: AmendmentTable_test.cpp(1396)
+  x1 #488 failed: AmendmentTable_test.cpp(1396)
+  x1 #540 failed: AmendmentTable_test.cpp(1396)
+  x1 #592 failed: AmendmentTable_test.cpp(1396)
+  x1 #644 failed: AmendmentTable_test.cpp(1396)
+  x1 #696 failed: AmendmentTable_test.cpp(1396)
+  x1 #721 failed: AmendmentTable_test.cpp(1387)
+  x1 #722 failed: AmendmentTable_test.cpp(1396)
+  x1 #723 failed: AmendmentTable_test.cpp(1387)
+  x1 #724 failed: AmendmentTable_test.cpp(1396)
+  x1 #725 failed: AmendmentTable_test.cpp(1387)
+  x1 #726 failed: AmendmentTable_test.cpp(1396)
+  x1 #727 failed: AmendmentTable_test.cpp(1387)
+  x1 #728 failed: AmendmentTable_test.cpp(1396)
+  x1 #729 failed: AmendmentTable_test.cpp(1387)
+  x1 #730 failed: AmendmentTable_test.cpp(1396)
+  x1 #731 failed: AmendmentTable_test.cpp(1387)
+  x1 #732 failed: AmendmentTable_test.cpp(1396)
+  x1 #733 failed: AmendmentTable_test.cpp(1387)
+  x1 #734 failed: AmendmentTable_test.cpp(1396)
+  x1 #735 failed: AmendmentTable_test.cpp(1387)
+  x1 #736 failed: AmendmentTable_test.cpp(1396)
+  x1 #737 failed: AmendmentTable_test.cpp(1387)
+  x1 #738 failed: AmendmentTable_test.cpp(1396)
+  x1 #739 failed: AmendmentTable_test.cpp(1387)
+  x1 #740 failed: AmendmentTable_test.cpp(1396)
+  x1 #741 failed: AmendmentTable_test.cpp(1387)
+  x1 #742 failed: AmendmentTable_test.cpp(1396)
+  x1 #743 failed: AmendmentTable_test.cpp(1387)
+  x1 #744 failed: AmendmentTable_test.cpp(1396)
+  x1 #745 failed: AmendmentTable_test.cpp(1387)
+  x1 #746 failed: AmendmentTable_test.cpp(1396)
+  x1 #747 failed: AmendmentTable_test.cpp(1387)
+  x1 #749 failed: AmendmentTable_test.cpp(1387)
+  x1 #750 failed: AmendmentTable_test.cpp(1396)
+  x1 #751 failed: AmendmentTable_test.cpp(1387)
+  x1 #752 failed: AmendmentTable_test.cpp(1396)
+  x1 #753 failed: AmendmentTable_test.cpp(1387)
+  x1 #754 failed: AmendmentTable_test.cpp(1396)
+  x1 #755 failed: AmendmentTable_test.cpp(1387)
+  x1 #756 failed: AmendmentTable_test.cpp(1396)
+  x1 #757 failed: AmendmentTable_test.cpp(1387)
+  x1 #758 failed: AmendmentTable_test.cpp(1396)
+  x1 #759 failed: AmendmentTable_test.cpp(1387)
+  x1 #760 failed: AmendmentTable_test.cpp(1396)
+  x1 #761 failed: AmendmentTable_test.cpp(1387)
+  x1 #762 failed: AmendmentTable_test.cpp(1396)
+  x1 #763 failed: AmendmentTable_test.cpp(1387)
+  x1 #764 failed: AmendmentTable_test.cpp(1396)
+  x1 #765 failed: AmendmentTable_test.cpp(1387)
+  x1 #766 failed: AmendmentTable_test.cpp(1396)
+UT base-pr suite=ripple.app.AmendmentTable exit=1 result=fail expected=any | 4.6s, 1 suite, 19 cases, 1445 tests total, 51 failures
+FINDING base+PR-test AmendmentTable failing cases: validatorFlapping:51
+CHECK ok   base+PR test: same failing cases as head (production code identical)
+# base+PR test binary vs head binary: production sources identical (CHECK above), see sha256 lines
+== 4. mutants of src/xrpld/app/misc/detail/AmendmentTable.cpp (base production + PR test file; restored after each)
+-- mutant M1
+# mutant M1: perl -0777 -pi -e 's/postFixAmendmentMajorityCalcThreshold\.num\) \/\s*postFixAmendmentMajorityCalcThreshold\.den\)/80) \/ 100)/g' src/xrpld/app/misc/detail/AmendmentTable.cpp  (matches before edit: 1)
+$ g diff -U1 -- src/xrpld/app/misc/detail/AmendmentTable.cpp
+diff --git a/src/xrpld/app/misc/detail/AmendmentTable.cpp b/src/xrpld/app/misc/detail/AmendmentTable.cpp
+index b13e40c3a..82633c75c 100644
+--- a/src/xrpld/app/misc/detail/AmendmentTable.cpp
++++ b/src/xrpld/app/misc/detail/AmendmentTable.cpp
+@@ -338,4 +338,3 @@ private:
+                       (trustedValidations_ *
+-                       postFixAmendmentMajorityCalcThreshold.num) /
+-                      postFixAmendmentMajorityCalcThreshold.den));
++                       80) / 100));
+     }
+# exit=0
+$ [container] cmake --build .build -j 1 --target postfiatd -- 'CXX_FLAGS=<flags.make> --param ggc-min-expand=10 --param ggc-min-heapsize=65536'
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirxrpld/app/misc/detail/AmendmentTable.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build mut-M1 exit=0 seconds=74 postfiatd_sha256=5ac6d12e162dc595a3beb976738ba2126dd730fbc587fe98f8904094ece40f75
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # mut-M1
+  x1 #100 failed: AmendmentTable_test.cpp(1670)
+  x1 #107 failed: AmendmentTable_test.cpp(1590)
+  x1 #108 failed: AmendmentTable_test.cpp(1596)
+  x1 #112 failed: AmendmentTable_test.cpp(1623)
+  x1 #115 failed: AmendmentTable_test.cpp(1642)
+  x1 #116 failed: AmendmentTable_test.cpp(1646)
+  x1 #119 failed: AmendmentTable_test.cpp(1669)
+  x1 #12 failed: AmendmentTable_test.cpp(1623)
+  x1 #120 failed: AmendmentTable_test.cpp(1670)
+  x1 #14 failed: AmendmentTable_test.cpp(1139)
+  x1 #15 failed: AmendmentTable_test.cpp(1642)
+  x1 #16 failed: AmendmentTable_test.cpp(1646)
+  x1 #17 failed: AmendmentTable_test.cpp(1139)
+  x1 #19 failed: AmendmentTable_test.cpp(1669)
+  x1 #20 failed: AmendmentTable_test.cpp(1670)
+  x1 #27 failed: AmendmentTable_test.cpp(1590)
+  x1 #28 failed: AmendmentTable_test.cpp(1596)
+  x1 #32 failed: AmendmentTable_test.cpp(1623)
+  x1 #35 failed: AmendmentTable_test.cpp(1045)
+  x1 #35 failed: AmendmentTable_test.cpp(1642)
+  x1 #36 failed: AmendmentTable_test.cpp(1646)
+  x1 #38 failed: AmendmentTable_test.cpp(1045)
+  x1 #39 failed: AmendmentTable_test.cpp(1669)
+  x1 #40 failed: AmendmentTable_test.cpp(1670)
+  x1 #41 failed: AmendmentTable_test.cpp(1052)
+  x1 #42 failed: AmendmentTable_test.cpp(1053)
+  x1 #43 failed: AmendmentTable_test.cpp(1058)
+  x1 #44 failed: AmendmentTable_test.cpp(1059)
+  x1 #45 failed: AmendmentTable_test.cpp(1060)
+  x1 #46 failed: AmendmentTable_test.cpp(1058)
+  x1 #47 failed: AmendmentTable_test.cpp(1590)
+  x1 #48 failed: AmendmentTable_test.cpp(1596)
+  x1 #52 failed: AmendmentTable_test.cpp(1623)
+  x1 #55 failed: AmendmentTable_test.cpp(1642)
+  x1 #56 failed: AmendmentTable_test.cpp(1646)
+  x1 #59 failed: AmendmentTable_test.cpp(1669)
+  x1 #60 failed: AmendmentTable_test.cpp(1670)
+  x1 #67 failed: AmendmentTable_test.cpp(1590)
+  x1 #68 failed: AmendmentTable_test.cpp(1596)
+  x1 #7 failed: AmendmentTable_test.cpp(1590)
+  x1 #72 failed: AmendmentTable_test.cpp(1623)
+  x1 #75 failed: AmendmentTable_test.cpp(1642)
+  x1 #76 failed: AmendmentTable_test.cpp(1646)
+  x1 #79 failed: AmendmentTable_test.cpp(1669)
+  x1 #8 failed: AmendmentTable_test.cpp(1596)
+  x1 #80 failed: AmendmentTable_test.cpp(1670)
+  x1 #87 failed: AmendmentTable_test.cpp(1590)
+  x1 #88 failed: AmendmentTable_test.cpp(1596)
+  x1 #92 failed: AmendmentTable_test.cpp(1623)
+  x1 #95 failed: AmendmentTable_test.cpp(1642)
+  x1 #96 failed: AmendmentTable_test.cpp(1646)
+  x1 #99 failed: AmendmentTable_test.cpp(1669)
+UT mut-M1 suite=ripple.app.AmendmentTable exit=1 result=fail expected=any | 6.0s, 1 suite, 19 cases, 1445 tests total, 52 failures
+MUTANT M1 verdict=CAUGHT failed_assertions=52 failing_cases=[detectMajority:8 lostMajority:2 voteReplayOrderIndependent:42] baseline=[validatorFlapping:51] failing_lines=1045 1052 1053 1058 1059 1060 1139 1590 1596 1623 1642 1646 1669 1670 
+  x8 ripple.app.AmendmentTable detectMajority
+  x2 ripple.app.AmendmentTable lostMajority
+  x42 ripple.app.AmendmentTable voteReplayOrderIndependent
+$ g checkout -q -- src/xrpld/app/misc/detail/AmendmentTable.cpp
+# exit=0
+CHECK ok   src/xrpld/app/misc/detail/AmendmentTable.cpp restored after M1
+-- mutant M2
+# mutant M2: perl -0777 -pi -e 's/(for \(auto const& val : valSet\)\n(\s*)\{\n)/$1$2    if (&val == &valSet.back()) continue;  \/\/ MUTANT M2: drop the last-arriving validation\n/g' src/xrpld/app/misc/detail/AmendmentTable.cpp  (matches before edit: 1)
+$ g diff -U1 -- src/xrpld/app/misc/detail/AmendmentTable.cpp
+diff --git a/src/xrpld/app/misc/detail/AmendmentTable.cpp b/src/xrpld/app/misc/detail/AmendmentTable.cpp
+index b13e40c3a..9d7f8c215 100644
+--- a/src/xrpld/app/misc/detail/AmendmentTable.cpp
++++ b/src/xrpld/app/misc/detail/AmendmentTable.cpp
+@@ -179,2 +179,3 @@ public:
+         {
++            if (&val == &valSet.back()) continue;  // MUTANT M2: drop the last-arriving validation
+             auto const pkHuman =
+# exit=0
+$ [container] cmake --build .build -j 1 --target postfiatd -- 'CXX_FLAGS=<flags.make> --param ggc-min-expand=10 --param ggc-min-heapsize=65536'
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirxrpld/app/misc/detail/AmendmentTable.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build mut-M2 exit=0 seconds=84 postfiatd_sha256=30c7dec53be805e1b74be5b549a4598e2c0fef74c9d294cdca8fabe236b828d4
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # mut-M2
+  x1 #100 failed: AmendmentTable_test.cpp(1670)
+  x1 #107 failed: AmendmentTable_test.cpp(1590)
+  x1 #108 failed: AmendmentTable_test.cpp(1596)
+  x1 #112 failed: AmendmentTable_test.cpp(1623)
+  x1 #115 failed: AmendmentTable_test.cpp(1642)
+  x1 #116 failed: AmendmentTable_test.cpp(1646)
+  x1 #119 failed: AmendmentTable_test.cpp(1669)
+  x1 #12 failed: AmendmentTable_test.cpp(1630)
+  x1 #120 failed: AmendmentTable_test.cpp(1670)
+  x1 #123 failed: AmendmentTable_test.cpp(1692)
+  x1 #124 failed: AmendmentTable_test.cpp(1693)
+  x1 #125 failed: AmendmentTable_test.cpp(1692)
+  x1 #126 failed: AmendmentTable_test.cpp(1693)
+  x1 #127 failed: AmendmentTable_test.cpp(1692)
+  x1 #128 failed: AmendmentTable_test.cpp(1693)
+  x2 #129 failed: AmendmentTable_test.cpp(1692)
+  x1 #13 failed: AmendmentTable_test.cpp(1145)
+  x2 #130 failed: AmendmentTable_test.cpp(1693)
+  x1 #131 failed: AmendmentTable_test.cpp(1692)
+  x1 #132 failed: AmendmentTable_test.cpp(1693)
+  x1 #133 failed: AmendmentTable_test.cpp(1692)
+  x1 #134 failed: AmendmentTable_test.cpp(1693)
+  x1 #135 failed: AmendmentTable_test.cpp(1692)
+  x1 #136 failed: AmendmentTable_test.cpp(1693)
+  x1 #15 failed: AmendmentTable_test.cpp(1653)
+  x1 #16 failed: AmendmentTable_test.cpp(1656)
+  x1 #19 failed: AmendmentTable_test.cpp(1674)
+  x1 #20 failed: AmendmentTable_test.cpp(1675)
+  x1 #21 failed: AmendmentTable_test.cpp(1677)
+  x1 #28 failed: AmendmentTable_test.cpp(1605)
+  x1 #29 failed: AmendmentTable_test.cpp(1609)
+  x1 #33 failed: AmendmentTable_test.cpp(1630)
+  x1 #36 failed: AmendmentTable_test.cpp(1653)
+  x1 #37 failed: AmendmentTable_test.cpp(1656)
+  x1 #39 failed: AmendmentTable_test.cpp(1039)
+  x1 #40 failed: AmendmentTable_test.cpp(1674)
+  x1 #41 failed: AmendmentTable_test.cpp(1675)
+  x1 #42 failed: AmendmentTable_test.cpp(1677)
+  x1 #436 failed: AmendmentTable_test.cpp(1396)
+  x1 #44 failed: AmendmentTable_test.cpp(1045)
+  x1 #45 failed: AmendmentTable_test.cpp(1046)
+  x1 #46 failed: AmendmentTable_test.cpp(1051)
+  x1 #47 failed: AmendmentTable_test.cpp(1590)
+  x1 #48 failed: AmendmentTable_test.cpp(1596)
+  x1 #488 failed: AmendmentTable_test.cpp(1396)
+  x1 #52 failed: AmendmentTable_test.cpp(1623)
+  x1 #540 failed: AmendmentTable_test.cpp(1396)
+  x1 #55 failed: AmendmentTable_test.cpp(1642)
+  x1 #56 failed: AmendmentTable_test.cpp(1646)
+  x1 #59 failed: AmendmentTable_test.cpp(1669)
+  x1 #592 failed: AmendmentTable_test.cpp(1396)
+  x1 #60 failed: AmendmentTable_test.cpp(1670)
+  x1 #644 failed: AmendmentTable_test.cpp(1396)
+  x1 #67 failed: AmendmentTable_test.cpp(1590)
+  x1 #68 failed: AmendmentTable_test.cpp(1596)
+  x1 #696 failed: AmendmentTable_test.cpp(1396)
+  x1 #7 failed: AmendmentTable_test.cpp(1605)
+  x1 #72 failed: AmendmentTable_test.cpp(1623)
+  x1 #721 failed: AmendmentTable_test.cpp(1387)
+  x1 #722 failed: AmendmentTable_test.cpp(1396)
+  x1 #723 failed: AmendmentTable_test.cpp(1387)
+  x1 #724 failed: AmendmentTable_test.cpp(1396)
+  x1 #725 failed: AmendmentTable_test.cpp(1387)
+  x1 #726 failed: AmendmentTable_test.cpp(1396)
+  x1 #727 failed: AmendmentTable_test.cpp(1387)
+  x1 #728 failed: AmendmentTable_test.cpp(1396)
+  x1 #729 failed: AmendmentTable_test.cpp(1387)
+  x1 #730 failed: AmendmentTable_test.cpp(1396)
+  x1 #731 failed: AmendmentTable_test.cpp(1387)
+  x1 #732 failed: AmendmentTable_test.cpp(1396)
+  x1 #733 failed: AmendmentTable_test.cpp(1387)
+  x1 #734 failed: AmendmentTable_test.cpp(1396)
+  x1 #735 failed: AmendmentTable_test.cpp(1387)
+  x1 #736 failed: AmendmentTable_test.cpp(1396)
+  x1 #737 failed: AmendmentTable_test.cpp(1387)
+  x1 #738 failed: AmendmentTable_test.cpp(1396)
+  x1 #739 failed: AmendmentTable_test.cpp(1387)
+  x1 #740 failed: AmendmentTable_test.cpp(1396)
+  x1 #741 failed: AmendmentTable_test.cpp(1387)
+  x1 #742 failed: AmendmentTable_test.cpp(1396)
+  x1 #743 failed: AmendmentTable_test.cpp(1387)
+  x1 #744 failed: AmendmentTable_test.cpp(1396)
+  x1 #745 failed: AmendmentTable_test.cpp(1387)
+  x1 #746 failed: AmendmentTable_test.cpp(1396)
+  x1 #747 failed: AmendmentTable_test.cpp(1387)
+  x1 #749 failed: AmendmentTable_test.cpp(1387)
+  x1 #75 failed: AmendmentTable_test.cpp(1642)
+  x1 #750 failed: AmendmentTable_test.cpp(1396)
+  x1 #751 failed: AmendmentTable_test.cpp(1387)
+  x1 #752 failed: AmendmentTable_test.cpp(1396)
+  x1 #753 failed: AmendmentTable_test.cpp(1387)
+  x1 #754 failed: AmendmentTable_test.cpp(1396)
+  x1 #755 failed: AmendmentTable_test.cpp(1387)
+  x1 #756 failed: AmendmentTable_test.cpp(1396)
+  x1 #757 failed: AmendmentTable_test.cpp(1387)
+  x1 #758 failed: AmendmentTable_test.cpp(1396)
+  x1 #759 failed: AmendmentTable_test.cpp(1387)
+  x1 #76 failed: AmendmentTable_test.cpp(1646)
+  x1 #760 failed: AmendmentTable_test.cpp(1396)
+  x1 #761 failed: AmendmentTable_test.cpp(1387)
+  x1 #762 failed: AmendmentTable_test.cpp(1396)
+  x1 #763 failed: AmendmentTable_test.cpp(1387)
+  x1 #764 failed: AmendmentTable_test.cpp(1396)
+  x1 #765 failed: AmendmentTable_test.cpp(1387)
+  x1 #766 failed: AmendmentTable_test.cpp(1396)
+  x1 #79 failed: AmendmentTable_test.cpp(1669)
+  x1 #8 failed: AmendmentTable_test.cpp(1609)
+  x1 #80 failed: AmendmentTable_test.cpp(1670)
+  x1 #87 failed: AmendmentTable_test.cpp(1590)
+  x1 #88 failed: AmendmentTable_test.cpp(1596)
+  x1 #92 failed: AmendmentTable_test.cpp(1623)
+  x1 #95 failed: AmendmentTable_test.cpp(1642)
+  x1 #96 failed: AmendmentTable_test.cpp(1646)
+  x1 #99 failed: AmendmentTable_test.cpp(1669)
+UT mut-M2 suite=ripple.app.AmendmentTable exit=1 result=fail expected=any | 5.2s, 1 suite, 19 cases, 1445 tests total, 116 failures
+MUTANT M2 verdict=CAUGHT failed_assertions=116 failing_cases=[detectMajority:4 lostMajority:1 validatorFlapping:51 voteReplayOrderIndependent:60] baseline=[validatorFlapping:51] failing_lines=1039 1045 1046 1051 1145 1387 1396 1590 1596 1605 1609 1623 1630 1642 1646 1653 1656 1669 1670 1674 1675 1677 1692 1693 
+  x4 ripple.app.AmendmentTable detectMajority
+  x1 ripple.app.AmendmentTable lostMajority
+  x51 ripple.app.AmendmentTable validatorFlapping
+  x60 ripple.app.AmendmentTable voteReplayOrderIndependent
+$ g checkout -q -- src/xrpld/app/misc/detail/AmendmentTable.cpp
+# exit=0
+CHECK ok   src/xrpld/app/misc/detail/AmendmentTable.cpp restored after M2
+-- mutant M3
+# mutant M3: perl -0777 -pi -e 's/return it->second > threshold_;/return it->second >= threshold_;/g' src/xrpld/app/misc/detail/AmendmentTable.cpp  (matches before edit: 1)
+$ g diff -U1 -- src/xrpld/app/misc/detail/AmendmentTable.cpp
+diff --git a/src/xrpld/app/misc/detail/AmendmentTable.cpp b/src/xrpld/app/misc/detail/AmendmentTable.cpp
+index b13e40c3a..18d4547bd 100644
+--- a/src/xrpld/app/misc/detail/AmendmentTable.cpp
++++ b/src/xrpld/app/misc/detail/AmendmentTable.cpp
+@@ -375,3 +375,3 @@ public:
+ 
+-        return it->second > threshold_;
++        return it->second >= threshold_;
+     }
+# exit=0
+$ [container] cmake --build .build -j 1 --target postfiatd -- 'CXX_FLAGS=<flags.make> --param ggc-min-expand=10 --param ggc-min-heapsize=65536'
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirxrpld/app/misc/detail/AmendmentTable.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build mut-M3 exit=0 seconds=88 postfiatd_sha256=cb54e6453ba260a9d8a9881cf66d8af28b4c410a930465ce36fcfd205999d83b
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # mut-M3
+  x1 #10 failed: AmendmentTable_test.cpp(1314)
+  x1 #19 failed: AmendmentTable_test.cpp(1145)
+  x1 #2 failed: AmendmentTable_test.cpp(1198)
+  x1 #33 failed: AmendmentTable_test.cpp(1039)
+  x1 #38 failed: AmendmentTable_test.cpp(1045)
+  x1 #39 failed: AmendmentTable_test.cpp(1046)
+  x1 #40 failed: AmendmentTable_test.cpp(1051)
+  x1 #436 failed: AmendmentTable_test.cpp(1396)
+  x1 #488 failed: AmendmentTable_test.cpp(1396)
+  x1 #540 failed: AmendmentTable_test.cpp(1396)
+  x1 #592 failed: AmendmentTable_test.cpp(1396)
+  x1 #6 failed: AmendmentTable_test.cpp(1272)
+  x1 #644 failed: AmendmentTable_test.cpp(1396)
+  x1 #696 failed: AmendmentTable_test.cpp(1396)
+  x1 #721 failed: AmendmentTable_test.cpp(1387)
+  x1 #722 failed: AmendmentTable_test.cpp(1396)
+  x1 #723 failed: AmendmentTable_test.cpp(1387)
+  x1 #724 failed: AmendmentTable_test.cpp(1396)
+  x1 #725 failed: AmendmentTable_test.cpp(1387)
+  x1 #726 failed: AmendmentTable_test.cpp(1396)
+  x1 #727 failed: AmendmentTable_test.cpp(1387)
+  x1 #728 failed: AmendmentTable_test.cpp(1396)
+  x1 #729 failed: AmendmentTable_test.cpp(1387)
+  x1 #730 failed: AmendmentTable_test.cpp(1396)
+  x1 #731 failed: AmendmentTable_test.cpp(1387)
+  x1 #732 failed: AmendmentTable_test.cpp(1396)
+  x1 #733 failed: AmendmentTable_test.cpp(1387)
+  x1 #734 failed: AmendmentTable_test.cpp(1396)
+  x1 #735 failed: AmendmentTable_test.cpp(1387)
+  x1 #736 failed: AmendmentTable_test.cpp(1396)
+  x1 #737 failed: AmendmentTable_test.cpp(1387)
+  x1 #738 failed: AmendmentTable_test.cpp(1396)
+  x1 #739 failed: AmendmentTable_test.cpp(1387)
+  x1 #740 failed: AmendmentTable_test.cpp(1396)
+  x1 #741 failed: AmendmentTable_test.cpp(1387)
+  x1 #742 failed: AmendmentTable_test.cpp(1396)
+  x1 #743 failed: AmendmentTable_test.cpp(1387)
+  x1 #744 failed: AmendmentTable_test.cpp(1396)
+  x1 #745 failed: AmendmentTable_test.cpp(1387)
+  x1 #746 failed: AmendmentTable_test.cpp(1396)
+  x1 #747 failed: AmendmentTable_test.cpp(1387)
+  x1 #749 failed: AmendmentTable_test.cpp(1387)
+  x1 #750 failed: AmendmentTable_test.cpp(1396)
+  x1 #751 failed: AmendmentTable_test.cpp(1387)
+  x1 #752 failed: AmendmentTable_test.cpp(1396)
+  x1 #753 failed: AmendmentTable_test.cpp(1387)
+  x1 #754 failed: AmendmentTable_test.cpp(1396)
+  x1 #755 failed: AmendmentTable_test.cpp(1387)
+  x1 #756 failed: AmendmentTable_test.cpp(1396)
+  x1 #757 failed: AmendmentTable_test.cpp(1387)
+  x1 #758 failed: AmendmentTable_test.cpp(1396)
+  x1 #759 failed: AmendmentTable_test.cpp(1387)
+  x1 #760 failed: AmendmentTable_test.cpp(1396)
+  x1 #761 failed: AmendmentTable_test.cpp(1387)
+  x1 #762 failed: AmendmentTable_test.cpp(1396)
+  x1 #763 failed: AmendmentTable_test.cpp(1387)
+  x1 #764 failed: AmendmentTable_test.cpp(1396)
+  x1 #765 failed: AmendmentTable_test.cpp(1387)
+  x1 #766 failed: AmendmentTable_test.cpp(1396)
+UT mut-M3 suite=ripple.app.AmendmentTable exit=1 result=fail expected=any | 4.9s, 1 suite, 19 cases, 1445 tests total, 59 failures
+MUTANT M3 verdict=CAUGHT failed_assertions=59 failing_cases=[changedUNL:3 detectMajority:4 lostMajority:1 validatorFlapping:51] baseline=[validatorFlapping:51] failing_lines=1039 1045 1046 1051 1145 1198 1272 1314 1387 1396 
+  x3 ripple.app.AmendmentTable changedUNL
+  x4 ripple.app.AmendmentTable detectMajority
+  x1 ripple.app.AmendmentTable lostMajority
+  x51 ripple.app.AmendmentTable validatorFlapping
+$ g checkout -q -- src/xrpld/app/misc/detail/AmendmentTable.cpp
+# exit=0
+CHECK ok   src/xrpld/app/misc/detail/AmendmentTable.cpp restored after M3
+$ [container] cmake --build .build -j 1 --target postfiatd -- 'CXX_FLAGS=<flags.make> --param ggc-min-expand=10 --param ggc-min-heapsize=65536'
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirxrpld/app/misc/detail/AmendmentTable.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build restored exit=0 seconds=78 postfiatd_sha256=6e8895bd90a747fd6c213f163455d5bd2238c867b737eb72c36f14ede4395911
+$ [container] .build/postfiatd --unittest=ripple.app.AmendmentTable   # restored
+  x1 #436 failed: AmendmentTable_test.cpp(1396)
+  x1 #488 failed: AmendmentTable_test.cpp(1396)
+  x1 #540 failed: AmendmentTable_test.cpp(1396)
+  x1 #592 failed: AmendmentTable_test.cpp(1396)
+  x1 #644 failed: AmendmentTable_test.cpp(1396)
+  x1 #696 failed: AmendmentTable_test.cpp(1396)
+  x1 #721 failed: AmendmentTable_test.cpp(1387)
+  x1 #722 failed: AmendmentTable_test.cpp(1396)
+  x1 #723 failed: AmendmentTable_test.cpp(1387)
+  x1 #724 failed: AmendmentTable_test.cpp(1396)
+  x1 #725 failed: AmendmentTable_test.cpp(1387)
+  x1 #726 failed: AmendmentTable_test.cpp(1396)
+  x1 #727 failed: AmendmentTable_test.cpp(1387)
+  x1 #728 failed: AmendmentTable_test.cpp(1396)
+  x1 #729 failed: AmendmentTable_test.cpp(1387)
+  x1 #730 failed: AmendmentTable_test.cpp(1396)
+  x1 #731 failed: AmendmentTable_test.cpp(1387)
+  x1 #732 failed: AmendmentTable_test.cpp(1396)
+  x1 #733 failed: AmendmentTable_test.cpp(1387)
+  x1 #734 failed: AmendmentTable_test.cpp(1396)
+  x1 #735 failed: AmendmentTable_test.cpp(1387)
+  x1 #736 failed: AmendmentTable_test.cpp(1396)
+  x1 #737 failed: AmendmentTable_test.cpp(1387)
+  x1 #738 failed: AmendmentTable_test.cpp(1396)
+  x1 #739 failed: AmendmentTable_test.cpp(1387)
+  x1 #740 failed: AmendmentTable_test.cpp(1396)
+  x1 #741 failed: AmendmentTable_test.cpp(1387)
+  x1 #742 failed: AmendmentTable_test.cpp(1396)
+  x1 #743 failed: AmendmentTable_test.cpp(1387)
+  x1 #744 failed: AmendmentTable_test.cpp(1396)
+  x1 #745 failed: AmendmentTable_test.cpp(1387)
+  x1 #746 failed: AmendmentTable_test.cpp(1396)
+  x1 #747 failed: AmendmentTable_test.cpp(1387)
+  x1 #749 failed: AmendmentTable_test.cpp(1387)
+  x1 #750 failed: AmendmentTable_test.cpp(1396)
+  x1 #751 failed: AmendmentTable_test.cpp(1387)
+  x1 #752 failed: AmendmentTable_test.cpp(1396)
+  x1 #753 failed: AmendmentTable_test.cpp(1387)
+  x1 #754 failed: AmendmentTable_test.cpp(1396)
+  x1 #755 failed: AmendmentTable_test.cpp(1387)
+  x1 #756 failed: AmendmentTable_test.cpp(1396)
+  x1 #757 failed: AmendmentTable_test.cpp(1387)
+  x1 #758 failed: AmendmentTable_test.cpp(1396)
+  x1 #759 failed: AmendmentTable_test.cpp(1387)
+  x1 #760 failed: AmendmentTable_test.cpp(1396)
+  x1 #761 failed: AmendmentTable_test.cpp(1387)
+  x1 #762 failed: AmendmentTable_test.cpp(1396)
+  x1 #763 failed: AmendmentTable_test.cpp(1387)
+  x1 #764 failed: AmendmentTable_test.cpp(1396)
+  x1 #765 failed: AmendmentTable_test.cpp(1387)
+  x1 #766 failed: AmendmentTable_test.cpp(1396)
+UT restored suite=ripple.app.AmendmentTable exit=1 result=fail expected=any | 4.4s, 1 suite, 19 cases, 1445 tests total, 51 failures
+CHECK ok   restored: same failing cases as head
+== 5. byte identity vs XRPLF/rippled 2.5.0
+$ git ls-remote https://github.com/XRPLF/rippled.git refs/tags/2.5.0 refs/tags/2.5.0\^\{\}
+f76b21acf0d8ca6e27ef2c7abb95765cdd9bc834	refs/tags/2.5.0
+1e01cd34f7a216092ed779f291b43324c167167a	refs/tags/2.5.0^{}
+# exit=0
+# rippled 2.5.0 commit=1e01cd34f7a216092ed779f291b43324c167167a starts_with_1e01cd34=yes
+$ curl -fsS -o ~/.cache/pr53rec.j5OHPM/rippled-AmendmentTable.cpp https://raw.githubusercontent.com/XRPLF/rippled/1e01cd34f7a216092ed779f291b43324c167167a/src/xrpld/app/misc/detail/AmendmentTable.cpp
+# exit=0
+BYTES src/xrpld/app/misc/detail/AmendmentTable.cpp rippled=17442288c19bbf1cf0da1a85e596e3add6218757ec91a22f353cd03e2edbaf33 base=17442288c19bbf1cf0da1a85e596e3add6218757ec91a22f353cd03e2edbaf33 head=17442288c19bbf1cf0da1a85e596e3add6218757ec91a22f353cd03e2edbaf33 identical=yes
+$ curl -fsS -o ~/.cache/pr53rec.j5OHPM/rippled-AmendmentTable.h https://raw.githubusercontent.com/XRPLF/rippled/1e01cd34f7a216092ed779f291b43324c167167a/src/xrpld/app/misc/AmendmentTable.h
+# exit=0
+BYTES src/xrpld/app/misc/AmendmentTable.h rippled=d894f30165ac115c5e3f5855ca9901ca01c8869fcf173ea455e7af9c0cd76260 base=d894f30165ac115c5e3f5855ca9901ca01c8869fcf173ea455e7af9c0cd76260 head=d894f30165ac115c5e3f5855ca9901ca01c8869fcf173ea455e7af9c0cd76260 identical=yes
+# the threshold constants live in SystemParameters.h, not in these two files:
+$ curl -fsS -o ~/.cache/pr53rec.j5OHPM/rippled-SystemParameters.h https://raw.githubusercontent.com/XRPLF/rippled/1e01cd34f7a216092ed779f291b43324c167167a/include/xrpl/protocol/SystemParameters.h
+# exit=0
+$ grep -n AmendmentMajorityCalcThreshold ~/.cache/pr53rec.j5OHPM/rippled-SystemParameters.h
+81:constexpr std::ratio<204, 256> preFixAmendmentMajorityCalcThreshold;
+83:constexpr std::ratio<80, 100> postFixAmendmentMajorityCalcThreshold;
+# exit=0
+$ bash -c git\ -C\ \'~/.cache/pr53/src\'\ show\ \'0085a1ff885d6a446369cf73a4430f75af22be55:include/xrpl/protocol/SystemParameters.h\'\ \|\ grep\ -n\ AmendmentMajorityCalcThreshold
+83:constexpr std::ratio<204, 256> preFixAmendmentMajorityCalcThreshold;
+85:constexpr std::ratio<67, 100> postFixAmendmentMajorityCalcThreshold;
+# exit=0
+== 6. restore the worktree to the head
+$ g checkout -q -- src/test/app/AmendmentTable_test.cpp
+# exit=0
+$ g checkout -q --detach 4f7187114ae6c27ef61feddad5cd4ce8c9cfda48
+# exit=0
+CHECK ok   worktree back at head and clean
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ image=\{\{.Image\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd image=sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ image=\{\{.Image\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry image=sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-06T05:27:57Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-06T05:28:17Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# raw per-step outputs kept in ~/.cache/pr53rec.j5OHPM (build-*.txt, ut-*.txt; published under raw/)
+# task_ac62 PR #53 review run end 2026-12-06T05:28:17Z recorder_fails=0
