@@ -1,0 +1,236 @@
+# task_21e7 PR #44 review run start 2026-12-06T14:08:54Z
+# script sha256 d782b2b413816a407521db1b5add1f7f8e32a46dde9ef1b227ce672e40a8313b review-run.sh
+# script sha256 225bcec6a2faa764b41a15a3e2d2ced2bcae9ad31ee09c2e034027d425381d67 pr44-run.sh
+# script sha256 9dbd81d017e890df21147216a4db3ac8a441fdc6808d02a553ee20ca0828fa85 run-build.sh
+# script sha256 b8a76d6bc4b11e04f4d7ceaba2bfc32f97792812dd86e52a78d1a59ceeaff28a build.sh
+# script sha256 ffc09b7b2cda1d1aeca31c00fa5edad0618ab63870353aa7adddcf188638336e Dockerfile
+== 0. host and container
+$ uname -m
+x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+$ bash -c lscpu\ \|\ grep\ -E\ \'\^\(Model\ name\|CPU\\\(s\\\)\|Thread\|Core\|Socket\)\'\;\ free\ -b\ \|\ head\ -2
+CPU(s):                                  4
+Model name:                              AMD EPYC Processor (with IBPB)
+Thread(s) per core:                      1
+Core(s) per socket:                      4
+Socket(s):                               1
+               total        used        free      shared  buff/cache   available
+Mem:      8322867200  2216448000  1999544320     1794048  4106874880  5619265536
+# exit=0
+$ docker image inspect pr53-build:24.04 --format pr53-build:24.04\ id=\{\{.Id\}\}
+pr53-build:24.04 id=sha256:54c8eb6205d840e222c809c88e99e4d41f60fc77c06a5ce33d6b988fc655c7be
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatd-pr44-review/pr44-run.sh ~/.cache/pr53/src ~/.cache/pr53/conan bash -c gcc\ --version\ \|\ head\ -1\;\ cmake\ --version\ \|\ head\ -1\;\ conan\ --version\;\ echo\ nproc=\$\(nproc\)\ mem_limit_bytes=\$\(cat\ /sys/fs/cgroup/memory.max\)
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cmake version 3.28.3
+Conan version 2.35.0
+nproc=4 mem_limit_bytes=4718592000
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ image=\{\{.Image\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd image=sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ image=\{\{.Image\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry image=sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-06T14:09:18Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-06T14:09:35Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+== 1. pins
+$ g fetch -q https://github.com/postfiatorg/postfiatd.git pull/44/head main
+# exit=0
+# worktree HEAD=91be25b71dba3670635b9a4daf3f20e700dbc82c expected=91be25b71dba3670635b9a4daf3f20e700dbc82c match=yes
+# current PR head (FETCH_HEAD line 1)=36e1a080c651d812786791aa516d0de6fc7e5d23 expected=36e1a080c651d812786791aa516d0de6fc7e5d23
+# current upstream main (FETCH_HEAD line 2)=0085a1ff885d6a446369cf73a4430f75af22be55 expected=0085a1ff885d6a446369cf73a4430f75af22be55
+$ g log -1 --format=merge\ %H\ parents\ %P 91be25b71dba3670635b9a4daf3f20e700dbc82c
+merge 91be25b71dba3670635b9a4daf3f20e700dbc82c parents 0085a1ff885d6a446369cf73a4430f75af22be55 36e1a080c651d812786791aa516d0de6fc7e5d23
+# exit=0
+CHECK ok   merge parents = main + PR head
+$ g diff --name-status 0085a1ff885d6a446369cf73a4430f75af22be55 91be25b71dba3670635b9a4daf3f20e700dbc82c
+A	src/test/app/RemoteExclusionListFetcher_test.cpp
+M	src/xrpld/app/misc/RemoteExclusionListFetcher.cpp
+M	src/xrpld/app/misc/RemoteExclusionListFetcher.h
+# exit=0
+$ g diff --name-status e395f28259ba8174c56fb2956683fb1ed4b952ba 36e1a080c651d812786791aa516d0de6fc7e5d23
+A	src/test/app/RemoteExclusionListFetcher_test.cpp
+M	src/xrpld/app/misc/RemoteExclusionListFetcher.cpp
+M	src/xrpld/app/misc/RemoteExclusionListFetcher.h
+# exit=0
+# main's commits since the PR base, and the files they touch
+$ g log --format=%H\ %s e395f28259ba8174c56fb2956683fb1ed4b952ba..0085a1ff885d6a446369cf73a4430f75af22be55
+0085a1ff885d6a446369cf73a4430f75af22be55 Merge pull request #50 from postfiatorg/hotfix/upstream-hardening-1.0.9
+254160efc5ba600fa89cd17ad7081636b2991a47 Backport the upstream 3.4.1 payment engine overflow fix as 1.0.9
+a638f3b51157a3bf1648ce50d165abe09a7e65b2 Merge pull request #47 from postfiatorg/feature/automatic-github-releases
+3eda98254ee4893eb70bc6b0d1fb04dc46094cc7 Publish a GitHub Release automatically after each testnet image build
+# exit=0
+$ g diff --name-only e395f28259ba8174c56fb2956683fb1ed4b952ba 0085a1ff885d6a446369cf73a4430f75af22be55
+.github/workflows/pr-check.yml
+.github/workflows/testnet-build.yml
+docs/RELEASE.md
+docs/UPSTREAM_HARDENING_1.0.9.md
+include/xrpl/basics/MathUtilities.h
+src/libxrpl/ledger/View.cpp
+src/libxrpl/protocol/BuildInfo.cpp
+src/test/app/Invariants_test.cpp
+src/test/app/PayStrand_test.cpp
+src/xrpld/app/paths/detail/BookStep.cpp
+src/xrpld/app/paths/detail/Steps.h
+src/xrpld/app/paths/detail/StrandFlow.h
+src/xrpld/app/tx/detail/InvariantCheck.cpp
+src/xrpld/app/tx/detail/InvariantCheck.h
+# exit=0
+CHECK ok   main's commits since the PR base touch none of the PR files
+CHECK ok   merge = main + exactly the PR's changes (merge vs main diff == PR head vs PR base diff)
+CHECK ok   worktree clean before the run
+CHECK ok   merge binary exists from the full build
+# merge postfiatd sha256 8a95c3558d788a9da08167bbbff595dc9393feed5b9aa8e1b5361d44be968830
+== 2. merge 91be25b71dba3670635b9a4daf3f20e700dbc82c: the new suite + every pr-check.yml suite
+$ grep -n -- --unittest= ~/.cache/pr53/src/.github/workflows/pr-check.yml
+69:        .build/postfiatd --unittest=ripple.overlay.manifest_flood
+70:        .build/postfiatd --unittest=ripple.overlay.object_by_hash
+71:        .build/postfiatd --unittest=ripple.app.Manifest
+72:        .build/postfiatd --unittest=ripple.app.ValidatorList
+73:        .build/postfiatd --unittest=ripple.overlay.compression
+74:        .build/postfiatd --unittest=ripple.resource.ResourceManager
+78:        .build/postfiatd --unittest=ripple.protocol.STValidation
+79:        .build/postfiatd --unittest=ripple.protocol.STObject
+80:        .build/postfiatd --unittest=ripple.protocol.STParsedJSON
+81:        .build/postfiatd --unittest=ripple.consensus.Consensus
+82:        .build/postfiatd --unittest=ripple.app.LedgerReplay
+83:        .build/postfiatd --unittest=ripple.app.SHAMapStore
+84:        .build/postfiatd --unittest=ripple.overlay.reduce_relay
+85:        .build/postfiatd --unittest=ripple.peerfinder.PeerFinder
+86:        .build/postfiatd --unittest=beast.beast.IPEndpoint
+90:        .build/postfiatd --unittest=ripple.protocol.Serializer
+91:        .build/postfiatd --unittest=ripple.shamap.SHAMapNodeID
+95:        .build/postfiatd --unittest=ripple.app.Invariants
+96:        .build/postfiatd --unittest=ripple.app.PayStrand
+97:        .build/postfiatd --unittest=ripple.app.Flow
+98:        .build/postfiatd --unittest=ripple.app.ReducedOffer
+99:        .build/postfiatd --unittest=ripple.app.OfferBaseUtil
+100:        .build/postfiatd --unittest=ripple.app.OfferWTakerDryOffer
+101:        .build/postfiatd --unittest=ripple.app.OfferWOSmallQOffers
+102:        .build/postfiatd --unittest=ripple.app.OfferWOFillOrKill
+103:        .build/postfiatd --unittest=ripple.app.OfferWOPermDEX
+104:        .build/postfiatd --unittest=ripple.app.OfferAllFeatures
+# exit=0
+# pr-check.yml suites: 27
+$ [container] .build/postfiatd --unittest=ripple.app.RemoteExclusionListFetcher   # merge-ripple.app.RemoteExclusionListFetcher
+UT merge-ripple.app.RemoteExclusionListFetcher suite=ripple.app.RemoteExclusionListFetcher exit=0 result=pass expected=pass | 402ms, 1 suite, 4 cases, 23 tests total, 0 failures
+# case list of the new suite at the merge
+$ grep -E \^ripple.app.RemoteExclusionListFetcher\  ~/.cache/pr44rec.ZCdVMj/ut-merge-ripple.app.RemoteExclusionListFetcher.txt
+ripple.app.RemoteExclusionListFetcher initial outage stays unavailable
+ripple.app.RemoteExclusionListFetcher success then complete outage
+ripple.app.RemoteExclusionListFetcher recovery then partial outage
+ripple.app.RemoteExclusionListFetcher final recovery
+ripple.app.RemoteExclusionListFetcher had 0 failures.
+# exit=0
+$ [container] .build/postfiatd --unittest=ripple.overlay.manifest_flood   # merge-ripple.overlay.manifest_flood
+UT merge-ripple.overlay.manifest_flood suite=ripple.overlay.manifest_flood exit=0 result=pass expected=any | 1.2s, 1 suite, 8 cases, 21099 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.overlay.object_by_hash   # merge-ripple.overlay.object_by_hash
+UT merge-ripple.overlay.object_by_hash suite=ripple.overlay.object_by_hash exit=0 result=pass expected=any | 102ms, 1 suite, 4 cases, 4179 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.Manifest   # merge-ripple.app.Manifest
+UT merge-ripple.app.Manifest suite=ripple.app.Manifest exit=0 result=pass expected=any | 602ms, 1 suite, 15 cases, 309 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.ValidatorList   # merge-ripple.app.ValidatorList
+UT merge-ripple.app.ValidatorList suite=ripple.app.ValidatorList exit=0 result=pass expected=any | 1.2s, 1 suite, 10 cases, 4234 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.overlay.compression   # merge-ripple.overlay.compression
+UT merge-ripple.overlay.compression suite=ripple.overlay.compression exit=0 result=pass expected=any | 4.5s, 1 suite, 15 cases, 104 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.resource.ResourceManager   # merge-ripple.resource.ResourceManager
+UT merge-ripple.resource.ResourceManager suite=ripple.resource.ResourceManager exit=0 result=pass expected=any | 2ms, 1 suite, 5 cases, 7 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.protocol.STValidation   # merge-ripple.protocol.STValidation
+UT merge-ripple.protocol.STValidation suite=ripple.protocol.STValidation exit=0 result=pass expected=any | 101ms, 1 suite, 6 cases, 212 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.protocol.STObject   # merge-ripple.protocol.STObject
+UT merge-ripple.protocol.STObject suite=ripple.protocol.STObject exit=0 result=pass expected=any | 405ms, 1 suite, 3 cases, 2150 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.protocol.STParsedJSON   # merge-ripple.protocol.STParsedJSON
+UT merge-ripple.protocol.STParsedJSON suite=ripple.protocol.STParsedJSON exit=0 result=pass expected=any | 402ms, 1 suite, 22 cases, 383 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.consensus.Consensus   # merge-ripple.consensus.Consensus
+UT merge-ripple.consensus.Consensus suite=ripple.consensus.Consensus exit=0 result=pass expected=any | 113ms, 1 suite, 14 cases, 1377 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.LedgerReplay   # merge-ripple.app.LedgerReplay
+UT merge-ripple.app.LedgerReplay suite=ripple.app.LedgerReplay exit=0 result=pass expected=any | 15.7s, 2 suites, 20 cases, 2974 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.SHAMapStore   # merge-ripple.app.SHAMapStore
+UT merge-ripple.app.SHAMapStore suite=ripple.app.SHAMapStore exit=0 result=pass expected=any | 1.8s, 1 suite, 4 cases, 263 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.overlay.reduce_relay   # merge-ripple.overlay.reduce_relay
+UT merge-ripple.overlay.reduce_relay suite=ripple.overlay.reduce_relay exit=0 result=pass expected=any | 603ms, 1 suite, 17 cases, 73 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.peerfinder.PeerFinder   # merge-ripple.peerfinder.PeerFinder
+UT merge-ripple.peerfinder.PeerFinder suite=ripple.peerfinder.PeerFinder exit=0 result=pass expected=any | 304ms, 1 suite, 19 cases, 593 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=beast.beast.IPEndpoint   # merge-beast.beast.IPEndpoint
+UT merge-beast.beast.IPEndpoint suite=beast.beast.IPEndpoint exit=0 result=pass expected=any | 102ms, 1 suite, 6 cases, 268 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.protocol.Serializer   # merge-ripple.protocol.Serializer
+UT merge-ripple.protocol.Serializer suite=ripple.protocol.Serializer exit=0 result=pass expected=any | 102ms, 1 suite, 2 cases, 25 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.shamap.SHAMapNodeID   # merge-ripple.shamap.SHAMapNodeID
+UT merge-ripple.shamap.SHAMapNodeID suite=ripple.shamap.SHAMapNodeID exit=0 result=pass expected=any | 101ms, 1 suite, 1 case, 85 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.Invariants   # merge-ripple.app.Invariants
+UT merge-ripple.app.Invariants suite=ripple.app.Invariants exit=0 result=pass expected=any | 21.8s, 1 suite, 30 cases, 6077 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.PayStrand   # merge-ripple.app.PayStrand
+UT merge-ripple.app.PayStrand suite=ripple.app.PayStrand exit=0 result=pass expected=any | 3.9s, 1 suite, 8 cases, 1947 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.Flow   # merge-ripple.app.Flow
+UT merge-ripple.app.Flow suite=ripple.app.Flow exit=0 result=pass expected=any | 17.4s, 1 suite, 33 cases, 7224 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.ReducedOffer   # merge-ripple.app.ReducedOffer
+UT merge-ripple.app.ReducedOffer suite=ripple.app.ReducedOffer exit=0 result=pass expected=any | 46.9s, 1 suite, 5 cases, 19610 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferBaseUtil   # merge-ripple.app.OfferBaseUtil
+UT merge-ripple.app.OfferBaseUtil suite=ripple.app.OfferBaseUtil exit=0 result=pass expected=any | 22.0s, 1 suite, 60 cases, 7910 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferWTakerDryOffer   # merge-ripple.app.OfferWTakerDryOffer
+UT merge-ripple.app.OfferWTakerDryOffer suite=ripple.app.OfferWTakerDryOffer exit=0 result=pass expected=any | 19.6s, 1 suite, 59 cases, 7897 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferWOSmallQOffers   # merge-ripple.app.OfferWOSmallQOffers
+UT merge-ripple.app.OfferWOSmallQOffers suite=ripple.app.OfferWOSmallQOffers exit=0 result=pass expected=any | 17.1s, 1 suite, 59 cases, 7903 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferWOFillOrKill   # merge-ripple.app.OfferWOFillOrKill
+UT merge-ripple.app.OfferWOFillOrKill suite=ripple.app.OfferWOFillOrKill exit=0 result=pass expected=any | 18.9s, 1 suite, 59 cases, 7897 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferWOPermDEX   # merge-ripple.app.OfferWOPermDEX
+UT merge-ripple.app.OfferWOPermDEX suite=ripple.app.OfferWOPermDEX exit=0 result=pass expected=any | 18.6s, 1 suite, 59 cases, 7897 tests total, 0 failures
+$ [container] .build/postfiatd --unittest=ripple.app.OfferAllFeatures   # merge-ripple.app.OfferAllFeatures
+UT merge-ripple.app.OfferAllFeatures suite=ripple.app.OfferAllFeatures exit=0 result=pass expected=any | 19.0s, 1 suite, 59 cases, 7897 tests total, 0 failures
+== 3. red control: main's src/xrpld/app/misc/RemoteExclusionListFetcher.cpp + the PR test file
+# main vs merge for the two production files (the header change = test friend + whitespace)
+$ g diff 0085a1ff885d6a446369cf73a4430f75af22be55 91be25b71dba3670635b9a4daf3f20e700dbc82c -- src/xrpld/app/misc/RemoteExclusionListFetcher.h
+diff --git a/src/xrpld/app/misc/RemoteExclusionListFetcher.h b/src/xrpld/app/misc/RemoteExclusionListFetcher.h
+index ab5b8d35f..905042718 100644
+--- a/src/xrpld/app/misc/RemoteExclusionListFetcher.h
++++ b/src/xrpld/app/misc/RemoteExclusionListFetcher.h
+@@ -20,6 +20,9 @@
+ namespace ripple {
+ 
+ class Application;
++namespace test {
++class RemoteExclusionListFetcher_test;
++}
+ 
+ class RemoteExclusionListFetcher
+ {
+@@ -96,6 +99,7 @@ public:
+     getLastUpdateTime() const;
+ 
+ private:
++    friend class test::RemoteExclusionListFetcher_test;
+     using clock_type = std::chrono::system_clock;
+     using error_code = boost::system::error_code;
+ 
+@@ -197,4 +201,4 @@ private:
+ 
+ } // namespace ripple
+ 
+-#endif // RIPPLE_APP_MISC_REMOTEEXCLUSIONLISTFETCHER_H_INCLUDED
+\ No newline at end of file
++#endif  // RIPPLE_APP_MISC_REMOTEEXCLUSIONLISTFETCHER_H_INCLUDED
+# exit=0
+$ bash -c git\ -C\ \'~/.cache/pr53/src\'\ show\ \'0085a1ff885d6a446369cf73a4430f75af22be55:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp\'\ \>\ \'~/.cache/pr53/src/src/xrpld/app/misc/RemoteExclusionListFetcher.cpp\'
+# exit=0
+CHECK ok   red tree: src/xrpld/app/misc/RemoteExclusionListFetcher.cpp byte-identical to main
+$ g status --short
+ M src/xrpld/app/misc/RemoteExclusionListFetcher.cpp
+# exit=0
+CHECK ok   red tree: only src/xrpld/app/misc/RemoteExclusionListFetcher.cpp differs from the merge
+$ [container] cmake --build .build -j 1 --target postfiatd   # red
+[ 21%] Building CXX object CMakeFiles/postfiatd.dirxrpld/app/misc/RemoteExclusionListFetcher.cpp.o
+[ 21%] Linking CXX executable postfiatd
+# build red exit=0 compiled_tus=1 seconds=107 postfiatd_sha256=5dd1ba972529e95e108f9e8b23ba8dc87c093fc7061262a0811d5c8ca2bf4127
+$ [container] .build/postfiatd --unittest=ripple.app.RemoteExclusionListFetcher   # red

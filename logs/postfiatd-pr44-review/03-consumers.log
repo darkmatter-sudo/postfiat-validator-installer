@@ -1,0 +1,207 @@
+== 2026-12-06T07:09:21Z consumer-analysis merge=91be25b71dba3670635b9a4daf3f20e700dbc82c main=0085a1ff885d6a446369cf73a4430f75af22be55
+== call sites of the two accessors at merge (src/, excluding tests)
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp:725:RemoteExclusionListFetcher::areAllSourcesAccessible() const
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp:732:RemoteExclusionListFetcher::isInitialFetchComplete() const
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.h:85:    areAllSourcesAccessible() const;
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.h:92:    isInitialFetchComplete() const;
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ValidatorExclusionManager.cpp:57:        if (!remoteFetcher_->isInitialFetchComplete())
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ValidatorExclusionManager.cpp:63:        if (!remoteFetcher_->areAllSourcesAccessible())
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ValidatorExclusionManager.cpp:214:        if (!remoteFetcher_->isInitialFetchComplete())
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ValidatorExclusionManager.cpp:224:        if (!remoteFetcher_->areAllSourcesAccessible())
+== other fetcher consumers at merge (ExclusionManager, LedgerMaster)
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ExclusionManager.cpp:305:    if (remoteFetcher_ && remoteFetcher_->hasBeenModified(false))
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ExclusionManager.cpp:308:        auto reasons = remoteFetcher_->getExclusionReasons();
+== onAllFetchesComplete outage branches: main (before) vs merge (after)
+--- 0085a1ff885d6a446369cf73a4430f75af22be55:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp L379-L413
+ 379         // Only update if ALL sources were successfully fetched
+ 380         // or if this is not the initial fetch and we had some successes
+ 381         if (allSuccessful)
+ 382         {
+ 383             cachedLists_ = std::move(newLists);
+ 384             allSourcesAccessible_ = true;
+ 385             lastSuccessfulFetchTime_ = std::chrono::steady_clock::now();
+ 386             updateCombinedExclusions();
+ 387             
+ 388             JLOG(j_.info()) << "RemoteExclusionListFetcher: All sources accessible, updating exclusions";
+ 389         }
+ 390         else if (initialFetchComplete_ && successCount > 0)
+ 391         {
+ 392             // After initial fetch, we can continue with partial updates
+ 393             // but we mark that not all sources are accessible
+ 394             JLOG(j_.warn()) << "RemoteExclusionListFetcher: Only " << successCount << "/"
+ 395                            << config_.VALIDATOR_EXCLUSIONS_SOURCES.size()
+ 396                            << " sources accessible, keeping existing exclusions";
+ 397             allSourcesAccessible_ = false;
+ 398         }
+ 399         else if (!initialFetchComplete_)
+ 400         {
+ 401             // On initial fetch, if we can't reach all sources, don't use any exclusions
+ 402             JLOG(j_.error()) << "RemoteExclusionListFetcher: Initial fetch failed - not all sources accessible. "
+ 403                             << "No remote exclusions will be used.";
+ 404             cachedLists_.clear();
+ 405             combinedExclusions_.clear();
+ 406             allSourcesAccessible_ = false;
+ 407         }
+ 408 
+ 409         initialFetchComplete_ = true;
+ 410     }
+ 411 
+ 412     fetching_ = false;
+ 413 }
+--- 91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp L379-L413
+ 379         // Only update if ALL sources were successfully fetched
+ 380         // or if this is not the initial fetch and we had some successes
+ 381         if (allSuccessful)
+ 382         {
+ 383             cachedLists_ = std::move(newLists);
+ 384             allSourcesAccessible_ = true;
+ 385             lastSuccessfulFetchTime_ = std::chrono::steady_clock::now();
+ 386             updateCombinedExclusions();
+ 387             
+ 388             JLOG(j_.info()) << "RemoteExclusionListFetcher: All sources accessible, updating exclusions";
+ 389         }
+ 390         else if (initialFetchComplete_)
+ 391         {
+ 392             // After initial fetch, retain cached exclusions during any outage
+ 393             // and mark that not all sources are accessible.
+ 394             JLOG(j_.warn()) << "RemoteExclusionListFetcher: Only " << successCount << "/"
+ 395                            << config_.VALIDATOR_EXCLUSIONS_SOURCES.size()
+ 396                            << " sources accessible, keeping existing exclusions";
+ 397             allSourcesAccessible_ = false;
+ 398         }
+ 399         else if (!initialFetchComplete_)
+ 400         {
+ 401             // On initial fetch, if we can't reach all sources, don't use any exclusions
+ 402             JLOG(j_.error()) << "RemoteExclusionListFetcher: Initial fetch failed - not all sources accessible. "
+ 403                             << "No remote exclusions will be used.";
+ 404             cachedLists_.clear();
+ 405             combinedExclusions_.clear();
+ 406             allSourcesAccessible_ = false;
+ 407         }
+ 408 
+ 409         initialFetchComplete_ = true;
+ 410     }
+ 411 
+ 412     fetching_ = false;
+ 413 }
+== ValidatorExclusionManager consumers at merge
+--- 91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ValidatorExclusionManager.cpp L53-L67
+  53     // If remote fetcher is configured, check its status first
+  54     if (remoteFetcher_)
+  55     {
+  56         // If initial fetch isn't complete or sources aren't accessible, no changes allowed
+  57         if (!remoteFetcher_->isInitialFetchComplete())
+  58         {
+  59             JLOG(j_.debug()) << "ValidatorExclusionManager: Remote fetcher not ready, no changes allowed";
+  60             return std::nullopt;
+  61         }
+  62 
+  63         if (!remoteFetcher_->areAllSourcesAccessible())
+  64         {
+  65             JLOG(j_.debug()) << "ValidatorExclusionManager: Remote sources not accessible, no changes allowed";
+  66             return std::nullopt;
+  67         }
+--- 91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ValidatorExclusionManager.cpp L210-L242
+ 210     // If remote fetcher is configured, we must wait for it to be ready
+ 211     if (remoteFetcher_)
+ 212     {
+ 213         // Check if initial fetch is complete and all sources are accessible
+ 214         if (!remoteFetcher_->isInitialFetchComplete())
+ 215         {
+ 216             JLOG(j_.info()) << "ValidatorExclusionManager: Remote fetcher not ready yet, "
+ 217                            << "no exclusion changes will be made";
+ 218             // Clear any pending changes and return without making any changes
+ 219             while (!pendingChanges_.empty())
+ 220                 pendingChanges_.pop();
+ 221             return;
+ 222         }
+ 223 
+ 224         if (!remoteFetcher_->areAllSourcesAccessible())
+ 225         {
+ 226             JLOG(j_.warn()) << "ValidatorExclusionManager: Not all remote sources accessible, "
+ 227                            << "no exclusion changes will be made";
+ 228             // Clear any pending changes and return without making any changes
+ 229             while (!pendingChanges_.empty())
+ 230                 pendingChanges_.pop();
+ 231             return;
+ 232         }
+ 233     }
+ 234 
+ 235     // Combine configured exclusions with remote exclusions
+ 236     std::unordered_set<AccountID> combinedExclusions = configuredExclusions_;
+ 237 
+ 238     if (remoteFetcher_)
+ 239     {
+ 240         // At this point we know the fetcher is ready and all sources are accessible
+ 241         auto remoteExclusions = remoteFetcher_->getCombinedExclusions();
+ 242         combinedExclusions.insert(remoteExclusions.begin(), remoteExclusions.end());
+== ExclusionManager consumer at merge (reasons only, no accessibility gate)
+--- 91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/ExclusionManager.cpp L299-L326
+ 299 std::optional<ExclusionManager::ExclusionInfo>
+ 300 ExclusionManager::getExclusionInfo(AccountID const& account) const
+ 301 {
+ 302     std::lock_guard lock(mutable_);
+ 303 
+ 304     // Check if remote fetcher has updates and apply them
+ 305     if (remoteFetcher_ && remoteFetcher_->hasBeenModified(false))
+ 306     {
+ 307         // Get updated reasons from remote fetcher
+ 308         auto reasons = remoteFetcher_->getExclusionReasons();
+ 309         if (!reasons.empty())
+ 310         {
+ 311             // Update the exclusion info map
+ 312             // Note: We need to cast away const here since we're updating cache
+ 313             // This is safe because the method is logically const (query operation)
+ 314             auto* mutableThis = const_cast<ExclusionManager*>(this);
+ 315             for (auto const& [acct, reasonPair] : reasons)
+ 316             {
+ 317                 ExclusionInfo info;
+ 318                 info.reason = reasonPair.first;
+ 319                 info.dateAdded = reasonPair.second;
+ 320                 mutableThis->exclusionInfoMap_[acct] = info;
+ 321             }
+ 322 
+ 323             JLOG(j_.debug()) << "ExclusionManager: Updated reasons from remote fetcher for "
+ 324                             << reasons.size() << " addresses";
+ 325         }
+ 326     }
+== accessors and modified flag at merge
+--- 91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp L712-L736
+ 712 bool
+ 713 RemoteExclusionListFetcher::hasBeenModified(bool resetFlag)
+ 714 {
+ 715     std::lock_guard lock(mutex_);
+ 716     bool modified = hasModifications_;
+ 717     if (resetFlag)
+ 718     {
+ 719         hasModifications_ = false;
+ 720     }
+ 721     return modified;
+ 722 }
+ 723 
+ 724 bool
+ 725 RemoteExclusionListFetcher::areAllSourcesAccessible() const
+ 726 {
+ 727     std::lock_guard lock(mutex_);
+ 728     return allSourcesAccessible_;
+ 729 }
+ 730 
+ 731 bool
+ 732 RemoteExclusionListFetcher::isInitialFetchComplete() const
+ 733 {
+ 734     std::lock_guard lock(mutex_);
+ 735     return initialFetchComplete_;
+ 736 }
+== writers of lastSuccessfulFetchTime_ / combinedExclusions_ / hasModifications_ at merge
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp:385:            lastSuccessfulFetchTime_ = std::chrono::steady_clock::now();
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp:405:            combinedExclusions_.clear();
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp:651:        combinedExclusions_ = std::move(newCombined);
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp:656:            hasModifications_ = true;
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.cpp:719:        hasModifications_ = false;
+91be25b71dba3670635b9a4daf3f20e700dbc82c:src/xrpld/app/misc/RemoteExclusionListFetcher.h:134:    bool hasModifications_ = false;
+== production diff base..merge restricted to PR files
+ src/test/app/RemoteExclusionListFetcher_test.cpp  | 72 +++++++++++++++++++++++
+ src/xrpld/app/misc/RemoteExclusionListFetcher.cpp |  8 +--
+ src/xrpld/app/misc/RemoteExclusionListFetcher.h   |  6 +-
+ 3 files changed, 81 insertions(+), 5 deletions(-)
+== end
