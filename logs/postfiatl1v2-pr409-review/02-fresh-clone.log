@@ -1,0 +1,178 @@
+# task_4649 fresh public clone start 2026-12-07T06:51:25Z
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+## 1. evidence repo at 053422e4909678a19e553b64fe8adba240e843fd
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+# exit=0
+$ git -C repo -c advice.detachedHead=false checkout -q 053422e4909678a19e553b64fe8adba240e843fd
+# exit=0
+# HEAD=053422e4909678a19e553b64fe8adba240e843fd pin=053422e4909678a19e553b64fe8adba240e843fd match=yes
+$ git -C repo log -1 --format=%H\ parent=%P\ %cI\ %s
+053422e4909678a19e553b64fe8adba240e843fd parent=1165e8d86138c39f4dc18634fe927b13e308f587 2026-12-07T06:51:16+00:00 logs/postfiatl1v2-pr409-review: recorded run (fails=0), EVIDENCE.md, SHA256SUMS (task_4649)
+# exit=0
+$ git -C repo ls-tree -r --name-only HEAD -- logs/postfiatl1v2-pr409-review
+logs/postfiatl1v2-pr409-review/01-review-run.log
+logs/postfiatl1v2-pr409-review/EVIDENCE.md
+logs/postfiatl1v2-pr409-review/SHA256SUMS
+logs/postfiatl1v2-pr409-review/fresh-clone.sh
+logs/postfiatl1v2-pr409-review/l1v2-cargo.sh
+logs/postfiatl1v2-pr409-review/pr409_probe.rs
+logs/postfiatl1v2-pr409-review/review-run.sh
+# exit=0
+$ sha256sum -c SHA256SUMS
+01-review-run.log: OK
+EVIDENCE.md: OK
+fresh-clone.sh: OK
+l1v2-cargo.sh: OK
+pr409_probe.rs: OK
+review-run.sh: OK
+# exit=0
+$ bash -n review-run.sh
+# exit=0
+$ bash -n l1v2-cargo.sh
+# exit=0
+$ bash -n fresh-clone.sh
+# exit=0
+# headline lines of the recorded run (grep -n)
+$ grep -n -E PROBE\ \|\^\(CHECK\ \|test\ result:\|#\ exit=\[0-9\]+\ \\\(expected\|#\ \(head\|base\)\ cargo\|#\ \(head\|base\)\ unit-test\ binary\ sha256\|#\ task_4649\) 01-review-run.log
+1:# task_4649 PR #409 review run start 2026-12-07T06:04:41Z
+33:CHECK ok   PR head = 229934911c3df53be103f6cfa6b05ee6897bc669
+34:CHECK ok   merge-base(head, origin/main) = 86ce9f3edb85b6fae2ed946b86ed2cb49807de01
+63:CHECK ok   rustfmt: no 'Diff in' at head
+95:CHECK ok   base tree: head's quorum test file only adds lines
+96:CHECK ok   base tree: quorum test file = head's
+97:CHECK ok   head tree: only the include line + probe file differ
+119:# head cargo build exit=0 seconds=449
+120:CHECK ok   head build compiled postfiat-node from this tree
+138:# head cargo test --no-run exit=0 seconds=355
+139:CHECK ok   head test build compiled postfiat-node from this tree
+140:# head unit-test binary sha256 043830041130443e9a93753c7d4ef6f056f981751c0cf6ff10e329f6da1dd9ed
+161:# base cargo build exit=0 seconds=307
+162:CHECK ok   base build compiled postfiat-node from this tree
+180:# base cargo test --no-run exit=0 seconds=309
+181:CHECK ok   base test build compiled postfiat-node from this tree
+182:# base unit-test binary sha256 9882810b6b23f89dba38a9c1e2acf7d9a6a024a607a607cd11196f36b125ddf5
+197:test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 381 filtered out; finished in 47.07s
+198:# exit=0 (expected 0) seconds=48
+210:test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 377 filtered out; finished in 33.78s
+211:# exit=101 (expected 101) seconds=35
+212:CHECK ok   base: the only failing test is the PR's quorum regression
+217:test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 391 filtered out; finished in 36.22s
+218:# exit=0 (expected 0) seconds=37
+225:test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 382 filtered out; finished in 34.91s
+226:# exit=101 (expected 101) seconds=36
+227:CHECK ok   base regression fails with the PR's assertion (80 of 80 kept)
+232:test validator_catch_up::pr409_probe::p1_start_while_a_pass_holds_the_lock ... PROBE p1 pass_lock_held=1 start_returned_ms=1 staged_files_before=1 window_dir_after_start=0 staged_archive_readable=0 restage_after_start=0 control_other_folder_kept=1
+233:test validator_catch_up::pr409_probe::p2_bytes_outside_payload_json_are_not_charged ... PROBE p2-control heights=64 answers=6 entries=64 staged=0 payload_bytes=2097152 held_entry_bytes=2099822
+234:PROBE p2 heights=64 answers=64 entries=64 staged=0 payload_bytes=0 held_entry_bytes=264243566 budget_bytes=4194304 held_over_budget_x=63 rss_before_kib=50892 rss_window_kib=318440 rss_after_clear_kib=246160
+235:test validator_catch_up::pr409_probe::p3_duplicate_heights_are_admitted ... PROBE p3-control heights=64 answers=6 kept=64 in_memory=32 staged=32 stage_files=32
+236:PROBE p3 dups_per_answer=1200 heights=64 answers=64 offered=76864 kept=33410 in_memory=2048 staged=31362 stage_files=31362 staged_bytes=67108285 stage_budget=67108864
+237:PROBE p3b dups_per_answer=4000 heights=64 answers=64 kept=256064 in_memory=256064 staged=0 stage_files=0 payload_bytes=0 rss_before_kib=89760 rss_window_kib=236188
+238:test validator_catch_up::pr409_probe::p4_window_folder_outlives_a_drop ... PROBE p4 unwound=1 unwind_dir_left=1 unwind_dir_files=1 early_return_dir_left=1 early_return_dir_files=0 control_clear_removes=1 leftovers_after_next_start=0
+239:test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 388 filtered out; finished in 289.98s
+240:# exit=0 (expected 0) seconds=291
+241:CHECK ok   4 probe tests passed (their controls held)
+242:CHECK ok   p1: start returned while pass_lock was held
+243:CHECK ok   p1: active window folder deleted by start (item 1 open)
+244:CHECK ok   p1: staged archive of the active window unreadable afterwards
+245:CHECK ok   p1 control: non-window folder kept
+246:CHECK ok   p2 control: honest window charged 2 MiB in 64 entries
+247:CHECK ok   p2: 64 archives kept in memory with payload_bytes=0 (item 2 open)
+248:CHECK ok   p2: held entry bytes > 50x the 4 MiB budget
+249:CHECK ok   p3 control: honest window keeps 64 archives
+250:CHECK ok   p3: kept archives > 64 distinct heights x 100 (item 3 open)
+251:CHECK ok   p3: stage files > 1000
+252:CHECK ok   p3b: kept in memory with payload_bytes=0 > 64 x 1000
+253:CHECK ok   p4: window folder left after an unwind (item 4 open)
+254:CHECK ok   p4: window folder left after the early-return drop
+255:CHECK ok   p4 control: clear() removes the folder
+256:CHECK ok   p4: the next worker start removes both leftovers
+356:CHECK ok   postfiatd Id/StartedAt/RestartCount unchanged (c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0)
+357:CHECK ok   postfiatd-sentry Id/StartedAt/RestartCount unchanged (9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0)
+359:CHECK ok   target dir gone
+360:CHECK ok   scratch gone
+361:# task_4649 review run end 2026-12-07T06:49:48Z fails=0
+# exit=0
+# CHECK FAIL lines in 01-review-run.log: 0
+## 2. upstream PR head 229934911c3df53be103f6cfa6b05ee6897bc669 + published probe: build (empty target dir pr409-fc-20261207T065125Z), head tests, probes
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git l1v2
+# exit=0
+$ git -C l1v2 fetch -q origin pull/409/head
+# exit=0
+$ git -C l1v2 -c advice.detachedHead=false checkout -q 229934911c3df53be103f6cfa6b05ee6897bc669
+# exit=0
+# HEAD=229934911c3df53be103f6cfa6b05ee6897bc669 = PR head: yes; worktree clean: yes
+$ git -C l1v2 diff --stat
+ crates/node/src/pr409_probe.rs        | 465 ++++++++++++++++++++++++++++++++++
+ crates/node/src/validator_catch_up.rs |   2 +
+ 2 files changed, 467 insertions(+)
+# exit=0
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `test` profile [unoptimized] target(s) in 7m 34s
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+# cargo test --no-run exit=0 seconds=457
+# unit-test binary sha256 4fa003848ba727ce508f2cc36a5a81538e91e40bb1ea33827381839e09810646
+$ [container, --network none] postfiat_node-<hash> validator_catch_up:: quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for --skip pr409_probe --test-threads 1
+running 11 tests
+test quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for ... ok
+test validator_catch_up::admission_tests::catch_up_requests_are_refused_when_stale_replayed_or_too_frequent ... ok
+test validator_catch_up::admission_tests::single_peer_nudge_never_poisons_height_and_serving_guard_unwinds ... ok
+test validator_catch_up::archive_cache_tests::keeps_only_the_named_batch_within_the_byte_budget ... ok
+test validator_catch_up::archive_cache_tests::stages_beyond_the_memory_budget_within_the_window_and_clears_the_folder ... ok
+test validator_catch_up::archive_restart_tests::a_folder_left_by_a_killed_process_is_removed_at_the_next_start ... ok
+test validator_catch_up::archive_window_tests::a_window_reads_each_archive_once_across_its_answers ... ok
+test validator_catch_up::stranded_population_tests::a_partial_topology_does_not_lower_the_fault_bound ... ok
+test validator_catch_up::stranded_population_tests::f_plus_one_active_validators_still_mark_a_node_stranded ... ok
+test validator_catch_up::stranded_population_tests::peers_outside_the_active_set_corroborate_nothing ... ok
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 381 filtered out; finished in 51.05s
+# exit=0 (expected 0)
+CHECK ok   head tests: test result ok, 0 failed
+$ [container, --network none] postfiat_node-<hash> pr409_probe:: --nocapture --test-threads 1
+running 4 tests
+test validator_catch_up::pr409_probe::p1_start_while_a_pass_holds_the_lock ... PROBE p1 pass_lock_held=1 start_returned_ms=0 staged_files_before=1 window_dir_after_start=0 staged_archive_readable=0 restage_after_start=0 control_other_folder_kept=1
+test validator_catch_up::pr409_probe::p2_bytes_outside_payload_json_are_not_charged ... PROBE p2-control heights=64 answers=6 entries=64 staged=0 payload_bytes=2097152 held_entry_bytes=2099822
+PROBE p2 heights=64 answers=64 entries=64 staged=0 payload_bytes=0 held_entry_bytes=264243566 budget_bytes=4194304 held_over_budget_x=63 rss_before_kib=51076 rss_window_kib=319268 rss_after_clear_kib=182376
+test validator_catch_up::pr409_probe::p3_duplicate_heights_are_admitted ... PROBE p3-control heights=64 answers=6 kept=64 in_memory=32 staged=32 stage_files=32
+PROBE p3 dups_per_answer=1200 heights=64 answers=64 offered=76864 kept=33410 in_memory=2048 staged=31362 stage_files=31362 staged_bytes=67108285 stage_budget=67108864
+PROBE p3b dups_per_answer=4000 heights=64 answers=64 kept=256064 in_memory=256064 staged=0 stage_files=0 payload_bytes=0 rss_before_kib=91240 rss_window_kib=233376
+test validator_catch_up::pr409_probe::p4_window_folder_outlives_a_drop ... PROBE p4 unwound=1 unwind_dir_left=1 unwind_dir_files=1 early_return_dir_left=1 early_return_dir_files=0 control_clear_removes=1 leftovers_after_next_start=0
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 388 filtered out; finished in 284.26s
+# exit=0 (expected 0)
+CHECK ok   4 probe tests passed (their controls held)
+CHECK ok   item 1 open: active window folder deleted by a start under pass_lock
+CHECK ok   item 2 open: 64 entries kept with payload_bytes=0
+CHECK ok   item 3 open: kept > 6400 for 64 heights; honest control 64
+CHECK ok   item 4 open: folders left after unwind and early return; clear() control
+## 3. live guard
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+CHECK ok   postfiatd Id/StartedAt/RestartCount unchanged (c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0)
+CHECK ok   postfiatd-sentry Id/StartedAt/RestartCount unchanged (9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0)
+# scratch and target dir removed: yes
+# task_4649 fresh public clone end 2026-12-07T07:05:18Z fails=0
