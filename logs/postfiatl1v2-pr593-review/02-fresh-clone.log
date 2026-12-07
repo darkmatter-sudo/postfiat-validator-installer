@@ -1,0 +1,899 @@
+# task_593b fresh public clone start 2026-12-07T22:14:26Z
+## a. clone at the pin
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+# exit=0
+$ git -c advice.detachedHead=false checkout -q eab87d6cf2f1fe41bd19b1871840961b1128b0f4
+# exit=0
+CHECK ok   HEAD = pin eab87d6cf2f1fe41bd19b1871840961b1128b0f4
+$ git log -1 --format=%H\ parent=%P\ %cI\ %s
+eab87d6cf2f1fe41bd19b1871840961b1128b0f4 parent=970bd0adcabd42eae6b9192fb61f8a3881db75c8 2026-12-07T22:14:18+00:00 postfiatl1v2 PR #593 review: recorded run 01 (fails=0), EVIDENCE.md, SHA256SUMS (task_593b)
+# exit=0
+$ git ls-tree -r --name-only HEAD -- logs/postfiatl1v2-pr593-review
+logs/postfiatl1v2-pr593-review/01-review-run.log
+logs/postfiatl1v2-pr593-review/EVIDENCE.md
+logs/postfiatl1v2-pr593-review/SHA256SUMS
+logs/postfiatl1v2-pr593-review/audit-verdicts.tsv
+logs/postfiatl1v2-pr593-review/fresh-clone.sh
+logs/postfiatl1v2-pr593-review/l1v2-cargo.sh
+logs/postfiatl1v2-pr593-review/lockaudit.py
+logs/postfiatl1v2-pr593-review/race.sh
+logs/postfiatl1v2-pr593-review/review-run.sh
+# exit=0
+$ sha256sum -c SHA256SUMS
+01-review-run.log: OK
+EVIDENCE.md: OK
+audit-verdicts.tsv: OK
+fresh-clone.sh: OK
+l1v2-cargo.sh: OK
+lockaudit.py: OK
+race.sh: OK
+review-run.sh: OK
+# exit=0
+$ bash -n review-run.sh
+# exit=0
+$ bash -n race.sh
+# exit=0
+$ bash -n l1v2-cargo.sh
+# exit=0
+$ bash -n fresh-clone.sh
+# exit=0
+$ python3 -I -c import\ ast\,\ sys\;\ ast.parse\(open\(sys.argv\[1\]\).read\(\)\,\ sys.argv\[1\]\) lockaudit.py
+# exit=0
+## b. offline re-derivation of the head lock-order table
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr593fc.MLUG4A/l1v2
+# exit=0
+$ git -C ~/.cache/pr593fc.MLUG4A/l1v2 fetch -q origin pull/593/head
+# exit=0
+$ git -C ~/.cache/pr593fc.MLUG4A/l1v2 -c advice.detachedHead=false checkout -q 4f9de0f4acc39784f562717fdc1374b74885a7f5
+# exit=0
+CHECK ok   postfiatl1v2 HEAD = PR head 4f9de0f4acc39784f562717fdc1374b74885a7f5
+# lockaudit.py head exit=0 rows=113
+# recorded head table rows=113
+CHECK ok   re-derived head lock-order table == the table in 01-review-run.log (byte-identical)
+SUMMARY prod fns=70 L1>L2=12 L1>L2>L1=2 L2>L1=1 L2+call>L1=1 L1_only=51 L2_only=3
+SUMMARY test fns=41 L1>L2=0 L1>L2>L1=1 L2>L1=2 L2+call>L1=7 L1_only=30 L2_only=1
+## c. full rerun of the cloned review-run.sh
+rerun| # task_593b PR #593 review run start 2026-12-07T22:14:58Z
+rerun| # script sha256 7dc5129365b9fbd0c500a9a01157e41acb918ef0a1f02d93a61b5083f9b3e1f6 review-run.sh
+rerun| # script sha256 fac8ee5fd088d2af4cb1b56e53dcc4c7dffab502891fbc45505c524b0230fe48 race.sh
+rerun| # script sha256 0dc647be5be8b9aa19224baf897f51a59fa062d74b19c737dfeb8ba8286f2eba lockaudit.py
+rerun| # script sha256 120081692d8ffa3113074b989c6716824e1d1bbe6a240cd66ad11a8bb3c850fb audit-verdicts.tsv
+rerun| # script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+rerun| $ uname -srm
+rerun| Linux 5.15.0-204-generic x86_64
+rerun| # exit=0
+rerun| $ grep PRETTY_NAME /etc/os-release
+rerun| PRETTY_NAME="Ubuntu 22.04.5 LTS"
+rerun| # exit=0
+rerun| # live node containers (before): read-only docker inspect + pft-integrity verify
+rerun| $ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+rerun| /postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+rerun| /postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ sudo -n pft-integrity verify
+rerun| pft-integrity verify - 2026-12-07T22:15:23Z
+rerun| OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+rerun| RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+rerun| # exit=0
+rerun| $ ssh relay sudo\ -n\ pft-integrity\ verify
+rerun| pft-integrity verify - 2026-12-07T22:15:50Z
+rerun| OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+rerun| RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+rerun| # exit=0
+rerun| # pinned before: postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+rerun| # pinned before: postfiatd-sentry 9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+rerun| ## 1. anonymous clone, pins, merged diff
+rerun| $ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr593rec.2rSkhN/src
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/src fetch -q origin pull/593/head
+rerun| # exit=0
+rerun| CHECK ok   PR head = 4f9de0f4acc39784f562717fdc1374b74885a7f5
+rerun| CHECK ok   merge-base(head, origin/main) = base 7cccb4cc23ec222129bb63258c6141e85f767807
+rerun| CHECK ok   merge commit baeb1379e70631f08530f9322f2ea7a9122b488a is on origin/main
+rerun| CHECK ok   merge commit parent = 6668daf1b8d5a53c8fdf3dc5f970aaa4f0947093
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/src log -1 --format=%H\ %cI\ %s 4f9de0f4acc39784f562717fdc1374b74885a7f5
+rerun| 4f9de0f4acc39784f562717fdc1374b74885a7f5 2026-12-07T18:17:03+00:00 fix(node): use bounded redb writer lease in live signer and profile registry reads
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/src log -1 --format=%H\ %cI\ %s baeb1379e70631f08530f9322f2ea7a9122b488a
+rerun| baeb1379e70631f08530f9322f2ea7a9122b488a 2026-12-07T15:47:21-04:00 fix(node): enforce redb-before-commit-lock order across keyed recovery and FastPay (#593)
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/src diff --stat 7cccb4cc23ec222129bb63258c6141e85f767807 4f9de0f4acc39784f562717fdc1374b74885a7f5
+rerun|  crates/node/src/batch_snapshot.rs                  |   1 +
+rerun|  crates/node/src/consensus_artifacts_compact.rs     |   8 +-
+rerun|  crates/node/src/fastpay_recovery_node.rs           | 422 ++++++++++++---------
+rerun|  crates/node/src/fastswap_service.rs                |   1 +
+rerun|  crates/node/src/governance.rs                      |   1 +
+rerun|  crates/node/src/keyed_ledger.rs                    |   4 +
+rerun|  crates/node/src/keyed_ledger/checkpoint.rs         |   1 +
+rerun|  .../node/src/keyed_ledger/engine_reload_tests.rs   | 146 +++++++
+rerun|  crates/node/src/lifecycle_queries.rs               |   2 +
+rerun|  crates/node/src/market_bridge.rs                   |   1 +
+rerun|  crates/node/src/shielded_batch_actions.rs          |   1 +
+rerun|  crates/node/src/validator_signer.rs                |   8 +-
+rerun|  12 files changed, 422 insertions(+), 174 deletions(-)
+rerun| # exit=0
+rerun| CHECK ok   merged commit changes the same files as the PR
+rerun| CHECK ok   merged commit's +/- lines == PR's +/- lines (sha256 of both line sets)
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/src worktree add -q --detach ~/.cache/pr593rec.2rSkhN/head 4f9de0f4acc39784f562717fdc1374b74885a7f5
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/src worktree add -q --detach ~/.cache/pr593rec.2rSkhN/red 7cccb4cc23ec222129bb63258c6141e85f767807
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/src worktree add -q --detach ~/.cache/pr593rec.2rSkhN/merged baeb1379e70631f08530f9322f2ea7a9122b488a
+rerun| # exit=0
+rerun| # RED tree = base 7cccb4cc23ec222129bb63258c6141e85f767807 + only the PR's test file copied from head
+rerun| $ cp ~/.cache/pr593rec.2rSkhN/head/crates/node/src/keyed_ledger/engine_reload_tests.rs ~/.cache/pr593rec.2rSkhN/red/crates/node/src/keyed_ledger/engine_reload_tests.rs
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/red status --short
+rerun|  M crates/node/src/keyed_ledger/engine_reload_tests.rs
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/red diff --numstat
+rerun| 146	0	crates/node/src/keyed_ledger/engine_reload_tests.rs
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/red hash-object crates/node/src/keyed_ledger/engine_reload_tests.rs
+rerun| 2b58623d67f90c692c535945f0b0329b66633967
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr593rec.2rSkhN/src rev-parse 4f9de0f4acc39784f562717fdc1374b74885a7f5:crates/node/src/keyed_ledger/engine_reload_tests.rs 7cccb4cc23ec222129bb63258c6141e85f767807:crates/node/src/keyed_ledger/engine_reload_tests.rs
+rerun| 2b58623d67f90c692c535945f0b0329b66633967
+rerun| 81e1ed1283646012f4bbb27c1adb4cacc7159a92
+rerun| # exit=0
+rerun| CHECK ok   RED test file blob = head blob
+rerun| CHECK ok   RED tree differs from base only in crates/node/src/keyed_ledger/engine_reload_tests.rs
+rerun| # the test file is a #[cfg(test)] module, so the RED tree's postfiat-node binary is built from base sources only:
+rerun| $ grep -n -B1 \^mod\ engine_reload_tests\; ~/.cache/pr593rec.2rSkhN/red/crates/node/src/keyed_ledger.rs
+rerun| 90-#[cfg(test)]
+rerun| 91:mod engine_reload_tests;
+rerun| # exit=0
+rerun| CHECK ok   engine_reload_tests is #[cfg(test)] in the RED tree
+rerun| ## 2. builds: keyed-ledger postfiat-node + lib test executable, head and RED (empty target dirs)
+rerun| CHECK ok   target dirs are new
+rerun| $ docker run --rm rust:1.95.0-bookworm sh -c rustc\ --version\;\ cargo\ --version
+rerun| rustc 1.95.0 (59807616e 2026-04-14)
+rerun| cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+rerun| # exit=0
+rerun| $ l1v2-cargo.sh head pr593-rec-head-20261207T221458Z build --locked -p postfiat-node --features keyed-ledger --bin postfiat-node
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|     Finished `dev` profile [unoptimized] target(s) in 6m 55s
+rerun| # head-bin exit=0 seconds=417
+rerun| $ l1v2-cargo.sh head pr593-rec-head-20261207T221458Z test --locked -p postfiat-node --features keyed-ledger --lib --no-run
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|     Finished `test` profile [unoptimized] target(s) in 4m 59s
+rerun|   Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-06a6d3928793d236)
+rerun| # head-test exit=0 seconds=301
+rerun| $ l1v2-cargo.sh red pr593-rec-red-20261207T221458Z build --locked -p postfiat-node --features keyed-ledger --bin postfiat-node
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|     Finished `dev` profile [unoptimized] target(s) in 6m 52s
+rerun| # red-bin exit=0 seconds=416
+rerun| $ l1v2-cargo.sh red pr593-rec-red-20261207T221458Z test --locked -p postfiat-node --features keyed-ledger --lib --no-run
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|     Finished `test` profile [unoptimized] target(s) in 5m 15s
+rerun|   Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-06a6d3928793d236)
+rerun| # red-test exit=0 seconds=318
+rerun| # head test executable debug/deps/postfiat_node-06a6d3928793d236; RED test executable debug/deps/postfiat_node-06a6d3928793d236
+rerun| # sha256 pr593-rec-head-20261207T221458Z ee49543c378d7edab6ad02da7b7d70f95acc1c1cdc3d543f3ef1e44e63ccde84  debug/postfiat-node
+rerun| # sha256 pr593-rec-red-20261207T221458Z bf7d174765d9d8e6732aab25c7b633df67bfbcf1a96baa7972716f4eb15e1f95  debug/postfiat-node
+rerun| # sha256 head test exe 5f1032a578771d03c805a1d860800967c9e602c3313851b8b2a4a5bda11bc190
+rerun| # sha256 RED test exe  0c457f1be6062a24dffa7728a70fc5b6dce5a4f564d3745a23c8b50871deffa8
+rerun| CHECK ok   head and base binaries differ
+rerun| ## 3. the PR's tests (--network none, --test-threads 1, timeout 600 s)
+rerun| # filters: keyed_ledger::engine_reload_tests::recover_before_service_obeys_redb_before_commit_lock_order | keyed_ledger::engine_reload_tests::recover_before_service_lock_order_child (child half, no-op without its env) | fastpay_recovery_committee_and_admission_export_wait_for_an_in_progress_commit (existing commit-lock test the PR's FastPay change touches)
+rerun| # GREEN: head
+rerun| 
+rerun| running 3 tests
+rerun| test keyed_ledger::engine_reload_tests::recover_before_service_lock_order_child ... ok
+rerun| test keyed_ledger::engine_reload_tests::recover_before_service_obeys_redb_before_commit_lock_order ... ok
+rerun| test tests::fastpay_recovery_committee_read_tests::fastpay_recovery_committee_and_admission_export_wait_for_an_in_progress_commit ... ok
+rerun| 
+rerun| test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1114 filtered out; finished in 3.00s
+rerun| 
+rerun| # exit=0
+rerun| CHECK ok   GREEN: exit 0, 3 passed, 0 failed
+rerun| # RED: base + the PR's test file
+rerun| 
+rerun| running 3 tests
+rerun| test keyed_ledger::engine_reload_tests::recover_before_service_lock_order_child ... ok
+rerun| test keyed_ledger::engine_reload_tests::recover_before_service_obeys_redb_before_commit_lock_order ... FAILED
+rerun| test tests::fastpay_recovery_committee_read_tests::fastpay_recovery_committee_and_admission_export_wait_for_an_in_progress_commit ... ok
+rerun| 
+rerun| failures:
+rerun| 
+rerun| ---- keyed_ledger::engine_reload_tests::recover_before_service_obeys_redb_before_commit_lock_order stdout ----
+rerun| 
+rerun| thread 'keyed_ledger::engine_reload_tests::recover_before_service_obeys_redb_before_commit_lock_order' (9) panicked at crates/node/src/keyed_ledger/engine_reload_tests.rs:303:5:
+rerun| recover_before_service did not acquire the redb lease before `.ordered-commit.lock`
+rerun| note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+rerun| 
+rerun| 
+rerun| failures:
+rerun|     keyed_ledger::engine_reload_tests::recover_before_service_obeys_redb_before_commit_lock_order
+rerun| 
+rerun| test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 1114 filtered out; finished in 7.15s
+rerun| 
+rerun| # exit=101 (expected 101)
+rerun| CHECK ok   RED: exit 101, only the PR test fails, by its lock-order assertion
+rerun| $ grep -n recover_before_service\ did\ not\ acquire\ the\ redb\ lease ~/.cache/pr593rec.2rSkhN/head/crates/node/src/keyed_ledger/engine_reload_tests.rs
+rerun| 305:        "recover_before_service did not acquire the redb lease before `.ordered-commit.lock`"
+rerun| # exit=0
+rerun| ## 4. concurrent / sequential start race, throwaway --network none container per revision
+rerun| $ docker run -d --init --name pr593-race-head-20261207T221458Z --network none --cpus 1 --memory 2g --memory-swap 2g --user 1001:1001 -e HOME=/tmp -v ~/.cache/pr593fc.MLUG4A/repo/logs/postfiatl1v2-pr593-review:/h:ro -v ~/.cache/pr593-rec-head-20261207T221458Z/debug:/pfbin:ro -v ~/.cache/pr593rec.2rSkhN/w-head:/w -w /w rust:1.95.0-bookworm sleep 7200
+rerun| 7c139659bef126ac3a247ab75306b7f0496c72aeddd2351b4b9594ebfe5691e0
+rerun| # exit=0
+rerun| $ docker exec pr593-race-head-20261207T221458Z /h/race.sh template head-tpl
+rerun| template: genesis ledger_engine_activation_height=1 row_version=1
+rerun| template: redb present
+rerun| # exit=0
+rerun| $ docker exec pr593-race-head-20261207T221458Z /h/race.sh trials head head-tpl concurrent 10
+rerun| TRIAL head concurrent 1 offset_ms=0 rpc_start_ms=5 rpc_ready_ms=1206 loop_started_ms=317 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 1 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 2 offset_ms=0 rpc_start_ms=7 rpc_ready_ms=375 loop_started_ms=1103 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 2 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 3 offset_ms=10 rpc_start_ms=43 rpc_ready_ms=1549 loop_started_ms=444 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 3 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 4 offset_ms=25 rpc_start_ms=46 rpc_ready_ms=1982 loop_started_ms=395 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 4 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 5 offset_ms=50 rpc_start_ms=72 rpc_ready_ms=3275 loop_started_ms=391 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 5 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 6 offset_ms=100 rpc_start_ms=120 rpc_ready_ms=1767 loop_started_ms=489 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 6 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 7 offset_ms=200 rpc_start_ms=206 rpc_ready_ms=1985 loop_started_ms=378 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 7 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 8 offset_ms=400 rpc_start_ms=430 rpc_ready_ms=1130 loop_started_ms=436 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 8 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 9 offset_ms=800 rpc_start_ms=971 rpc_ready_ms=2379 loop_started_ms=1277 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 9 tvn=KILL rpc=TERM
+rerun| TRIAL head concurrent 10 offset_ms=1600 rpc_start_ms=1624 rpc_ready_ms=2278 loop_started_ms=1635 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head concurrent 10 tvn=KILL rpc=TERM
+rerun| TRIALS head concurrent n=10 ok=10 fail=0
+rerun| # exit=0; bash 'Killed' job notices filtered: 4
+rerun| $ docker exec pr593-race-head-20261207T221458Z /h/race.sh trials head head-tpl sequential 5
+rerun| TRIAL head sequential 1 offset_ms=0 rpc_start_ms=347 rpc_ready_ms=1362 loop_started_ms=356 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head sequential 1 tvn=KILL rpc=TERM
+rerun| TRIAL head sequential 2 offset_ms=0 rpc_start_ms=374 rpc_ready_ms=1773 loop_started_ms=380 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head sequential 2 tvn=KILL rpc=TERM
+rerun| TRIAL head sequential 3 offset_ms=0 rpc_start_ms=965 rpc_ready_ms=3089 loop_started_ms=994 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head sequential 3 tvn=KILL rpc=TERM
+rerun| TRIAL head sequential 4 offset_ms=0 rpc_start_ms=659 rpc_ready_ms=1460 loop_started_ms=684 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head sequential 4 tvn=KILL rpc=TERM
+rerun| TRIAL head sequential 5 offset_ms=0 rpc_start_ms=462 rpc_ready_ms=1346 loop_started_ms=564 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head sequential 5 tvn=KILL rpc=TERM
+rerun| TRIALS head sequential n=5 ok=5 fail=0
+rerun| # exit=0; bash 'Killed' job notices filtered: 1
+rerun| $ docker exec pr593-race-head-20261207T221458Z /h/race.sh trials head head-tpl solo 2
+rerun| TRIAL head solo 1 offset_ms=0 rpc_start_ms=2 rpc_ready_ms=497 loop_started_ms=n/a tvn=n/a rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head solo 1 tvn=not-started rpc=TERM
+rerun| TRIAL head solo 2 offset_ms=0 rpc_start_ms=2 rpc_ready_ms=330 loop_started_ms=n/a tvn=n/a rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP head solo 2 tvn=not-started rpc=TERM
+rerun| TRIALS head solo n=2 ok=2 fail=0
+rerun| # exit=0; bash 'Killed' job notices filtered: 0
+rerun| $ docker rm -f pr593-race-head-20261207T221458Z
+rerun| pr593-race-head-20261207T221458Z
+rerun| # exit=0
+rerun| $ docker run -d --init --name pr593-race-base-20261207T221458Z --network none --cpus 1 --memory 2g --memory-swap 2g --user 1001:1001 -e HOME=/tmp -v ~/.cache/pr593fc.MLUG4A/repo/logs/postfiatl1v2-pr593-review:/h:ro -v ~/.cache/pr593-rec-red-20261207T221458Z/debug:/pfbin:ro -v ~/.cache/pr593rec.2rSkhN/w-base:/w -w /w rust:1.95.0-bookworm sleep 7200
+rerun| a047f3684ed439b390d6950f722eb25b70a5669ecc1d94da6e61cd257491856f
+rerun| # exit=0
+rerun| $ docker exec pr593-race-base-20261207T221458Z /h/race.sh template base-tpl
+rerun| template: genesis ledger_engine_activation_height=1 row_version=1
+rerun| template: redb present
+rerun| # exit=0
+rerun| $ docker exec pr593-race-base-20261207T221458Z /h/race.sh trials base base-tpl concurrent 10
+rerun| TRIAL base concurrent 1 offset_ms=0 rpc_start_ms=6 rpc_ready_ms=- loop_started_ms=- tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-concurrent-1/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base concurrent 1 tvn=KILL rpc=already-exited
+rerun| TRIAL base concurrent 2 offset_ms=0 rpc_start_ms=14 rpc_ready_ms=- loop_started_ms=- tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-concurrent-2/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base concurrent 2 tvn=KILL rpc=already-exited
+rerun| TRIAL base concurrent 3 offset_ms=10 rpc_start_ms=25 rpc_ready_ms=- loop_started_ms=- tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-concurrent-3/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base concurrent 3 tvn=KILL rpc=already-exited
+rerun| TRIAL base concurrent 4 offset_ms=25 rpc_start_ms=31 rpc_ready_ms=- loop_started_ms=20579 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-concurrent-4/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base concurrent 4 tvn=KILL rpc=already-exited
+rerun| TRIAL base concurrent 5 offset_ms=50 rpc_start_ms=63 rpc_ready_ms=1539 loop_started_ms=846 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP base concurrent 5 tvn=KILL rpc=TERM
+rerun| TRIAL base concurrent 6 offset_ms=100 rpc_start_ms=107 rpc_ready_ms=- loop_started_ms=288 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-concurrent-6/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base concurrent 6 tvn=TERM rpc=already-exited
+rerun| TRIAL base concurrent 7 offset_ms=200 rpc_start_ms=210 rpc_ready_ms=- loop_started_ms=487 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-concurrent-7/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base concurrent 7 tvn=TERM rpc=already-exited
+rerun| TRIAL base concurrent 8 offset_ms=400 rpc_start_ms=428 rpc_ready_ms=- loop_started_ms=433 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-concurrent-8/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base concurrent 8 tvn=TERM rpc=already-exited
+rerun| TRIAL base concurrent 9 offset_ms=800 rpc_start_ms=808 rpc_ready_ms=1442 loop_started_ms=814 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP base concurrent 9 tvn=KILL rpc=TERM
+rerun| TRIAL base concurrent 10 offset_ms=1600 rpc_start_ms=1611 rpc_ready_ms=2189 loop_started_ms=1621 tvn=running rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP base concurrent 10 tvn=KILL rpc=TERM
+rerun| TRIALS base concurrent n=10 ok=3 fail=7
+rerun| # exit=0; bash 'Killed' job notices filtered: 3
+rerun| $ docker exec pr593-race-base-20261207T221458Z /h/race.sh trials base base-tpl sequential 5
+rerun| TRIAL base sequential 1 offset_ms=0 rpc_start_ms=283 rpc_ready_ms=- loop_started_ms=299 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-sequential-1/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base sequential 1 tvn=TERM rpc=already-exited
+rerun| TRIAL base sequential 2 offset_ms=0 rpc_start_ms=288 rpc_ready_ms=- loop_started_ms=300 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-sequential-2/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base sequential 2 tvn=TERM rpc=already-exited
+rerun| TRIAL base sequential 3 offset_ms=0 rpc_start_ms=293 rpc_ready_ms=- loop_started_ms=313 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-sequential-3/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base sequential 3 tvn=TERM rpc=already-exited
+rerun| TRIAL base sequential 4 offset_ms=0 rpc_start_ms=244 rpc_ready_ms=- loop_started_ms=258 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-sequential-4/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base sequential 4 tvn=TERM rpc=already-exited
+rerun| TRIAL base sequential 5 offset_ms=0 rpc_start_ms=370 rpc_ready_ms=- loop_started_ms=402 tvn=running rpc=exit=1 writer_busy=1 recovery_failed=1 FAIL
+rerun|   stderr: error: storage recovery failed: storage_writer_busy: transactional database `/w/base-sequential-5/n0/postfiat-state-v1.redb` is held by another process; writer lease deadline exhausted
+rerun| STOP base sequential 5 tvn=TERM rpc=already-exited
+rerun| TRIALS base sequential n=5 ok=0 fail=5
+rerun| # exit=0; bash 'Killed' job notices filtered: 0
+rerun| $ docker exec pr593-race-base-20261207T221458Z /h/race.sh trials base base-tpl solo 2
+rerun| TRIAL base solo 1 offset_ms=0 rpc_start_ms=3 rpc_ready_ms=323 loop_started_ms=n/a tvn=n/a rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP base solo 1 tvn=not-started rpc=TERM
+rerun| TRIAL base solo 2 offset_ms=0 rpc_start_ms=4 rpc_ready_ms=248 loop_started_ms=n/a tvn=n/a rpc=running writer_busy=0 recovery_failed=0 ok
+rerun| STOP base solo 2 tvn=not-started rpc=TERM
+rerun| TRIALS base solo n=2 ok=2 fail=0
+rerun| # exit=0; bash 'Killed' job notices filtered: 0
+rerun| $ docker rm -f pr593-race-base-20261207T221458Z
+rerun| pr593-race-base-20261207T221458Z
+rerun| # exit=0
+rerun| CHECK ok   head: 10/10 concurrent starts ok
+rerun| CHECK ok   head: 5/5 sequential starts ok
+rerun| CHECK ok   head: 2/2 solo rpc-serve control starts ok
+rerun| CHECK ok   base: 2/2 solo rpc-serve control starts ok (dir + binary start cleanly alone)
+rerun| CHECK ok   base: 10 concurrent trials recorded (result observed, not graded)
+rerun| CHECK ok   base: 5 sequential trials recorded (result observed, not graded)
+rerun| # OBSERVED TRIALS base concurrent n=10 ok=3 fail=7
+rerun| # OBSERVED TRIALS base sequential n=5 ok=0 fail=5
+rerun| # OBSERVED TRIALS base solo n=2 ok=2 fail=0
+rerun| # OBSERVED TRIALS head concurrent n=10 ok=10 fail=0
+rerun| # OBSERVED TRIALS head sequential n=5 ok=5 fail=0
+rerun| # OBSERVED TRIALS head solo n=2 ok=2 fail=0
+rerun| ## 5. static lock-order audit of crates/node (L1 = redb writer lease/open, L2 = .ordered-commit.lock)
+rerun| # trees: head = PR head; red = base + the PR's test file (production rows = base); merged = baeb1379e70631f08530f9322f2ea7a9122b488a on main
+rerun| ### lockaudit.py head
+rerun| $ python3 -I ~/.cache/pr593fc.MLUG4A/repo/logs/postfiatl1v2-pr593-review/lockaudit.py ~/.cache/pr593rec.2rSkhN/head
+rerun| prod crates/node/src/admission_snapshot.rs:403 fn warm_admission_quotes  L1 only  [L1@405]
+rerun| prod crates/node/src/atomic_swap_rpc.rs:148 fn atomic_swap_fee_quote  L1 only  [L1@153]
+rerun| prod crates/node/src/batch_snapshot.rs:632 fn apply_batch_with_timings_inner  L1>L2  [L1@645 L2@653]
+rerun| prod crates/node/src/batch_snapshot.rs:1104 fn apply_bridge_batch_with_replay  L1>L2  [L1@1109 L2@1110]
+rerun| prod crates/node/src/bin/asset_orchard_local_service.rs:3374 fn local_readiness_with_hooks  L1 only  [L1@3381]
+rerun| prod crates/node/src/block_finality.rs:48 fn tx_finality_from_store  L1 only  [L1@53]
+rerun| prod crates/node/src/block_finality.rs:399 fn keyed_finality_history  L1 only  [L1@403]
+rerun| prod crates/node/src/block_finality.rs:489 fn read_archived_batch_for_block  L1 only  [L1@495]
+rerun| prod crates/node/src/block_finality.rs:2796 fn create_block_vote_with_timings  L1 only  [L1@2818]
+rerun| prod crates/node/src/block_replay_wallet.rs:3145 fn fastpay_pre_state_effects_for_next_block  L1 only  [L1@3150]
+rerun| prod crates/node/src/consensus_artifacts_compact.rs:475 fn next_profile_vote_registry  L1 only  [L1@484]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:219 fn reconcile_transactional_tip_sidecar  L1>L2>L1  [L1@222 L1@226 L1@239 L2@240 L1@244]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:496 fn prewarm_fastpay_ledger_cache_from_sidecar  L2 only  [L2@552]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1325 fn lock_and_load_fastpay_state  L2>L1  [L2@1339 L1@1358 L1@1360 L1@1362 L2@1377]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1539 fn read_shared_fastpay_ledger  L1 only  [L1@1543]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1837 fn fastpay_wal_export_v1  L2 only  [L2@1839]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1889 fn retain_fastpay_speculative_effect  L1 only  [L1@2035 L1@2036]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:2448 fn owned_recovery_capabilities_v3  L1>L2  [L1@2450 L2@2451]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:3671 fn certified_fastpay_fence  L1 only  [L1@3684]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:3741 fn owned_fence_status_v3  L1>L2  [L1@3761 L2@3762]
+rerun| prod crates/node/src/fastswap_service.rs:264 fn refresh_canonical  L1>L2  [L1@275 L2@276]
+rerun| prod crates/node/src/governance.rs:2807 fn apply_governance_batch_internal  L1>L2  [L1@2813 L2@2814]
+rerun| prod crates/node/src/history.rs:887 fn history_prune  L1 only  [L1@939]
+rerun| prod crates/node/src/history.rs:1289 fn read_history_checkpoint_state_optional  L1 only  [L1@1294]
+rerun| prod crates/node/src/keyed_ledger.rs:225 fn recover_before_service  L1>L2>L1  [L1@232 L2@233 L1@236]
+rerun| prod crates/node/src/keyed_ledger/checkpoint.rs:24 fn export_checkpoint  L1>L2  [L1@26 L2@27]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:175 fn run  L1 only  [L1@183]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:218 fn open  L1 only  [L1@307]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:482 fn install_cut  L1 only  [L1@494]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:509 fn catch_up  L1 only  [L1@515]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:674 fn with_runtime  L1 only  [L1@681]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:921 fn verify_pending_redo_for_test  L1 only  [L1@922]
+rerun| prod crates/node/src/lifecycle_queries.rs:866 fn finish_init_with_genesis  L1 only  [L1@971]
+rerun| prod crates/node/src/lifecycle_queries.rs:1223 fn validator_keys  L2 only  [L2@1225]
+rerun| prod crates/node/src/lifecycle_queries.rs:1593 fn status_with_pending_count  L1 only  [L1@1598 L1@1627]
+rerun| prod crates/node/src/lifecycle_queries.rs:4539 fn owned_objects  L1>L2  [L1@4595 L2@4596]
+rerun| prod crates/node/src/lifecycle_queries.rs:5907 fn fastpay_recovery_committee  L1>L2  [L1@5921 L2@5922]
+rerun| prod crates/node/src/lifecycle_queries.rs:6047 fn fastpay_admission_export  L1>L2  [L1@6049 L2@6050]
+rerun| prod crates/node/src/main_parts/runtime_helpers.rs:166 fn require_transactional_or_unsafe_devnet_json_storage  L1 only  [L1@195]
+rerun| prod crates/node/src/market_bridge.rs:1200 fn vault_bridge_route  L1>L2  [L1@1204 L1@1221 L2@1222]
+rerun| prod crates/node/src/mempool_proposals.rs:2087 fn prepare_finality_admission  L1 only  [L1@2089]
+rerun| prod crates/node/src/mempool_proposals.rs:3620 fn prune_unexecutable_mempool_entries  L1 only  [L1@3627]
+rerun| prod crates/node/src/mempool_proposals.rs:3848 fn create_mempool_batch_with_max_bytes_inner  L1 only  [L1@3885]
+rerun| prod crates/node/src/mempool_proposals.rs:4606 fn propose_batch_with_optional_required_parent  L1 only  [L1@4628]
+rerun| prod crates/node/src/mempool_proposals.rs:4773 fn proposed_ordered_state  L1 only  [L1@4795]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1350 fn sound_circuits_v1_state_for_next_block  L1 only  [L1@1356]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1448 fn create_asset_orchard_private_egress  L1 only  [L1@1463]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1623 fn create_asset_orchard_private_primary_issue  L1 only  [L1@1638]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1788 fn create_asset_orchard_private_primary_redeem  L1 only  [L1@1803]
+rerun| prod crates/node/src/orchard_policy_actions.rs:2083 fn create_asset_orchard_swap_action_verified  L1 only  [L1@2101]
+rerun| prod crates/node/src/rpc_cli.rs:2432 fn rpc_serve_cached_status_and_registry_count  L1 only  [L1@2463]
+rerun| prod crates/node/src/rpc_read_cache.rs:954 fn run_rpc_serve_in_process_read  L1 only  [L1@1000]
+rerun| prod crates/node/src/shielded_batch_actions.rs:1565 fn apply_shielded_batch_with_replay  L1>L2  [L1@1587 L2@1588]
+rerun| prod crates/node/src/storage_activation_cli.rs:135 fn fully_verified_migration_meta  L1 only  [L1@145]
+rerun| prod crates/node/src/storage_backend_config.rs:32 fn configure_storage_backend  L1 only  [L1@66]
+rerun| prod crates/node/src/storage_commit.rs:2583 fn verify_storage_commitment_action_readiness  L1 only  [L1@2650]
+rerun| prod crates/node/src/storage_commit.rs:2835 fn apply_transactional_ordered_commit_delta  L1 only  [L1@2841]
+rerun| prod crates/node/src/storage_commit.rs:3089 fn recover_ordered_commit_journal  L2+call>L1  [L2@3090 call:recover_ordered_commit_journal_locked@3091]
+rerun| prod crates/node/src/storage_migration.rs:504 fn verify_existing_transactional_generation  L1 only  [L1@532]
+rerun| prod crates/node/src/storage_vote_guard.rs:15 fn require_unambiguous_storage_for_vote  L1 only  [L1@73]
+rerun| prod crates/node/src/store_lease.rs:16 fn hold_transactional_store  L1 only  [L1@20]
+rerun| prod crates/node/src/transport_protocol.rs:2132 fn delivery_block  L1 only  [L1@2138]
+rerun| prod crates/node/src/transport_protocol.rs:2236 fn transport_already_applied_ack  L1 only  [L1@2331]
+rerun| prod crates/node/src/transport_runtime.rs:2191 fn transport_request_store_and_status  L1 only  [L1@2252]
+rerun| prod crates/node/src/transport_runtime.rs:5674 fn committed_engine_heartbeat  L1 only  [L1@5698]
+rerun| prod crates/node/src/transport_runtime.rs:6112 fn transport_peer_certified_batch_round  L1 only  [L1@6187 L1@6356]
+rerun| prod crates/node/src/validator_catch_up.rs:622 fn transport_catch_up_read_answer  L1 only  [L1@666]
+rerun| prod crates/node/src/validator_catch_up.rs:712 fn serve_transport_catch_up_read  L1 only  [L1@795 L1@837]
+rerun| prod crates/node/src/validator_loop.rs:2805 fn rpc_submit_via_validator_loop  L1 only  [L1@2865]
+rerun| prod crates/node/src/validator_signer.rs:1611 fn next_signer_registry  L1 only  [L1@1621]
+rerun| test crates/node/src/b23_facility_offer_rpc_tests.rs:13 fn rpc_serve_offer_preview_reuses_live_redb_handle  L1 only  [L1@82]
+rerun| test crates/node/src/fastswap_service.rs:3126 fn canonical_refresh_waits_for_commit_before_persisting_controls  L2 only  [L2@3179]
+rerun| test crates/node/src/keyed_ledger/engine_reload_tests.rs:241 fn recover_before_service_obeys_redb_before_commit_lock_order  L2>L1  [L2@269 L1@285]
+rerun| test crates/node/src/keyed_ledger/runtime.rs:879 fn after_domains  L1 only  [L1@884 L1@915]
+rerun| test crates/node/src/main_parts/tests/pq_payment_local_chain_tests.rs:547 fn pq_funded_pair_survives_journal_recovery_snapshot_and_genesis_replay  L1 only  [L1@752]
+rerun| test crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:42 fn initialize_transactional_store  L1 only  [L1@65]
+rerun| test crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:1500 fn two_process_child_makes_blocks  L1 only  [L1@1512]
+rerun| test crates/node/src/rpc_read_summary.rs:331 fn summary_answers_equal_the_store_on_a_copy_of_a_real_store  L1 only  [L1@340 L1@342 L1@352]
+rerun| test crates/node/src/tests/asset_orchard_ingress_binding_tests.rs:1968 fn orchard_ingress_binding_v1_rollout_decoupling_admission_window_replay_and_seed_freshness  L2+call>L1  [L2@2510 call:read_chain_tip_or_reconstruct_for_genesis@2517 call:proposed_ordered_state@2520 call:fastpay_pre_state_effects_for_next_block@2539 call:prepare_ordered_commit@2560 call:write_ordered_commit_with_journal_locked@2584 call:verify_blocks@2600 call:private_action_submit@2656 call:apply_shielded_batch@2659 call:read_chain_tip_or_reconstruct_for_genesis@2670 call:status@2679 call:create_asset_orchard_ingress@2693 call:private_action_submit@2725 call:private_action_submit@2735 call:apply_shielded_batch@2745 call:create_asset_orchard_ingress@2755 call:private_action_submit@2773 call:apply_shielded_batch@2785 call:create_asset_orchard_ingress@2800 call:private_action_submit@2819 call:private_action_submit@2924 call:apply_shielded_batch@2933 call:status@2941 call:verify_blocks@2952 call:verify_governance@2958 call:init_with_genesis@2977 call:private_readiness_with_probe@2988 call:ratify_governance@3055 call:read_chain_tip_or_reconstruct_for_genesis@3067 call:sign_governance_amendment_authorization@3074 call:read_chain_tip_or_reconstruct_for_genesis@3107 call:apply_governance_batch@3116 call:create_asset_orchard_ingress@3127 call:private_action_submit@3153 call:private_action_submit@3196 call:apply_shielded_batch@3206 call:status@3213 call:verify_blocks@3226 call:build_ordered_batch_proposal_with_timings@3241 call:apply_governance_batch@3255]
+rerun| test crates/node/src/tests/asset_orchard_sound_circuits_cutover_tests.rs:3309 fn asset_orchard_sound_circuits_v1_prewarm_and_next_block_reads_bound_db_opens  L1 only  [L1@3394]
+rerun| test crates/node/src/tests/block_ledger_work.rs:53 fn block_work_is_constant_as_the_ledger_grows  L1 only  [L1@149]
+rerun| test crates/node/src/tests/block_ledger_work.rs:167 fn committing_first_of_two_valid_proposals_recomputes_its_root  L1 only  [L1@214]
+rerun| test crates/node/src/tests/block_ledger_work.rs:317 fn archived_block_role_profile  L1 only  [L1@385 L1@388]
+rerun| test crates/node/src/tests/block_ledger_work.rs:504 fn archived_transactional_tail  L1 only  [L1@510 L1@539]
+rerun| test crates/node/src/tests/block_ledger_work.rs:570 fn assert_signing_guard_refuses_ledger_fault  L1 only  [L1@575]
+rerun| test crates/node/src/tests/fastpay_compact_fences.rs:216 fn workload  L1 only  [L1@349]
+rerun| test crates/node/src/tests/fastpay_payment_safety.rs:2946 fn active_fastpay_fixture_with_accounts  L1 only  [L1@3037]
+rerun| test crates/node/src/tests/fastpay_payment_safety.rs:3617 fn fastpay_v3_transactional_apply_avoids_full_block_scan_and_invalidates_cache  L1 only  [L1@3623 L1@3691]
+rerun| test crates/node/src/tests/fastpay_recovery_committee_read_tests.rs:98 fn fastpay_recovery_committee_and_admission_export_wait_for_an_in_progress_commit  L2+call>L1  [L2@104 call:fastpay_admission_export@110 call:fastpay_recovery_committee@113]
+rerun| test crates/node/src/tests/governance_history_manifest_tests.rs:3894 fn transactional_migration_rebuilds_from_authenticated_retained_checkpoint  L1 only  [L1@3975]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:610 fn ordered_history_v2_activation_journal_recovers_every_persist_prefix  L1 only  [L1@628 L1@687]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:708 fn ordered_history_v2_active_commit_uses_one_database_transaction_without_jsonl  L1>L2>L1  [L1@746 L2@749 L1@834]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:983 fn ordered_history_v2_shadow_stays_exact_then_activation_stops_legacy_appends  L2>L1  [L2@1010 L1@1034 L2@1056 L1@1090]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:1791 fn transactional_verify_only_rejects_a_valid_but_stale_generation_without_mutation  L1 only  [L1@1922]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:1937 fn existing_chain_governance_schedule_switches_only_at_the_recorded_height  L1 only  [L1@2041 L1@2107 L1@2148]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2217 fn existing_chain_storage_activation_can_cancel_only_before_cutover  L1 only  [L1@2320 L1@2379]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2433 fn ambiguous_active_transactional_state_blocks_vote_without_mutation  L1 only  [L1@2544]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2900 fn keyed_root_profile_restart  L1 only  [L1@2980]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3158 fn engine_genesis_and_certified_transfer  L1 only  [L1@3173]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3205 fn engine_commit_recovers_each_process_exit  L1 only  [L1@3233 L1@3235 L1@3251]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3407 fn background_checkpoint_bg_race  L1 only  [L1@3422]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:156 fn commit_block  L2+call>L1  [L2@158 call:write_ordered_commit_with_journal_timed_locked@159]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:169 fn commit_block_with_governance  L2+call>L1  [L2@172 call:write_ordered_commit_with_journal_timed_locked@173]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:527 fn read_summary_is_answered_only_for_the_store_and_meta_it_was_written_from  L1 only  [L1@557]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:588 fn read_summary_commit_refuses_to_start_when_the_summary_cannot_be_removed  L2+call>L1  [L2@592 call:write_ordered_commit_with_journal_timed_locked@598 call:status@600]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:920 fn read_summary_answers_an_older_fastpay_committee_epoch_as_the_store  L2+call>L1  [L2@945 call:write_ordered_commit_with_journal_timed_locked@946 call:fastpay_recovery_committee@951 call:fastpay_recovery_committee@953]
+rerun| test crates/node/src/tests/snapshot_deployment.rs:1955 fn finalized_checkpoint_snapshot_fixture  L1 only  [L1@2001]
+rerun| test crates/node/src/tests/solana_exit.rs:1276 fn exit_review_route_waits_for_committed_close  L2+call>L1  [L2@1287 call:vault_bridge_route@1293]
+rerun| test crates/node/src/validator_loop_tests.rs:2919 fn tx_finality_miss_on_redb_does_not_scan_blocks  L1 only  [L1@2942]
+rerun| test crates/node/src/validator_loop_tests.rs:2981 fn two_process_child_commits_mempool_block  L1 only  [L1@2987]
+rerun| test crates/node/src/validator_loop_tests.rs:3259 fn admit_with_stale_retry_drops_store_lease_before_sleeping  L1 only  [L1@3276]
+rerun| SUMMARY prod fns=70 L1>L2=12 L1>L2>L1=2 L2>L1=1 L2+call>L1=1 L1_only=51 L2_only=3
+rerun| SUMMARY test fns=41 L1>L2=0 L1>L2>L1=1 L2>L1=2 L2+call>L1=7 L1_only=30 L2_only=1
+rerun| # exit=0
+rerun| ### lockaudit.py red
+rerun| $ python3 -I ~/.cache/pr593fc.MLUG4A/repo/logs/postfiatl1v2-pr593-review/lockaudit.py ~/.cache/pr593rec.2rSkhN/red
+rerun| prod crates/node/src/admission_snapshot.rs:403 fn warm_admission_quotes  L1 only  [L1@405]
+rerun| prod crates/node/src/atomic_swap_rpc.rs:148 fn atomic_swap_fee_quote  L1 only  [L1@153]
+rerun| prod crates/node/src/batch_snapshot.rs:632 fn apply_batch_with_timings_inner  L1>L2  [L1@645 L2@653]
+rerun| prod crates/node/src/batch_snapshot.rs:1104 fn apply_bridge_batch_with_replay  L2+call>L1  [L2@1109 call:recover_ordered_commit_journal_locked@1110 call:read_fastpay_ledger@1119 call:read_chain_tip_or_reconstruct_for_genesis@1121 call:proposed_ordered_state@1128 call:reconcile_certified_fastpay_pre_state_effects@1154 call:select_local_fastpay_effects@1160 call:build_block_proposal_from_state@1181 call:prepare_ordered_commit@1207 call:write_ordered_commit_with_journal_locked@1233]
+rerun| prod crates/node/src/bin/asset_orchard_local_service.rs:3374 fn local_readiness_with_hooks  L1 only  [L1@3381]
+rerun| prod crates/node/src/block_finality.rs:48 fn tx_finality_from_store  L1 only  [L1@53]
+rerun| prod crates/node/src/block_finality.rs:399 fn keyed_finality_history  L1 only  [L1@403]
+rerun| prod crates/node/src/block_finality.rs:489 fn read_archived_batch_for_block  L1 only  [L1@495]
+rerun| prod crates/node/src/block_finality.rs:2796 fn create_block_vote_with_timings  L1 only  [L1@2818]
+rerun| prod crates/node/src/block_replay_wallet.rs:3145 fn fastpay_pre_state_effects_for_next_block  L1 only  [L1@3150]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:219 fn reconcile_transactional_tip_sidecar  L1>L2>L1  [L1@222 L1@226 L2@239 L1@240 L1@244]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:493 fn prewarm_fastpay_ledger_cache_from_sidecar  L2 only  [L2@549]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1237 fn load_fastpay_state  L1 only  [L1@1337 L1@1347]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1454 fn read_shared_fastpay_ledger  L1 only  [L1@1458]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1752 fn fastpay_wal_export_v1  L2 only  [L2@1754]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1804 fn retain_fastpay_speculative_effect  L1 only  [L1@1950 L1@1951]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:2363 fn owned_recovery_capabilities_v3  L2+call>L1  [L2@2365 call:owned_recovery_capabilities_v3_locked@2366]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:2513 fn owned_sign_v3_typed  L2+call>L1  [L2@2520 call:load_fastpay_state@2521 call:fastpay_recovery_committee@2530 call:sign_for_fastpay_committee@2576]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:2598 fn owned_unwrap_sign_v3  L2+call>L1  [L2@2612 call:load_fastpay_state@2613 call:fastpay_recovery_committee@2621 call:sign_for_fastpay_committee@2667]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:2712 fn owned_cancel_attest_v3_typed  L2+call>L1  [L2@2719 call:load_fastpay_state@2720 call:fastpay_recovery_committee@2730 call:sign_for_fastpay_committee@2780]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:3198 fn owned_apply_v3_with_result  L2+call>L1  [L2@3209 call:load_fastpay_state@3210 call:fastpay_recovery_committee@3213 call:fastpay_local_signer_eligible@3226 call:local_fastpay_signer_public_key@3228 call:certified_fastpay_fence@3239 call:fastpay_apply_outcome@3246 call:fastpay_apply_outcome@3292 call:retain_fastpay_speculative_effect@3293]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:3341 fn owned_unwrap_apply_v3_with_result  L2+call>L1  [L2@3352 call:load_fastpay_state@3353 call:fastpay_recovery_committee@3356 call:fastpay_local_signer_eligible@3369 call:local_fastpay_signer_public_key@3371 call:certified_fastpay_fence@3382 call:fastpay_apply_response@3389 call:fastpay_apply_response@3436 call:retain_fastpay_speculative_effect@3437]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:3590 fn certified_fastpay_fence  L1 only  [L1@3603]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:3660 fn owned_fence_status_v3  L2+call>L1  [L2@3680 call:read_chain_tip_or_reconstruct_for_genesis_read_only@3682 call:certified_fastpay_fence@3701 call:fastpay_recovery_committee@3704 call:fastpay_local_signer_eligible@3709 call:sign_for_fastpay_committee@3754]
+rerun| prod crates/node/src/fastswap_service.rs:264 fn refresh_canonical  L2 only  [L2@275]
+rerun| prod crates/node/src/governance.rs:2807 fn apply_governance_batch_internal  L2+call>L1  [L2@2813 call:recover_ordered_commit_journal_locked@2814 call:read_fastpay_ledger@2820 call:read_chain_tip_or_reconstruct_for_genesis@2823 call:proposed_ordered_state@2830 call:reconcile_certified_fastpay_pre_state_effects@2857 call:select_local_fastpay_effects@2863 call:verify_storage_commitment_action_readiness@2898 call:build_block_proposal_from_state@2912 call:prepare_ordered_commit@2938 call:write_ordered_commit_with_journal_locked@2964]
+rerun| prod crates/node/src/history.rs:887 fn history_prune  L1 only  [L1@939]
+rerun| prod crates/node/src/history.rs:1289 fn read_history_checkpoint_state_optional  L1 only  [L1@1294]
+rerun| prod crates/node/src/keyed_ledger.rs:225 fn recover_before_service  L2>L1  [L2@229 L1@232]
+rerun| prod crates/node/src/keyed_ledger/checkpoint.rs:24 fn export_checkpoint  L2+call>L1  [L2@26 call:checkpoint@32]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:175 fn run  L1 only  [L1@183]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:218 fn open  L1 only  [L1@307]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:482 fn install_cut  L1 only  [L1@494]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:509 fn catch_up  L1 only  [L1@515]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:674 fn with_runtime  L1 only  [L1@681]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:921 fn verify_pending_redo_for_test  L1 only  [L1@922]
+rerun| prod crates/node/src/lifecycle_queries.rs:866 fn finish_init_with_genesis  L1 only  [L1@971]
+rerun| prod crates/node/src/lifecycle_queries.rs:1223 fn validator_keys  L2 only  [L2@1225]
+rerun| prod crates/node/src/lifecycle_queries.rs:1593 fn status_with_pending_count  L1 only  [L1@1598 L1@1627]
+rerun| prod crates/node/src/lifecycle_queries.rs:4539 fn owned_objects  L1>L2  [L1@4595 L2@4596]
+rerun| prod crates/node/src/lifecycle_queries.rs:5907 fn fastpay_recovery_committee  L2+call>L1  [L2@5921 call:fastpay_recovery_committee_locked@5922]
+rerun| prod crates/node/src/lifecycle_queries.rs:6046 fn fastpay_admission_export  L2+call>L1  [L2@6048 call:fastpay_recovery_committee_locked@6049 call:owned_recovery_capabilities_v3_locked@6050]
+rerun| prod crates/node/src/main_parts/runtime_helpers.rs:166 fn require_transactional_or_unsafe_devnet_json_storage  L1 only  [L1@195]
+rerun| prod crates/node/src/market_bridge.rs:1200 fn vault_bridge_route  L1>L2  [L1@1204 L2@1221]
+rerun| prod crates/node/src/mempool_proposals.rs:2087 fn prepare_finality_admission  L1 only  [L1@2089]
+rerun| prod crates/node/src/mempool_proposals.rs:3620 fn prune_unexecutable_mempool_entries  L1 only  [L1@3627]
+rerun| prod crates/node/src/mempool_proposals.rs:3848 fn create_mempool_batch_with_max_bytes_inner  L1 only  [L1@3885]
+rerun| prod crates/node/src/mempool_proposals.rs:4606 fn propose_batch_with_optional_required_parent  L1 only  [L1@4628]
+rerun| prod crates/node/src/mempool_proposals.rs:4773 fn proposed_ordered_state  L1 only  [L1@4795]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1350 fn sound_circuits_v1_state_for_next_block  L1 only  [L1@1356]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1448 fn create_asset_orchard_private_egress  L1 only  [L1@1463]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1623 fn create_asset_orchard_private_primary_issue  L1 only  [L1@1638]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1788 fn create_asset_orchard_private_primary_redeem  L1 only  [L1@1803]
+rerun| prod crates/node/src/orchard_policy_actions.rs:2083 fn create_asset_orchard_swap_action_verified  L1 only  [L1@2101]
+rerun| prod crates/node/src/rpc_cli.rs:2432 fn rpc_serve_cached_status_and_registry_count  L1 only  [L1@2463]
+rerun| prod crates/node/src/rpc_read_cache.rs:954 fn run_rpc_serve_in_process_read  L1 only  [L1@1000]
+rerun| prod crates/node/src/shielded_batch_actions.rs:1565 fn apply_shielded_batch_with_replay  L2+call>L1  [L2@1587 call:recover_ordered_commit_journal_locked@1588 call:read_fastpay_ledger@1592 call:read_chain_tip_or_reconstruct_for_genesis@1594 call:proposed_ordered_state@1604 call:reconcile_certified_fastpay_pre_state_effects@1630 call:select_local_fastpay_effects@1636 call:build_block_proposal_from_state@1652 call:prepare_ordered_commit@1678 call:write_ordered_commit_with_journal_locked@1706]
+rerun| prod crates/node/src/storage_activation_cli.rs:135 fn fully_verified_migration_meta  L1 only  [L1@145]
+rerun| prod crates/node/src/storage_backend_config.rs:32 fn configure_storage_backend  L1 only  [L1@66]
+rerun| prod crates/node/src/storage_commit.rs:2583 fn verify_storage_commitment_action_readiness  L1 only  [L1@2650]
+rerun| prod crates/node/src/storage_commit.rs:2835 fn apply_transactional_ordered_commit_delta  L1 only  [L1@2841]
+rerun| prod crates/node/src/storage_commit.rs:3089 fn recover_ordered_commit_journal  L2+call>L1  [L2@3090 call:recover_ordered_commit_journal_locked@3091]
+rerun| prod crates/node/src/storage_migration.rs:504 fn verify_existing_transactional_generation  L1 only  [L1@532]
+rerun| prod crates/node/src/storage_vote_guard.rs:15 fn require_unambiguous_storage_for_vote  L1 only  [L1@73]
+rerun| prod crates/node/src/store_lease.rs:16 fn hold_transactional_store  L1 only  [L1@20]
+rerun| prod crates/node/src/transport_protocol.rs:2132 fn delivery_block  L1 only  [L1@2138]
+rerun| prod crates/node/src/transport_protocol.rs:2236 fn transport_already_applied_ack  L1 only  [L1@2331]
+rerun| prod crates/node/src/transport_runtime.rs:2191 fn transport_request_store_and_status  L1 only  [L1@2252]
+rerun| prod crates/node/src/transport_runtime.rs:5674 fn committed_engine_heartbeat  L1 only  [L1@5698]
+rerun| prod crates/node/src/transport_runtime.rs:6112 fn transport_peer_certified_batch_round  L1 only  [L1@6187 L1@6356]
+rerun| prod crates/node/src/validator_catch_up.rs:622 fn transport_catch_up_read_answer  L1 only  [L1@666]
+rerun| prod crates/node/src/validator_catch_up.rs:712 fn serve_transport_catch_up_read  L1 only  [L1@795 L1@837]
+rerun| prod crates/node/src/validator_loop.rs:2805 fn rpc_submit_via_validator_loop  L1 only  [L1@2865]
+rerun| test crates/node/src/b23_facility_offer_rpc_tests.rs:13 fn rpc_serve_offer_preview_reuses_live_redb_handle  L1 only  [L1@82]
+rerun| test crates/node/src/fastswap_service.rs:3125 fn canonical_refresh_waits_for_commit_before_persisting_controls  L2 only  [L2@3178]
+rerun| test crates/node/src/keyed_ledger/engine_reload_tests.rs:241 fn recover_before_service_obeys_redb_before_commit_lock_order  L2>L1  [L2@269 L1@285]
+rerun| test crates/node/src/keyed_ledger/runtime.rs:879 fn after_domains  L1 only  [L1@884 L1@915]
+rerun| test crates/node/src/main_parts/tests/pq_payment_local_chain_tests.rs:547 fn pq_funded_pair_survives_journal_recovery_snapshot_and_genesis_replay  L1 only  [L1@752]
+rerun| test crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:42 fn initialize_transactional_store  L1 only  [L1@65]
+rerun| test crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:1500 fn two_process_child_makes_blocks  L1 only  [L1@1512]
+rerun| test crates/node/src/rpc_read_summary.rs:331 fn summary_answers_equal_the_store_on_a_copy_of_a_real_store  L1 only  [L1@340 L1@342 L1@352]
+rerun| test crates/node/src/tests/asset_orchard_ingress_binding_tests.rs:1968 fn orchard_ingress_binding_v1_rollout_decoupling_admission_window_replay_and_seed_freshness  L2+call>L1  [L2@2510 call:read_chain_tip_or_reconstruct_for_genesis@2517 call:proposed_ordered_state@2520 call:fastpay_pre_state_effects_for_next_block@2539 call:prepare_ordered_commit@2560 call:write_ordered_commit_with_journal_locked@2584 call:verify_blocks@2600 call:private_action_submit@2656 call:apply_shielded_batch@2659 call:read_chain_tip_or_reconstruct_for_genesis@2670 call:status@2679 call:create_asset_orchard_ingress@2693 call:private_action_submit@2725 call:private_action_submit@2735 call:apply_shielded_batch@2745 call:create_asset_orchard_ingress@2755 call:private_action_submit@2773 call:apply_shielded_batch@2785 call:create_asset_orchard_ingress@2800 call:private_action_submit@2819 call:private_action_submit@2924 call:apply_shielded_batch@2933 call:status@2941 call:verify_blocks@2952 call:verify_governance@2958 call:init_with_genesis@2977 call:private_readiness_with_probe@2988 call:ratify_governance@3055 call:read_chain_tip_or_reconstruct_for_genesis@3067 call:sign_governance_amendment_authorization@3074 call:read_chain_tip_or_reconstruct_for_genesis@3107 call:apply_governance_batch@3116 call:create_asset_orchard_ingress@3127 call:private_action_submit@3153 call:private_action_submit@3196 call:apply_shielded_batch@3206 call:status@3213 call:verify_blocks@3226 call:build_ordered_batch_proposal_with_timings@3241 call:apply_governance_batch@3255]
+rerun| test crates/node/src/tests/asset_orchard_sound_circuits_cutover_tests.rs:3309 fn asset_orchard_sound_circuits_v1_prewarm_and_next_block_reads_bound_db_opens  L1 only  [L1@3394]
+rerun| test crates/node/src/tests/block_ledger_work.rs:53 fn block_work_is_constant_as_the_ledger_grows  L1 only  [L1@149]
+rerun| test crates/node/src/tests/block_ledger_work.rs:167 fn committing_first_of_two_valid_proposals_recomputes_its_root  L1 only  [L1@214]
+rerun| test crates/node/src/tests/block_ledger_work.rs:317 fn archived_block_role_profile  L1 only  [L1@385 L1@388]
+rerun| test crates/node/src/tests/block_ledger_work.rs:504 fn archived_transactional_tail  L1 only  [L1@510 L1@539]
+rerun| test crates/node/src/tests/block_ledger_work.rs:570 fn assert_signing_guard_refuses_ledger_fault  L1 only  [L1@575]
+rerun| test crates/node/src/tests/fastpay_compact_fences.rs:216 fn workload  L1 only  [L1@349]
+rerun| test crates/node/src/tests/fastpay_payment_safety.rs:2946 fn active_fastpay_fixture_with_accounts  L1 only  [L1@3037]
+rerun| test crates/node/src/tests/fastpay_payment_safety.rs:3617 fn fastpay_v3_transactional_apply_avoids_full_block_scan_and_invalidates_cache  L1 only  [L1@3623 L1@3691]
+rerun| test crates/node/src/tests/fastpay_recovery_committee_read_tests.rs:98 fn fastpay_recovery_committee_and_admission_export_wait_for_an_in_progress_commit  L2+call>L1  [L2@104 call:fastpay_admission_export@110 call:fastpay_recovery_committee@113]
+rerun| test crates/node/src/tests/governance_history_manifest_tests.rs:3894 fn transactional_migration_rebuilds_from_authenticated_retained_checkpoint  L1 only  [L1@3975]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:610 fn ordered_history_v2_activation_journal_recovers_every_persist_prefix  L1 only  [L1@628 L1@687]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:708 fn ordered_history_v2_active_commit_uses_one_database_transaction_without_jsonl  L1>L2>L1  [L1@746 L2@749 L1@834]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:983 fn ordered_history_v2_shadow_stays_exact_then_activation_stops_legacy_appends  L2>L1  [L2@1010 L1@1034 L2@1056 L1@1090]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:1791 fn transactional_verify_only_rejects_a_valid_but_stale_generation_without_mutation  L1 only  [L1@1922]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:1937 fn existing_chain_governance_schedule_switches_only_at_the_recorded_height  L1 only  [L1@2041 L1@2107 L1@2148]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2217 fn existing_chain_storage_activation_can_cancel_only_before_cutover  L1 only  [L1@2320 L1@2379]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2433 fn ambiguous_active_transactional_state_blocks_vote_without_mutation  L1 only  [L1@2544]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2900 fn keyed_root_profile_restart  L1 only  [L1@2980]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3158 fn engine_genesis_and_certified_transfer  L1 only  [L1@3173]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3205 fn engine_commit_recovers_each_process_exit  L1 only  [L1@3233 L1@3235 L1@3251]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3407 fn background_checkpoint_bg_race  L1 only  [L1@3422]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:156 fn commit_block  L2+call>L1  [L2@158 call:write_ordered_commit_with_journal_timed_locked@159]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:169 fn commit_block_with_governance  L2+call>L1  [L2@172 call:write_ordered_commit_with_journal_timed_locked@173]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:527 fn read_summary_is_answered_only_for_the_store_and_meta_it_was_written_from  L1 only  [L1@557]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:588 fn read_summary_commit_refuses_to_start_when_the_summary_cannot_be_removed  L2+call>L1  [L2@592 call:write_ordered_commit_with_journal_timed_locked@598 call:status@600]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:920 fn read_summary_answers_an_older_fastpay_committee_epoch_as_the_store  L2+call>L1  [L2@945 call:write_ordered_commit_with_journal_timed_locked@946 call:fastpay_recovery_committee@951 call:fastpay_recovery_committee@953]
+rerun| test crates/node/src/tests/snapshot_deployment.rs:1955 fn finalized_checkpoint_snapshot_fixture  L1 only  [L1@2001]
+rerun| test crates/node/src/tests/solana_exit.rs:1276 fn exit_review_route_waits_for_committed_close  L2+call>L1  [L2@1287 call:vault_bridge_route@1293]
+rerun| test crates/node/src/validator_loop_tests.rs:2919 fn tx_finality_miss_on_redb_does_not_scan_blocks  L1 only  [L1@2942]
+rerun| test crates/node/src/validator_loop_tests.rs:2981 fn two_process_child_commits_mempool_block  L1 only  [L1@2987]
+rerun| test crates/node/src/validator_loop_tests.rs:3259 fn admit_with_stale_retry_drops_store_lease_before_sleeping  L1 only  [L1@3276]
+rerun| SUMMARY prod fns=73 L1>L2=3 L1>L2>L1=1 L2>L1=1 L2+call>L1=14 L1_only=50 L2_only=4
+rerun| SUMMARY test fns=41 L1>L2=0 L1>L2>L1=1 L2>L1=2 L2+call>L1=7 L1_only=30 L2_only=1
+rerun| # exit=0
+rerun| ### lockaudit.py merged
+rerun| $ python3 -I ~/.cache/pr593fc.MLUG4A/repo/logs/postfiatl1v2-pr593-review/lockaudit.py ~/.cache/pr593rec.2rSkhN/merged
+rerun| prod crates/node/src/admission_snapshot.rs:428 fn warm_admission_quotes  L1 only  [L1@430]
+rerun| prod crates/node/src/atomic_swap_rpc.rs:150 fn atomic_swap_fee_quote  L1 only  [L1@155]
+rerun| prod crates/node/src/batch_snapshot.rs:632 fn apply_batch_with_timings_inner  L1>L2  [L1@645 L2@653]
+rerun| prod crates/node/src/batch_snapshot.rs:1101 fn apply_bridge_batch_with_replay  L1>L2  [L1@1106 L2@1107]
+rerun| prod crates/node/src/bin/asset_orchard_local_service.rs:3374 fn local_readiness_with_hooks  L1 only  [L1@3381]
+rerun| prod crates/node/src/block_finality.rs:48 fn tx_finality_from_store  L1 only  [L1@53]
+rerun| prod crates/node/src/block_finality.rs:404 fn keyed_finality_history  L1 only  [L1@408]
+rerun| prod crates/node/src/block_finality.rs:501 fn read_archived_batch_for_block  L1 only  [L1@507]
+rerun| prod crates/node/src/block_finality.rs:2879 fn create_block_vote_with_timings  L1 only  [L1@2901]
+rerun| prod crates/node/src/block_replay_wallet.rs:3233 fn fastpay_pre_state_effects_for_next_block  L1 only  [L1@3238]
+rerun| prod crates/node/src/consensus_artifacts_compact.rs:475 fn next_profile_vote_registry  L1 only  [L1@484]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:219 fn reconcile_transactional_tip_sidecar  L1>L2>L1  [L1@222 L1@226 L1@239 L2@240 L1@244]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:496 fn prewarm_fastpay_ledger_cache_from_sidecar  L2 only  [L2@552]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1327 fn lock_and_load_fastpay_state  L2>L1  [L2@1341 L1@1360 L1@1362 L1@1364 L2@1379]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1541 fn read_shared_fastpay_ledger  L1 only  [L1@1545]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1839 fn fastpay_wal_export_v1  L2 only  [L2@1841]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:1891 fn retain_fastpay_speculative_effect  L1 only  [L1@2037 L1@2038]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:2450 fn owned_recovery_capabilities_v3  L1>L2  [L1@2452 L2@2453]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:3827 fn certified_fastpay_fence  L1 only  [L1@3840]
+rerun| prod crates/node/src/fastpay_recovery_node.rs:3897 fn owned_fence_status_v3  L1>L2  [L1@3917 L2@3918]
+rerun| prod crates/node/src/fastswap_service.rs:264 fn refresh_canonical  L1>L2  [L1@275 L2@276]
+rerun| prod crates/node/src/governance.rs:2807 fn apply_governance_batch_internal  L1>L2  [L1@2813 L2@2814]
+rerun| prod crates/node/src/history.rs:887 fn history_prune  L1 only  [L1@939]
+rerun| prod crates/node/src/history.rs:1289 fn read_history_checkpoint_state_optional  L1 only  [L1@1294]
+rerun| prod crates/node/src/keyed_ledger.rs:225 fn recover_before_service  L1>L2>L1  [L1@232 L2@233 L1@236]
+rerun| prod crates/node/src/keyed_ledger/checkpoint.rs:24 fn export_checkpoint  L1>L2  [L1@26 L2@27]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:175 fn run  L1 only  [L1@183]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:218 fn open  L1 only  [L1@307]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:482 fn install_cut  L1 only  [L1@494]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:509 fn catch_up  L1 only  [L1@515]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:674 fn with_runtime  L1 only  [L1@681]
+rerun| prod crates/node/src/keyed_ledger/runtime.rs:921 fn verify_pending_redo_for_test  L1 only  [L1@922]
+rerun| prod crates/node/src/lifecycle_queries.rs:868 fn finish_init_with_genesis  L1 only  [L1@973]
+rerun| prod crates/node/src/lifecycle_queries.rs:1225 fn validator_keys  L2 only  [L2@1227]
+rerun| prod crates/node/src/lifecycle_queries.rs:1595 fn status_with_pending_count  L1 only  [L1@1600 L1@1629]
+rerun| prod crates/node/src/lifecycle_queries.rs:4585 fn owned_objects  L1>L2  [L1@4649 L2@4650]
+rerun| prod crates/node/src/lifecycle_queries.rs:5959 fn fastpay_recovery_committee  L1>L2  [L1@5973 L2@5974]
+rerun| prod crates/node/src/lifecycle_queries.rs:6099 fn fastpay_admission_export  L1>L2  [L1@6101 L2@6102]
+rerun| prod crates/node/src/main_parts/runtime_helpers.rs:166 fn require_transactional_or_unsafe_devnet_json_storage  L1 only  [L1@195]
+rerun| prod crates/node/src/market_bridge.rs:1200 fn vault_bridge_route  L1>L2  [L1@1204 L1@1221 L2@1222]
+rerun| prod crates/node/src/mempool_proposals.rs:2208 fn prepare_finality_admission  L1 only  [L1@2210]
+rerun| prod crates/node/src/mempool_proposals.rs:3756 fn prune_unexecutable_mempool_entries  L1 only  [L1@3763]
+rerun| prod crates/node/src/mempool_proposals.rs:3987 fn create_mempool_batch_with_max_bytes_inner  L1 only  [L1@4024]
+rerun| prod crates/node/src/mempool_proposals.rs:4811 fn propose_batch_with_optional_required_parent  L1 only  [L1@4833]
+rerun| prod crates/node/src/mempool_proposals.rs:4978 fn proposed_ordered_state  L1 only  [L1@5000]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1352 fn sound_circuits_v1_state_for_next_block  L1 only  [L1@1358]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1450 fn create_asset_orchard_private_egress  L1 only  [L1@1465]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1625 fn create_asset_orchard_private_primary_issue  L1 only  [L1@1640]
+rerun| prod crates/node/src/orchard_policy_actions.rs:1790 fn create_asset_orchard_private_primary_redeem  L1 only  [L1@1805]
+rerun| prod crates/node/src/orchard_policy_actions.rs:2085 fn create_asset_orchard_swap_action_verified  L1 only  [L1@2103]
+rerun| prod crates/node/src/rpc_cli.rs:2432 fn rpc_serve_cached_status_and_registry_count  L1 only  [L1@2463]
+rerun| prod crates/node/src/rpc_read_cache.rs:954 fn run_rpc_serve_in_process_read  L1 only  [L1@1000]
+rerun| prod crates/node/src/shielded_batch_actions.rs:1565 fn apply_shielded_batch_with_replay  L1>L2  [L1@1587 L2@1588]
+rerun| prod crates/node/src/storage_activation_cli.rs:135 fn fully_verified_migration_meta  L1 only  [L1@145]
+rerun| prod crates/node/src/storage_backend_config.rs:32 fn configure_storage_backend  L1 only  [L1@66]
+rerun| prod crates/node/src/storage_commit.rs:2606 fn verify_storage_commitment_action_readiness  L1 only  [L1@2673]
+rerun| prod crates/node/src/storage_commit.rs:2858 fn apply_transactional_ordered_commit_delta  L1 only  [L1@2864]
+rerun| prod crates/node/src/storage_commit.rs:3112 fn recover_ordered_commit_journal  L2+call>L1  [L2@3113 call:recover_ordered_commit_journal_locked@3114]
+rerun| prod crates/node/src/storage_migration.rs:504 fn verify_existing_transactional_generation  L1 only  [L1@532]
+rerun| prod crates/node/src/storage_vote_guard.rs:15 fn require_unambiguous_storage_for_vote  L1 only  [L1@73]
+rerun| prod crates/node/src/store_lease.rs:16 fn hold_transactional_store  L1 only  [L1@20]
+rerun| prod crates/node/src/transport_protocol.rs:2132 fn delivery_block  L1 only  [L1@2138]
+rerun| prod crates/node/src/transport_protocol.rs:2236 fn transport_already_applied_ack  L1 only  [L1@2331]
+rerun| prod crates/node/src/transport_runtime.rs:2191 fn transport_request_store_and_status  L1 only  [L1@2252]
+rerun| prod crates/node/src/transport_runtime.rs:5678 fn committed_engine_heartbeat  L1 only  [L1@5703]
+rerun| prod crates/node/src/transport_runtime.rs:6117 fn transport_peer_certified_batch_round  L1 only  [L1@6192 L1@6361]
+rerun| prod crates/node/src/validator_catch_up.rs:622 fn transport_catch_up_read_answer  L1 only  [L1@666]
+rerun| prod crates/node/src/validator_catch_up.rs:712 fn serve_transport_catch_up_read  L1 only  [L1@795 L1@837]
+rerun| prod crates/node/src/validator_loop.rs:2806 fn rpc_submit_via_validator_loop  L1 only  [L1@2866]
+rerun| prod crates/node/src/validator_signer.rs:1611 fn next_signer_registry  L1 only  [L1@1621]
+rerun| test crates/node/src/b23_facility_offer_rpc_tests.rs:13 fn rpc_serve_offer_preview_reuses_live_redb_handle  L1 only  [L1@84]
+rerun| test crates/node/src/fastswap_service.rs:3133 fn canonical_refresh_waits_for_commit_before_persisting_controls  L2 only  [L2@3186]
+rerun| test crates/node/src/keyed_ledger/engine_reload_tests.rs:241 fn recover_before_service_obeys_redb_before_commit_lock_order  L2>L1  [L2@269 L1@285]
+rerun| test crates/node/src/keyed_ledger/runtime.rs:879 fn after_domains  L1 only  [L1@884 L1@915]
+rerun| test crates/node/src/main_parts/tests/pq_payment_local_chain_tests.rs:547 fn pq_funded_pair_survives_journal_recovery_snapshot_and_genesis_replay  L1 only  [L1@752]
+rerun| test crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:42 fn initialize_transactional_store  L1 only  [L1@65]
+rerun| test crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:1500 fn two_process_child_makes_blocks  L1 only  [L1@1512]
+rerun| test crates/node/src/rpc_read_summary.rs:331 fn summary_answers_equal_the_store_on_a_copy_of_a_real_store  L1 only  [L1@340 L1@342 L1@352]
+rerun| test crates/node/src/tests/asset_orchard_ingress_binding_tests.rs:1968 fn orchard_ingress_binding_v1_rollout_decoupling_admission_window_replay_and_seed_freshness  L2+call>L1  [L2@2510 call:read_chain_tip_or_reconstruct_for_genesis@2517 call:proposed_ordered_state@2520 call:fastpay_pre_state_effects_for_next_block@2539 call:prepare_ordered_commit@2560 call:write_ordered_commit_with_journal_locked@2584 call:verify_blocks@2600 call:private_action_submit@2656 call:apply_shielded_batch@2659 call:read_chain_tip_or_reconstruct_for_genesis@2670 call:status@2679 call:create_asset_orchard_ingress@2693 call:private_action_submit@2725 call:private_action_submit@2735 call:apply_shielded_batch@2745 call:create_asset_orchard_ingress@2755 call:private_action_submit@2773 call:apply_shielded_batch@2785 call:create_asset_orchard_ingress@2800 call:private_action_submit@2819 call:private_action_submit@2924 call:apply_shielded_batch@2933 call:status@2941 call:verify_blocks@2952 call:verify_governance@2958 call:init_with_genesis@2977 call:private_readiness_with_probe@2988 call:ratify_governance@3055 call:read_chain_tip_or_reconstruct_for_genesis@3067 call:sign_governance_amendment_authorization@3074 call:read_chain_tip_or_reconstruct_for_genesis@3107 call:apply_governance_batch@3116 call:create_asset_orchard_ingress@3127 call:private_action_submit@3153 call:private_action_submit@3196 call:apply_shielded_batch@3206 call:status@3213 call:verify_blocks@3226 call:build_ordered_batch_proposal_with_timings@3241 call:apply_governance_batch@3255]
+rerun| test crates/node/src/tests/asset_orchard_sound_circuits_cutover_tests.rs:3389 fn asset_orchard_sound_circuits_v1_prewarm_and_next_block_reads_bound_db_opens  L1 only  [L1@3474]
+rerun| test crates/node/src/tests/block_ledger_work.rs:53 fn block_work_is_constant_as_the_ledger_grows  L1 only  [L1@149]
+rerun| test crates/node/src/tests/block_ledger_work.rs:167 fn committing_first_of_two_valid_proposals_recomputes_its_root  L1 only  [L1@214]
+rerun| test crates/node/src/tests/block_ledger_work.rs:317 fn archived_block_role_profile  L1 only  [L1@385 L1@388]
+rerun| test crates/node/src/tests/block_ledger_work.rs:504 fn archived_transactional_tail  L1 only  [L1@510 L1@539]
+rerun| test crates/node/src/tests/block_ledger_work.rs:570 fn assert_signing_guard_refuses_ledger_fault  L1 only  [L1@575]
+rerun| test crates/node/src/tests/fastpay_compact_fences.rs:216 fn workload  L1 only  [L1@349]
+rerun| test crates/node/src/tests/fastpay_payment_safety.rs:2949 fn active_fastpay_fixture_with_accounts  L1 only  [L1@3040]
+rerun| test crates/node/src/tests/fastpay_payment_safety.rs:3620 fn fastpay_v3_transactional_apply_avoids_full_block_scan_and_invalidates_cache  L1 only  [L1@3626 L1@3694]
+rerun| test crates/node/src/tests/fastpay_recovery_committee_read_tests.rs:98 fn fastpay_recovery_committee_and_admission_export_wait_for_an_in_progress_commit  L2+call>L1  [L2@104 call:fastpay_admission_export@110 call:fastpay_recovery_committee@113]
+rerun| test crates/node/src/tests/governance_history_manifest_tests.rs:3895 fn transactional_migration_rebuilds_from_authenticated_retained_checkpoint  L1 only  [L1@3976]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:626 fn ordered_history_v2_activation_journal_recovers_every_persist_prefix  L1 only  [L1@644 L1@701]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:721 fn ordered_history_v2_active_commit_uses_one_database_transaction_without_jsonl  L1>L2>L1  [L1@758 L2@761 L1@852]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:995 fn ordered_history_v2_shadow_stays_exact_then_activation_stops_legacy_appends  L2>L1  [L2@1022 L1@1046 L2@1068 L1@1104]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:1782 fn transactional_verify_only_rejects_a_valid_but_stale_generation_without_mutation  L1 only  [L1@1914]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:1929 fn existing_chain_governance_schedule_switches_only_at_the_recorded_height  L1 only  [L1@2038 L1@2111 L1@2155]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2298 fn check_storage_cancellation  L1 only  [L1@2405 L1@2469]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2520 fn ambiguous_active_transactional_state_blocks_vote_without_mutation  L1 only  [L1@2627]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:2974 fn keyed_root_profile_restart  L1 only  [L1@3062]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3247 fn engine_genesis_and_certified_transfer  L1 only  [L1@3262]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3328 fn engine_commit_recovers_each_process_exit  L1 only  [L1@3368 L1@3370 L1@3401]
+rerun| test crates/node/src/tests/replicated_state_activation.rs:3650 fn background_checkpoint_bg_race  L1 only  [L1@3670]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:156 fn commit_block  L2+call>L1  [L2@158 call:write_ordered_commit_with_journal_timed_locked@159]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:169 fn commit_block_with_governance  L2+call>L1  [L2@172 call:write_ordered_commit_with_journal_timed_locked@173]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:527 fn read_summary_is_answered_only_for_the_store_and_meta_it_was_written_from  L1 only  [L1@557]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:588 fn read_summary_commit_refuses_to_start_when_the_summary_cannot_be_removed  L2+call>L1  [L2@592 call:write_ordered_commit_with_journal_timed_locked@598 call:status@600]
+rerun| test crates/node/src/tests/rpc_read_summary_commit_tests.rs:920 fn read_summary_answers_an_older_fastpay_committee_epoch_as_the_store  L2+call>L1  [L2@945 call:write_ordered_commit_with_journal_timed_locked@946 call:fastpay_recovery_committee@951 call:fastpay_recovery_committee@953]
+rerun| test crates/node/src/tests/snapshot_deployment.rs:1955 fn finalized_checkpoint_snapshot_fixture  L1 only  [L1@2001]
+rerun| test crates/node/src/tests/solana_exit.rs:1276 fn exit_review_route_waits_for_committed_close  L2+call>L1  [L2@1287 call:vault_bridge_route@1293]
+rerun| test crates/node/src/validator_loop_tests.rs:2921 fn tx_finality_miss_on_redb_does_not_scan_blocks  L1 only  [L1@2944]
+rerun| test crates/node/src/validator_loop_tests.rs:2983 fn two_process_child_commits_mempool_block  L1 only  [L1@2989]
+rerun| test crates/node/src/validator_loop_tests.rs:3261 fn admit_with_stale_retry_drops_store_lease_before_sleeping  L1 only  [L1@3278]
+rerun| SUMMARY prod fns=70 L1>L2=12 L1>L2>L1=2 L2>L1=1 L2+call>L1=1 L1_only=51 L2_only=3
+rerun| SUMMARY test fns=41 L1>L2=0 L1>L2>L1=1 L2>L1=2 L2+call>L1=7 L1_only=30 L2_only=1
+rerun| # exit=0
+rerun| CHECK ok   merged commit audit == head audit (production fns: same orders and acquisition sequences; line numbers ignored)
+rerun| ### hand verdicts (audit-verdicts.tsv) vs the head audit
+rerun| CHECK ok   every non-canonical head production row has a hand verdict, every verdict matches the head audit
+rerun| CHECK ok   exactly one REMAINING verdict
+rerun| $ cat ~/.cache/pr593fc.MLUG4A/repo/logs/postfiatl1v2-pr593-review/audit-verdicts.tsv
+rerun| # Hand-review verdicts for every head production fn that lockaudit.py does not classify as plain L1>L2 / L1 only / L2 only, plus status_with_pending_count (L1 held across a call that takes L2 inside).
+rerun| # file:fn_line	fn	tool_order (lockaudit.py at head)	verdict	reason (line numbers at head 4f9de0f)
+rerun| crates/node/src/fastpay_recovery_node.rs:219	reconcile_transactional_tip_sidecar	L1>L2>L1	ok	first lease is block-scoped (222, dropped at 235); second lease 239 held before L2 240; 244 reuses the held handle
+rerun| crates/node/src/fastpay_recovery_node.rs:1325	lock_and_load_fastpay_state	L2>L1	ok	non-keyed cache path: L2 1339 then cache read only (no redb open reachable); on miss drop(mutation_lock) 1351 before lease 1355-1362; L2 re-taken 1377 after the lease
+rerun| crates/node/src/keyed_ledger.rs:225	recover_before_service	L1>L2>L1	ok	lease 232 held (let _store_lease) across L2 233; 236 reuses the live handle
+rerun| crates/node/src/lifecycle_queries.rs:1593	status_with_pending_count	L1 only	ok	lease 1598 held for the whole fn (let _store_lease); recover_ordered_commit_journal 1599 takes L2 inside it (tool lists that call as an ordinary call); 1627 reuses the handle
+rerun| crates/node/src/storage_commit.rs:3089	recover_ordered_commit_journal	L2+call>L1	REMAINING (pre-existing, not touched by PR)	L2 3090 -> recover_ordered_commit_journal_locked 3091 -> apply_transactional_ordered_commit_delta 3140 opens redb 2841 when a Delta journal is pending and transactional storage is configured; callers without a prior lease: block_replay_wallet.rs:63 verify_blocks (rpc_dispatch.rs:1954), batch_snapshot.rs:1584 verify_finalized_checkpoint, lifecycle_queries.rs:1586 recover_interrupted_ordered_commit (transport_runtime.rs:2283, store_lease None for block proposals 2248-2250), storage_migration.rs:121 (offline rebuild)
+rerun| # exit=0
+rerun| ### cited lines at head 4f9de0f4acc39784f562717fdc1374b74885a7f5
+rerun| --- keyed_ledger.rs:225-237
+rerun|   225: pub fn recover_before_service(data_dir: &std::path::Path) -> io::Result<()> {
+rerun|   226:     let store = postfiat_storage::NodeStore::try_new(data_dir)?;
+rerun|   227:     let genesis = store.read_genesis()?;
+rerun|   228:     if genesis.ledger_engine_activation_height.is_some() {
+rerun|   229:         // Canonical lock order: acquire the transactional redb lease before
+rerun|   230:         // `.ordered-commit.lock` so concurrent `status()` / service startup
+rerun|   231:         // cannot invert with this recovery path and deadlock on writer_busy.
+rerun|   232:         let _store_lease = store.transactional_store_lease()?;
+rerun|   233:         let _lock = store.lock_ordered_commit()?;
+rerun|   234:         runtime::parent(&store, &genesis)?;
+rerun|   235:         let bytes = store
+rerun|   236:             .transactional_store()?
+rerun|   237:             .current_state_raw("validator_registry")?
+rerun| --- fastpay_recovery_node.rs:219-245
+rerun|   219: pub fn reconcile_transactional_tip_sidecar(data_dir: &std::path::Path) -> io::Result<Option<u64>> {
+rerun|   220:     let store = NodeStore::new(data_dir);
+rerun|   221:     let (needs_refresh, height) = {
+rerun|   222:         let _lease = store.transactional_store_lease()?;
+rerun|   223:         if !store.transactional_storage_active()? {
+rerun|   224:             return Ok(None);
+rerun|   225:         }
+rerun|   226:         let transactional = store.transactional_store()?;
+rerun|   227:         let meta = transactional.meta()?;
+rerun|   228:         let needs_refresh = match read_transactional_tip_sidecar(data_dir) {
+rerun|   229:             Some((sidecar_height, sidecar_hash)) => {
+rerun|   230:                 sidecar_height != meta.finalized_height || sidecar_hash != meta.finalized_block_hash
+rerun|   231:             }
+rerun|   232:             None => true,
+rerun|   233:         };
+rerun|   234:         (needs_refresh, meta.finalized_height)
+rerun|   235:     };
+rerun|   236:     if !needs_refresh {
+rerun|   237:         return Ok(Some(height));
+rerun|   238:     }
+rerun|   239:     let _lease = store.transactional_store_lease()?;
+rerun|   240:     let _commit_lock = store.lock_ordered_commit()?;
+rerun|   241:     if !store.transactional_storage_active()? {
+rerun|   242:         return Ok(None);
+rerun|   243:     }
+rerun|   244:     let transactional = store.transactional_store()?;
+rerun|   245:     let meta = transactional.meta()?;
+rerun| --- fastpay_recovery_node.rs:1337-1378
+rerun|  1337:     let transactional_mode = store.storage_backend_mode()?.is_transactional();
+rerun|  1338:     if !uses_keyed_ledger && transactional_mode {
+rerun|  1339:         let mutation_lock = store.lock_ordered_commit()?;
+rerun|  1340:         if let Some(cached) = try_load_fastpay_state_cached(store, take_ownership, false)? {
+rerun|  1341:             return Ok((
+rerun|  1342:                 FastPayOperationGuard {
+rerun|  1343:                     _mutation_lock: mutation_lock,
+rerun|  1344:                     _store_lease: None,
+rerun|  1345:                 },
+rerun|  1346:                 cached,
+rerun|  1347:             ));
+rerun|  1348:         }
+rerun|  1349:         // Cache miss: drop `.ordered-commit.lock` before acquiring the redb
+rerun|  1350:         // writer lease so we never invert lock order with `status()` or commits.
+rerun|  1351:         drop(mutation_lock);
+rerun|  1352:     }
+rerun|  1353: 
+rerun|  1354:     let lease_start = std::time::Instant::now();
+rerun|  1355:     let store_lease = if uses_keyed_ledger {
+rerun|  1356:         // Keyed-ledger always requires the transactional store; surface any
+rerun|  1357:         // open error directly before taking `.ordered-commit.lock`.
+rerun|  1358:         Some(store.transactional_store()?)
+rerun|  1359:     } else if transactional_mode {
+rerun|  1360:         match store.transactional_store_lease()? {
+rerun|  1361:             Some(lease) => Some(lease),
+rerun|  1362:             None if store.transactional_storage_configured()? => Some(store.transactional_store()?),
+rerun|  1363:             None => None,
+rerun|  1364:         }
+rerun|  1365:     } else {
+rerun|  1366:         None
+rerun|  1367:     };
+rerun|  1368:     let lease_wait_ms = lease_start.elapsed().as_secs_f64() * 1000.0;
+rerun|  1369:     if store_lease.is_some() {
+rerun|  1370:         #[cfg(test)]
+rerun|  1371:         FASTPAY_REDB_OPENS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+rerun|  1372:         update_fastpay_rpc_metrics(|m| {
+rerun|  1373:             m.redb_lease_wait_ms = Some(lease_wait_ms);
+rerun|  1374:             m.redb_opened = Some(true);
+rerun|  1375:         });
+rerun|  1376:     }
+rerun|  1377:     let mutation_lock = store.lock_ordered_commit()?;
+rerun|  1378:     let state = load_fastpay_state(store, take_ownership, store_lease.as_ref())?;
+rerun| --- lifecycle_queries.rs:1593-1600
+rerun|  1593: pub(super) fn status_with_pending_count(
+rerun|  1594:     options: NodeOptions,
+rerun|  1595:     pending_count: impl FnOnce(&NodeStore) -> io::Result<usize>,
+rerun|  1596: ) -> io::Result<StatusReport> {
+rerun|  1597:     let store = NodeStore::new(options.data_dir);
+rerun|  1598:     let _store_lease = store.transactional_store_lease()?;
+rerun|  1599:     recover_ordered_commit_journal(&store)?;
+rerun|  1600:     let genesis = store.read_genesis()?;
+rerun| --- lifecycle_queries.rs:1625-1628
+rerun|  1625:     let backend_mode = store.storage_backend_mode()?;
+rerun|  1626:     let storage = if backend_mode.is_transactional() && store.transactional_storage_configured()? {
+rerun|  1627:         let transactional = store.transactional_store()?;
+rerun|  1628:         transactional_storage_status_report(
+rerun| --- storage_commit.rs:3089-3092
+rerun|  3089: pub(super) fn recover_ordered_commit_journal(store: &NodeStore) -> io::Result<()> {
+rerun|  3090:     let commit_lock = store.lock_ordered_commit()?;
+rerun|  3091:     recover_ordered_commit_journal_locked(store, &commit_lock)
+rerun|  3092: }
+rerun| --- storage_commit.rs:3134-3141
+rerun|  3134:             } else {
+rerun|  3135:                 apply_ordered_commit_delta_journal(store, journal)?;
+rerun|  3136:             }
+rerun|  3137: 
+rerun|  3138:             if backend_mode.is_transactional() && transactional_configured {
+rerun|  3139:                 let genesis = store.read_genesis()?;
+rerun|  3140:                 apply_transactional_ordered_commit_delta(
+rerun|  3141:                     store,
+rerun| --- storage_commit.rs:2834-2842
+rerun|  2834: 
+rerun|  2835: pub(super) fn apply_transactional_ordered_commit_delta(
+rerun|  2836:     store: &NodeStore,
+rerun|  2837:     genesis: &Genesis,
+rerun|  2838:     journal: &OrderedCommitDeltaJournal,
+rerun|  2839:     scheduled_activation_height: Option<u64>,
+rerun|  2840: ) -> io::Result<postfiat_storage::CommitOutcome> {
+rerun|  2841:     let transactional = store.transactional_store()?;
+rerun|  2842:     let meta = transactional.meta()?;
+rerun| --- rpc_dispatch.rs:1953-1955
+rerun|  1953:         "verify_blocks" => {
+rerun|  1954:             let report = verify_blocks(NodeOptions { data_dir })
+rerun|  1955:                 .map_err(|error| format!("rpc verify_blocks failed: {error}"))?;
+rerun| --- transport_runtime.rs:2246-2253
+rerun|  2246:         channel.check_peer(data_dir, topology)?;
+rerun|  2247:     }
+rerun|  2248:     let store_lease = if skip_upfront_store_lease || kind == TRANSPORT_BLOCK_PROPOSAL_REQUEST_SCHEMA
+rerun|  2249:     {
+rerun|  2250:         None
+rerun|  2251:     } else {
+rerun|  2252:         postfiat_node::hold_transactional_store(data_dir)?
+rerun|  2253:     };
+rerun| --- transport_runtime.rs:2283-2283
+rerun|  2283:             recover_interrupted_ordered_commit(data_dir).map_err(|error| {
+rerun| --- block_replay_wallet.rs:63-63
+rerun|    63:     recover_ordered_commit_journal(&store)?;
+rerun| --- batch_snapshot.rs:1584-1584
+rerun|  1584:     recover_ordered_commit_journal(&store)?;
+rerun| --- lifecycle_queries.rs:1586-1586
+rerun|  1586:     recover_ordered_commit_journal(&NodeStore::new(data_dir))
+rerun| --- storage_migration.rs:121-121
+rerun|   121:         recover_ordered_commit_journal(&source)?;
+rerun| $ python3 -I ~/.cache/pr593fc.MLUG4A/repo/logs/postfiatl1v2-pr593-review/lockaudit.py ~/.cache/pr593rec.2rSkhN/head --why recover_ordered_commit_journal_locked verify_blocks recover_interrupted_ordered_commit
+rerun| WHY apply_transactional_ordered_commit_delta (crates/node/src/storage_commit.rs:2841 opens L1) <- recover_ordered_commit_journal_locked (crates/node/src/storage_commit.rs:3140)
+rerun| WHY read_history_checkpoint_state_optional (crates/node/src/history.rs:1294 opens L1) <- verify_blocks_from_store (crates/node/src/block_replay_wallet.rs:82) <- verify_blocks (crates/node/src/block_replay_wallet.rs:64)
+rerun| WHY apply_transactional_ordered_commit_delta (crates/node/src/storage_commit.rs:2841 opens L1) <- recover_ordered_commit_journal_locked (crates/node/src/storage_commit.rs:3140) <- recover_ordered_commit_journal (crates/node/src/storage_commit.rs:3091) <- recover_interrupted_ordered_commit (crates/node/src/lifecycle_queries.rs:1586)
+rerun| # exit=0
+rerun| ## 6. live guard
+rerun| # live node containers (after): read-only docker inspect + pft-integrity verify
+rerun| $ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+rerun| /postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+rerun| /postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ sudo -n pft-integrity verify
+rerun| pft-integrity verify - 2026-12-07T22:51:52Z
+rerun| OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+rerun| RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+rerun| # exit=0
+rerun| $ ssh relay sudo\ -n\ pft-integrity\ verify
+rerun| pft-integrity verify - 2026-12-07T22:52:22Z
+rerun| OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+rerun| RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+rerun| # exit=0
+rerun| CHECK ok   postfiatd Id/StartedAt/RestartCount unchanged (c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0)
+rerun| CHECK ok   postfiatd-sentry Id/StartedAt/RestartCount unchanged (9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0)
+rerun| CHECK ok   no pr593 race containers left
+rerun| # cleanup: target dirs and scratch (throwaway devnet keys) removed
+rerun| # task_593b review run end 2026-12-07T22:52:29Z fails=0
+# rerun exit=0
+CHECK ok   rerun ends fails=0
+CHECK ok   rerun printed the same CHECK lines as 01-review-run.log (25)
+# OBSERVED TRIALS base concurrent n=10 ok=3 fail=7
+# OBSERVED TRIALS base sequential n=5 ok=0 fail=5
+# OBSERVED TRIALS base solo n=2 ok=2 fail=0
+# OBSERVED TRIALS head concurrent n=10 ok=10 fail=0
+# OBSERVED TRIALS head sequential n=5 ok=5 fail=0
+# OBSERVED TRIALS head solo n=2 ok=2 fail=0
+# task_593b fresh public clone end 2026-12-07T22:52:31Z fails=0
