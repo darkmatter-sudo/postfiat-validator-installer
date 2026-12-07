@@ -4,7 +4,7 @@
 #   a. clone, checkout the pin, sha256sum -c SHA256SUMS, syntax checks
 #   b. offline re-grade of the COMMITTED doctor outputs (latest/) against the COMMITTED
 #      ground truth (truth/) with the cloned grade.py and matrix.tsv: every CHECK line must
-#      equal the one recorded in 01-review-run.log
+#      equal the one recorded in 03-review-run.log
 #   c. full rerun of the cloned review-run.sh (fresh clone of postfiatl1v2, fresh build,
 #      fresh devnets) -> fails=0
 # Usage: fresh-clone.sh <pinned-commit-sha>
@@ -47,11 +47,11 @@ while IFS=$'\t' read -r state rev want; do
     "latest/$state-$rev.json" > "$WORK/regrade/$state-$rev.json"
   got=$(python3 -I grade.py "$state" "$rev" "$WORK/regrade/$state-$rev.json" "truth/$truth.json" "$want" | grep '^CHECK')
   echo "$got"
-  rec=$(grep -m1 -F "CHECK ok   $state $rev $want" 01-review-run.log)
+  rec=$(grep -m1 -F "CHECK ok   $state $rev $want" 03-review-run.log)
   check "re-grade $state $rev == recorded line" same_line "$got" "$rec"
   n=$((n + 1))
 done < matrix.tsv
-echo "# re-graded $n cases (the 2 crash:* cases write no report; their stderr lines are in 01-review-run.log)"
+echo "# re-graded $n cases (the 2 crash:* cases write no report; their stderr lines are in 03-review-run.log)"
 
 echo "## c. full rerun of the cloned review-run.sh"
 mkdir -p "$WORK/rerun-pub"
@@ -59,7 +59,7 @@ bash ./review-run.sh "$WORK/rerun-pub" 2>&1 | tee "$WORK/rerun.log" | sed 's/^/r
 rc=${PIPESTATUS[0]}; echo "# rerun exit=$rc"
 check "rerun ends fails=0" grep -q '^# task_3fd9 review run end .* fails=0$' "$WORK/rerun.log"
 check "rerun graded the same CHECK lines for every matrix case (heights/hashes differ per devnet)" \
-  [ "$(grep -c '^CHECK ok   ' "$WORK/rerun.log")" = "$(grep -c '^CHECK ok   ' 01-review-run.log)" ]
+  [ "$(grep -c '^CHECK ok   ' "$WORK/rerun.log")" = "$(grep -c '^CHECK ok   ' 03-review-run.log)" ]
 cd / && rm -rf "$WORK"
 echo "# task_3fd9 fresh public clone end $(date -u +%FT%TZ) fails=$FAILS"
 [ "$FAILS" = 0 ]
