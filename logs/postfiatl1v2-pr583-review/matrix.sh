@@ -38,6 +38,31 @@ grade() {
 }
 both() { doctor "$1" base "$2"; doctor "$1" head "$2"; }
 truth() { x python3 /h/truth.py "$N" "$2" "/w/truth/$1.json"; }
+# run_to DIR MIN FROM: build DIR (FROM=init: fresh devnet; copy-pc: copy of the pruned S3 dir),
+# run it to height >= MIN and stop it. A stop can land between the two validators' commits of one
+# block (validator-0 at N, validator-1 at N-1); such a pair does not resume, so the state is
+# rebuilt from scratch, up to 3 tries. Each try is printed; only a 3rd uneven stop counts as FAIL.
+run_to() {
+  local dir=$1 min=$2 from=$3 try rc
+  for try in 1 2 3; do
+    echo "# run_to $dir: try $try"
+    x rm -rf "/w/$dir"
+    if [ "$from" = init ]; then x /h/devnet.sh init "$dir" pr583-devnet; else x cp -a /w/pc "/w/$dir"; fi
+    x /h/devnet.sh start "$dir"
+    x /h/devnet.sh wait "$dir" "$min"
+    printf '$ /h/devnet.sh stop %s\n' "$dir"; /h/devnet.sh stop "$dir"; rc=$?; echo "# exit=$rc"
+    [ "$rc" = 0 ] && { echo "CHECK ok   $dir stopped with both validators at the same height (try $try)"; return 0; }
+    [ "$rc" = 3 ] || { FAILS=$((FAILS + 1)); return 1; }
+    echo "# run_to $dir: uneven stop on try $try, rebuilding"
+  done
+  echo "CHECK FAIL $dir: uneven stop on 3 tries"; FAILS=$((FAILS + 1)); return 1
+}
+# shape STATE PYEXPR WHAT: assert the file layout of a state from its truth JSON (t = the JSON)
+shape() {
+  if python3 -c "import json,sys; t=json.load(open(sys.argv[1])); sys.exit(0 if ($2) else 1)" "/w/truth/$1.json"; then
+    echo "CHECK ok   $1 shape: $3"
+  else echo "CHECK FAIL $1 shape: $3"; FAILS=$((FAILS + 1)); fi
+}
 
 mkdir -p /w/out /w/truth
 echo "# matrix start $(date -u +%FT%TZ)"
@@ -60,25 +85,22 @@ x sh -c 'cat /w/g/n0/blocks.json | sed "s/^pftmac1:.*/pftmac1:<96 hex>/"'
 both genesis /w/g/n0
 
 echo "## S2 append-log: 2-validator devnet, 4+ blocks, stopped (blocks only in blocks.append.jsonl)"
-x /h/devnet.sh init a pr583-devnet
-x /h/devnet.sh start a
-x /h/devnet.sh wait a 4
-x /h/devnet.sh stop a
+run_to a 4 init
 truth append-log /w/a/n0
+shape append-log 't["files_blocks_json"]["count"] == 0 and t["files_append"]["count"] >= 4' "blocks.json holds 0 blocks, blocks.append.jsonl >= 4"
 both append-log /w/a/n0
 
 echo "## S3 blocks-json: copy of S2 after an offline history-prune (blocks moved into tagged blocks.json)"
 x cp -a /w/a /w/pc
 x /h/devnet.sh prune pc 2 2
 truth blocks-json /w/pc/n0
+shape blocks-json 't["files_blocks_json"]["count"] >= 1 and not t["files_append"]["present"]' "blocks in tagged blocks.json, no blocks.append.jsonl"
 both blocks-json /w/pc/n0
 
 echo "## S4 newer-append: copy of S3 restarted; newer blocks in blocks.append.jsonl on top of blocks.json"
-x cp -a /w/pc /w/p
-x /h/devnet.sh start p
-x /h/devnet.sh wait p 7
-x /h/devnet.sh stop p
+run_to p 7 copy-pc
 truth newer-append /w/p/n0
+shape newer-append 't["files_blocks_json"]["count"] >= 1 and t["files_append"]["count"] >= 1 and t["rpc"]["height"] >= 7' "blocks in blocks.json AND newer ones in blocks.append.jsonl, tip >= 7"
 both newer-append /w/p/n0
 
 echo "## S5 untagged: copy of S3 with the pftmac1 line removed (legacy untagged blocks.json)"
@@ -100,7 +122,9 @@ x /h/devnet.sh start p
 x /h/devnet.sh wait p 9
 DEFER=1 doctor running base /w/p/n0
 DEFER=1 doctor running head /w/p/n0
-x /h/devnet.sh stop p
+# nothing restarts p after this stop, so an uneven stop (exit 3) is fine here; truth is read from n0
+printf '$ /h/devnet.sh stop p\n'; /h/devnet.sh stop p; rc=$?; echo "# exit=$rc (0 or 3 accepted)"
+case $rc in 0|3) ;; *) FAILS=$((FAILS + 1)) ;; esac
 truth running /w/p/n0
 grade running base
 grade running head

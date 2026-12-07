@@ -5,7 +5,9 @@
 #   devnet.sh init  DIR CHAIN            2-validator consensus-v2 devnet under /w/DIR
 #   devnet.sh start DIR                  start both transport-validator-node processes
 #   devnet.sh wait  DIR MIN              wait until validator-0 height >= MIN (max 600 s)
-#   devnet.sh stop  DIR                  SIGTERM both validators, wait for exit
+#   devnet.sh stop  DIR                  SIGTERM both validators, wait for exit; exit 3 if they
+#                                        stopped at different heights (a stop can land between
+#                                        the two commits of one block; such a pair does not resume)
 #   devnet.sh prune DIR UPTO RETAIN       offline history-prune of n0 and n1 (handoff from height 1), moves blocks into blocks.json
 set -uo pipefail
 N=${PFBIN:-/pfbin}/postfiat-node
@@ -58,7 +60,9 @@ stop)
   cd "$d" || exit 2
   for i in 0 1; do kill -TERM "$(cat node$i.pid)" 2>/dev/null; done
   for i in 0 1; do while alive "$(cat node$i.pid)"; do sleep 0.5; done; done
-  echo "stop: both validators exited; validator-0 height=$(height n0) validator-1 height=$(height n1)"
+  h0=$(height n0); h1=$(height n1)
+  echo "stop: both validators exited; validator-0 height=$h0 validator-1 height=$h1"
+  [ -n "$h0" ] && [ "$h0" = "$h1" ] || { echo "stop: heights differ"; exit 3; }
   ;;
 prune)
   cd "$d" || exit 2
