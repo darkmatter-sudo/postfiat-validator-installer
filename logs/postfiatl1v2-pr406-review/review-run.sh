@@ -73,7 +73,11 @@ x git -C "$WORK/src" diff --stat "$BASE_SHA" "$HEAD_SHA"
 
 echo "## 2. toolchain, rustfmt, clippy (head)"
 x git -C "$WORK/src" worktree add -q --detach "$WORK/head" "$HEAD_SHA"
-x docker run --rm rust:1.95.0-bookworm sh -c 'rustc --version; cargo --version; cargo fmt --version; cargo clippy --version'
+# the stock image has no rustfmt/clippy: every version is read from the toolchain l1v2-cargo.sh mounts
+x docker run --rm -e RUSTUP_HOME=/rustup -v "$HOME/.cache/l1v2-rustup:/rustup:ro" rust:1.95.0-bookworm rustc --version
+x "$CARGO" "$WORK/head" "$TGT" --version
+x "$CARGO" "$WORK/head" "$TGT" fmt --version
+x "$CARGO" "$WORK/head" "$TGT" clippy --version
 "$CARGO" "$WORK/head" "$TGT" fmt --all -- --check > "$WORK/fmt.txt" 2>&1; rc=$?
 echo "# cargo fmt --all -- --check exit=$rc; 'Diff in' lines: $(grep -c '^Diff in' "$WORK/fmt.txt"); nightly-option warnings: $(grep -c '^Warning: can.t set' "$WORK/fmt.txt")"
 check "rustfmt: no 'Diff in' at head" [ "$(grep -c '^Diff in' "$WORK/fmt.txt")" = 0 ]
