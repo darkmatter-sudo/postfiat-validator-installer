@@ -1,0 +1,861 @@
+# task_a392 PR #406 review run start 2026-12-07T03:10:30Z
+# script sha256 6fc781f56f46c349aafd76d3c9658859d821e81760d1e1263061cd8a0535f3ea review-run.sh
+# script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# script sha256 3c7bc9fb93b83d25e3d563c759474c27eb7aa1e373d13b94b698e7a707ba879f cases.sh
+# script sha256 17500a0db4e7b912bcc172e8dfe700b48b6c2a9926fa15affb72e5e57cbe1bc6 pr406_servers.py
+# script sha256 c05ef0fc5c7e1cde371518effbdd0d28882163802dd6915e8931b0245b2eedf3 pr406_probe.rs
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-07T03:11:05Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-07T03:11:29Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+## 1. anonymous clone, pins
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr406rec.NQZ7oe/src
+# exit=0
+$ git -C ~/.cache/pr406rec.NQZ7oe/src fetch -q origin pull/406/head
+# exit=0
+CHECK ok   PR head = 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+CHECK ok   merge-base(head, origin/main) = 86ce9f3edb85b6fae2ed946b86ed2cb49807de01
+# origin/main = 3e0eeaffd1edcbb87d14749c0d1d11904a9c031c; commits on main since the merge-base: 42
+$ git -C ~/.cache/pr406rec.NQZ7oe/src log --format=%h\ %s 86ce9f3edb85b6fae2ed946b86ed2cb49807de01..3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+3ae28ce42 Merge main into the catch-up deadline branch
+7e4822290 Bound the catch-up resolver threads that outlive their deadline
+34e4de0fe Hold the dial and the write of a catch-up request to its deadline, and size it for a slow link
+3101f43be Give each catch-up request a total deadline
+# exit=0
+$ git -C ~/.cache/pr406rec.NQZ7oe/src diff --stat 86ce9f3edb85b6fae2ed946b86ed2cb49807de01 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+ .../tests/quorum_delivery_six_validator_tests.rs   | 183 ++++++++++++
+ crates/node/src/rpc_cli.rs                         |  57 +++-
+ crates/node/src/transport_protocol.rs              |  52 ++++
+ crates/node/src/validator_catch_up.rs              | 328 ++++++++++++++++++++-
+ 4 files changed, 603 insertions(+), 17 deletions(-)
+# exit=0
+## 2. toolchain, rustfmt, clippy (head)
+$ git -C ~/.cache/pr406rec.NQZ7oe/src worktree add -q --detach ~/.cache/pr406rec.NQZ7oe/head 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+# exit=0
+$ docker run --rm -e RUSTUP_HOME=/rustup -v ~/.cache/l1v2-rustup:/rustup:ro rust:1.95.0-bookworm rustc --version
+rustc 1.95.0 (59807616e 2026-04-14)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr406-review/l1v2-cargo.sh ~/.cache/pr406rec.NQZ7oe/head pr406-rec-20261207T031030Z --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr406-review/l1v2-cargo.sh ~/.cache/pr406rec.NQZ7oe/head pr406-rec-20261207T031030Z fmt --version
+rustfmt 1.9.0-stable (59807616e1 2026-04-14)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr406-review/l1v2-cargo.sh ~/.cache/pr406rec.NQZ7oe/head pr406-rec-20261207T031030Z clippy --version
+clippy 0.1.95 (59807616e1 2026-04-14)
+# exit=0
+# cargo fmt --all -- --check exit=0; 'Diff in' lines: 0; nightly-option warnings: 208
+CHECK ok   rustfmt: no 'Diff in' at head
+    Checking postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+    Checking postfiat-types v0.1.0 (/src/crates/types)
+    Checking postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+    Checking postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+    Checking postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+    Checking postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+    Checking postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+    Checking postfiat-bridge v0.1.0 (/src/crates/bridge)
+    Checking postfiat-execution v0.1.0 (/src/crates/execution)
+    Checking postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+    Checking postfiat-privacy v0.1.0 (/src/crates/privacy)
+    Checking postfiat-storage v0.1.0 (/src/crates/storage)
+    Checking postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Checking postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Checking postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+    Checking postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+    Checking postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+    Checking postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 12m 12s
+# cargo clippy -j 1 -p postfiat-node --bin postfiat-node --tests -- -D warnings exit=0 seconds=734
+## 3. scratch trees
+$ git -C ~/.cache/pr406rec.NQZ7oe/src worktree add -q --detach ~/.cache/pr406rec.NQZ7oe/base 86ce9f3edb85b6fae2ed946b86ed2cb49807de01
+# exit=0
+# base tree vs its pin:
+ crates/node/src/main_parts/tests.rs                |   1 +
+ crates/node/src/main_parts/tests/pr406_probe.rs    |  82 +++++++++
+ .../tests/quorum_delivery_six_validator_tests.rs   | 183 +++++++++++++++++++++
+ 3 files changed, 266 insertions(+)
+# head tree vs its pin:
+ crates/node/src/main_parts/tests.rs             |  1 +
+ crates/node/src/main_parts/tests/pr406_probe.rs | 82 +++++++++++++++++++++++++
+ 2 files changed, 83 insertions(+)
+CHECK ok   base tree: head's quorum test file only adds lines
+## 4. builds (empty target dir pr406-rec-20261207T031030Z)
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 7m 46s
+# head cargo build exit=0 seconds=471
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Finished `test` profile [unoptimized] target(s) in 5m 31s
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+# head cargo test --no-run exit=0 seconds=334
+# head postfiat-node sha256 993658700be9214fa52c776eaa99e5661e4580b33d107aab994dfb10be9c3438; unit-test binary sha256 0b7330f12147a8d43a6e48fdf2460fad4a11df14c58d39268d79a1d2a91f809d
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+    Finished `dev` profile [unoptimized] target(s) in 3m 31s
+# base cargo build exit=0 seconds=214
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+    Finished `test` profile [unoptimized] target(s) in 3m 28s
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+# base cargo test --no-run exit=0 seconds=210
+# base postfiat-node sha256 690187ba40026bc2b9f480b49d789de11d096ddb7788abe21810ae8c64747585; unit-test binary sha256 be26492ab661f338a117a368515288b28b6f520b3f32454505b5af0dd38b9486
+## 5. unit tests
+## unit tests head-modules (head, expect exit 0)
+$ [container, --network none] probe validator_catch_up:: transport_protocol:: proxy_parent_pin_gate_tests:: proxy_parent_pin_arm_tests:: proxy_parent_wait_param_tests:: proxy_parent_wait_arm_tests:: remote_method_policy_tests:: fastswap_optional_param_tests:: child_dispatch_limit_tests:: catch_up_source_not_ahead_tests:: oversized_reply_tests:: transfer_fee_quote_param_tests:: transfer_fee_quote_arm_tests:: rpc_catch_up_window_tests:: quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline quorum_delivery_six_validator_tests::an_honest_slow_peer_delivers_a_full_catch_up_answer --test-threads 1
+running 80 tests
+test catch_up_source_not_ahead_tests::a_source_at_or_below_the_local_height_must_be_on_the_local_chain ... ok
+test child_dispatch_limit_tests::global_child_dispatch_cap_fails_fast_across_peers ... ok
+test child_dispatch_limit_tests::per_peer_child_dispatch_cap_fails_fast ... ok
+test fastswap_optional_param_tests::absent_optional_params_stay_absent_and_limit_defaults ... ok
+test fastswap_optional_param_tests::explicit_null_is_rejected_while_absent_key_is_default ... ok
+test fastswap_optional_param_tests::policy_and_checkpoint_optional_params_are_read_strictly ... ok
+test fastswap_optional_param_tests::well_typed_params_are_read ... ok
+test fastswap_optional_param_tests::wrong_typed_limit_is_rejected_not_defaulted ... ok
+test fastswap_optional_param_tests::wrong_typed_selectors_are_rejected_not_dropped ... ok
+test oversized_reply_tests::a_reply_over_the_frame_limit_is_answered_with_an_error_and_the_connection_stays_usable ... ok
+test oversized_reply_tests::a_reply_write_that_fails_closes_the_connection ... ok
+test oversized_reply_tests::a_request_id_over_the_bound_is_answered_under_a_placeholder_id ... ok
+test oversized_reply_tests::a_write_that_fails_half_way_is_reported_and_closes_the_connection ... ok
+test proxy_parent_pin_arm_tests::pins_without_height_are_rejected_before_the_readiness_loop ... ok
+test proxy_parent_pin_gate_tests::any_pin_key_routes_through_the_parent_wait ... ok
+test proxy_parent_wait_arm_tests::wrong_typed_requirement_is_rejected_before_the_readiness_loop ... ok
+test proxy_parent_wait_param_tests::absent_and_null_mean_no_requirement ... ok
+test proxy_parent_wait_param_tests::strings_are_kept ... ok
+test proxy_parent_wait_param_tests::wrong_typed_values_are_rejected ... ok
+test quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline ... ok
+test quorum_delivery_six_validator_tests::an_honest_slow_peer_delivers_a_full_catch_up_answer ... ok
+test remote_method_policy_tests::fx_fix_discovery_and_quote_are_public_read_methods ... ok
+test remote_method_policy_tests::owned_lane_is_enabled_by_default_and_has_an_emergency_disable_boundary ... ok
+test remote_method_policy_tests::pfusdc_terminal_claim_preflight_is_a_public_read_method ... ok
+test remote_method_policy_tests::unsigned_owned_lane_mutations_are_never_remote_methods ... ok
+test rpc_catch_up_window_tests::a_reply_that_is_too_large_is_asked_for_again_in_smaller_parts ... ok
+test rpc_catch_up_window_tests::a_reply_that_runs_out_of_time_is_asked_for_again_in_smaller_parts ... ok
+test transfer_fee_quote_arm_tests::wrong_typed_memo_is_rejected_before_the_quote_runs ... ok
+test transfer_fee_quote_param_tests::explicit_null_is_rejected_while_absent_key_is_default ... ok
+test transfer_fee_quote_param_tests::negative_and_fractional_sequences_are_rejected ... ok
+test transfer_fee_quote_param_tests::optional_params_are_read_strictly ... ok
+test transport_protocol::transport_cli_tests::a_pre_apply_redelivery_labels_only_a_content_conflict ... ok
+test transport_protocol::transport_cli_tests::authenticated_health_exchange_binds_nonce_route_state_and_signers ... ok
+test transport_protocol::transport_cli_tests::burn6_nod_batch_ack_rejects_inconsistent_or_overflowing_counts ... ok
+test transport_protocol::transport_cli_tests::burn6_nod_duplicate_ack_preserves_mixed_receipt_outcomes ... ok
+test transport_protocol::transport_cli_tests::burn6_nod_duplicate_ack_rejects_missing_or_ambiguous_outcomes ... ok
+test transport_protocol::transport_cli_tests::certified_send_completed_tombstone_is_high_water_and_conflicts_quarantine ... ok
+test transport_protocol::transport_cli_tests::certified_send_conflicting_ack_is_quarantined_before_retry ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_is_atomic_bounded_and_idempotent ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_rejects_corrupt_and_oversized_records ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_survives_data_directory_relocation ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_survives_topology_rotation_with_same_chain_and_identities ... ok
+test transport_protocol::transport_cli_tests::certified_send_outcomes_allow_one_failed_peer_only_in_degraded_mode ... ok
+test transport_protocol::transport_cli_tests::certified_send_outcomes_require_verified_accounted_synchronous_results ... ok
+test transport_protocol::transport_cli_tests::certified_send_resume_orders_same_target_jobs_by_height ... ok
+test transport_protocol::transport_cli_tests::certified_send_tampered_tombstone_is_quarantined ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_drop_the_local_node_from_vote_targets ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_include_unresolved_under_all_delivery_policy ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_keep_unresolved_vote_target_skipped ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_never_include_non_loopback_local_peer_by_default ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_skip_non_loopback_local_after_local_apply ... ok
+test transport_protocol::transport_cli_tests::deferred_certified_send_never_detaches_a_child_process ... ok
+test transport_protocol::transport_cli_tests::deterministic_six_node_delivery_failures_converge ... ok
+test transport_protocol::transport_cli_tests::processed_commit_marker_is_atomic_idempotent_and_conflict_safe ... ok
+test transport_protocol::transport_cli_tests::transport_batch_ack_reports_validator_rejection ... ok
+test transport_protocol::transport_cli_tests::transport_certified_send_lost_ack_retry_and_fresh_block_hash ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_does_not_mask_other_storage_failures ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_rejects_conflicting_height ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_reports_historical_identity_at_high_water ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_returns_typed_idempotent_ack ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_storage_error_reaches_verified_ack ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_requires_exact_batch_and_certificate ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_with_a_certificate_for_another_chain_is_not_already_applied ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_with_another_certificate_schema_is_a_conflict ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_with_different_certificate_content_is_not_already_applied ... ok
+test transport_protocol::transport_cli_tests::transport_listener_mode_failure_prevents_ready_report ... ok
+test transport_protocol::transport_cli_tests::transport_local_file_reads_are_bounded_on_the_open_handle ... ok
+test transport_protocol::transport_cli_tests::transport_mixed_fleet_accepts_only_peer_confirmed_duplicate ... ok
+test transport_protocol::transport_cli_tests::transport_startup_after_prewarm_blocks_bind_until_prewarm_ready ... ok
+test transport_protocol::transport_cli_tests::transport_startup_clears_stale_ready_file_until_new_ready_after_bind ... ok
+test transport_protocol::transport_cli_tests::transport_startup_fails_closed_on_partial_warmup_or_oom ... ok
+test transport_protocol::transport_cli_tests::transport_storage_duplicate_record_is_answered_as_already_applied ... ok
+test validator_catch_up::admission_tests::catch_up_requests_are_refused_when_stale_replayed_or_too_frequent ... ok
+test validator_catch_up::admission_tests::single_peer_nudge_never_poisons_height_and_serving_guard_unwinds ... ok
+test validator_catch_up::request_deadline_tests::a_slowly_draining_peer_cannot_stretch_a_write_past_its_deadline ... ok
+test validator_catch_up::request_deadline_tests::a_stalled_resolver_cannot_pile_up_lookup_threads ... ok
+test validator_catch_up::request_deadline_tests::stalled_addresses_share_one_dial_deadline ... ok
+test validator_catch_up::stranded_population_tests::a_partial_topology_does_not_lower_the_fault_bound ... ok
+test validator_catch_up::stranded_population_tests::f_plus_one_active_validators_still_mark_a_node_stranded ... ok
+test validator_catch_up::stranded_population_tests::peers_outside_the_active_set_corroborate_nothing ... ok
+test result: ok. 80 passed; 0 failed; 0 ignored; 0 measured; 309 filtered out; finished in 21.45s
+# exit=0 (expected 0) seconds=24
+## unit tests base-modules (base, expect exit 101)
+$ [container, --network none] probe validator_catch_up:: transport_protocol:: proxy_parent_pin_gate_tests:: proxy_parent_pin_arm_tests:: proxy_parent_wait_param_tests:: proxy_parent_wait_arm_tests:: remote_method_policy_tests:: fastswap_optional_param_tests:: child_dispatch_limit_tests:: catch_up_source_not_ahead_tests:: oversized_reply_tests:: transfer_fee_quote_param_tests:: transfer_fee_quote_arm_tests:: rpc_catch_up_window_tests:: quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline quorum_delivery_six_validator_tests::an_honest_slow_peer_delivers_a_full_catch_up_answer --test-threads 1
+running 76 tests
+test catch_up_source_not_ahead_tests::a_source_at_or_below_the_local_height_must_be_on_the_local_chain ... ok
+test child_dispatch_limit_tests::global_child_dispatch_cap_fails_fast_across_peers ... ok
+test child_dispatch_limit_tests::per_peer_child_dispatch_cap_fails_fast ... ok
+test fastswap_optional_param_tests::absent_optional_params_stay_absent_and_limit_defaults ... ok
+test fastswap_optional_param_tests::explicit_null_is_rejected_while_absent_key_is_default ... ok
+test fastswap_optional_param_tests::policy_and_checkpoint_optional_params_are_read_strictly ... ok
+test fastswap_optional_param_tests::well_typed_params_are_read ... ok
+test fastswap_optional_param_tests::wrong_typed_limit_is_rejected_not_defaulted ... ok
+test fastswap_optional_param_tests::wrong_typed_selectors_are_rejected_not_dropped ... ok
+test oversized_reply_tests::a_reply_over_the_frame_limit_is_answered_with_an_error_and_the_connection_stays_usable ... ok
+test oversized_reply_tests::a_reply_write_that_fails_closes_the_connection ... ok
+test oversized_reply_tests::a_request_id_over_the_bound_is_answered_under_a_placeholder_id ... ok
+test oversized_reply_tests::a_write_that_fails_half_way_is_reported_and_closes_the_connection ... ok
+test proxy_parent_pin_arm_tests::pins_without_height_are_rejected_before_the_readiness_loop ... ok
+test proxy_parent_pin_gate_tests::any_pin_key_routes_through_the_parent_wait ... ok
+test proxy_parent_wait_arm_tests::wrong_typed_requirement_is_rejected_before_the_readiness_loop ... ok
+test proxy_parent_wait_param_tests::absent_and_null_mean_no_requirement ... ok
+test proxy_parent_wait_param_tests::strings_are_kept ... ok
+test proxy_parent_wait_param_tests::wrong_typed_values_are_rejected ... ok
+test quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline ... FAILED
+test quorum_delivery_six_validator_tests::an_honest_slow_peer_delivers_a_full_catch_up_answer ... ok
+test remote_method_policy_tests::fx_fix_discovery_and_quote_are_public_read_methods ... ok
+test remote_method_policy_tests::owned_lane_is_enabled_by_default_and_has_an_emergency_disable_boundary ... ok
+test remote_method_policy_tests::pfusdc_terminal_claim_preflight_is_a_public_read_method ... ok
+test remote_method_policy_tests::unsigned_owned_lane_mutations_are_never_remote_methods ... ok
+test rpc_catch_up_window_tests::a_reply_that_is_too_large_is_asked_for_again_in_smaller_parts ... ok
+test transfer_fee_quote_arm_tests::wrong_typed_memo_is_rejected_before_the_quote_runs ... ok
+test transfer_fee_quote_param_tests::explicit_null_is_rejected_while_absent_key_is_default ... ok
+test transfer_fee_quote_param_tests::negative_and_fractional_sequences_are_rejected ... ok
+test transfer_fee_quote_param_tests::optional_params_are_read_strictly ... ok
+test transport_protocol::transport_cli_tests::a_pre_apply_redelivery_labels_only_a_content_conflict ... ok
+test transport_protocol::transport_cli_tests::authenticated_health_exchange_binds_nonce_route_state_and_signers ... ok
+test transport_protocol::transport_cli_tests::burn6_nod_batch_ack_rejects_inconsistent_or_overflowing_counts ... ok
+test transport_protocol::transport_cli_tests::burn6_nod_duplicate_ack_preserves_mixed_receipt_outcomes ... ok
+test transport_protocol::transport_cli_tests::burn6_nod_duplicate_ack_rejects_missing_or_ambiguous_outcomes ... ok
+test transport_protocol::transport_cli_tests::certified_send_completed_tombstone_is_high_water_and_conflicts_quarantine ... ok
+test transport_protocol::transport_cli_tests::certified_send_conflicting_ack_is_quarantined_before_retry ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_is_atomic_bounded_and_idempotent ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_rejects_corrupt_and_oversized_records ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_survives_data_directory_relocation ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_survives_topology_rotation_with_same_chain_and_identities ... ok
+test transport_protocol::transport_cli_tests::certified_send_outcomes_allow_one_failed_peer_only_in_degraded_mode ... ok
+test transport_protocol::transport_cli_tests::certified_send_outcomes_require_verified_accounted_synchronous_results ... ok
+test transport_protocol::transport_cli_tests::certified_send_resume_orders_same_target_jobs_by_height ... ok
+test transport_protocol::transport_cli_tests::certified_send_tampered_tombstone_is_quarantined ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_drop_the_local_node_from_vote_targets ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_include_unresolved_under_all_delivery_policy ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_keep_unresolved_vote_target_skipped ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_never_include_non_loopback_local_peer_by_default ... ok
+test transport_protocol::transport_cli_tests::certified_send_targets_skip_non_loopback_local_after_local_apply ... ok
+test transport_protocol::transport_cli_tests::deferred_certified_send_never_detaches_a_child_process ... ok
+test transport_protocol::transport_cli_tests::deterministic_six_node_delivery_failures_converge ... ok
+test transport_protocol::transport_cli_tests::processed_commit_marker_is_atomic_idempotent_and_conflict_safe ... ok
+test transport_protocol::transport_cli_tests::transport_batch_ack_reports_validator_rejection ... ok
+test transport_protocol::transport_cli_tests::transport_certified_send_lost_ack_retry_and_fresh_block_hash ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_does_not_mask_other_storage_failures ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_rejects_conflicting_height ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_reports_historical_identity_at_high_water ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_returns_typed_idempotent_ack ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_certified_batch_storage_error_reaches_verified_ack ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_requires_exact_batch_and_certificate ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_with_a_certificate_for_another_chain_is_not_already_applied ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_with_another_certificate_schema_is_a_conflict ... ok
+test transport_protocol::transport_cli_tests::transport_duplicate_with_different_certificate_content_is_not_already_applied ... ok
+test transport_protocol::transport_cli_tests::transport_listener_mode_failure_prevents_ready_report ... ok
+test transport_protocol::transport_cli_tests::transport_local_file_reads_are_bounded_on_the_open_handle ... ok
+test transport_protocol::transport_cli_tests::transport_mixed_fleet_accepts_only_peer_confirmed_duplicate ... ok
+test transport_protocol::transport_cli_tests::transport_startup_after_prewarm_blocks_bind_until_prewarm_ready ... ok
+test transport_protocol::transport_cli_tests::transport_startup_clears_stale_ready_file_until_new_ready_after_bind ... ok
+test transport_protocol::transport_cli_tests::transport_startup_fails_closed_on_partial_warmup_or_oom ... ok
+test transport_protocol::transport_cli_tests::transport_storage_duplicate_record_is_answered_as_already_applied ... ok
+test validator_catch_up::admission_tests::catch_up_requests_are_refused_when_stale_replayed_or_too_frequent ... ok
+test validator_catch_up::admission_tests::single_peer_nudge_never_poisons_height_and_serving_guard_unwinds ... ok
+test validator_catch_up::stranded_population_tests::a_partial_topology_does_not_lower_the_fault_bound ... ok
+test validator_catch_up::stranded_population_tests::f_plus_one_active_validators_still_mark_a_node_stranded ... ok
+test validator_catch_up::stranded_population_tests::peers_outside_the_active_set_corroborate_nothing ... ok
+thread 'quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline' (27) panicked at crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:1960:9:
+an answer completed after the deadline was taken: Ok(Object {"block_height": Number(0), "block_tip_hash": String("genesis"), "build_git_revision": String("unknown"), "build_profile": String("debug"), "chain_id": String("postfiat-catch-up-deadline-test"), "deployment_manifest_verified": Bool(false), "genesis_hash": String("1b987448a8f9b6d3e95835ade80c9d73c37086c24fb43cc01390de70ab20aa41d46ee73774923e108ae287a735d0b87d"), "last_run_unix": Number(0), "mempool_pending": Number(0), "node_id": String("validator-1"), "protocol_version": Number(1), "rpc_schema": String("postfiat-local-rpc-v1"), "state_root": String("149bb2ebb69f75e1090fa1017b146e8bb59816df45114c7ea3e98700950fc92ab03a4ca20a5165e02d270f94a3444799"), "status": String("initialized"), "storage": Object {"backend": String("filesystem"), "backend_version": String("legacy"), "bytes_read": Number(0), "bytes_written": Number(0), "commitment_version": String("postfiat.replicated_state.v1"), "committed_write_transactions": Number(0), "durable_commit_micros": Number(0), "finalized_block_hash": String("genesis"), "finalized_height": Number(0), "finalized_state_root": String("149bb2ebb69f75e1090fa1017b146e8bb59816df45114c7ea3e98700950fc92ab03a4ca20a5165e02d270f94a3444799"), "fsync_count": Number(0), "full_history_bytes_read": Number(0), "full_history_records_read": Number(0), "full_history_scans": Number(0), "generation": String("legacy"), "integrity_status": String("legacy_authenticated"), "last_full_verification_height": Null, "last_rebuild_height": Null, "migration_packet_root": Null, "ordered_batch_count": Number(0), "ordered_history_accumulator": String("e2516fea0e3be853b3500b84d4ab462c76caaadf239cc3e924082152da3c8310692980b124599d0b55977bf6d05ec504"), "pages_read": Null, "pages_written": Null, "read_transactions": Number(0), "reason_code": Null, "records_read": Number(0), "records_written": Number(0), "scheduled_activation_height": Null, "schema": String("postfiat-storage-status-v1"), "storage_format": String("postfiat-json-jsonl-legacy"), "storage_schema": String("postfiat-authenticated-jsonl-head-v2"), "transactional_active": Bool(false), "write_transactions": Number(0)}, "validator_count": Number(6)})
+    quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline
+test result: FAILED. 75 passed; 1 failed; 0 ignored; 0 measured; 309 filtered out; finished in 21.42s
+# exit=101 (expected 101) seconds=23
+CHECK ok   base: the only failing test is the trickling-peer regression
+## unit tests head-regression (head, expect exit 0)
+$ [container, --network none] probe quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline --exact --test-threads 1
+running 1 test
+test quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 388 filtered out; finished in 1.06s
+# exit=0 (expected 0) seconds=3
+## unit tests base-regression (base, expect exit 101)
+$ [container, --network none] probe quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline --exact --test-threads 1
+running 1 test
+test quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline ... FAILED
+thread 'quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline' (8) panicked at crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:1960:9:
+an answer completed after the deadline was taken: Ok(Object {"block_height": Number(0), "block_tip_hash": String("genesis"), "build_git_revision": String("unknown"), "build_profile": String("debug"), "chain_id": String("postfiat-catch-up-deadline-test"), "deployment_manifest_verified": Bool(false), "genesis_hash": String("1b987448a8f9b6d3e95835ade80c9d73c37086c24fb43cc01390de70ab20aa41d46ee73774923e108ae287a735d0b87d"), "last_run_unix": Number(0), "mempool_pending": Number(0), "node_id": String("validator-1"), "protocol_version": Number(1), "rpc_schema": String("postfiat-local-rpc-v1"), "state_root": String("8f9804cdde0c5f09e7c86138a0f83bc279816bc2e6668034dfecd3b0ebb0920fa38a1569adb9d042cd7008185b0d52c7"), "status": String("initialized"), "storage": Object {"backend": String("filesystem"), "backend_version": String("legacy"), "bytes_read": Number(0), "bytes_written": Number(0), "commitment_version": String("postfiat.replicated_state.v1"), "committed_write_transactions": Number(0), "durable_commit_micros": Number(0), "finalized_block_hash": String("genesis"), "finalized_height": Number(0), "finalized_state_root": String("8f9804cdde0c5f09e7c86138a0f83bc279816bc2e6668034dfecd3b0ebb0920fa38a1569adb9d042cd7008185b0d52c7"), "fsync_count": Number(0), "full_history_bytes_read": Number(0), "full_history_records_read": Number(0), "full_history_scans": Number(0), "generation": String("legacy"), "integrity_status": String("legacy_authenticated"), "last_full_verification_height": Null, "last_rebuild_height": Null, "migration_packet_root": Null, "ordered_batch_count": Number(0), "ordered_history_accumulator": String("e2516fea0e3be853b3500b84d4ab462c76caaadf239cc3e924082152da3c8310692980b124599d0b55977bf6d05ec504"), "pages_read": Null, "pages_written": Null, "read_transactions": Number(0), "reason_code": Null, "records_read": Number(0), "records_written": Number(0), "scheduled_activation_height": Null, "schema": String("postfiat-storage-status-v1"), "storage_format": String("postfiat-json-jsonl-legacy"), "storage_schema": String("postfiat-authenticated-jsonl-head-v2"), "transactional_active": Bool(false), "write_transactions": Number(0)}, "validator_count": Number(6)})
+    quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 384 filtered out; finished in 3.12s
+# exit=101 (expected 101) seconds=5
+CHECK ok   base regression fails with the PR's assertion
+## 6. loopback timing cases (container --network none)
+$ [container rust:1.95.0-bookworm, --network none, /pr = base+head binaries, /h = scripts] /h/cases.sh
+# 03:46:13 cases start; python Python 3.11.2
+# base postfiat-node sha256 690187ba40026bc2b9f480b49d789de11d096ddb7788abe21810ae8c64747585  probe sha256 be26492ab661f338a117a368515288b28b6f520b3f32454505b5af0dd38b9486
+# head postfiat-node sha256 993658700be9214fa52c776eaa99e5661e4580b33d107aab994dfb10be9c3438  probe sha256 0b7330f12147a8d43a6e48fdf2460fad4a11df14c58d39268d79a1d2a91f809d
+# 03:46:21 throwaway devnet data dirs (2 validators, loopback only, temporary keys)
+warning: node state `n1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+# 03:46:23 rpc-serve validator-1 on 127.0.0.1:27711 ready=yes
+# == validator-transport path (TransportCatchUpSession::read via transport_catch_up_call, method status)
+## T1-fast transport timeout_ms=200 server: fast-transport 
+  SRV +  0.045s mode=fast-transport port=27702 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.892s conn 1 request 11324 bytes
+  SRV +  0.892s conn 1 answer sent
+  PROBE transport method=status timeout_ms=200 elapsed_ms=48 ok {"block_height":0,"block_tip_hash":"genesis","build_git_revision":"unknown","build_profile":"debug","chain_id":"pr406-probe","deployment_manifest_verified":false,"genesis_hash":"07a71412a60b4ab27c9c84d4413da6014fdf8ed76e5f8cd8269ede2bd78fa43fdaa4564f8bc018e832e028e191d16d12","last_run_unix":0,"mempool_pending":0,"node_id":"validator-1","protocol_version":1,"rpc_schema":"postfiat-local-rpc-v1","state_root":"92a7ffb21140de9e5f7686ae0a8f2699f8b6cee637f0deecdc1947458726446670594285ce57973cbfa05f5302e176a6","status":"initialized","storage":{"backend":"filesystem","backend_version":"legacy","bytes_read":0,"bytes_written":0,"commitment_version":"postfiat.replicated_state.v1","committed_write_transactions":0,"durable_commit_micros":0,"finalized_block_hash":"genesis","finalized_height":0,"finalized_state_root":"92a7ffb21140de9e5f7686ae0a8f2699f8b6cee637f0deecdc1947458726446670594285ce57973cbfa05f5302e176a6","fsync_count":0,"full_history_bytes_read":0,"full_history_records_read":0,"full_history_scans":0,"generation":"legacy","integrity_status":"legacy_authenticated","last_full_verification_height":null,"last_rebuild_height":null,"migration_packet_root":null,"ordered_batch_count":0,"ordered_history_accumulator":"c8a8eb3f8661491c6886ce70ae1507b46ebc9fac132178e2e63c5f90632b882ee18a0e9461d2d8c82640cadfb793090e","pages_read":null,"pages_written":null,"read_transactions":0,"reason_code":null,"records_read":0,"records_written":0,"scheduled_activation_height":null,"schema":"postfiat-storage-status-v1","storage_format":"postfiat-json-jsonl-legacy","storage_schema":"postfiat-authenticated-jsonl-head-v2","transactional_active":false,"write_transactions":0},"validator_count":2}
+CASE T1-fast base expected=ok-fast got=ok elapsed_ms=48 ok
+  result ok {"block_height":0,"block_tip_hash":"genesis","build_git_revision":"unknown","build_profile":"debug","chain_id":"pr406-probe","deployment_manifest_verified":false,"genesis_hash":"07a71412a60b4ab27c9c84d4413da6014fdf8ed76e5f8cd8269ede2bd78fa43fdaa4564f8bc018e832e028e191d16d12","last_run_unix":0,"mempool_pending":0,"node_id":"validator-1","protocol_version":1,"rpc_schema":"postfiat-local-rpc-v1","
+  SRV +  0.006s mode=fast-transport port=27702 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.933s conn 1 request 11324 bytes
+  SRV +  0.933s conn 1 answer sent
+  PROBE transport method=status timeout_ms=200 elapsed_ms=169 ok {"block_height":0,"block_tip_hash":"genesis","build_git_revision":"unknown","build_profile":"debug","chain_id":"pr406-probe","deployment_manifest_verified":false,"genesis_hash":"07a71412a60b4ab27c9c84d4413da6014fdf8ed76e5f8cd8269ede2bd78fa43fdaa4564f8bc018e832e028e191d16d12","last_run_unix":0,"mempool_pending":0,"node_id":"validator-1","protocol_version":1,"rpc_schema":"postfiat-local-rpc-v1","state_root":"4637ade82a313a7d60dfc67508b9e176a93730d4fd977d86a41072c506d80aa52286948f1923bc7f5a7d45d1dc4d7da7","status":"initialized","storage":{"backend":"filesystem","backend_version":"legacy","bytes_read":0,"bytes_written":0,"commitment_version":"postfiat.replicated_state.v1","committed_write_transactions":0,"durable_commit_micros":0,"finalized_block_hash":"genesis","finalized_height":0,"finalized_state_root":"4637ade82a313a7d60dfc67508b9e176a93730d4fd977d86a41072c506d80aa52286948f1923bc7f5a7d45d1dc4d7da7","fsync_count":0,"full_history_bytes_read":0,"full_history_records_read":0,"full_history_scans":0,"generation":"legacy","integrity_status":"legacy_authenticated","last_full_verification_height":null,"last_rebuild_height":null,"migration_packet_root":null,"ordered_batch_count":0,"ordered_history_accumulator":"c8a8eb3f8661491c6886ce70ae1507b46ebc9fac132178e2e63c5f90632b882ee18a0e9461d2d8c82640cadfb793090e","pages_read":null,"pages_written":null,"read_transactions":0,"reason_code":null,"records_read":0,"records_written":0,"scheduled_activation_height":null,"schema":"postfiat-storage-status-v1","storage_format":"postfiat-json-jsonl-legacy","storage_schema":"postfiat-authenticated-jsonl-head-v2","transactional_active":false,"write_transactions":0},"validator_count":2}
+CASE T1-fast head expected=ok-fast got=ok elapsed_ms=169 ok
+  result ok {"block_height":0,"block_tip_hash":"genesis","build_git_revision":"unknown","build_profile":"debug","chain_id":"pr406-probe","deployment_manifest_verified":false,"genesis_hash":"07a71412a60b4ab27c9c84d4413da6014fdf8ed76e5f8cd8269ede2bd78fa43fdaa4564f8bc018e832e028e191d16d12","last_run_unix":0,"mempool_pending":0,"node_id":"validator-1","protocol_version":1,"rpc_schema":"postfiat-local-rpc-v1","
+## T2-trickle-3s transport timeout_ms=500 server: trickle-transport --gap-ms 20 --hold-s 3
+  SRV +  0.011s mode=trickle-transport port=27702 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  1.904s conn 1 request 11324 bytes
+  SRV +  4.914s conn 1 trickled 129 spaces
+  SRV +  4.926s conn 1 answer sent
+  PROBE transport method=status timeout_ms=500 elapsed_ms=3064 ok {"block_height":0,"block_tip_hash":"genesis","build_git_revision":"unknown","build_profile":"debug","chain_id":"pr406-probe","deployment_manifest_verified":false,"genesis_hash":"07a71412a60b4ab27c9c84d4413da6014fdf8ed76e5f8cd8269ede2bd78fa43fdaa4564f8bc018e832e028e191d16d12","last_run_unix":0,"mempool_pending":0,"node_id":"validator-1","protocol_version":1,"rpc_schema":"postfiat-local-rpc-v1","state_root":"59d3f68e128342638a3fc3256d532450c4b530b144f2712106924f82ccbba1a06c56b492390d9515c25b657eba5cd28c","status":"initialized","storage":{"backend":"filesystem","backend_version":"legacy","bytes_read":0,"bytes_written":0,"commitment_version":"postfiat.replicated_state.v1","committed_write_transactions":0,"durable_commit_micros":0,"finalized_block_hash":"genesis","finalized_height":0,"finalized_state_root":"59d3f68e128342638a3fc3256d532450c4b530b144f2712106924f82ccbba1a06c56b492390d9515c25b657eba5cd28c","fsync_count":0,"full_history_bytes_read":0,"full_history_records_read":0,"full_history_scans":0,"generation":"legacy","integrity_status":"legacy_authenticated","last_full_verification_height":null,"last_rebuild_height":null,"migration_packet_root":null,"ordered_batch_count":0,"ordered_history_accumulator":"c8a8eb3f8661491c6886ce70ae1507b46ebc9fac132178e2e63c5f90632b882ee18a0e9461d2d8c82640cadfb793090e","pages_read":null,"pages_written":null,"read_transactions":0,"reason_code":null,"records_read":0,"records_written":0,"scheduled_activation_height":null,"schema":"postfiat-storage-status-v1","storage_format":"postfiat-json-jsonl-legacy","storage_schema":"postfiat-authenticated-jsonl-head-v2","transactional_active":false,"write_transactions":0},"validator_count":2}
+CASE T2-trickle-3s base expected=late-ok got=ok elapsed_ms=3064 ok
+  result ok {"block_height":0,"block_tip_hash":"genesis","build_git_revision":"unknown","build_profile":"debug","chain_id":"pr406-probe","deployment_manifest_verified":false,"genesis_hash":"07a71412a60b4ab27c9c84d4413da6014fdf8ed76e5f8cd8269ede2bd78fa43fdaa4564f8bc018e832e028e191d16d12","last_run_unix":0,"mempool_pending":0,"node_id":"validator-1","protocol_version":1,"rpc_schema":"postfiat-local-rpc-v1","
+  SRV +  0.006s mode=trickle-transport port=27702 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.722s conn 1 request 11324 bytes
+  SRV +  1.121s conn 1 BrokenPipeError: [Errno 32] Broken pipe
+  SRV +  1.121s conn 1 closed
+  PROBE transport method=status timeout_ms=500 elapsed_ms=495 err transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+CASE T2-trickle-3s head expected=err-fast got=err elapsed_ms=495 ok
+  result err transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+## T3-trickle-5s transport timeout_ms=500 server: trickle-transport --gap-ms 50 --hold-s 5
+  SRV +  0.007s mode=trickle-transport port=27702 gap_ms=50 hold_s=5.0 rcvbuf=131072
+  SRV +  1.109s conn 1 request 11324 bytes
+  SRV +  6.139s conn 1 trickled 90 spaces
+  SRV +  6.148s conn 1 answer sent
+  PROBE transport method=status timeout_ms=500 elapsed_ms=5068 ok {"block_height":0,"block_tip_hash":"genesis","build_git_revision":"unknown","build_profile":"debug","chain_id":"pr406-probe","deployment_manifest_verified":false,"genesis_hash":"07a71412a60b4ab27c9c84d4413da6014fdf8ed76e5f8cd8269ede2bd78fa43fdaa4564f8bc018e832e028e191d16d12","last_run_unix":0,"mempool_pending":0,"node_id":"validator-1","protocol_version":1,"rpc_schema":"postfiat-local-rpc-v1","state_root":"25294354e44bd13656ef0b06780751bd803bcaa3d0552fc4170899f16ab3f435a88e0ed35c4bdf766e2001a8422a89f2","status":"initialized","storage":{"backend":"filesystem","backend_version":"legacy","bytes_read":0,"bytes_written":0,"commitment_version":"postfiat.replicated_state.v1","committed_write_transactions":0,"durable_commit_micros":0,"finalized_block_hash":"genesis","finalized_height":0,"finalized_state_root":"25294354e44bd13656ef0b06780751bd803bcaa3d0552fc4170899f16ab3f435a88e0ed35c4bdf766e2001a8422a89f2","fsync_count":0,"full_history_bytes_read":0,"full_history_records_read":0,"full_history_scans":0,"generation":"legacy","integrity_status":"legacy_authenticated","last_full_verification_height":null,"last_rebuild_height":null,"migration_packet_root":null,"ordered_batch_count":0,"ordered_history_accumulator":"c8a8eb3f8661491c6886ce70ae1507b46ebc9fac132178e2e63c5f90632b882ee18a0e9461d2d8c82640cadfb793090e","pages_read":null,"pages_written":null,"read_transactions":0,"reason_code":null,"records_read":0,"records_written":0,"scheduled_activation_height":null,"schema":"postfiat-storage-status-v1","storage_format":"postfiat-json-jsonl-legacy","storage_schema":"postfiat-authenticated-jsonl-head-v2","transactional_active":false,"write_transactions":0},"validator_count":2}
+CASE T3-trickle-5s base expected=late-ok got=ok elapsed_ms=5068 ok
+  result ok {"block_height":0,"block_tip_hash":"genesis","build_git_revision":"unknown","build_profile":"debug","chain_id":"pr406-probe","deployment_manifest_verified":false,"genesis_hash":"07a71412a60b4ab27c9c84d4413da6014fdf8ed76e5f8cd8269ede2bd78fa43fdaa4564f8bc018e832e028e191d16d12","last_run_unix":0,"mempool_pending":0,"node_id":"validator-1","protocol_version":1,"rpc_schema":"postfiat-local-rpc-v1","
+  SRV +  0.006s mode=trickle-transport port=27702 gap_ms=50 hold_s=5.0 rcvbuf=131072
+  SRV +  1.754s conn 1 request 11324 bytes
+  PROBE transport method=status timeout_ms=500 elapsed_ms=503 err catch_up_deadline_passed: transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+CASE T3-trickle-5s head expected=err-fast got=err elapsed_ms=503 ok
+  result err catch_up_deadline_passed: transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+## T4-never-answer transport timeout_ms=200 server: never-answer --hold-s 3
+  SRV +  0.007s mode=never-answer port=27702 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  1.085s conn 1 request 11324 bytes
+  PROBE transport method=status timeout_ms=200 elapsed_ms=243 err transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+CASE T4-never-answer base expected=err-fast got=err elapsed_ms=243 ok
+  result err transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+  SRV +  0.005s mode=never-answer port=27702 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  1.113s conn 1 request 11324 bytes
+  PROBE transport method=status timeout_ms=200 elapsed_ms=191 err transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+CASE T4-never-answer head expected=err-fast got=err elapsed_ms=191 ok
+  result err transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+## T5-never-read transport timeout_ms=200 server: never-read --hold-s 3
+  SRV +  0.007s mode=never-read port=27702 gap_ms=20 hold_s=3.0 rcvbuf=2304
+  SRV +  0.841s conn 1 accepted; not reading, holding 3.0s
+  PROBE transport method=status timeout_ms=200 elapsed_ms=227 err transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+CASE T5-never-read base expected=err-fast got=err elapsed_ms=227 ok
+  result err transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+  SRV +  0.007s mode=never-read port=27702 gap_ms=20 hold_s=3.0 rcvbuf=2304
+  SRV +  0.691s conn 1 accepted; not reading, holding 3.0s
+  PROBE transport method=status timeout_ms=200 elapsed_ms=212 err catch_up_deadline_passed: transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+CASE T5-never-read head expected=err-fast got=err elapsed_ms=212 ok
+  result err catch_up_deadline_passed: transport catch-up read response failed: Resource temporarily unavailable (os error 11)
+## T6-timeout-0 transport timeout_ms=0 server: fast-transport 
+  SRV +  0.007s mode=fast-transport port=27702 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  1.023s conn 1 request 0 bytes
+  SRV +  1.024s conn 1 closed
+  Exception in thread Thread-1 (handle):
+  Traceback (most recent call last):
+    File "/usr/lib/python3.11/threading.py", line 1038, in _bootstrap_inner
+      self.run()
+    File "/usr/lib/python3.11/threading.py", line 975, in run
+      self._target(*self._args, **self._kwargs)
+    File "/h/pr406_servers.py", line 95, in handle
+      conn.sendall(make())
+                   ^^^^^^
+    File "/h/pr406_servers.py", line 87, in <lambda>
+      make = lambda: transport_answer(request_line, args.tip_file)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/h/pr406_servers.py", line 46, in transport_answer
+      request = json.loads(request_line)
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib/python3.11/json/__init__.py", line 346, in loads
+      return _default_decoder.decode(s)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib/python3.11/json/decoder.py", line 337, in decode
+      obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/usr/lib/python3.11/json/decoder.py", line 355, in raw_decode
+      raise JSONDecodeError("Expecting value", s, err.value) from None
+  json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+  PROBE transport method=status timeout_ms=0 elapsed_ms=48 err transport catch-up read dial `127.0.0.1:27702` failed after 0ms connect timeout: 127.0.0.1:27702: cannot set a 0 duration timeout
+CASE T6-timeout-0 base expected=err0 got=err elapsed_ms=48 ok
+  result err transport catch-up read dial `127.0.0.1:27702` failed after 0ms connect timeout: 127.0.0.1:27702: cannot set a 0 duration timeout
+  SRV +  0.007s mode=fast-transport port=27702 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  PROBE transport method=status timeout_ms=0 elapsed_ms=61 err catch_up_deadline_passed: transport catch-up read dial `127.0.0.1:27702` failed: catch_up_deadline_passed before 127.0.0.1:27702
+CASE T6-timeout-0 head expected=err-fast got=err elapsed_ms=61 ok
+  result err catch_up_deadline_passed: transport catch-up read dial `127.0.0.1:27702` failed: catch_up_deadline_passed before 127.0.0.1:27702
+## T7-never-accept transport timeout_ms=200 server: never-accept 
+  SRV +  0.014s mode=never-accept port=27702 accept queue filled by ('127.0.0.1', 50320), never accepting
+  PROBE transport method=status timeout_ms=200 elapsed_ms=264 err transport catch-up read dial `127.0.0.1:27702` failed after 200ms connect timeout: 127.0.0.1:27702: connection timed out
+CASE T7-never-accept base expected=err-fast got=err elapsed_ms=264 ok
+  result err transport catch-up read dial `127.0.0.1:27702` failed after 200ms connect timeout: 127.0.0.1:27702: connection timed out
+  SRV +  0.009s mode=never-accept port=27702 accept queue filled by ('127.0.0.1', 50338), never accepting
+  PROBE transport method=status timeout_ms=200 elapsed_ms=201 err catch_up_deadline_passed: transport catch-up read dial `127.0.0.1:27702` failed: 127.0.0.1:27702: connection timed out
+CASE T7-never-accept head expected=err-fast got=err elapsed_ms=201 ok
+  result err catch_up_deadline_passed: transport catch-up read dial `127.0.0.1:27702` failed: 127.0.0.1:27702: connection timed out
+# == direct rpc-catch-up path (rpc_catch_up_call, transport_source None)
+## R1-fast-real direct rpc-catch-up timeout_ms=200 port=27711 server: real rpc-serve
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27711 --timeout-ms 200 --work-dir cu-R1-fast-real-base
+  # exit=0
+CASE R1-fast-real base expected=ok-fast got=ok elapsed_ms=149 ok
+  result ok {"schema": "postfiat-rpc-catch-up-v1", "status": "up_to_date", "source_height": 0, "local_height_after": 0, "applied_count": 0}
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27711 --timeout-ms 200 --work-dir cu-R1-fast-real-head
+  # exit=0
+CASE R1-fast-real head expected=ok-fast got=ok elapsed_ms=122 ok
+  result ok {"schema": "postfiat-rpc-catch-up-v1", "status": "up_to_date", "source_height": 0, "local_height_after": 0, "applied_count": 0}
+## R2-fast-proxy direct rpc-catch-up timeout_ms=200 port=27721 server: fast-rpc --upstream 27711
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27721 --timeout-ms 200 --work-dir cu-R2-fast-proxy-base
+  SRV +  0.008s mode=fast-rpc port=27721 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.119s conn 1 request 100 bytes
+  SRV +  0.130s conn 1 upstream answer 1899 bytes
+  SRV +  0.130s conn 1 answer sent
+  # exit=0
+CASE R2-fast-proxy base expected=ok-fast got=ok elapsed_ms=106 ok
+  result ok {"schema": "postfiat-rpc-catch-up-v1", "status": "up_to_date", "source_height": 0, "local_height_after": 0, "applied_count": 0}
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27721 --timeout-ms 200 --work-dir cu-R2-fast-proxy-head
+  SRV +  0.008s mode=fast-rpc port=27721 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.126s conn 1 request 100 bytes
+  SRV +  0.136s conn 1 upstream answer 1899 bytes
+  SRV +  0.136s conn 1 answer sent
+  # exit=0
+CASE R2-fast-proxy head expected=ok-fast got=ok elapsed_ms=144 ok
+  result ok {"schema": "postfiat-rpc-catch-up-v1", "status": "up_to_date", "source_height": 0, "local_height_after": 0, "applied_count": 0}
+## R3-trickle-3s direct rpc-catch-up timeout_ms=500 port=27722 server: trickle-rpc --upstream 27711 --gap-ms 20 --hold-s 3
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27722 --timeout-ms 500 --work-dir cu-R3-trickle-3s-base
+  SRV +  0.010s mode=trickle-rpc port=27722 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.138s conn 1 request 100 bytes
+  SRV +  0.164s conn 1 upstream answer 1874 bytes
+  SRV +  3.165s conn 1 trickled 121 spaces
+  SRV +  3.166s conn 1 answer sent
+  # exit=0
+CASE R3-trickle-3s base expected=late-ok got=ok elapsed_ms=3175 ok
+  result ok {"schema": "postfiat-rpc-catch-up-v1", "status": "up_to_date", "source_height": 0, "local_height_after": 0, "applied_count": 0}
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27722 --timeout-ms 500 --work-dir cu-R3-trickle-3s-head
+  SRV +  0.006s mode=trickle-rpc port=27722 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.158s conn 1 request 100 bytes
+  SRV +  0.187s conn 1 upstream answer 1874 bytes
+  SRV +  3.272s conn 1 trickled 123 spaces
+  SRV +  3.272s conn 1 answer sent
+  # exit=0
+CASE R3-trickle-3s head expected=late-ok got=ok elapsed_ms=3260 ok
+  result ok {"schema": "postfiat-rpc-catch-up-v1", "status": "up_to_date", "source_height": 0, "local_height_after": 0, "applied_count": 0}
+## R4-trickle-5s direct rpc-catch-up timeout_ms=500 port=27723 server: trickle-rpc --upstream 27711 --gap-ms 50 --hold-s 5
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27723 --timeout-ms 500 --work-dir cu-R4-trickle-5s-base
+  SRV +  0.009s mode=trickle-rpc port=27723 gap_ms=50 hold_s=5.0 rcvbuf=131072
+  SRV +  0.091s conn 1 request 100 bytes
+  SRV +  0.120s conn 1 upstream answer 1874 bytes
+  SRV +  5.209s conn 1 trickled 69 spaces
+  SRV +  5.209s conn 1 answer sent
+  # exit=0
+CASE R4-trickle-5s base expected=late-ok got=ok elapsed_ms=5263 ok
+  result ok {"schema": "postfiat-rpc-catch-up-v1", "status": "up_to_date", "source_height": 0, "local_height_after": 0, "applied_count": 0}
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27723 --timeout-ms 500 --work-dir cu-R4-trickle-5s-head
+  SRV +  0.010s mode=trickle-rpc port=27723 gap_ms=50 hold_s=5.0 rcvbuf=131072
+  SRV +  0.095s conn 1 request 100 bytes
+  SRV +  0.119s conn 1 upstream answer 1874 bytes
+  SRV +  5.154s conn 1 trickled 90 spaces
+  SRV +  5.157s conn 1 answer sent
+  # exit=0
+CASE R4-trickle-5s head expected=late-ok got=ok elapsed_ms=5587 ok
+  result ok {"schema": "postfiat-rpc-catch-up-v1", "status": "up_to_date", "source_height": 0, "local_height_after": 0, "applied_count": 0}
+## R5-never-answer direct rpc-catch-up timeout_ms=200 port=27724 server: never-answer --hold-s 3
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27724 --timeout-ms 200 --work-dir cu-R5-never-answer-base
+  SRV +  0.010s mode=never-answer port=27724 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.136s conn 1 request 100 bytes
+  # exit=1
+CASE R5-never-answer base expected=err-fast got=err elapsed_ms=271 ok
+  result err error: rpc catch-up response read failed: Resource temporarily unavailable (os error 11)
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27724 --timeout-ms 200 --work-dir cu-R5-never-answer-head
+  SRV +  0.017s mode=never-answer port=27724 gap_ms=20 hold_s=3.0 rcvbuf=131072
+  SRV +  0.099s conn 1 request 100 bytes
+  # exit=1
+CASE R5-never-answer head expected=err-fast got=err elapsed_ms=260 ok
+  result err error: rpc catch-up response read failed: Resource temporarily unavailable (os error 11)
+## R6-never-read direct rpc-catch-up timeout_ms=200 port=27725 server: never-read --hold-s 3
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27725 --timeout-ms 200 --work-dir cu-R6-never-read-base
+  SRV +  0.006s mode=never-read port=27725 gap_ms=20 hold_s=3.0 rcvbuf=2304
+  SRV +  0.113s conn 1 accepted; not reading, holding 3.0s
+  # exit=1
+CASE R6-never-read base expected=err-fast got=err elapsed_ms=238 ok
+  result err error: rpc catch-up response read failed: Resource temporarily unavailable (os error 11)
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27725 --timeout-ms 200 --work-dir cu-R6-never-read-head
+  SRV +  0.006s mode=never-read port=27725 gap_ms=20 hold_s=3.0 rcvbuf=2304
+  SRV +  0.099s conn 1 accepted; not reading, holding 3.0s
+  # exit=1
+CASE R6-never-read head expected=err-fast got=err elapsed_ms=255 ok
+  result err error: rpc catch-up response read failed: Resource temporarily unavailable (os error 11)
+## R7-timeout-0 direct rpc-catch-up timeout_ms=0 port=27711 server: real rpc-serve
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27711 --timeout-ms 0 --work-dir cu-R7-timeout-0-base
+  # exit=1
+CASE R7-timeout-0 base expected=err0 got=err elapsed_ms=49 ok
+  result err error: transport set read timeout failed: cannot set a 0 duration timeout
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27711 --timeout-ms 0 --work-dir cu-R7-timeout-0-head
+  # exit=1
+CASE R7-timeout-0 head expected=err0 got=err elapsed_ms=35 ok
+  result err error: transport set read timeout failed: cannot set a 0 duration timeout
+## R8-never-accept direct rpc-catch-up timeout_ms=200 port=27726 server: never-accept
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27726 --timeout-ms 200 --work-dir cu-R8-never-accept-base
+  SRV +  0.010s mode=never-accept port=27726 accept queue filled by ('127.0.0.1', 41224), never accepting
+  # exit=124
+CASE R8-never-accept base expected=hung got=hung elapsed_ms=15013 ok
+  result hung: killed by timeout(1) after 15s; output: 
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27726 --timeout-ms 200 --work-dir cu-R8-never-accept-head
+  SRV +  0.006s mode=never-accept port=27726 accept queue filled by ('127.0.0.1', 45146), never accepting
+  # exit=124
+CASE R8-never-accept head expected=hung got=hung elapsed_ms=15014 ok
+  result hung: killed by timeout(1) after 15s; output: 
+## R9-never-accept-full direct rpc-catch-up timeout_ms=200 port=27727 server: never-accept
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27727 --timeout-ms 200 --work-dir cu-R9-never-accept-full-base
+  SRV +  0.013s mode=never-accept port=27727 accept queue filled by ('127.0.0.1', 47782), never accepting
+  # exit=1
+CASE R9-never-accept-full base expected=err-slow got=err elapsed_ms=129988 ok
+  result err error: rpc catch-up connect to 127.0.0.1:27727 failed: Connection timed out (os error 110)
+  $ postfiat-node rpc-catch-up --data-dir n0 --source-host 127.0.0.1 --source-rpc-port 27727 --timeout-ms 200 --work-dir cu-R9-never-accept-full-head
+  SRV +  0.012s mode=never-accept port=27727 accept queue filled by ('127.0.0.1', 38000), never accepting
+  # exit=1
+CASE R9-never-accept-full head expected=err-slow got=err elapsed_ms=130848 ok
+  result err error: rpc catch-up connect to 127.0.0.1:27727 failed: Connection timed out (os error 110)
+SUMMARY checks=32 mismatches=0
+# 03:52:03 cases end
+# exit=0
+## 7. pinned-head reads (3ae28ce428537b8a38cec9893d6ea3e9bde9f33d)
+# 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/rpc_cli.rs L5769-L5807
+  5769  fn rpc_catch_up_call<T: DeserializeOwned>(
+  5770      options: &RpcCatchUpOptions,
+  5771      method: &str,
+  5772      params: serde_json::Value,
+  5773      id: &str,
+  5774  ) -> Result<T, String> {
+  5775      if let Some(source) = options.transport_source.as_ref() {
+  5776          let result =
+  5777              transport_catch_up_call(&options.data_dir, source, method, params, options.timeout_ms)
+  5778                  .map_err(|error| format!("rpc catch-up {method} failed: {error}"))?;
+  5779          return serde_json::from_value(result)
+  5780              .map_err(|error| format!("rpc catch-up {method} failed: {error}"));
+  5781      }
+  5782      let request = RpcRequest::new(id, method, params);
+  5783      let mut stream = TcpStream::connect((options.source_host.as_str(), options.source_rpc_port))
+  5784          .map_err(|error| {
+  5785              format!(
+  5786                  "rpc catch-up connect to {}:{} failed: {error}",
+  5787                  options.source_host, options.source_rpc_port
+  5788              )
+  5789          })?;
+  5790      set_stream_timeout(&stream, options.timeout_ms)?;
+  5791      write_json_line(&mut stream, &request)?;
+  5792      let line = read_transport_line(&stream, "rpc catch-up response read")?;
+  5793      let response: RpcResponse = serde_json::from_str(&line)
+  5794          .map_err(|error| format!("rpc catch-up response parse failed: {error}"))?;
+  5795      response
+  5796          .validate_protocol()
+  5797          .map_err(|error| format!("rpc catch-up response protocol failed: {error}"))?;
+  5798      if response.id != id {
+  5799          return Err(format!(
+  5800              "rpc catch-up response id `{}` did not match `{id}`",
+  5801              response.id
+  5802          ));
+  5803      }
+  5804      response
+  5805          .result_as::<T>()
+  5806          .map_err(|error| format!("rpc catch-up {method} failed: {error}"))
+  5807  }
+# 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/rpc_cli.rs L5604-L5632
+  5604  fn fetch_in_shrinking_windows<T>(
+  5605      first: u64,
+  5606      last: u64,
+  5607      height_of: impl Fn(&T) -> u64,
+  5608      mut fetch: impl FnMut(u64, usize) -> Result<Vec<T>, String>,
+  5609  ) -> Result<std::collections::BTreeMap<u64, T>, String> {
+  5610      let mut by_height = std::collections::BTreeMap::new();
+  5611      let mut next = first;
+  5612      let mut window = usize::MAX;
+  5613      let mut deadline_shrinks = 0;
+  5614      while next <= last {
+  5615          let limit = window.min(usize::try_from(last - next + 1).unwrap_or(usize::MAX));
+  5616          let items = match fetch(next, limit) {
+  5617              Ok(items) => items,
+  5618              Err(error) if limit > 1 && error.contains("rpc_response_too_large") => {
+  5619                  window = limit / 2;
+  5620                  continue;
+  5621              }
+  5622              Err(error)
+  5623                  if limit > 1
+  5624                      && deadline_shrinks < FETCH_DEADLINE_SHRINKS_MAX
+  5625                      && error.contains(CATCH_UP_DEADLINE_PASSED) =>
+  5626              {
+  5627                  deadline_shrinks += 1;
+  5628                  window = limit / 2;
+  5629                  continue;
+  5630              }
+  5631              Err(error) => return Err(error),
+  5632          };
+# 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/transport_protocol.rs L780-L791
+   780  pub(super) fn set_stream_timeout(stream: &TcpStream, timeout_ms: u64) -> Result<(), String> {
+   781      stream
+   782          .set_nodelay(true)
+   783          .map_err(|error| format!("transport set TCP_NODELAY failed: {error}"))?;
+   784      let timeout = Duration::from_millis(timeout_ms);
+   785      stream
+   786          .set_read_timeout(Some(timeout))
+   787          .map_err(|error| format!("transport set read timeout failed: {error}"))?;
+   788      stream
+   789          .set_write_timeout(Some(timeout))
+   790          .map_err(|error| format!("transport set write timeout failed: {error}"))
+   791  }
+# 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/validator_catch_up.rs L1755-L1772
+  1755  #[cfg(test)]
+  1756  mod request_deadline_tests {
+  1757      use super::*;
+  1758      use std::os::fd::AsRawFd;
+  1759  
+  1760      /// A listener whose accept queue is full: a further dial gets no answer.
+  1761      fn stalled_listener() -> (std::net::TcpListener, TcpStream, std::net::SocketAddr) {
+  1762          let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+  1763          // SAFETY: `listener` owns a valid listening socket; listen(0) only
+  1764          // shrinks its accept queue.
+  1765          assert_eq!(unsafe { libc::listen(listener.as_raw_fd(), 0) }, 0);
+  1766          let address = listener.local_addr().expect("address");
+  1767          let queued = TcpStream::connect(address).expect("fill the accept queue");
+  1768          (listener, queued, address)
+  1769      }
+  1770  
+  1771      #[test]
+  1772      fn stalled_addresses_share_one_dial_deadline() {
+# CATCH_UP_DEADLINE_PASSED producers and consumers at head:
+$ git -C ~/.cache/pr406rec.NQZ7oe/src grep -n CATCH_UP_DEADLINE_PASSED 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d -- crates/node/src
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/rpc_cli.rs:5625:                    && error.contains(CATCH_UP_DEADLINE_PASSED) =>
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/rpc_cli.rs:6871:                super::CATCH_UP_DEADLINE_PASSED
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/rpc_cli.rs:6894:        assert!(error.contains(super::CATCH_UP_DEADLINE_PASSED), "{error}");
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/validator_catch_up.rs:67:pub(super) const CATCH_UP_DEADLINE_PASSED: &str = "catch_up_deadline_passed";
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/validator_catch_up.rs:391:            "{CATCH_UP_DEADLINE_PASSED}: transport catch-up read passed its deadline"
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/validator_catch_up.rs:465:            "{CATCH_UP_DEADLINE_PASSED}: resolving `{peer_address}` took the whole request deadline"
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/validator_catch_up.rs:482:            errors.push(format!("{CATCH_UP_DEADLINE_PASSED} before {address}"));
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/validator_catch_up.rs:523:    if Instant::now() >= deadline && !error.starts_with(CATCH_UP_DEADLINE_PASSED) {
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/validator_catch_up.rs:524:        format!("{CATCH_UP_DEADLINE_PASSED}: {error}")
+# exit=0
+# direct-path primitives in rpc_catch_up_call at head:
+$ git -C ~/.cache/pr406rec.NQZ7oe/src grep -n -e TcpStream::connect\(\(options.source_host -e set_stream_timeout\(\&stream\,\ options.timeout_ms\) -e read_transport_line\(\&stream\,\ \"rpc\ catch-up\ response\ read\"\) 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d -- crates/node/src/rpc_cli.rs
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/rpc_cli.rs:5783:    let mut stream = TcpStream::connect((options.source_host.as_str(), options.source_rpc_port))
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/rpc_cli.rs:5790:    set_stream_timeout(&stream, options.timeout_ms)?;
+3ae28ce428537b8a38cec9893d6ea3e9bde9f33d:crates/node/src/rpc_cli.rs:5792:    let line = read_transport_line(&stream, "rpc catch-up response read")?;
+# exit=0
+## 7b. merge-tree against current main and around PR #492 (merge ed1ec35fbd22f1d500da93768d41eaa0656779ca)
+$ docker run --rm --network none --user 1001:1001 -e HOME=/tmp -v ~/.cache/pr406rec.NQZ7oe/src:/src -w /src rust:1.95.0-bookworm sh -c git\ config\ --global\ --add\ safe.directory\ /src\;\ git\ --version
+git version 2.39.5
+# exit=0
+$ git merge-tree --write-tree --name-only --messages origin/main 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+789a847053410c517d1e02ff2e2cc1c236268f81
+crates/node/src/validator_catch_up.rs
+
+Auto-merging crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs
+Auto-merging crates/node/src/rpc_cli.rs
+Auto-merging crates/node/src/transport_protocol.rs
+Auto-merging crates/node/src/validator_catch_up.rs
+CONFLICT (content): Merge conflict in crates/node/src/validator_catch_up.rs
+# exit=1 (1 = conflicts)
+$ git merge-tree --write-tree --name-only --messages ed1ec35fbd22f1d500da93768d41eaa0656779ca^1 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+# exit=0 (0 = clean: main just before PR #492 merges cleanly)
+$ git merge-tree --write-tree --name-only --messages ed1ec35fbd22f1d500da93768d41eaa0656779ca 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+9e47bc4c116f94a5fced3adc512ea8467f5b3f6b
+crates/node/src/validator_catch_up.rs
+
+Auto-merging crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs
+Auto-merging crates/node/src/rpc_cli.rs
+Auto-merging crates/node/src/transport_protocol.rs
+Auto-merging crates/node/src/validator_catch_up.rs
+CONFLICT (content): Merge conflict in crates/node/src/validator_catch_up.rs
+# exit=1 (1 = conflicts: PR #492's merge introduces them)
+$ git -C ~/.cache/pr406rec.NQZ7oe/src log -1 --format=%H\ %s ed1ec35fbd22f1d500da93768d41eaa0656779ca
+ed1ec35fbd22f1d500da93768d41eaa0656779ca Apply validator transport limits per connection, frame and request (#492)
+# exit=0
+$ git -C ~/.cache/pr406rec.NQZ7oe/src diff --stat ed1ec35fbd22f1d500da93768d41eaa0656779ca\^1 ed1ec35fbd22f1d500da93768d41eaa0656779ca -- crates/node/src/validator_catch_up.rs
+ crates/node/src/validator_catch_up.rs | 154 ++++++++++++++++++++--------------
+ 1 file changed, 91 insertions(+), 63 deletions(-)
+# exit=0
+# conflict hunks in validator_catch_up.rs (origin/main vs head):
+   259  <<<<<<< origin/main
+   260          timeout_ms: u64,
+   261      ) -> Result<String, String> {
+   262          if self.stop.load(Ordering::Acquire) {
+   263              return Err("transport catch-up stopped".to_string());
+   264          }
+   265          set_stream_timeout(stream, timeout_ms)?;
+   266          write_json_line(&mut standalone_transport_writer(stream)?, request)?;
+   267          stream
+   268              .flush()
+   269              .map_err(|error| format!("transport catch-up read flush failed: {error}"))?;
+   270          read_transport_line_detailed(
+   271              stream,
+   272              "transport catch-up read response",
+   273              None,
+   274              Some(&self.stop),
+   275          )
+   276          .map_err(TransportLineReadError::into_message)
+   277  =======
+   278          deadline: Instant,
+   279      ) -> Result<String, String> {
+   280          let mut line = serde_json::to_vec(request)
+   281              .map_err(|error| format!("transport serialization failed: {error}"))?;
+   282          if line.len() as u64 > MAX_TRANSPORT_FRAME_BYTES {
+   283              return Err(format!(
+   284                  "transport frame exceeded {MAX_TRANSPORT_FRAME_BYTES} bytes"
+   285              ));
+   286          }
+   287          line.push(b'\n');
+   288          write_catch_up_line(stream, &line, deadline)?;
+   289          stream
+   290              .flush()
+   291              .map_err(|error| format!("transport catch-up read flush failed: {error}"))?;
+   292          read_transport_line_by(stream, deadline, "transport catch-up read response")
+   293  >>>>>>> 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+   322  <<<<<<< origin/main
+   323                  .unwrap_or_else(std::sync::PoisonError::into_inner)
+   324                  .take();
+   325              let mut answer = None;
+   326              if let Some((mut stream, used)) = cached {
+   327                  if used < CATCH_UP_REQUESTS_PER_CONNECTION
+   328                      && !crate::transport_runtime::pooled_transport_stream_closed(&stream)
+   329                  {
+   330                      match self.exchange_on(&mut stream, &request, timeout_ms) {
+   331                          Ok(line) => answer = Some((line, stream, used + 1)),
+   332                          Err(error) if self.stop.load(Ordering::Acquire) => return Err(error),
+   333                          Err(_) => request = self.signed_request(data_dir, method, &params)?,
+   334  =======
+   335                  .unwrap_or_else(std::sync::PoisonError::into_inner);
+   336              let reusable = slot
+   337                  .as_ref()
+   338                  .is_some_and(|(_, used)| *used < CATCH_UP_REQUESTS_PER_CONNECTION);
+   339              if !reusable {
+   340                  *slot = None;
+   341              }
+   342              let mut line = None;
+   343              if reusable {
+   344                  let (stream, used) = slot.as_mut().expect("checked above");
+   345                  *used += 1;
+   346                  match Self::exchange_on(stream, &request, deadline) {
+   347                      Ok(answer) => line = Some(answer),
+   348                      Err(_) => {
+   349                          *slot = None;
+   350                          // Fresh nonce before reconnecting so a request already
+   351                          // received by the server before disconnect is not
+   352                          // refused as replayed.
+   353                          request = self.signed_request(data_dir, method, &params)?;
+   354  >>>>>>> 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+   361  <<<<<<< origin/main
+   362                      let mut stream = connect_transport_stream(
+   363                          &peer_address,
+   364                          timeout_ms,
+   365                          "transport catch-up read dial",
+   366                      )?;
+   367                      self.connections_opened.fetch_add(1, Ordering::Relaxed);
+   368                      (
+   369                          self.exchange_on(&mut stream, &request, timeout_ms)?,
+   370                          stream,
+   371                          1,
+   372                      )
+   373  =======
+   374                      let mut stream = connect_catch_up_stream(&peer_address, deadline)
+   375                          .map_err(|error| catch_up_deadline_error(deadline, error))?;
+   376                      let left_ms = catch_up_time_left(deadline)?.as_millis().max(1) as u64;
+   377                      set_stream_timeout(&stream, left_ms)?;
+   378                      self.connections_opened.fetch_add(1, Ordering::Relaxed);
+   379                      let answer = Self::exchange_on(&mut stream, &request, deadline)
+   380                          .map_err(|error| catch_up_deadline_error(deadline, error))?;
+   381                      *slot = Some((stream, 1));
+   382                      answer
+   383  >>>>>>> 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+   403  <<<<<<< origin/main
+   404              let outcome = match (response.result, response.error) {
+   405                  (Some(result), None) => Ok(result),
+   406                  (None, Some(error)) => {
+   407                      Err(transport_text(&error, TRANSPORT_DETAIL_BYTES).to_owned())
+   408  =======
+   409              match (response.result, response.error) {
+   410                  (Some(result), None) => return Ok(result),
+   411                  (None, Some(error)) if error.starts_with(CATCH_UP_RATE_LIMITED) => {
+   412                      let pause = Duration::from_millis((150 * (attempt + 1)).min(1_000));
+   413                      std::thread::sleep(pause.min(catch_up_time_left(deadline)?));
+   414  >>>>>>> 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+## 8. live guard
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-07T03:52:33Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-07T03:52:56Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+CHECK ok   postfiatd StartedAt/RestartCount unchanged (2026-12-03T00:10:46.403186101Z 0)
+CHECK ok   postfiatd-sentry StartedAt/RestartCount unchanged (2026-12-02T23:55:50.164145377Z 0)
+## 9. cleanup: target dir and scratch (throwaway devnet keys) removed
+CHECK ok   target dir gone
+CHECK ok   scratch gone
+# task_a392 review run end 2026-12-07T03:53:05Z fails=0
+# runner exit=0
