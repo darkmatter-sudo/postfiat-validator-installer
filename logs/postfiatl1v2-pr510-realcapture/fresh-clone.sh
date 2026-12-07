@@ -15,6 +15,8 @@ WORK=$(mktemp -d "$HOME/.cache/pr510fc.XXXXXX")
 chmod 755 "$WORK"
 FAILS=0
 x() { printf '$'; printf ' %q' "$@"; printf '\n'; "$@"; rc=$?; echo "# exit=$rc"; [ $rc = 0 ] || FAILS=$((FAILS + 1)); return $rc; }
+# prefix_ok LINE PREFIX: LINE starts with PREFIX and ends with " ok" (a function, so check() can call it)
+prefix_ok() { [[ "$1" == "$2"*" ok" ]]; }
 check() { local what=$1; shift
   if "$@"; then echo "CHECK ok   $what"; else echo "CHECK FAIL $what"; FAILS=$((FAILS + 1)); fi; }
 echo "# task_59e3 fresh public clone start $(date -u +%FT%TZ)"
@@ -63,7 +65,7 @@ for d in mutations/*/; do
   rec=$(grep -m1 "^CASE $name " 01-review-run.log)
   code=$(printf '%s' "$out" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["code"])')
   path=$(printf '%s' "$out" | python3 -I -c 'import json,sys; print(repr(json.load(sys.stdin)["path"]))')
-  check "$name re-audit matches recorded CASE line ($rec)" [[ "$rec" == "CASE $name exit=$rc code=$code path=$path "*" ok" ]]
+  check "$name re-audit matches recorded CASE line ($rec)" prefix_ok "$rec" "CASE $name exit=$rc code=$code path=$path "
 done
 
 echo "## c. full rerun of the cloned review-run.sh"
