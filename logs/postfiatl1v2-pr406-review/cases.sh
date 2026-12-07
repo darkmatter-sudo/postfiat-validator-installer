@@ -9,6 +9,8 @@
 #   err-fast error in < 1000 ms            err0     error naming the 0 timeout
 #   err-slow error only after >= 60000 ms
 #   hung     still running when this script's CAP (seconds) ran out; killed by timeout(1)
+# Trickle gaps stay far below the timeout (20-50 ms vs 500 ms): a gap stretched past an
+# inactivity timeout by CPU throttling would end the read early and hide the behaviour.
 # Throwaway devnet keys under /w, never published.
 set -uo pipefail
 cd /w || exit 2
@@ -112,7 +114,7 @@ echo "# $(ts) rpc-serve validator-1 on 127.0.0.1:27711 ready=$([ -s /w/rpc1.read
 
 echo "# == validator-transport path (TransportCatchUpSession::read via transport_catch_up_call, method status)"
 transport T1-fast          200 ok-fast  ok-fast  fast-transport
-transport T2-trickle-2s    200 late-ok  err-fast trickle-transport --gap-ms 20 --hold-s 2
+transport T2-trickle-3s    500 late-ok  err-fast trickle-transport --gap-ms 20 --hold-s 3
 transport T3-trickle-5s    500 late-ok  err-fast trickle-transport --gap-ms 50 --hold-s 5
 transport T4-never-answer  200 err-fast err-fast never-answer --hold-s 3
 transport T5-never-read    200 err-fast err-fast never-read --hold-s 3
@@ -122,7 +124,7 @@ transport T7-never-accept  200 err-fast err-fast never-accept
 echo "# == direct rpc-catch-up path (rpc_catch_up_call, transport_source None)"
 direct R1-fast-real        200 ok-fast  ok-fast  27711
 direct R2-fast-proxy       200 ok-fast  ok-fast  27721 fast-rpc --upstream 27711
-direct R3-trickle-2s       200 late-ok  late-ok  27722 trickle-rpc --upstream 27711 --gap-ms 20 --hold-s 2
+direct R3-trickle-3s       500 late-ok  late-ok  27722 trickle-rpc --upstream 27711 --gap-ms 20 --hold-s 3
 direct R4-trickle-5s       500 late-ok  late-ok  27723 trickle-rpc --upstream 27711 --gap-ms 50 --hold-s 5
 direct R5-never-answer     200 err-fast err-fast 27724 never-answer --hold-s 3
 direct R6-never-read       200 err-fast err-fast 27725 never-read --hold-s 3
