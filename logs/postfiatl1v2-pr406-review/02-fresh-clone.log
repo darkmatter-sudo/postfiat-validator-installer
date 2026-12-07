@@ -1,0 +1,149 @@
+# task_a392 fresh public clone start 2026-12-07T03:55:31Z
+## 1. evidence repo at ac287f3dfee4c0c1d9eb4fbd95e3e71271343bf5
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+# exit=0
+$ git -C repo -c advice.detachedHead=false checkout -q ac287f3dfee4c0c1d9eb4fbd95e3e71271343bf5
+# exit=0
+# HEAD=ac287f3dfee4c0c1d9eb4fbd95e3e71271343bf5 pin=ac287f3dfee4c0c1d9eb4fbd95e3e71271343bf5 match=yes
+$ git -C repo log -1 --format=%H\ parent=%P\ %cI\ %s
+ac287f3dfee4c0c1d9eb4fbd95e3e71271343bf5 parent=445fa8a2fab18dae6d197d198b2547d07a4a198c 2026-12-07T03:55:23+00:00 logs/postfiatl1v2-pr406-review: recorded run (fails=0), EVIDENCE.md, SHA256SUMS (task_a392)
+# exit=0
+$ git -C repo ls-tree -r --name-only HEAD -- logs/postfiatl1v2-pr406-review
+logs/postfiatl1v2-pr406-review/01-review-run.log
+logs/postfiatl1v2-pr406-review/EVIDENCE.md
+logs/postfiatl1v2-pr406-review/SHA256SUMS
+logs/postfiatl1v2-pr406-review/cases.sh
+logs/postfiatl1v2-pr406-review/fresh-clone.sh
+logs/postfiatl1v2-pr406-review/l1v2-cargo.sh
+logs/postfiatl1v2-pr406-review/pr406_probe.rs
+logs/postfiatl1v2-pr406-review/pr406_servers.py
+logs/postfiatl1v2-pr406-review/review-run.sh
+# exit=0
+$ sha256sum -c SHA256SUMS
+01-review-run.log: OK
+EVIDENCE.md: OK
+cases.sh: OK
+fresh-clone.sh: OK
+l1v2-cargo.sh: OK
+pr406_probe.rs: OK
+pr406_servers.py: OK
+review-run.sh: OK
+# exit=0
+$ bash -n review-run.sh
+# exit=0
+$ bash -n l1v2-cargo.sh
+# exit=0
+$ bash -n cases.sh
+# exit=0
+$ bash -n fresh-clone.sh
+# exit=0
+$ python3 -I -c import\ ast\,sys\;\ ast.parse\(open\(sys.argv\[1\]\).read\(\)\)\;\ print\(\"pr406_servers.py\ parses\"\) pr406_servers.py
+pr406_servers.py parses
+# exit=0
+# headline lines of the recorded run (grep -n)
+$ grep -n -E \^\(CHECK\ \|CASE\ \|SUMMARY\ \|test\ result:\|#\ exit=\[0-9\]+\ \\\(expected\|#\ \(head\|base\)\ cargo\|#\ \(head\|base\)\ postfiat-node\ sha256\|#\ task_a392\) 01-review-run.log
+1:# task_a392 PR #406 review run start 2026-12-07T03:10:30Z
+35:CHECK ok   PR head = 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+36:CHECK ok   merge-base(head, origin/main) = 86ce9f3edb85b6fae2ed946b86ed2cb49807de01
+67:CHECK ok   rustfmt: no 'Diff in' at head
+101:CHECK ok   base tree: head's quorum test file only adds lines
+123:# head cargo build exit=0 seconds=471
+141:# head cargo test --no-run exit=0 seconds=334
+142:# head postfiat-node sha256 993658700be9214fa52c776eaa99e5661e4580b33d107aab994dfb10be9c3438; unit-test binary sha256 0b7330f12147a8d43a6e48fdf2460fad4a11df14c58d39268d79a1d2a91f809d
+145:# base cargo build exit=0 seconds=214
+149:# base cargo test --no-run exit=0 seconds=210
+150:# base postfiat-node sha256 690187ba40026bc2b9f480b49d789de11d096ddb7788abe21810ae8c64747585; unit-test binary sha256 be26492ab661f338a117a368515288b28b6f520b3f32454505b5af0dd38b9486
+235:test result: ok. 80 passed; 0 failed; 0 ignored; 0 measured; 309 filtered out; finished in 21.45s
+236:# exit=0 (expected 0) seconds=24
+319:test result: FAILED. 75 passed; 1 failed; 0 ignored; 0 measured; 309 filtered out; finished in 21.42s
+320:# exit=101 (expected 101) seconds=23
+321:CHECK ok   base: the only failing test is the trickling-peer regression
+326:test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 388 filtered out; finished in 1.06s
+327:# exit=0 (expected 0) seconds=3
+335:test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 384 filtered out; finished in 3.12s
+336:# exit=101 (expected 101) seconds=5
+337:CHECK ok   base regression fails with the PR's assertion
+341:# base postfiat-node sha256 690187ba40026bc2b9f480b49d789de11d096ddb7788abe21810ae8c64747585  probe sha256 be26492ab661f338a117a368515288b28b6f520b3f32454505b5af0dd38b9486
+342:# head postfiat-node sha256 993658700be9214fa52c776eaa99e5661e4580b33d107aab994dfb10be9c3438  probe sha256 0b7330f12147a8d43a6e48fdf2460fad4a11df14c58d39268d79a1d2a91f809d
+352:CASE T1-fast base expected=ok-fast got=ok elapsed_ms=48 ok
+358:CASE T1-fast head expected=ok-fast got=ok elapsed_ms=169 ok
+366:CASE T2-trickle-3s base expected=late-ok got=ok elapsed_ms=3064 ok
+373:CASE T2-trickle-3s head expected=err-fast got=err elapsed_ms=495 ok
+381:CASE T3-trickle-5s base expected=late-ok got=ok elapsed_ms=5068 ok
+386:CASE T3-trickle-5s head expected=err-fast got=err elapsed_ms=503 ok
+392:CASE T4-never-answer base expected=err-fast got=err elapsed_ms=243 ok
+397:CASE T4-never-answer head expected=err-fast got=err elapsed_ms=191 ok
+403:CASE T5-never-read base expected=err-fast got=err elapsed_ms=227 ok
+408:CASE T5-never-read head expected=err-fast got=err elapsed_ms=212 ok
+439:CASE T6-timeout-0 base expected=err0 got=err elapsed_ms=48 ok
+443:CASE T6-timeout-0 head expected=err-fast got=err elapsed_ms=61 ok
+448:CASE T7-never-accept base expected=err-fast got=err elapsed_ms=264 ok
+452:CASE T7-never-accept head expected=err-fast got=err elapsed_ms=201 ok
+458:CASE R1-fast-real base expected=ok-fast got=ok elapsed_ms=149 ok
+462:CASE R1-fast-real head expected=ok-fast got=ok elapsed_ms=122 ok
+471:CASE R2-fast-proxy base expected=ok-fast got=ok elapsed_ms=106 ok
+479:CASE R2-fast-proxy head expected=ok-fast got=ok elapsed_ms=144 ok
+489:CASE R3-trickle-3s base expected=late-ok got=ok elapsed_ms=3175 ok
+498:CASE R3-trickle-3s head expected=late-ok got=ok elapsed_ms=3260 ok
+508:CASE R4-trickle-5s base expected=late-ok got=ok elapsed_ms=5263 ok
+517:CASE R4-trickle-5s head expected=late-ok got=ok elapsed_ms=5587 ok
+524:CASE R5-never-answer base expected=err-fast got=err elapsed_ms=271 ok
+530:CASE R5-never-answer head expected=err-fast got=err elapsed_ms=260 ok
+537:CASE R6-never-read base expected=err-fast got=err elapsed_ms=238 ok
+543:CASE R6-never-read head expected=err-fast got=err elapsed_ms=255 ok
+548:CASE R7-timeout-0 base expected=err0 got=err elapsed_ms=49 ok
+552:CASE R7-timeout-0 head expected=err0 got=err elapsed_ms=35 ok
+558:CASE R8-never-accept base expected=hung got=hung elapsed_ms=15013 ok
+563:CASE R8-never-accept head expected=hung got=hung elapsed_ms=15014 ok
+569:CASE R9-never-accept-full base expected=err-slow got=err elapsed_ms=129988 ok
+574:CASE R9-never-accept-full head expected=err-slow got=err elapsed_ms=130848 ok
+576:SUMMARY checks=32 mismatches=0
+855:CHECK ok   postfiatd StartedAt/RestartCount unchanged (2026-12-03T00:10:46.403186101Z 0)
+856:CHECK ok   postfiatd-sentry StartedAt/RestartCount unchanged (2026-12-02T23:55:50.164145377Z 0)
+858:CHECK ok   target dir gone
+859:CHECK ok   scratch gone
+860:# task_a392 review run end 2026-12-07T03:53:05Z fails=0
+# exit=0
+# CHECK FAIL lines: 0; CASE MISMATCH lines: 0
+## 2. upstream PR head 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d: build unit tests (empty target dir pr406-fc-20261207T035531Z) and rerun the trickling-peer test
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git l1v2
+# exit=0
+$ git -C l1v2 fetch -q origin pull/406/head
+# exit=0
+$ git -C l1v2 -c advice.detachedHead=false checkout -q 3ae28ce428537b8a38cec9893d6ea3e9bde9f33d
+# exit=0
+# HEAD=3ae28ce428537b8a38cec9893d6ea3e9bde9f33d = PR head: yes; worktree clean: yes
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `test` profile [unoptimized] target(s) in 7m 55s
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+# cargo test --no-run exit=0 seconds=479
+# unit-test binary sha256 f3c88ad3e4da08441d4393b695c200fa1a76ed7533a7252c828561bcfa5688a5
+$ [container, --network none] postfiat_node-<hash> quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline --exact --nocapture
+
+running 1 test
+test quorum_delivery_six_validator_tests::a_trickling_peer_cannot_hold_a_catch_up_read_past_its_deadline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 387 filtered out; finished in 1.00s
+
+# exit=0 (expected 0)
+# scratch and target dir removed: yes
+# task_a392 fresh public clone end 2026-12-07T04:04:18Z fails=0
+# runner exit=0
