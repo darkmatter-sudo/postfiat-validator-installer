@@ -1,0 +1,594 @@
+# task_0b09 PR #395 review run start 2026-12-07T13:27:44Z
+# script sha256 b5578ecf14e7f498cb3510f292103b0858bc22d68c2136a4bf6784459ac303f3 review-run.sh
+# script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# script sha256 a83c26f42749398ae19133cf46e6eec38c54b7b0e0e62fa4dd5d550e615522e2 cases.sh
+# script sha256 c787ce0111bf6582c4025514292ec997a3a007ca3684bc1d5586e26457d85f60 expected.tsv
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+## 1. live-node guard (before), clone, pins
+# live node containers (before): read-only docker inspect (no exec, stop or restart)
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr395rec.CtTIag/src
+# exit=0
+$ git -C ~/.cache/pr395rec.CtTIag/src fetch -q origin pull/395/head
+# exit=0
+CHECK ok   PR head = 67526f72320671c82bd6a344dffedfbf1a2f312e
+CHECK ok   base 30346158bc371fa807b5c5d1221277f37e69f9de is on origin/main
+# origin/main = 044fc97918d8f4e367bbf77842b88c88ecd253ef; merge-base(head, base) = c7ace243e52566f3f55dbd0859112a6c72a97e68
+$ git -C ~/.cache/pr395rec.CtTIag/src log --format=%h\ %s c7ace243e52566f3f55dbd0859112a6c72a97e68..67526f72320671c82bd6a344dffedfbf1a2f312e
+67526f723 node: `help` as a flag value is a value, not a help request (#392)
+a98959f5a node: `upgrade --help` and `top --help` print help instead of running (#392)
+# exit=0
+$ git -C ~/.cache/pr395rec.CtTIag/src diff --stat c7ace243e52566f3f55dbd0859112a6c72a97e68 67526f72320671c82bd6a344dffedfbf1a2f312e
+ crates/node/src/main_parts/cli_dispatch.rs         | 146 ++++++++++
+ .../src/main_parts/cli_dispatch_parts/group_05.rs  |   5 +
+ crates/node/tests/upgrade_top_help.rs              | 299 +++++++++++++++++++++
+ 3 files changed, 450 insertions(+)
+# exit=0
+## 2. toolchain, rustfmt, clippy (head)
+$ git -C ~/.cache/pr395rec.CtTIag/src worktree add -q --detach ~/.cache/pr395rec.CtTIag/head 67526f72320671c82bd6a344dffedfbf1a2f312e
+# exit=0
+$ docker run --rm -e RUSTUP_HOME=/rustup -v ~/.cache/l1v2-rustup:/rustup:ro rust:1.95.0-bookworm rustc --version
+rustc 1.95.0 (59807616e 2026-04-14)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr395-review/l1v2-cargo.sh ~/.cache/pr395rec.CtTIag/head pr395-rec-20261207T132744Z-head --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr395-review/l1v2-cargo.sh ~/.cache/pr395rec.CtTIag/head pr395-rec-20261207T132744Z-head fmt --version
+rustfmt 1.9.0-stable (59807616e1 2026-04-14)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr395-review/l1v2-cargo.sh ~/.cache/pr395rec.CtTIag/head pr395-rec-20261207T132744Z-head clippy --version
+clippy 0.1.95 (59807616e1 2026-04-14)
+# exit=0
+$ l1v2-cargo.sh HEAD fmt --all -- --check
+# exit=0; 'Diff in' lines: 0; nightly-option warnings: 208
+CHECK ok   rustfmt: no 'Diff in' at head
+$ l1v2-cargo.sh HEAD clippy -j 1 --locked -p postfiat-node --all-targets -- -D warnings
+    Checking postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+    Checking postfiat-types v0.1.0 (/src/crates/types)
+    Checking postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+    Checking postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+    Checking postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+    Checking postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+    Checking postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+    Checking postfiat-bridge v0.1.0 (/src/crates/bridge)
+    Checking postfiat-execution v0.1.0 (/src/crates/execution)
+    Checking postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+    Checking postfiat-privacy v0.1.0 (/src/crates/privacy)
+    Checking postfiat-storage v0.1.0 (/src/crates/storage)
+    Checking postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Checking postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Checking postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+    Checking postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+    Checking postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+    Checking postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 12m 47s
+# exit=0 seconds=772
+## 3. scratch trees
+$ git -C ~/.cache/pr395rec.CtTIag/src worktree add -q --detach ~/.cache/pr395rec.CtTIag/base 30346158bc371fa807b5c5d1221277f37e69f9de
+# exit=0
+$ git -C ~/.cache/pr395rec.CtTIag/src worktree add -q --detach ~/.cache/pr395rec.CtTIag/first a98959f5a4e7acc76b17f0e4660ec3063cfbcde5
+# exit=0
+$ git show 67526f72320671c82bd6a344dffedfbf1a2f312e:crates/node/tests/upgrade_top_help.rs > base/crates/node/tests/upgrade_top_help.rs
+$ git show 67526f72320671c82bd6a344dffedfbf1a2f312e:crates/node/tests/upgrade_top_help.rs > first/crates/node/tests/upgrade_top_help.rs
+# base tree vs its pin (git add -N; diff --numstat; status --short):
+299	0	crates/node/tests/upgrade_top_help.rs
+ A crates/node/tests/upgrade_top_help.rs
+# first tree vs its pin (git add -N; diff --numstat; status --short):
+119	0	crates/node/tests/upgrade_top_help.rs
+ M crates/node/tests/upgrade_top_help.rs
+# head tree vs its pin (git add -N; diff --numstat; status --short):
+# blob of crates/node/tests/upgrade_top_help.rs: head f88c6c9ec3ae8af0abaa3fa0cc437f28460c2888; base-tree copy f88c6c9ec3ae8af0abaa3fa0cc437f28460c2888; first-tree copy f88c6c9ec3ae8af0abaa3fa0cc437f28460c2888; at first (pin) b87a6ed4deefef9b3a9b809f58f4e83f02db2251
+# crates/node/tests/upgrade_top_help.rs at base: absent
+CHECK ok   base tree: copied test file == head blob
+CHECK ok   first tree: copied test file == head blob
+CHECK ok   base tree: the copy is the only change, pure addition (299/0)
+CHECK ok   first tree: the copy is the only change, pure addition (119/0)
+CHECK ok   head tree: no change
+## 4. builds (empty target dir per tree)
+$ l1v2-cargo.sh head pr395-rec-20261207T132744Z-head test --locked -p postfiat-node --test upgrade_top_help --no-run
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `test` profile [unoptimized] target(s) in 8m 02s
+  Executable tests/upgrade_top_help.rs (/target/debug/deps/upgrade_top_help-d293db017e374d27)
+# exit=0 seconds=490
+# head postfiat-node sha256 61d35170d193f51f2be62599366acf7eed7106bde348c961f4ed6c42185ca939; test binary debug/deps/upgrade_top_help-d293db017e374d27 sha256 690cd1a53451e628716918cde73366d8c91b0d45203cb5ac97fa631e3b7cf3b3
+$ l1v2-cargo.sh base pr395-rec-20261207T132744Z-base test --locked -p postfiat-node --test upgrade_top_help --no-run
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `test` profile [unoptimized] target(s) in 8m 15s
+  Executable tests/upgrade_top_help.rs (/target/debug/deps/upgrade_top_help-d293db017e374d27)
+# exit=0 seconds=500
+# base postfiat-node sha256 93596f195affa564cc3338bb7b08d98a6e9506ae2b6c2e24a65517575a705323; test binary debug/deps/upgrade_top_help-d293db017e374d27 sha256 690cd1a53451e628716918cde73366d8c91b0d45203cb5ac97fa631e3b7cf3b3
+$ l1v2-cargo.sh first pr395-rec-20261207T132744Z-first test --locked -p postfiat-node --test upgrade_top_help --no-run
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `test` profile [unoptimized] target(s) in 7m 33s
+  Executable tests/upgrade_top_help.rs (/target/debug/deps/upgrade_top_help-d293db017e374d27)
+# exit=0 seconds=455
+# first postfiat-node sha256 48c00f692761650d56e6a6513bc553d185104a02521a63e87413692610a5b97d; test binary debug/deps/upgrade_top_help-d293db017e374d27 sha256 690cd1a53451e628716918cde73366d8c91b0d45203cb5ac97fa631e3b7cf3b3
+$ l1v2-cargo.sh head pr395-rec-20261207T132744Z-head test --locked -p postfiat-node --bin postfiat-node --no-run
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+    Finished `test` profile [unoptimized] target(s) in 3m 16s
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+# exit=0 seconds=199
+## 5. tests
+## tests upgrade_top_help-base (base, expect exit 101)
+$ [container --network none, target dir read-only] /target/debug/deps/upgrade_top_help-d293db017e374d27  --test-threads 1
+running 5 tests
+test help_after_other_flags_still_prints_help ... FAILED
+test help_as_a_flag_value_is_a_value_not_a_help_request ... ok
+test top_help_prints_help_without_connecting ... FAILED
+test upgrade_help_prints_help_and_creates_nothing ... FAILED
+test upgrade_refuses_an_unknown_argument ... FAILED
+thread 'help_after_other_flags_still_prints_help' (7) panicked at crates/node/tests/upgrade_top_help.rs:283:17:
+thread 'top_help_prints_help_without_connecting' (13) panicked at crates/node/tests/upgrade_top_help.rs:161:9:
+thread 'upgrade_help_prints_help_and_creates_nothing' (15) panicked at crates/node/tests/upgrade_top_help.rs:74:9:
+thread 'upgrade_refuses_an_unknown_argument' (17) panicked at crates/node/tests/upgrade_top_help.rs:115:9:
+    help_after_other_flags_still_prints_help
+    top_help_prints_help_without_connecting
+    upgrade_help_prints_help_and_creates_nothing
+    upgrade_refuses_an_unknown_argument
+test result: FAILED. 1 passed; 4 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.07s
+assertion `left == right` failed: ["upgrade", "--help"] must exit 0; stdout: postfiat-node upgrade [apply]: status=refused exit=4
+  signer_guard_isolated: false  disk_headroom_ok: false (free=0B required=0B data=0B)
+  error_code: upgrade_in_progress
+assertion `left == right` failed: `top --help` must exit 0; stdout: ; stderr: error: read `status` failed: Resource temporarily unavailable (os error 11)
+usage:
+  postfiat-node init [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N]
+assertion `left == right` failed: `upgrade --help` must exit 0; stdout: postfiat-node upgrade [apply]: status=refused exit=3
+  signer_guard_isolated: false  disk_headroom_ok: false (free=0B required=0B data=0B)
+  error_code: release_keyset_unreadable
+assertion `left == right` failed: ["upgrade", "--json", "--data-dir", "/tmp/postfiat-help-upgrade-unknown-1-1796652577378039152/data", "--backup-dir", "/tmp/postfiat-help-upgrade-unknown-1-17966525773
+  "schema": "postfiat-node-upgrade-report-v1",
+  "check_only": false,
+# exit=101 (expected 101)
+## tests upgrade_top_help-head (head, expect exit 0)
+$ [container --network none, target dir read-only] /target/debug/deps/upgrade_top_help-d293db017e374d27  --test-threads 1
+running 5 tests
+test help_after_other_flags_still_prints_help ... ok
+test help_as_a_flag_value_is_a_value_not_a_help_request ... ok
+test top_help_prints_help_without_connecting ... ok
+test upgrade_help_prints_help_and_creates_nothing ... ok
+test upgrade_refuses_an_unknown_argument ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.40s
+# exit=0 (expected 0)
+## tests upgrade_top_help-first (first, expect exit 101)
+$ [container --network none, target dir read-only] /target/debug/deps/upgrade_top_help-d293db017e374d27  --test-threads 1
+running 5 tests
+test help_after_other_flags_still_prints_help ... ok
+test help_as_a_flag_value_is_a_value_not_a_help_request ... FAILED
+test top_help_prints_help_without_connecting ... ok
+test upgrade_help_prints_help_and_creates_nothing ... ok
+test upgrade_refuses_an_unknown_argument ... ok
+thread 'help_as_a_flag_value_is_a_value_not_a_help_request' (26) panicked at crates/node/tests/upgrade_top_help.rs:216:9:
+    help_as_a_flag_value_is_a_value_not_a_help_request
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+["upgrade", "--json", "--data-dir", "help", "--manifest-file", "/tmp/postfiat-help-help-value-1-1796652581832324626/release-manifest-v3.json", "--backup-dir", "/tmp/postfiat-help-help-value-1-17966525
+  postfiat-node upgrade [OPTIONS]
+
+# exit=101 (expected 101)
+CHECK ok   base: 4 FAILED, all four help tests (not the guard)
+CHECK ok   base: the help-as-a-value guard passes (base already treats values as values)
+CHECK ok   first (a98959f): the only FAILED test is the help-as-a-value guard
+CHECK ok   head: 5 passed, 0 failed
+## tests unit-filter-head (head, expect exit 0)
+$ [container --network none, target dir read-only] /target/debug/deps/postfiat_node-d35b4b2cd01874a7 upgrade top help usage --test-threads 1
+running 3 tests
+test transport_batch_payload_tests::outstanding_precommit_requests_stop_once_the_round_certifies ... ok
+test transport_protocol::transport_cli_tests::certified_send_job_survives_topology_rotation_with_same_chain_and_identities ... ok
+test transport_runtime::bounded_accept_tests::validator_accept_loop_stops_after_shutdown_signal ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 319 filtered out; finished in 31.72s
+# exit=0 (expected 0)
+CHECK ok   head unit filter: >0 passed, 0 failed
+## 6. argv cases (container --network none, per-case temp tree, loopback listener for top)
+$ cat ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr395-review/expected.tsv
+# id rev exit usage mode files conns  (pre-written 2026-12-07T12:41:21Z before the first run; nz = any non-zero)
+U01 base nz 0 apply nz -
+U02 base nz 0 apply nz -
+U03 base nz 0 apply nz -
+U05 base nz 0 apply nz -
+U06 base nz 0 apply nz -
+U07 base nz 0 apply nz -
+U04 base nz 0 check 0 -
+U08 base nz 0 check 0 -
+U09 base nz 0 check 0 -
+U10 base nz 0 - 0 -
+U11 base 2 0 - 0 -
+U12 base nz 0 apply nz -
+U13 base nz 0 apply nz -
+U14 base nz 0 apply nz -
+U15 base nz 0 apply nz -
+U16 base nz 0 apply nz -
+U17 base nz 0 apply nz -
+U18 base nz 0 check 0 -
+U19 base nz 0 check 0 -
+U20 base 2 0 - 0 -
+U21 base nz 0 check 0 -
+T01 base nz 0 - 0 nz
+T02 base nz 0 - 0 nz
+T03 base nz 0 - 0 nz
+T04 base nz 0 - 0 nz
+T05 base nz 0 - 0 nz
+T06 base nz 0 - 0 nz
+T07 base nz 0 - 0 nz
+T08 base nz 0 - 0 nz
+U01 head 0 1 - 0 -
+U02 head 0 1 - 0 -
+U03 head 0 1 - 0 -
+U05 head 0 1 - 0 -
+U06 head 0 1 - 0 -
+U07 head 0 1 - 0 -
+U04 head 0 1 - 0 -
+U08 head nz 0 check 0 -
+U09 head nz 0 check 0 -
+U10 head nz 0 - 0 -
+U11 head 0 1 - 0 -
+U12 head 2 0 - 0 -
+U13 head 2 0 - 0 -
+U14 head 2 0 - 0 -
+U15 head 2 0 - 0 -
+U16 head 2 0 - 0 -
+U17 head 2 0 - 0 -
+U18 head 2 0 - 0 -
+U19 head nz 0 check 0 -
+U20 head 2 0 - 0 -
+U21 head nz 0 check 0 -
+T01 head 0 1 - 0 0
+T02 head 0 1 - 0 0
+T03 head 0 1 - 0 0
+T04 head 0 1 - 0 0
+T05 head nz 0 - 0 nz
+T06 head nz 0 - 0 nz
+T07 head nz 0 - 0 nz
+T08 head nz 0 - 0 nz
+# exit=0
+$ [container --network none] cases.sh /pr/postfiat-node base /h/expected.tsv
+# cases.sh rev=base binary sha256 93596f195affa564cc3338bb7b08d98a6e9506ae2b6c2e24a65517575a705323
+$ postfiat-node upgrade --help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U01 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade -h --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U02 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U03 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade --check --help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U04 base exit=3 usage=0 mode=check files=0 conns=- first="postfiat-node upgrade [check]: status=refused exit=3" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node upgrade --json --help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U05 base exit=3 usage=0 mode=apply files=2 conns=- first="{" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade --help --chek --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U06 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade -- --help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U07 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade --check --manifest-file help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U08 base exit=3 usage=0 mode=check files=0 conns=- first="postfiat-node upgrade [check]: status=refused exit=3" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node upgrade --check --exclude-path help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U09 base exit=3 usage=0 mode=check files=0 conns=- first="postfiat-node upgrade [check]: status=refused exit=3" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node upgrade --rotate-keyset help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U10 base exit=3 usage=0 mode=- files=0 conns=- first="error: release keyset rotation refused: read `$T/release-keyset.json` failed: No such file or " -> ok (expected: nz 0 - 0 -)
+$ postfiat-node upgrade --now-unix help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U11 base exit=2 usage=0 mode=- files=0 conns=- first="error: --now-unix is not an option of `upgrade`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade --chek --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U12 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade apply --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U13 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade --help=1 --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U14 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade HELP --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U15 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade '' --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: ./backups ./backups/upgrade.lock 
+CASE U16 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none --backup-dir
+  created: ./backups ./backups/upgrade.lock 
+CASE U17 base exit=3 usage=0 mode=apply files=2 conns=- first="postfiat-node upgrade [apply]: status=refused exit=3" -> ok (expected: nz 0 apply nz -)
+$ postfiat-node upgrade --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none --check --data-dir=/nonexistent
+  created: (none)
+CASE U18 base exit=3 usage=0 mode=check files=0 conns=- first="postfiat-node upgrade [check]: status=refused exit=3" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node upgrade --check --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U19 base exit=3 usage=0 mode=check files=0 conns=- first="postfiat-node upgrade [check]: status=refused exit=3" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node upgrade --now-unix 5 --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U20 base exit=2 usage=0 mode=- files=0 conns=- first="error: --now-unix is not an option of `upgrade`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade --check --json --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U21 base exit=3 usage=0 mode=check files=0 conns=- first="{" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node top --help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T01 base exit=1 usage=0 mode=- files=0 conns=1 first="error: parse `status` failed: EOF while parsing a value at line 1 column 0" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top -h --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T02 base exit=1 usage=0 mode=- files=0 conns=1 first="error: parse `status` failed: EOF while parsing a value at line 1 column 0" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T03 base exit=1 usage=0 mode=- files=0 conns=1 first="error: read `status` failed: Connection reset by peer (os error 104)" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top --once --json --help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T04 base exit=1 usage=0 mode=- files=0 conns=1 first="error: read `status` failed: Connection reset by peer (os error 104)" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top --once --data-dir help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T05 base exit=1 usage=0 mode=- files=0 conns=1 first="error: read `status` failed: Connection reset by peer (os error 104)" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top --once --uptime-feed-file help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T06 base exit=1 usage=0 mode=- files=0 conns=1 first="error: parse `status` failed: EOF while parsing a value at line 1 column 0" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top --once --help=1 --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T07 base exit=1 usage=0 mode=- files=0 conns=1 first="error: read `status` failed: Connection reset by peer (os error 104)" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top --once --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T08 base exit=1 usage=0 mode=- files=0 conns=1 first="error: parse `status` failed: EOF while parsing a value at line 1 column 0" -> ok (expected: nz 0 - 0 nz)
+SUMMARY rev=base cases=29 mismatches=0
+# exit=0
+$ [container --network none] cases.sh /pr/postfiat-node head /h/expected.tsv
+# cases.sh rev=head binary sha256 61d35170d193f51f2be62599366acf7eed7106bde348c961f4ed6c42185ca939
+$ postfiat-node upgrade --help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U01 head exit=0 usage=1 mode=- files=0 conns=- first="usage:" -> ok (expected: 0 1 - 0 -)
+$ postfiat-node upgrade -h --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U02 head exit=0 usage=1 mode=- files=0 conns=- first="usage:" -> ok (expected: 0 1 - 0 -)
+$ postfiat-node upgrade help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U03 head exit=0 usage=1 mode=- files=0 conns=- first="usage:" -> ok (expected: 0 1 - 0 -)
+$ postfiat-node upgrade --check --help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U04 head exit=0 usage=1 mode=- files=0 conns=- first="usage:" -> ok (expected: 0 1 - 0 -)
+$ postfiat-node upgrade --json --help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U05 head exit=0 usage=1 mode=- files=0 conns=- first="usage:" -> ok (expected: 0 1 - 0 -)
+$ postfiat-node upgrade --help --chek --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U06 head exit=0 usage=1 mode=- files=0 conns=- first="usage:" -> ok (expected: 0 1 - 0 -)
+$ postfiat-node upgrade -- --help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U07 head exit=0 usage=1 mode=- files=0 conns=- first="usage:" -> ok (expected: 0 1 - 0 -)
+$ postfiat-node upgrade --check --manifest-file help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U08 head exit=3 usage=0 mode=check files=0 conns=- first="postfiat-node upgrade [check]: status=refused exit=3" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node upgrade --check --exclude-path help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U09 head exit=3 usage=0 mode=check files=0 conns=- first="postfiat-node upgrade [check]: status=refused exit=3" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node upgrade --rotate-keyset help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U10 head exit=3 usage=0 mode=- files=0 conns=- first="error: release keyset rotation refused: read `$T/release-keyset.json` failed: No such file or " -> ok (expected: nz 0 - 0 -)
+$ postfiat-node upgrade --now-unix help --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U11 head exit=0 usage=1 mode=- files=0 conns=- first="usage:" -> ok (expected: 0 1 - 0 -)
+$ postfiat-node upgrade --chek --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U12 head exit=2 usage=0 mode=- files=0 conns=- first="error: unknown argument `--chek` for `upgrade`; run `postfiat-node upgrade --help`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade apply --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U13 head exit=2 usage=0 mode=- files=0 conns=- first="error: unknown argument `apply` for `upgrade`; run `postfiat-node upgrade --help`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade --help=1 --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U14 head exit=2 usage=0 mode=- files=0 conns=- first="error: unknown argument `--help=1` for `upgrade`; run `postfiat-node upgrade --help`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade HELP --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U15 head exit=2 usage=0 mode=- files=0 conns=- first="error: unknown argument `HELP` for `upgrade`; run `postfiat-node upgrade --help`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade '' --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U16 head exit=2 usage=0 mode=- files=0 conns=- first="error: unknown argument `` for `upgrade`; run `postfiat-node upgrade --help`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none --backup-dir
+  created: (none)
+CASE U17 head exit=2 usage=0 mode=- files=0 conns=- first="error: --backup-dir needs a value" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none --check --data-dir=/nonexistent
+  created: (none)
+CASE U18 head exit=2 usage=0 mode=- files=0 conns=- first="error: unknown argument `--data-dir=/nonexistent` for `upgrade`; run `postfiat-node upgrade --help`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade --check --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U19 head exit=3 usage=0 mode=check files=0 conns=- first="postfiat-node upgrade [check]: status=refused exit=3" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node upgrade --now-unix 5 --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U20 head exit=2 usage=0 mode=- files=0 conns=- first="error: --now-unix is not an option of `upgrade`" -> ok (expected: 2 0 - 0 -)
+$ postfiat-node upgrade --check --json --data-dir $T/data --backup-dir $T/backups --signer-guard-dir $T/signer-guard --binary-path $T/postfiat-node --keyset-file $T/release-keyset.json --installed-manifest-file $T/release-manifest.json --service-units none
+  created: (none)
+CASE U21 head exit=3 usage=0 mode=check files=0 conns=- first="{" -> ok (expected: nz 0 check 0 -)
+$ postfiat-node top --help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T01 head exit=0 usage=1 mode=- files=0 conns=0 first="usage:" -> ok (expected: 0 1 - 0 0)
+$ postfiat-node top -h --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T02 head exit=0 usage=1 mode=- files=0 conns=0 first="usage:" -> ok (expected: 0 1 - 0 0)
+$ postfiat-node top help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T03 head exit=0 usage=1 mode=- files=0 conns=0 first="usage:" -> ok (expected: 0 1 - 0 0)
+$ postfiat-node top --once --json --help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T04 head exit=0 usage=1 mode=- files=0 conns=0 first="usage:" -> ok (expected: 0 1 - 0 0)
+$ postfiat-node top --once --data-dir help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T05 head exit=1 usage=0 mode=- files=0 conns=1 first="error: read `status` failed: Connection reset by peer (os error 104)" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top --once --uptime-feed-file help --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T06 head exit=1 usage=0 mode=- files=0 conns=1 first="error: read `status` failed: Connection reset by peer (os error 104)" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top --once --help=1 --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T07 head exit=1 usage=0 mode=- files=0 conns=1 first="error: read `status` failed: Connection reset by peer (os error 104)" -> ok (expected: nz 0 - 0 nz)
+$ postfiat-node top --once --rpc-port 27999 --timeout-ms 1000 --now-unix 1800000000 --no-color
+  created: (none)
+CASE T08 head exit=1 usage=0 mode=- files=0 conns=1 first="error: read `status` failed: Connection reset by peer (os error 104)" -> ok (expected: nz 0 - 0 nz)
+SUMMARY rev=head cases=29 mismatches=0
+# exit=0
+## 7. pinned-head reads
+# 67526f72320671c82bd6a344dffedfbf1a2f312e:crates/node/src/main_parts/cli_dispatch.rs L838-L861
+   838  /// Flags of `upgrade` that take a value (see `docs/specs/validator-rpc-profiles-v1.md` 3.1).
+   839  const UPGRADE_VALUE_FLAGS: &[&str] = &[
+   840      "--manifest-file",
+   841      "--channel-url",
+   842      "--binary-file",
+   843      "--keyset-file",
+   844      "--data-dir",
+   845      "--installed-manifest-file",
+   846      "--catch-up-source",
+   847      "--exclude-path",
+   848      "--rotate-keyset",
+   849      "--signer-guard-dir",
+   850      "--binary-path",
+   851      "--backup-dir",
+   852      "--service-units",
+   853      "--rpc-host",
+   854      "--rpc-port",
+   855      "--health-timeout-ms",
+   856      "--arch",
+   857  ];
+   858  
+   859  /// Flags of `upgrade` that take no value.
+   860  const UPGRADE_SWITCH_FLAGS: &[&str] = &["--check", "--yes", "--json"];
+   861  
+# 67526f72320671c82bd6a344dffedfbf1a2f312e:crates/node/src/main_parts/cli_dispatch.rs L937-L982
+   937  fn is_help_flag(arg: &str) -> bool {
+   938      matches!(arg, "--help" | "-h" | "help")
+   939  }
+   940  
+   941  /// A help flag in argument position. The argument after a value flag is its
+   942  /// value, so `--data-dir help` names a path and is not a help request.
+   943  fn help_requested(flags: &[String], value_flags: &[&str]) -> bool {
+   944      let mut index = 0;
+   945      while index < flags.len() {
+   946          let arg = flags[index].as_str();
+   947          if is_help_flag(arg) {
+   948              return true;
+   949          }
+   950          index += if value_flags.contains(&arg) { 2 } else { 1 };
+   951      }
+   952      false
+   953  }
+   954  
+   955  /// The first argument `upgrade` does not know, or a value flag with no value.
+   956  fn upgrade_argument_error(flags: &[String]) -> Option<String> {
+   957      let mut index = 0;
+   958      while index < flags.len() {
+   959          let arg = flags[index].as_str();
+   960          if UPGRADE_VALUE_FLAGS.contains(&arg) {
+   961              if index + 1 >= flags.len() {
+   962                  return Some(format!("{arg} needs a value"));
+   963              }
+   964              index += 2;
+   965          } else if UPGRADE_SWITCH_FLAGS.contains(&arg) {
+   966              index += 1;
+   967          } else {
+   968              return Some(format!(
+   969                  "unknown argument `{arg}` for `upgrade`; run `postfiat-node upgrade --help`"
+   970              ));
+   971          }
+   972      }
+   973      None
+   974  }
+   975  
+   976  fn run_upgrade_command(flags: &[String]) -> i32 {
+   977      // Help first: before any lock, keyset, network or file is touched.
+   978      if help_requested(flags, UPGRADE_VALUE_FLAGS) {
+   979          print!("{UPGRADE_USAGE}");
+   980          return 0;
+   981      }
+   982      use postfiat_node::release_upgrade::{
+# 67526f72320671c82bd6a344dffedfbf1a2f312e:crates/node/src/main_parts/cli_dispatch.rs L1019-L1029
+  1019      // The clock, the chain check and the release order cannot be overridden
+  1020      // from the command line.
+  1021      for removed in ["--now-unix", "--skip-rpc-preflight"] {
+  1022          if flag_present(flags, removed) {
+  1023              return parse_err(format!("{removed} is not an option of `upgrade`"));
+  1024          }
+  1025      }
+  1026      if let Some(message) = upgrade_argument_error(flags) {
+  1027          return parse_err(message);
+  1028      }
+  1029      let exclude_paths: Vec<String> = flags
+# 67526f72320671c82bd6a344dffedfbf1a2f312e:crates/node/src/main_parts/cli_dispatch_parts/group_05.rs L3700-L3706
+  3700          "top" => {
+  3701              // Help first: before any connection is made.
+  3702              if help_requested(flags, TOP_VALUE_FLAGS) {
+  3703                  print!("{TOP_USAGE}");
+  3704                  return Ok(());
+  3705              }
+  3706              use postfiat_node::validator_top::{
+# 30346158bc371fa807b5c5d1221277f37e69f9de:crates/node/src/main_parts/cli_dispatch.rs L876-L882
+   876      // The clock, the chain check and the release order cannot be overridden
+   877      // from the command line.
+   878      for removed in ["--now-unix", "--skip-rpc-preflight"] {
+   879          if flag_present(flags, removed) {
+   880              return parse_err(format!("{removed} is not an option of `upgrade`"));
+   881          }
+   882      }
+## 8. live-node guard (after), cleanup
+# live node containers (after): read-only docker inspect (no exec, stop or restart)
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+CHECK ok   validator postfiatd: Id/StartedAt/RestartCount unchanged
+CHECK ok   sentry postfiatd: Id/StartedAt/RestartCount unchanged
+# target dirs and scratch removed: yes
+# task_0b09 PR #395 review run end 2026-12-07T14:10:41Z fails=0
+exit=
