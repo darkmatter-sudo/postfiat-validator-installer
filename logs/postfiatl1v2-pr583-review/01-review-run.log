@@ -1,0 +1,594 @@
+# task_3fd9 PR #583 review run start 2026-12-07T16:44:32Z
+# script sha256 4c047c1aeae8417c7b758cecc707b0524122f0e2589e99dfdd23fa1b83fc8b11 review-run.sh
+# script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# script sha256 43aca50166ecfc1f2b2ba4abd03363c3eede21c1b0b16516087523591956a2b6 devnet.sh
+# script sha256 311c338b589bb90f36b6b748b22f6b4386667b6fc6ea1d8a2e9605729ccea4e1 matrix.sh
+# script sha256 fe753dd46e4832e685f10fe6f62cd65534f08cdff374835c5bdd53ca229b8af4 matrix.tsv
+# script sha256 97ae601d8e5198bcd955bc21caa94aac3284132e955dcb7c82c2ae46b0f9e3bc truth.py
+# script sha256 f1de60276bf52c3df8fdbc75a08586a2dd29edd9dc715098c737c7e89de80adc grade.py
+# script sha256 2c4e4bd660951f1cc923589c7a1c79e2aa1af86babe5ce0a888fe8c817828dbe stubnode.sh
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-07T16:44:57Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-07T16:45:22Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# pinned before: postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+# pinned before: postfiatd-sentry 9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+## 1. anonymous clone, pins
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr583rec.LNWmu3/src
+# exit=0
+$ git -C ~/.cache/pr583rec.LNWmu3/src fetch -q origin pull/583/head
+# exit=0
+CHECK ok   PR head = e0fcf00972a1e438449a33f5cd746632e2daa006
+CHECK ok   merge-base(head, origin/main) = 044fc97918d8f4e367bbf77842b88c88ecd253ef
+$ git -C ~/.cache/pr583rec.LNWmu3/src log -1 --format=%H\ %s e0fcf00972a1e438449a33f5cd746632e2daa006
+e0fcf00972a1e438449a33f5cd746632e2daa006 testnet-validator-doctor: ask the node for the last committed block
+# exit=0
+$ git -C ~/.cache/pr583rec.LNWmu3/src diff --stat 044fc97918d8f4e367bbf77842b88c88ecd253ef e0fcf00972a1e438449a33f5cd746632e2daa006
+ python/tests/test_validator_doctor_latest_block.py | 152 +++++++++++++++++++++
+ scripts/testnet-validator-doctor                   |  47 +++++--
+ 2 files changed, 186 insertions(+), 13 deletions(-)
+# exit=0
+CHECK ok   PR changes no Rust or Cargo file (one node binary serves both revisions)
+$ git -C ~/.cache/pr583rec.LNWmu3/src worktree add -q --detach ~/.cache/pr583rec.LNWmu3/head e0fcf00972a1e438449a33f5cd746632e2daa006
+# exit=0
+$ git -C ~/.cache/pr583rec.LNWmu3/src worktree add -q --detach ~/.cache/pr583rec.LNWmu3/base 044fc97918d8f4e367bbf77842b88c88ecd253ef
+# exit=0
+$ git -C ~/.cache/pr583rec.LNWmu3/src worktree add -q --detach ~/.cache/pr583rec.LNWmu3/red 044fc97918d8f4e367bbf77842b88c88ecd253ef
+# exit=0
+# RED tree = base 044fc97918d8f4e367bbf77842b88c88ecd253ef + only the PR's new test file copied from head
+$ cp ~/.cache/pr583rec.LNWmu3/head/python/tests/test_validator_doctor_latest_block.py ~/.cache/pr583rec.LNWmu3/red/python/tests/test_validator_doctor_latest_block.py
+# exit=0
+$ git -C ~/.cache/pr583rec.LNWmu3/red status --short
+?? python/tests/test_validator_doctor_latest_block.py
+# exit=0
+$ git -C ~/.cache/pr583rec.LNWmu3/red hash-object python/tests/test_validator_doctor_latest_block.py
+74c37a345eaabfd5a37837d4045b56f65076451a
+# exit=0
+$ git -C ~/.cache/pr583rec.LNWmu3/src rev-parse e0fcf00972a1e438449a33f5cd746632e2daa006:python/tests/test_validator_doctor_latest_block.py
+74c37a345eaabfd5a37837d4045b56f65076451a
+# exit=0
+CHECK ok   RED test file blob = head blob
+CHECK ok   RED script = base script (scripts/testnet-validator-doctor unchanged in RED)
+$ git -C ~/.cache/pr583rec.LNWmu3/src rev-parse 044fc97918d8f4e367bbf77842b88c88ecd253ef:scripts/testnet-validator-doctor e0fcf00972a1e438449a33f5cd746632e2daa006:scripts/testnet-validator-doctor
+a3f767fe19ffc16dce6230792463d585b996ab8c
+1c8bc51ffc1ac49f15b5f1b09b59994704295b15
+# exit=0
+## 2. build postfiat-node at head (empty target dir pr583-rec-head-20261207T164432Z)
+CHECK ok   target dir is new
+$ docker run --rm rust:1.95.0-bookworm sh -c rustc\ --version\;\ cargo\ --version\;\ python3\ --version\;\ git\ --version
+rustc 1.95.0 (59807616e 2026-04-14)
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+Python 3.11.2
+git version 2.39.5
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr583-review/l1v2-cargo.sh ~/.cache/pr583rec.LNWmu3/head pr583-rec-head-20261207T164432Z build --locked -p postfiat-node --bin postfiat-node
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 7m 23s
+# head cargo build exit=0 build_seconds=445
+# head binary sha256 16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7
+## 3. the PR's test file, --network none (rust:1.95.0-bookworm: python3 + git, stdlib only)
+# GREEN: head tree
+$ docker run --rm --network none ... -v head:/src:ro rust:1.95.0-bookworm python3 -m unittest -v python/tests/test_validator_doctor_latest_block.py
+test_compact_certificate_votes_are_counted (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_compact_certificate_votes_are_counted) ... ok
+test_empty_chain_is_genesis_not_an_error (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_empty_chain_is_genesis_not_an_error) ... ok
+test_node_command_failure_is_unavailable_with_a_reason (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_node_command_failure_is_unavailable_with_a_reason) ... ok
+test_rpc_error_reply_is_unavailable_with_a_reason (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_rpc_error_reply_is_unavailable_with_a_reason) ... ok
+test_trailer_tagged_store_reports_the_nodes_last_block (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_trailer_tagged_store_reports_the_nodes_last_block) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 2.292s
+
+OK
+# exit=0
+CHECK ok   GREEN: exit 0, Ran 5 tests, OK
+# RED: base script + the new test file
+$ docker run --rm --network none ... -v red:/src:ro rust:1.95.0-bookworm python3 -m unittest -v python/tests/test_validator_doctor_latest_block.py
+test_compact_certificate_votes_are_counted (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_compact_certificate_votes_are_counted) ... FAIL
+test_empty_chain_is_genesis_not_an_error (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_empty_chain_is_genesis_not_an_error) ... FAIL
+test_node_command_failure_is_unavailable_with_a_reason (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_node_command_failure_is_unavailable_with_a_reason) ... FAIL
+test_rpc_error_reply_is_unavailable_with_a_reason (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_rpc_error_reply_is_unavailable_with_a_reason) ... FAIL
+test_trailer_tagged_store_reports_the_nodes_last_block (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_trailer_tagged_store_reports_the_nodes_last_block) ... FAIL
+
+======================================================================
+FAIL: test_compact_certificate_votes_are_counted (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_compact_certificate_votes_are_counted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/src/python/tests/test_validator_doctor_latest_block.py", line 130, in test_compact_certificate_votes_are_counted
+    self.assertEqual(latest["available"], True, latest)
+AssertionError: False != True : {'available': False, 'reason': 'invalid_json: Extra data: line 4 column 1 (char 19)'}
+
+======================================================================
+FAIL: test_empty_chain_is_genesis_not_an_error (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_empty_chain_is_genesis_not_an_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/src/python/tests/test_validator_doctor_latest_block.py", line 136, in test_empty_chain_is_genesis_not_an_error
+    self.assertEqual(latest, {"available": True, "height": 0, "block_id": "genesis",
+AssertionError: {'available': False, 'reason': 'invalid_json: Extra dat[25 chars]19)'} != {'available': True, 'height': 0, 'block_id': 'genesis',[51 chars]None}
+- {'available': False,
+?               ^^^^
+
++ {'available': True,
+?               ^^^
+
+-  'reason': 'invalid_json: Extra data: line 4 column 1 (char 19)'}
++  'block_id': 'genesis',
++  'certificate_id': None,
++  'certificate_vote_count': None,
++  'height': 0}
+
+======================================================================
+FAIL: test_node_command_failure_is_unavailable_with_a_reason (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_node_command_failure_is_unavailable_with_a_reason)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/src/python/tests/test_validator_doctor_latest_block.py", line 142, in test_node_command_failure_is_unavailable_with_a_reason
+    self.assertTrue(latest["reason"].startswith("rpc_blocks_failed: "), latest)
+AssertionError: False is not true : {'available': False, 'reason': 'invalid_json: Extra data: line 4 column 1 (char 19)'}
+
+======================================================================
+FAIL: test_rpc_error_reply_is_unavailable_with_a_reason (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_rpc_error_reply_is_unavailable_with_a_reason)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/src/python/tests/test_validator_doctor_latest_block.py", line 148, in test_rpc_error_reply_is_unavailable_with_a_reason
+    self.assertTrue(latest["reason"].startswith("rpc_blocks_error: "), latest)
+AssertionError: False is not true : {'available': False, 'reason': 'invalid_json: Extra data: line 4 column 1 (char 19)'}
+
+======================================================================
+FAIL: test_trailer_tagged_store_reports_the_nodes_last_block (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_trailer_tagged_store_reports_the_nodes_last_block)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/src/python/tests/test_validator_doctor_latest_block.py", line 121, in test_trailer_tagged_store_reports_the_nodes_last_block
+    self.assertIn(["rpc", "--data-dir", "<data-dir>", "--method", "blocks", "--limit", "1"], calls)
+AssertionError: ['rpc', '--data-dir', '<data-dir>', '--method', 'blocks', '--limit', '1'] not found in [['status', '--data-dir', '<data-dir>'], ['verify-state', '--data-dir', '<data-dir>'], ['metrics', '--data-dir', '<data-dir>'], ['history-status', '--data-dir', '<data-dir>'], ['account-tx-index-status', '--data-dir', '<data-dir>'], ['--help']]
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.925s
+
+FAILED (failures=5)
+# exit=1 (expected 1)
+CHECK ok   RED: exit 1, Ran 5 tests, FAILED (failures=5), no errors
+# RED failure reasons (one AssertionError per test):
+FAIL: test_compact_certificate_votes_are_counted (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_compact_certificate_votes_are_counted)
+AssertionError: False != True : {'available': False, 'reason': 'invalid_json: Extra data: line 4 column 1 (char 19)'}
+FAIL: test_empty_chain_is_genesis_not_an_error (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_empty_chain_is_genesis_not_an_error)
+AssertionError: {'available': False, 'reason': 'invalid_json: Extra dat[25 chars]19)'} != {'available': True, 'height': 0, 'block_id': 'genesis',[51 chars]None}
+FAIL: test_node_command_failure_is_unavailable_with_a_reason (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_node_command_failure_is_unavailable_with_a_reason)
+AssertionError: False is not true : {'available': False, 'reason': 'invalid_json: Extra data: line 4 column 1 (char 19)'}
+FAIL: test_rpc_error_reply_is_unavailable_with_a_reason (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_rpc_error_reply_is_unavailable_with_a_reason)
+AssertionError: False is not true : {'available': False, 'reason': 'invalid_json: Extra data: line 4 column 1 (char 19)'}
+FAIL: test_trailer_tagged_store_reports_the_nodes_last_block (python.tests.test_validator_doctor_latest_block.LatestCommittedBlockTest.test_trailer_tagged_store_reports_the_nodes_last_block)
+AssertionError: ['rpc', '--data-dir', '<data-dir>', '--method', 'blocks', '--limit', '1'] not found in [['status', '--data-dir', '<data-dir>'], ['verify-state', '--data-dir', '<data-dir>'], ['metrics', '--data-dir', '<data-dir>'], ['history-status', '--data-dir', '<data-dir>'], ['account-tx-index-status', '--data-dir', '<data-dir>'], ['--help']]
+## 4. base/head behaviour matrix in a throwaway --network none container
+$ docker run -d --init --name pr583-rec-20261207T164432Z --network none --cpus 2 --memory 2g --memory-swap 2g --user 1001:1001 -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr583-review:/h:ro -v ~/.cache/pr583rec.LNWmu3/head:/src:ro -v ~/.cache/pr583rec.LNWmu3/base:/base:ro -v ~/.cache/pr583-rec-head-20261207T164432Z/debug:/pfbin:ro -v ~/.cache/pr583rec.LNWmu3/w:/w -w /w rust:1.95.0-bookworm sleep 14400
+cf800a38d722ed58aafefc89acaa21f49cb6bb77ed6a217f560bacd51daf8f37
+# exit=0
+$ docker exec pr583-rec-20261207T164432Z /h/matrix.sh
+# matrix start 2026-12-07T16:53:39Z
+$ sha256sum /pfbin/postfiat-node
+16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7  /pfbin/postfiat-node
+# exit=0
+$ python3 --version
+Python 3.11.2
+# exit=0
+# note: every doctor run below exits 1 ('attention'): this loopback devnet has no remote-topology.json
+# and no services; only validators[0].latest_committed_block is graded (grade.py)
+## expectations (matrix.tsv, written before the run)
+empty	base	unavail:missing
+empty	head	genesis
+genesis	base	unavail:invalid_json: Extra data
+genesis	head	genesis
+append-log	base	unavail:invalid_json: Extra data
+append-log	head	tip
+blocks-json	base	unavail:invalid_json: Extra data
+blocks-json	head	tip
+newer-append	base	unavail:invalid_json: Extra data
+newer-append	head	tip
+untagged	base	ids-none:4
+untagged	head	unavail:rpc_blocks_failed: 
+tampered	base	unavail:invalid_json: Extra data
+tampered	head	unavail:rpc_blocks_failed: 
+running	base	unavail:invalid_json: Extra data
+running	head	at-height:9
+stub-fail	base	unavail:invalid_json: Extra data
+stub-fail	head	unavail:rpc_blocks_failed: stub node: block store unreadable
+stub-timeout	base	unavail:invalid_json: Extra data
+stub-timeout	head	unavail:rpc_blocks_failed: command timed out after 3.0s
+stub-okfalse	base	unavail:invalid_json: Extra data
+stub-okfalse	head	unavail:rpc_blocks_error: 
+stub-notlist	base	unavail:invalid_json: Extra data
+stub-notlist	head	unavail:rpc_blocks_result_not_a_list
+missing-bin	base	crash:FileNotFoundError
+missing-bin	head	crash:FileNotFoundError
+## S0 empty-dir: the data dir exists but holds no state files
+$ mkdir -p /w/empty
+# exit=0
+$ python3 /h/truth.py /pfbin/postfiat-node /w/empty /w/truth/empty.json
+TRUTH /w/empty rpc: {"block_hash": "genesis", "height": 0}
+TRUTH /w/empty status: {"error": "rc=1"}
+TRUTH /w/empty files: {"block_hash": "genesis", "height": 0}
+TRUTH /w/empty file layout: blocks.json=null blocks.append.jsonl={"present": false, "count": 0}
+# exit=0
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/empty --command-timeout-seconds 30 --log-dir /w/out/empty-base.logs --output /w/out/empty-base.json
+# doctor exit=1 seconds=0.67 stdout: testnet_validator_doctor=attention report=/w/out/empty-base.json reason=height_unavailable
+LATEST empty base {"available": false, "reason": "missing"}
+ROW empty            base expect=unavail:missing                    got: available=False height=None block_id=None certificate_id=None votes=None reason='missing'
+CHECK ok   empty base unavail:missing
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/empty --command-timeout-seconds 30 --log-dir /w/out/empty-head.logs --output /w/out/empty-head.json
+# doctor exit=1 seconds=0.64 stdout: testnet_validator_doctor=attention report=/w/out/empty-head.json reason=height_unavailable
+# head rpc-blocks.stdout.log: 228 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST empty head {"available": true, "block_id": "genesis", "certificate_id": null, "certificate_vote_count": null, "height": 0}
+ROW empty            head expect=genesis                            got: available=True height=0 block_id=genesis certificate_id=None votes=None
+CHECK ok   empty head genesis
+## S1 genesis: init-consensus-v2, never started
+$ /h/devnet.sh init g pr583-devnet
+$ /pfbin/postfiat-node topology-consensus-v2 --chain-id pr583-devnet --validators 2 --activation-height 1 --heartbeat-activation-height 1 --base-port 27650 --output topo.json
+$ /pfbin/postfiat-node init-consensus-v2 --data-dir n0 --chain-id pr583-devnet --validators 2 --activation-height 1 --heartbeat-activation-height 1 --node-id validator-0 --faucet-key-output faucet.json
+$ /pfbin/postfiat-node validator-keys --data-dir n0 --validators 2
+$ /pfbin/postfiat-node storage-integrity-migrate-legacy --data-dir n1 --offline-confirmed
+warning: node state `n1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+# exit=0
+$ python3 /h/truth.py /pfbin/postfiat-node /w/g/n0 /w/truth/genesis.json
+TRUTH /w/g/n0 rpc: {"block_hash": "genesis", "height": 0}
+TRUTH /w/g/n0 status: {"block_hash": "genesis", "height": 0}
+TRUTH /w/g/n0 files: {"block_hash": "genesis", "height": 0}
+TRUTH /w/g/n0 file layout: blocks.json={"tagged": true, "count": 0} blocks.append.jsonl={"present": false, "count": 0}
+# exit=0
+$ sh -c cat\ /w/g/n0/blocks.json\ \|\ sed\ \"s/\^pftmac1:.\*/pftmac1:\<96\ hex\>/\"
+{
+  "blocks": []
+}
+pftmac1:<96 hex>
+# exit=0
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/g/n0 --command-timeout-seconds 30 --log-dir /w/out/genesis-base.logs --output /w/out/genesis-base.json
+# doctor exit=1 seconds=1.07 stdout: testnet_validator_doctor=attention report=/w/out/genesis-base.json reason=required_state_file_missing
+LATEST genesis base {"available": false, "reason": "invalid_json: Extra data: line 4 column 1 (char 19)"}
+ROW genesis          base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 4 column 1 (char 19)'
+CHECK ok   genesis base unavail:invalid_json: Extra data
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/g/n0 --command-timeout-seconds 30 --log-dir /w/out/genesis-head.logs --output /w/out/genesis-head.json
+# doctor exit=1 seconds=1.17 stdout: testnet_validator_doctor=attention report=/w/out/genesis-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 228 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST genesis head {"available": true, "block_id": "genesis", "certificate_id": null, "certificate_vote_count": null, "height": 0}
+ROW genesis          head expect=genesis                            got: available=True height=0 block_id=genesis certificate_id=None votes=None
+CHECK ok   genesis head genesis
+## S2 append-log: 2-validator devnet, 4+ blocks, stopped (blocks only in blocks.append.jsonl)
+$ /h/devnet.sh init a pr583-devnet
+$ /pfbin/postfiat-node topology-consensus-v2 --chain-id pr583-devnet --validators 2 --activation-height 1 --heartbeat-activation-height 1 --base-port 27650 --output topo.json
+$ /pfbin/postfiat-node init-consensus-v2 --data-dir n0 --chain-id pr583-devnet --validators 2 --activation-height 1 --heartbeat-activation-height 1 --node-id validator-0 --faucet-key-output faucet.json
+$ /pfbin/postfiat-node validator-keys --data-dir n0 --validators 2
+$ /pfbin/postfiat-node storage-integrity-migrate-legacy --data-dir n1 --offline-confirmed
+warning: node state `n1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+# exit=0
+$ /h/devnet.sh start a
+$ /pfbin/postfiat-node transport-validator-node --unsafe-devnet-json-storage --data-dir n0 --topology topo.json --unsafe-devnet-file-signer --key-file n0/validator_keys.json --vote-dir votes0 --heartbeat-ms 500 --view-timeout-ms 3000 --round-timeout-ms 2000 --poll-ms 100
+$ /pfbin/postfiat-node transport-validator-node --unsafe-devnet-json-storage --data-dir n1 --topology topo.json --unsafe-devnet-file-signer --key-file n1/validator_keys.json --vote-dir votes1 --heartbeat-ms 500 --view-timeout-ms 3000 --round-timeout-ms 2000 --poll-ms 100
+# exit=0
+$ /h/devnet.sh wait a 4
+wait: validator-0 height=4 >= 4 after ~45s
+# exit=0
+$ /h/devnet.sh stop a
+stop: both validators exited; validator-0 height=4 validator-1 height=4
+# exit=0
+$ python3 /h/truth.py /pfbin/postfiat-node /w/a/n0 /w/truth/append-log.json
+TRUTH /w/a/n0 rpc: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+TRUTH /w/a/n0 status: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "height": 4}
+TRUTH /w/a/n0 files: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+TRUTH /w/a/n0 file layout: blocks.json={"tagged": true, "count": 0} blocks.append.jsonl={"present": true, "count": 4}
+# exit=0
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/a/n0 --command-timeout-seconds 30 --log-dir /w/out/append-log-base.logs --output /w/out/append-log-base.json
+# doctor exit=1 seconds=5.32 stdout: testnet_validator_doctor=attention report=/w/out/append-log-base.json reason=required_state_file_missing
+LATEST append-log base {"available": false, "reason": "invalid_json: Extra data: line 4 column 1 (char 19)"}
+ROW append-log       base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 4 column 1 (char 19)'
+CHECK ok   append-log base unavail:invalid_json: Extra data
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/a/n0 --command-timeout-seconds 30 --log-dir /w/out/append-log-head.logs --output /w/out/append-log-head.json
+# doctor exit=1 seconds=6.07 stdout: testnet_validator_doctor=attention report=/w/out/append-log-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 59723 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST append-log head {"available": true, "block_id": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "certificate_vote_count": 2, "height": 4}
+ROW append-log       head expect=tip                                got: available=True height=4 block_id=ff8cfa6542f4e87f certificate_id=b7c9e93137f29be3 votes=2
+CHECK ok   append-log head tip
+## S3 blocks-json: copy of S2 after an offline history-prune (blocks moved into tagged blocks.json)
+$ cp -a /w/a /w/pc
+# exit=0
+$ /h/devnet.sh prune pc 2 2
+$ /pfbin/postfiat-node history-archive-handoff-create --data-dir n0 --from-height 1 --to-height 2 --output n0-handoff.json
+$ /pfbin/postfiat-node history-prune --data-dir n0 --up-to-height 2 --archive-handoff-file n0-handoff.json --retain-recent-blocks 2 --minimum-replay-window-blocks 1
+$ /pfbin/postfiat-node history-archive-handoff-create --data-dir n1 --from-height 1 --to-height 2 --output n1-handoff.json
+$ /pfbin/postfiat-node history-prune --data-dir n1 --up-to-height 2 --archive-handoff-file n1-handoff.json --retain-recent-blocks 2 --minimum-replay-window-blocks 1
+prune: n0/n1 pruned up to 2; n0 blocks.append.jsonl absent
+# exit=0
+$ python3 /h/truth.py /pfbin/postfiat-node /w/pc/n0 /w/truth/blocks-json.json
+TRUTH /w/pc/n0 rpc: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+TRUTH /w/pc/n0 status: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "height": 4}
+TRUTH /w/pc/n0 files: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+TRUTH /w/pc/n0 file layout: blocks.json={"tagged": true, "count": 2} blocks.append.jsonl={"present": false, "count": 0}
+# exit=0
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/pc/n0 --command-timeout-seconds 30 --log-dir /w/out/blocks-json-base.logs --output /w/out/blocks-json-base.json
+# doctor exit=1 seconds=5.45 stdout: testnet_validator_doctor=attention report=/w/out/blocks-json-base.json reason=required_state_file_missing
+LATEST blocks-json base {"available": false, "reason": "invalid_json: Extra data: line 515 column 1 (char 157875)"}
+ROW blocks-json      base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 515 column 1 (char 157875)'
+CHECK ok   blocks-json base unavail:invalid_json: Extra data
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/pc/n0 --command-timeout-seconds 30 --log-dir /w/out/blocks-json-head.logs --output /w/out/blocks-json-head.json
+# doctor exit=1 seconds=3.77 stdout: testnet_validator_doctor=attention report=/w/out/blocks-json-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 59723 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST blocks-json head {"available": true, "block_id": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "certificate_vote_count": 2, "height": 4}
+ROW blocks-json      head expect=tip                                got: available=True height=4 block_id=ff8cfa6542f4e87f certificate_id=b7c9e93137f29be3 votes=2
+CHECK ok   blocks-json head tip
+## S4 newer-append: copy of S3 restarted; newer blocks in blocks.append.jsonl on top of blocks.json
+$ cp -a /w/pc /w/p
+# exit=0
+$ /h/devnet.sh start p
+$ /pfbin/postfiat-node transport-validator-node --unsafe-devnet-json-storage --data-dir n0 --topology topo.json --unsafe-devnet-file-signer --key-file n0/validator_keys.json --vote-dir votes0 --heartbeat-ms 500 --view-timeout-ms 3000 --round-timeout-ms 2000 --poll-ms 100
+$ /pfbin/postfiat-node transport-validator-node --unsafe-devnet-json-storage --data-dir n1 --topology topo.json --unsafe-devnet-file-signer --key-file n1/validator_keys.json --vote-dir votes1 --heartbeat-ms 500 --view-timeout-ms 3000 --round-timeout-ms 2000 --poll-ms 100
+# exit=0
+$ /h/devnet.sh wait p 7
+wait: validator-0 height=7 >= 7 after ~50s
+# exit=0
+$ /h/devnet.sh stop p
+stop: both validators exited; validator-0 height=7 validator-1 height=7
+# exit=0
+$ python3 /h/truth.py /pfbin/postfiat-node /w/p/n0 /w/truth/newer-append.json
+TRUTH /w/p/n0 rpc: {"block_hash": "60aaa7f5cc55a4e63e87c9bba9b680d33b744980711b184047dbbc7ed5704a2ee00e7c42d30f204198f517af7d3c4b36", "certificate_id": "241c99fcdefbcd2d370957d29cc3cd726b78a666771fac6d24690d349a8409510c0569e87177f9f6c02782275a53a3e6", "height": 7, "votes": 2}
+TRUTH /w/p/n0 status: {"block_hash": "60aaa7f5cc55a4e63e87c9bba9b680d33b744980711b184047dbbc7ed5704a2ee00e7c42d30f204198f517af7d3c4b36", "height": 7}
+TRUTH /w/p/n0 files: {"block_hash": "60aaa7f5cc55a4e63e87c9bba9b680d33b744980711b184047dbbc7ed5704a2ee00e7c42d30f204198f517af7d3c4b36", "certificate_id": "241c99fcdefbcd2d370957d29cc3cd726b78a666771fac6d24690d349a8409510c0569e87177f9f6c02782275a53a3e6", "height": 7, "votes": 2}
+TRUTH /w/p/n0 file layout: blocks.json={"tagged": true, "count": 2} blocks.append.jsonl={"present": true, "count": 3}
+# exit=0
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/p/n0 --command-timeout-seconds 30 --log-dir /w/out/newer-append-base.logs --output /w/out/newer-append-base.json
+# doctor exit=1 seconds=6.25 stdout: testnet_validator_doctor=attention report=/w/out/newer-append-base.json reason=required_state_file_missing
+LATEST newer-append base {"available": false, "reason": "invalid_json: Extra data: line 515 column 1 (char 157875)"}
+ROW newer-append     base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 515 column 1 (char 157875)'
+CHECK ok   newer-append base unavail:invalid_json: Extra data
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/p/n0 --command-timeout-seconds 30 --log-dir /w/out/newer-append-head.logs --output /w/out/newer-append-head.json
+# doctor exit=1 seconds=6.18 stdout: testnet_validator_doctor=attention report=/w/out/newer-append-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 59723 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST newer-append head {"available": true, "block_id": "60aaa7f5cc55a4e63e87c9bba9b680d33b744980711b184047dbbc7ed5704a2ee00e7c42d30f204198f517af7d3c4b36", "certificate_id": "241c99fcdefbcd2d370957d29cc3cd726b78a666771fac6d24690d349a8409510c0569e87177f9f6c02782275a53a3e6", "certificate_vote_count": 2, "height": 7}
+ROW newer-append     head expect=tip                                got: available=True height=7 block_id=60aaa7f5cc55a4e6 certificate_id=241c99fcdefbcd2d votes=2
+CHECK ok   newer-append head tip
+## S5 untagged: copy of S3 with the pftmac1 line removed (legacy untagged blocks.json)
+$ cp -a /w/pc /w/u
+# exit=0
+$ python3 -c import\ sys\;\ p=sys.argv\[1\]\;\ L=open\(p\).read\(\).split\(\"\\n\"\)\;\ assert\ L\[-2\].startswith\(\"pftmac1:\"\)\;\ open\(p\,\"w\"\).write\(\"\\n\".join\(L\[:-2\]\)\ +\ \"\\n\"\) /w/u/n0/blocks.json
+# exit=0
+$ sh -c tail\ -c\ 60\ /w/u/n0/blocks.json\;\ grep\ -c\ pftmac1\ /w/u/n0/blocks.json\ \|\|\ true
+937465820b3d6"
+      },
+      "receipt_ids": []
+    }
+  ]
+}
+0
+# exit=0
+$ python3 /h/truth.py /pfbin/postfiat-node /w/u/n0 /w/truth/untagged.json
+TRUTH /w/u/n0 rpc: {"error": "rc=1 rpc blocks failed: state file `/w/u/n0/blocks.json` is legacy untagged state; use the explicit offline migration constructor"}
+TRUTH /w/u/n0 status: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "height": 4}
+TRUTH /w/u/n0 files: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+TRUTH /w/u/n0 file layout: blocks.json={"tagged": false, "count": 2} blocks.append.jsonl={"present": false, "count": 0}
+# exit=0
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/u/n0 --command-timeout-seconds 30 --log-dir /w/out/untagged-base.logs --output /w/out/untagged-base.json
+# doctor exit=1 seconds=0.98 stdout: testnet_validator_doctor=attention report=/w/out/untagged-base.json reason=required_state_file_missing
+LATEST untagged base {"available": true, "block_id": null, "certificate_id": null, "certificate_vote_count": 2, "height": 4}
+ROW untagged         base expect=ids-none:4                         got: available=True height=4 block_id=None certificate_id=None votes=2
+CHECK ok   untagged base ids-none:4
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/u/n0 --command-timeout-seconds 30 --log-dir /w/out/untagged-head.logs --output /w/out/untagged-head.json
+# doctor exit=1 seconds=0.93 stdout: testnet_validator_doctor=attention report=/w/out/untagged-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 406 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST untagged head {"available": false, "reason": "rpc_blocks_failed: {\n  \"version\": \"postfiat-local-rpc-v1\",\n  \"id\": \"local-1\",\n  \"ok\": false,\n  \"result\": null,\n  \"error\": {\n    \"code\": \"rpc_error\",\n    \"message\": \"rpc blocks failed: state file `/w/u/n0/blocks.json` is legacy untagged state; use the explicit offline migration constructor\"\n  },\n  \"events\": [\n    {\n      \"event_type\": \"error\",\n      \"subject\": \"rpc_error\",\n      \"message\": \"rpc request failed\"\n    }\n  ]\n}"}
+ROW untagged         head expect=unavail:rpc_blocks_failed:         got: available=False height=None block_id=None certificate_id=None votes=None reason='rpc_blocks_failed: {\n  "version": "postfiat-local-rpc-v1",\n  "id": "lo'
+CHECK ok   untagged head unavail:rpc_blocks_failed: 
+## S6 tampered: copy of S3 with one hex digit of the pftmac1 tag changed
+$ cp -a /w/pc /w/t
+# exit=0
+$ python3 -c import\ sys\;\ p=sys.argv\[1\]\;\ s=open\(p\).read\(\)\;\ i=s.rindex\(\"pftmac1:\"\)+8\;\ s=s\[:i\]+\(\"0\"\ if\ s\[i\]\!=\"0\"\ else\ \"1\"\)+s\[i+1:\]\;\ open\(p\,\"w\"\).write\(s\) /w/t/n0/blocks.json
+# exit=0
+$ sh -c cmp\ -l\ /w/pc/n0/blocks.json\ /w/t/n0/blocks.json\ \|\ wc\ -l
+1
+# exit=0
+$ python3 /h/truth.py /pfbin/postfiat-node /w/t/n0 /w/truth/tampered.json
+TRUTH /w/t/n0 rpc: {"error": "rc=1 rpc blocks failed: integrity MAC mismatch in state file `/w/t/n0/blocks.json`; refusing to load possibly tampered state"}
+TRUTH /w/t/n0 status: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "height": 4}
+TRUTH /w/t/n0 files: {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+TRUTH /w/t/n0 file layout: blocks.json={"tagged": true, "count": 2} blocks.append.jsonl={"present": false, "count": 0}
+# exit=0
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/t/n0 --command-timeout-seconds 30 --log-dir /w/out/tampered-base.logs --output /w/out/tampered-base.json
+# doctor exit=1 seconds=1.48 stdout: testnet_validator_doctor=attention report=/w/out/tampered-base.json reason=required_state_file_missing
+LATEST tampered base {"available": false, "reason": "invalid_json: Extra data: line 515 column 1 (char 157875)"}
+ROW tampered         base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 515 column 1 (char 157875)'
+CHECK ok   tampered base unavail:invalid_json: Extra data
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/t/n0 --command-timeout-seconds 30 --log-dir /w/out/tampered-head.logs --output /w/out/tampered-head.json
+# doctor exit=1 seconds=1.62 stdout: testnet_validator_doctor=attention report=/w/out/tampered-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 401 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST tampered head {"available": false, "reason": "rpc_blocks_failed: {\n  \"version\": \"postfiat-local-rpc-v1\",\n  \"id\": \"local-1\",\n  \"ok\": false,\n  \"result\": null,\n  \"error\": {\n    \"code\": \"rpc_error\",\n    \"message\": \"rpc blocks failed: integrity MAC mismatch in state file `/w/t/n0/blocks.json`; refusing to load possibly tampered state\"\n  },\n  \"events\": [\n    {\n      \"event_type\": \"error\",\n      \"subject\": \"rpc_error\",\n      \"message\": \"rpc request failed\"\n    }\n  ]\n}"}
+ROW tampered         head expect=unavail:rpc_blocks_failed:         got: available=False height=None block_id=None certificate_id=None votes=None reason='rpc_blocks_failed: {\n  "version": "postfiat-local-rpc-v1",\n  "id": "lo'
+CHECK ok   tampered head unavail:rpc_blocks_failed: 
+## S7 running: S4 devnet restarted; doctor runs while both validators commit blocks
+$ /h/devnet.sh start p
+$ /pfbin/postfiat-node transport-validator-node --unsafe-devnet-json-storage --data-dir n0 --topology topo.json --unsafe-devnet-file-signer --key-file n0/validator_keys.json --vote-dir votes0 --heartbeat-ms 500 --view-timeout-ms 3000 --round-timeout-ms 2000 --poll-ms 100
+$ /pfbin/postfiat-node transport-validator-node --unsafe-devnet-json-storage --data-dir n1 --topology topo.json --unsafe-devnet-file-signer --key-file n1/validator_keys.json --vote-dir votes1 --heartbeat-ms 500 --view-timeout-ms 3000 --round-timeout-ms 2000 --poll-ms 100
+# exit=0
+$ /h/devnet.sh wait p 9
+wait: validator-0 height=9 >= 9 after ~40s
+# exit=0
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/p/n0 --command-timeout-seconds 30 --log-dir /w/out/running-base.logs --output /w/out/running-base.json
+# doctor exit=1 seconds=9.01 stdout: testnet_validator_doctor=attention report=/w/out/running-base.json reason=required_state_file_missing
+# graded after the stop (truth is read from the stopped data dir)
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /pfbin/postfiat-node --data-dir /w/p/n0 --command-timeout-seconds 30 --log-dir /w/out/running-head.logs --output /w/out/running-head.json
+# doctor exit=1 seconds=9.45 stdout: testnet_validator_doctor=attention report=/w/out/running-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 59723 bytes, rpc-blocks.stderr.log: 0 bytes
+# graded after the stop (truth is read from the stopped data dir)
+$ /h/devnet.sh stop p
+stop: both validators exited; validator-0 height=9 validator-1 height=9
+# exit=0
+$ python3 /h/truth.py /pfbin/postfiat-node /w/p/n0 /w/truth/running.json
+TRUTH /w/p/n0 rpc: {"block_hash": "e37897a556153486c19cdbb55b64edb617550b2dfc5137b47d21e49120ce596a073ddd6150b0ca2ee927fa023a5fad73", "certificate_id": "4c018d50ec05fa61048e1225ab42e31ebf6416e51337ad2d3ef19c0ef56a4a759cbf91a137ee505437b8ea685903ba0a", "height": 9, "votes": 2}
+TRUTH /w/p/n0 status: {"block_hash": "e37897a556153486c19cdbb55b64edb617550b2dfc5137b47d21e49120ce596a073ddd6150b0ca2ee927fa023a5fad73", "height": 9}
+TRUTH /w/p/n0 files: {"block_hash": "e37897a556153486c19cdbb55b64edb617550b2dfc5137b47d21e49120ce596a073ddd6150b0ca2ee927fa023a5fad73", "certificate_id": "4c018d50ec05fa61048e1225ab42e31ebf6416e51337ad2d3ef19c0ef56a4a759cbf91a137ee505437b8ea685903ba0a", "height": 9, "votes": 2}
+TRUTH /w/p/n0 file layout: blocks.json={"tagged": true, "count": 2} blocks.append.jsonl={"present": true, "count": 5}
+# exit=0
+LATEST running base {"available": false, "reason": "invalid_json: Extra data: line 515 column 1 (char 157875)"}
+ROW running          base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 515 column 1 (char 157875)'
+CHECK ok   running base unavail:invalid_json: Extra data
+LATEST running head {"available": true, "block_id": "e37897a556153486c19cdbb55b64edb617550b2dfc5137b47d21e49120ce596a073ddd6150b0ca2ee927fa023a5fad73", "certificate_id": "4c018d50ec05fa61048e1225ab42e31ebf6416e51337ad2d3ef19c0ef56a4a759cbf91a137ee505437b8ea685903ba0a", "certificate_vote_count": 2, "height": 9}
+ROW running          head expect=at-height:9                        got: available=True height=9 block_id=e37897a556153486 certificate_id=4c018d50ec05fa61 votes=2
+CHECK ok   running head at-height:9
+## C1-C4 node-binary controls on the stopped S4 data dir (stubnode.sh passes every other command to the real node)
+$ env REAL_NODE=/pfbin/postfiat-node STUB_MODE=fail python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /h/stubnode.sh --data-dir /w/p/n0 --command-timeout-seconds 3 --log-dir /w/out/stub-fail-base.logs --output /w/out/stub-fail-base.json
+# doctor exit=1 seconds=7.53 stdout: testnet_validator_doctor=attention report=/w/out/stub-fail-base.json reason=required_state_file_missing
+LATEST stub-fail base {"available": false, "reason": "invalid_json: Extra data: line 515 column 1 (char 157875)"}
+ROW stub-fail        base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 515 column 1 (char 157875)'
+CHECK ok   stub-fail base unavail:invalid_json: Extra data
+$ env REAL_NODE=/pfbin/postfiat-node STUB_MODE=fail python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /h/stubnode.sh --data-dir /w/p/n0 --command-timeout-seconds 3 --log-dir /w/out/stub-fail-head.logs --output /w/out/stub-fail-head.json
+# doctor exit=1 seconds=7.4 stdout: testnet_validator_doctor=attention report=/w/out/stub-fail-head.json reason=required_state_file_missing
+LATEST stub-fail head {"available": false, "reason": "rpc_blocks_failed: stub node: block store unreadable"}
+ROW stub-fail        head expect=unavail:rpc_blocks_failed: stub node: block store unreadable got: available=False height=None block_id=None certificate_id=None votes=None reason='rpc_blocks_failed: stub node: block store unreadable'
+CHECK ok   stub-fail head unavail:rpc_blocks_failed: stub node: block store unreadable
+$ env REAL_NODE=/pfbin/postfiat-node STUB_MODE=sleep python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /h/stubnode.sh --data-dir /w/p/n0 --command-timeout-seconds 3 --log-dir /w/out/stub-timeout-base.logs --output /w/out/stub-timeout-base.json
+# doctor exit=1 seconds=7.75 stdout: testnet_validator_doctor=attention report=/w/out/stub-timeout-base.json reason=required_state_file_missing
+LATEST stub-timeout base {"available": false, "reason": "invalid_json: Extra data: line 515 column 1 (char 157875)"}
+ROW stub-timeout     base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 515 column 1 (char 157875)'
+CHECK ok   stub-timeout base unavail:invalid_json: Extra data
+$ env REAL_NODE=/pfbin/postfiat-node STUB_MODE=sleep python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /h/stubnode.sh --data-dir /w/p/n0 --command-timeout-seconds 3 --log-dir /w/out/stub-timeout-head.logs --output /w/out/stub-timeout-head.json
+# doctor exit=1 seconds=10.4 stdout: testnet_validator_doctor=attention report=/w/out/stub-timeout-head.json reason=required_state_file_missing
+LATEST stub-timeout head {"available": false, "reason": "rpc_blocks_failed: command timed out after 3.0s"}
+ROW stub-timeout     head expect=unavail:rpc_blocks_failed: command timed out after 3.0s got: available=False height=None block_id=None certificate_id=None votes=None reason='rpc_blocks_failed: command timed out after 3.0s'
+CHECK ok   stub-timeout head unavail:rpc_blocks_failed: command timed out after 3.0s
+CHECK ok   stub-timeout head doctor finished in 10.4s < 25 s (the stub sleeps 30 s; timeout 3 s)
+$ env REAL_NODE=/pfbin/postfiat-node STUB_MODE=okfalse python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /h/stubnode.sh --data-dir /w/p/n0 --command-timeout-seconds 3 --log-dir /w/out/stub-okfalse-base.logs --output /w/out/stub-okfalse-base.json
+# doctor exit=1 seconds=7.68 stdout: testnet_validator_doctor=attention report=/w/out/stub-okfalse-base.json reason=required_state_file_missing
+LATEST stub-okfalse base {"available": false, "reason": "invalid_json: Extra data: line 515 column 1 (char 157875)"}
+ROW stub-okfalse     base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 515 column 1 (char 157875)'
+CHECK ok   stub-okfalse base unavail:invalid_json: Extra data
+$ env REAL_NODE=/pfbin/postfiat-node STUB_MODE=okfalse python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /h/stubnode.sh --data-dir /w/p/n0 --command-timeout-seconds 3 --log-dir /w/out/stub-okfalse-head.logs --output /w/out/stub-okfalse-head.json
+# doctor exit=1 seconds=7.34 stdout: testnet_validator_doctor=attention report=/w/out/stub-okfalse-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 144 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST stub-okfalse head {"available": false, "reason": "rpc_blocks_error: {'code': 'rpc_error', 'message': 'stub rpc error'}"}
+ROW stub-okfalse     head expect=unavail:rpc_blocks_error:          got: available=False height=None block_id=None certificate_id=None votes=None reason="rpc_blocks_error: {'code': 'rpc_error', 'message': 'stub rpc error'}"
+CHECK ok   stub-okfalse head unavail:rpc_blocks_error: 
+$ env REAL_NODE=/pfbin/postfiat-node STUB_MODE=notlist python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /h/stubnode.sh --data-dir /w/p/n0 --command-timeout-seconds 3 --log-dir /w/out/stub-notlist-base.logs --output /w/out/stub-notlist-base.json
+# doctor exit=1 seconds=7.33 stdout: testnet_validator_doctor=attention report=/w/out/stub-notlist-base.json reason=required_state_file_missing
+LATEST stub-notlist base {"available": false, "reason": "invalid_json: Extra data: line 515 column 1 (char 157875)"}
+ROW stub-notlist     base expect=unavail:invalid_json: Extra data   got: available=False height=None block_id=None certificate_id=None votes=None reason='invalid_json: Extra data: line 515 column 1 (char 157875)'
+CHECK ok   stub-notlist base unavail:invalid_json: Extra data
+$ env REAL_NODE=/pfbin/postfiat-node STUB_MODE=notlist python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /h/stubnode.sh --data-dir /w/p/n0 --command-timeout-seconds 3 --log-dir /w/out/stub-notlist-head.logs --output /w/out/stub-notlist-head.json
+# doctor exit=1 seconds=7.5 stdout: testnet_validator_doctor=attention report=/w/out/stub-notlist-head.json reason=required_state_file_missing
+# head rpc-blocks.stdout.log: 108 bytes, rpc-blocks.stderr.log: 0 bytes
+LATEST stub-notlist head {"available": false, "reason": "rpc_blocks_result_not_a_list"}
+ROW stub-notlist     head expect=unavail:rpc_blocks_result_not_a_list got: available=False height=None block_id=None certificate_id=None votes=None reason='rpc_blocks_result_not_a_list'
+CHECK ok   stub-notlist head unavail:rpc_blocks_result_not_a_list
+## C5 missing binary: --node-bin does not exist
+$ python3 /base/scripts/testnet-validator-doctor --no-build --node-bin /w/no-such-postfiat-node --data-dir /w/p/n0 --command-timeout-seconds 30 --log-dir /w/out/missing-bin-base.logs --output /w/out/missing-bin-base.json
+# doctor exit=1 seconds=0.37 stdout: 
+# stderr:   File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+# stderr:     raise child_exception_type(errno_num, err_msg, err_filename)
+# stderr: FileNotFoundError: [Errno 2] No such file or directory: '/w/no-such-postfiat-node'
+ROW missing-bin      base expect=crash:FileNotFoundError            got: no-report
+CHECK ok   missing-bin base crash:FileNotFoundError
+$ python3 /src/scripts/testnet-validator-doctor --no-build --node-bin /w/no-such-postfiat-node --data-dir /w/p/n0 --command-timeout-seconds 30 --log-dir /w/out/missing-bin-head.logs --output /w/out/missing-bin-head.json
+# doctor exit=1 seconds=0.39 stdout: 
+# stderr:   File "/usr/lib/python3.11/subprocess.py", line 1901, in _execute_child
+# stderr:     raise child_exception_type(errno_num, err_msg, err_filename)
+# stderr: FileNotFoundError: [Errno 2] No such file or directory: '/w/no-such-postfiat-node'
+ROW missing-bin      head expect=crash:FileNotFoundError            got: no-report
+CHECK ok   missing-bin head crash:FileNotFoundError
+## ground-truth summary
+GT append-log rpc= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2} status= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "height": 4} files= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+GT blocks-json rpc= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2} status= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "height": 4} files= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+GT empty rpc= {"block_hash": "genesis", "height": 0} status= {"error": "rc=1"} files= {"block_hash": "genesis", "height": 0}
+GT genesis rpc= {"block_hash": "genesis", "height": 0} status= {"block_hash": "genesis", "height": 0} files= {"block_hash": "genesis", "height": 0}
+GT newer-append rpc= {"block_hash": "60aaa7f5cc55a4e63e87c9bba9b680d33b744980711b184047dbbc7ed5704a2ee00e7c42d30f204198f517af7d3c4b36", "certificate_id": "241c99fcdefbcd2d370957d29cc3cd726b78a666771fac6d24690d349a8409510c0569e87177f9f6c02782275a53a3e6", "height": 7, "votes": 2} status= {"block_hash": "60aaa7f5cc55a4e63e87c9bba9b680d33b744980711b184047dbbc7ed5704a2ee00e7c42d30f204198f517af7d3c4b36", "height": 7} files= {"block_hash": "60aaa7f5cc55a4e63e87c9bba9b680d33b744980711b184047dbbc7ed5704a2ee00e7c42d30f204198f517af7d3c4b36", "certificate_id": "241c99fcdefbcd2d370957d29cc3cd726b78a666771fac6d24690d349a8409510c0569e87177f9f6c02782275a53a3e6", "height": 7, "votes": 2}
+GT running rpc= {"block_hash": "e37897a556153486c19cdbb55b64edb617550b2dfc5137b47d21e49120ce596a073ddd6150b0ca2ee927fa023a5fad73", "certificate_id": "4c018d50ec05fa61048e1225ab42e31ebf6416e51337ad2d3ef19c0ef56a4a759cbf91a137ee505437b8ea685903ba0a", "height": 9, "votes": 2} status= {"block_hash": "e37897a556153486c19cdbb55b64edb617550b2dfc5137b47d21e49120ce596a073ddd6150b0ca2ee927fa023a5fad73", "height": 9} files= {"block_hash": "e37897a556153486c19cdbb55b64edb617550b2dfc5137b47d21e49120ce596a073ddd6150b0ca2ee927fa023a5fad73", "certificate_id": "4c018d50ec05fa61048e1225ab42e31ebf6416e51337ad2d3ef19c0ef56a4a759cbf91a137ee505437b8ea685903ba0a", "height": 9, "votes": 2}
+GT tampered rpc= {"error": "rc=1 rpc blocks failed: integrity MAC mismatch in state file `/w/t/n0/blocks.json`; refusing to load possibly tampered state"} status= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "height": 4} files= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+GT untagged rpc= {"error": "rc=1 rpc blocks failed: state file `/w/u/n0/blocks.json` is legacy untagged state; use the explicit offline migration constructor"} status= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "height": 4} files= {"block_hash": "ff8cfa6542f4e87f776a2601ec527c31d59524824f436461b447a8fb53dbd356811b84f9a322074f5b3937465820b3d6", "certificate_id": "b7c9e93137f29be3960ae6ae0f52949df5f5acc02bfa4bc3573ad4ef63d3ce822f4806d265e53eb8651bbd14ad619b1a", "height": 4, "votes": 2}
+# matrix end 2026-12-07T16:58:30Z fails=0
+# exit=0
+$ docker rm -f pr583-rec-20261207T164432Z
+pr583-rec-20261207T164432Z
+# exit=0
+## 5. live guard + publish
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-07T16:58:48Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-07T16:59:09Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+CHECK ok   postfiatd Id/StartedAt/RestartCount unchanged (c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0)
+CHECK ok   postfiatd-sentry Id/StartedAt/RestartCount unchanged (9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0)
+CHECK ok   no key material or host paths in published truth/latest
+b14118a7c949bf2bf32635f0dd93c88775c9bcb07383f5246cc62c82ead7b84e  latest/append-log-base.json
+436066f14f86282b085eb6e0b7bbfd330ce31405a8f03cdfdae5eb795580c73d  latest/append-log-head.json
+82e945fde101e69718488e3bb6b7619d25b4b145dc03dd2e29fbd8fda668ad90  latest/blocks-json-base.json
+436066f14f86282b085eb6e0b7bbfd330ce31405a8f03cdfdae5eb795580c73d  latest/blocks-json-head.json
+5d385235e4f15f6e02a7217ed18f6f4e148d53819c11817d148e833ae7380e57  latest/empty-base.json
+22751cf0044c28b6eda4871aa90349b3cff7825c6e4cea769394a8f0d00b8cb2  latest/empty-head.json
+b14118a7c949bf2bf32635f0dd93c88775c9bcb07383f5246cc62c82ead7b84e  latest/genesis-base.json
+22751cf0044c28b6eda4871aa90349b3cff7825c6e4cea769394a8f0d00b8cb2  latest/genesis-head.json
+82e945fde101e69718488e3bb6b7619d25b4b145dc03dd2e29fbd8fda668ad90  latest/newer-append-base.json
+0e4cfe19a61a95955fb871267577bc1c68b5d2b1f207182ca7ce908557722888  latest/newer-append-head.json
+82e945fde101e69718488e3bb6b7619d25b4b145dc03dd2e29fbd8fda668ad90  latest/running-base.json
+66c6f4b694cfb88a143691abdb26832ee39a3d9fee0c1b49301f2129f3a5ae48  latest/running-head.json
+82e945fde101e69718488e3bb6b7619d25b4b145dc03dd2e29fbd8fda668ad90  latest/stub-fail-base.json
+71733dbd522433c671379a77aaa497aab0480a7f3b350d4321e61b69a50cf27b  latest/stub-fail-head.json
+82e945fde101e69718488e3bb6b7619d25b4b145dc03dd2e29fbd8fda668ad90  latest/stub-notlist-base.json
+aea50b7f0e085b000d4b622a2c6768c3fa3a9a34589410fd2bc0fac966014e36  latest/stub-notlist-head.json
+82e945fde101e69718488e3bb6b7619d25b4b145dc03dd2e29fbd8fda668ad90  latest/stub-okfalse-base.json
+4cd62158c4e9d2aa048581ed87f9cbe226d6a5259316dcea49735a8a5364cd79  latest/stub-okfalse-head.json
+82e945fde101e69718488e3bb6b7619d25b4b145dc03dd2e29fbd8fda668ad90  latest/stub-timeout-base.json
+dd462f8f7075a7031424af11ae3cacb2f469c3178ecf5310fd859c496f11f0b6  latest/stub-timeout-head.json
+82e945fde101e69718488e3bb6b7619d25b4b145dc03dd2e29fbd8fda668ad90  latest/tampered-base.json
+7a4979340b104038cc13938d671c8b67ae93482885085a4fe4f44ae1a3824dfb  latest/tampered-head.json
+367cfa84ac92c94af64e28f4001d5d8ce2693a7537d305b8cdd99e2928b42eb3  latest/untagged-base.json
+c317315b1e8e0abb0884feda9fefe36f51081dc4b1ae76fb77f77ca5bb2b561d  latest/untagged-head.json
+2b624a2ec28b0a26ec761a90d3b4e7682daec86eaf6ac0319b9d9b0860ef11d6  truth/append-log.json
+699b611f56ff8295a23c6d7013defc48c9eaba5329e2b1094b451481021f4c5e  truth/blocks-json.json
+6b9ee6981b299e10de5e1cf6969672846bf82ee07907590a000ea447fa44e775  truth/empty.json
+1b2fed963c12dcc984a4121ae02ed4b1463cfa3eed30c157665c778250a06334  truth/genesis.json
+bbb93053999d9fd4aff2c57a499bf29b74ad85eb84218a1c5150d28ab13347f7  truth/newer-append.json
+de0d0c90f2206b99d2d992cb41700e309bf2ffc60c3df56b25dfc4f4af0ebf68  truth/running.json
+a810e99976ccf3225a0231a8f47124a69d01e3f02506cef038116d8280a81cdb  truth/tampered.json
+d8c56b9ccd9a9474ddc2db090ba13bb7e2450baab7f4479cab7fbccb242913c4  truth/untagged.json
+# cleanup: target dir and scratch (throwaway devnet keys) removed
+# task_3fd9 review run end 2026-12-07T16:59:18Z fails=0
