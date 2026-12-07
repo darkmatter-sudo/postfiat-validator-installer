@@ -1,0 +1,362 @@
+# task_4649 PR #409 review run start 2026-12-07T06:04:41Z
+# script sha256 bb7f12441029542da28b8b82521df66f3de77913a54d4f8bb736435a0c7dc6cc review-run.sh
+# script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+# script sha256 9141235aa41e9365288d93c6ff9ae52b20bc847c5b4d52bdaf3205eb39e0c41b pr409_probe.rs
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-07T06:05:09Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-07T06:05:25Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+## 1. anonymous clone, pins
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr409rec.CSCeMu/src
+# exit=0
+$ git -C ~/.cache/pr409rec.CSCeMu/src fetch -q origin pull/409/head
+# exit=0
+CHECK ok   PR head = 229934911c3df53be103f6cfa6b05ee6897bc669
+CHECK ok   merge-base(head, origin/main) = 86ce9f3edb85b6fae2ed946b86ed2cb49807de01
+# origin/main = 9f5dac1f21899b3af219e5e78a9b3ae66eea0290; commits on main since the merge-base: 44
+$ git -C ~/.cache/pr409rec.CSCeMu/src log --format=%h\ %s 86ce9f3edb85b6fae2ed946b86ed2cb49807de01..229934911c3df53be103f6cfa6b05ee6897bc669
+229934911 Merge main into the catch-up archive budget branch
+fb4285ca4 Clear staged catch-up archives left by an earlier process
+ece8bcbf1 Keep a catch-up window's archives until the window has read them
+51feb863f Keep only requested archives during catch-up, within a byte budget
+# exit=0
+$ git -C ~/.cache/pr409rec.CSCeMu/src diff --stat 86ce9f3edb85b6fae2ed946b86ed2cb49807de01 229934911c3df53be103f6cfa6b05ee6897bc669
+ .../tests/quorum_delivery_six_validator_tests.rs   |  92 ++++
+ crates/node/src/validator_catch_up.rs              | 559 ++++++++++++++++++++-
+ 2 files changed, 642 insertions(+), 9 deletions(-)
+# exit=0
+## 2. toolchain, rustfmt, clippy (unmodified head)
+$ git -C ~/.cache/pr409rec.CSCeMu/src worktree add -q --detach ~/.cache/pr409rec.CSCeMu/head 229934911c3df53be103f6cfa6b05ee6897bc669
+# exit=0
+$ docker run --rm -e RUSTUP_HOME=/rustup -v ~/.cache/l1v2-rustup:/rustup:ro rust:1.95.0-bookworm rustc --version
+rustc 1.95.0 (59807616e 2026-04-14)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr409-review/l1v2-cargo.sh ~/.cache/pr409rec.CSCeMu/head pr409-rec-20261207T060441Z --version
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr409-review/l1v2-cargo.sh ~/.cache/pr409rec.CSCeMu/head pr409-rec-20261207T060441Z fmt --version
+rustfmt 1.9.0-stable (59807616e1 2026-04-14)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr409-review/l1v2-cargo.sh ~/.cache/pr409rec.CSCeMu/head pr409-rec-20261207T060441Z clippy --version
+clippy 0.1.95 (59807616e1 2026-04-14)
+# exit=0
+# cargo fmt --all -- --check exit=0; 'Diff in' lines: 0; nightly-option warnings: 208
+CHECK ok   rustfmt: no 'Diff in' at head
+    Checking postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+    Checking postfiat-types v0.1.0 (/src/crates/types)
+    Checking postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+    Checking postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+    Checking postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+    Checking postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+    Checking postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+    Checking postfiat-bridge v0.1.0 (/src/crates/bridge)
+    Checking postfiat-execution v0.1.0 (/src/crates/execution)
+    Checking postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+    Checking postfiat-privacy v0.1.0 (/src/crates/privacy)
+    Checking postfiat-storage v0.1.0 (/src/crates/storage)
+    Checking postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Checking postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Checking postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+    Checking postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+    Checking postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+    Checking postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 11m 34s
+# cargo clippy -j 1 -p postfiat-node --bin postfiat-node --tests -- -D warnings exit=0 seconds=696
+## 3. scratch trees
+$ git -C ~/.cache/pr409rec.CSCeMu/src worktree add -q --detach ~/.cache/pr409rec.CSCeMu/base 86ce9f3edb85b6fae2ed946b86ed2cb49807de01
+# exit=0
+# base tree vs its pin:
+ .../tests/quorum_delivery_six_validator_tests.rs   | 92 ++++++++++++++++++++++
+ 1 file changed, 92 insertions(+)
+# head tree vs its pin:
+ crates/node/src/pr409_probe.rs        | 465 ++++++++++++++++++++++++++++++++++
+ crates/node/src/validator_catch_up.rs |   2 +
+ 2 files changed, 467 insertions(+)
+CHECK ok   base tree: head's quorum test file only adds lines
+CHECK ok   base tree: quorum test file = head's
+CHECK ok   head tree: only the include line + probe file differ
+## 4. builds (target dir pr409-rec-20261207T060441Z; deps shared, postfiat-node recompiled per tree)
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+    Finished `dev` profile [unoptimized] target(s) in 7m 24s
+# head cargo build exit=0 seconds=449
+CHECK ok   head build compiled postfiat-node from this tree
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+    Finished `test` profile [unoptimized] target(s) in 5m 51s
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+# head cargo test --no-run exit=0 seconds=355
+CHECK ok   head test build compiled postfiat-node from this tree
+# head unit-test binary sha256 043830041130443e9a93753c7d4ef6f056f981751c0cf6ff10e329f6da1dd9ed
+   Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+   Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+   Compiling postfiat-network v0.1.0 (/src/crates/network)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Finished `dev` profile [unoptimized] target(s) in 5m 04s
+# base cargo build exit=0 seconds=307
+CHECK ok   base build compiled postfiat-node from this tree
+   Compiling postfiat-types v0.1.0 (/src/crates/types)
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+   Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+   Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+   Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+   Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+   Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+   Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+   Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+   Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+   Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+   Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+   Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+    Finished `test` profile [unoptimized] target(s) in 5m 07s
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_node-d35b4b2cd01874a7)
+# base cargo test --no-run exit=0 seconds=309
+CHECK ok   base test build compiled postfiat-node from this tree
+# base unit-test binary sha256 9882810b6b23f89dba38a9c1e2acf7d9a6a024a607a607cd11196f36b125ddf5
+## 5. unit tests (touched modules: validator_catch_up:: + the PR's quorum regression; probes skipped)
+## unit tests head-modules (head, expect exit 0)
+$ [container, --network none] postfiat_node-<hash> validator_catch_up:: quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for --skip pr409_probe --test-threads 1
+running 11 tests
+test quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for ... ok
+test validator_catch_up::admission_tests::catch_up_requests_are_refused_when_stale_replayed_or_too_frequent ... ok
+test validator_catch_up::admission_tests::single_peer_nudge_never_poisons_height_and_serving_guard_unwinds ... ok
+test validator_catch_up::archive_cache_tests::keeps_only_the_named_batch_within_the_byte_budget ... ok
+test validator_catch_up::archive_cache_tests::stages_beyond_the_memory_budget_within_the_window_and_clears_the_folder ... ok
+test validator_catch_up::archive_restart_tests::a_folder_left_by_a_killed_process_is_removed_at_the_next_start ... ok
+test validator_catch_up::archive_window_tests::a_window_reads_each_archive_once_across_its_answers ... ok
+test validator_catch_up::stranded_population_tests::a_partial_topology_does_not_lower_the_fault_bound ... ok
+test validator_catch_up::stranded_population_tests::f_plus_one_active_validators_still_mark_a_node_stranded ... ok
+test validator_catch_up::stranded_population_tests::peers_outside_the_active_set_corroborate_nothing ... ok
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 381 filtered out; finished in 47.07s
+# exit=0 (expected 0) seconds=48
+## unit tests base-modules (base, expect exit 101)
+$ [container, --network none] postfiat_node-<hash> validator_catch_up:: quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for --test-threads 1
+running 6 tests
+test quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for ... FAILED
+test validator_catch_up::admission_tests::catch_up_requests_are_refused_when_stale_replayed_or_too_frequent ... ok
+test validator_catch_up::admission_tests::single_peer_nudge_never_poisons_height_and_serving_guard_unwinds ... ok
+test validator_catch_up::stranded_population_tests::a_partial_topology_does_not_lower_the_fault_bound ... ok
+test validator_catch_up::stranded_population_tests::f_plus_one_active_validators_still_mark_a_node_stranded ... ok
+test validator_catch_up::stranded_population_tests::peers_outside_the_active_set_corroborate_nothing ... ok
+thread 'quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for' (7) panicked at crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:1963:9:
+assertion `left == right` failed: 80 of 80 unrequested archives were kept
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 377 filtered out; finished in 33.78s
+# exit=101 (expected 101) seconds=35
+CHECK ok   base: the only failing test is the PR's quorum regression
+## unit tests head-regression (head, expect exit 0)
+$ [container, --network none] postfiat_node-<hash> quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for --exact --test-threads 1
+running 1 test
+test quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 391 filtered out; finished in 36.22s
+# exit=0 (expected 0) seconds=37
+## unit tests base-regression (base, expect exit 101)
+$ [container, --network none] postfiat_node-<hash> quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for --exact --test-threads 1
+running 1 test
+test quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for ... FAILED
+thread 'quorum_delivery_six_validator_tests::a_peer_cannot_make_catch_up_keep_archives_nobody_asked_for' (7) panicked at crates/node/src/main_parts/tests/quorum_delivery_six_validator_tests.rs:1963:9:
+assertion `left == right` failed: 80 of 80 unrequested archives were kept
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 382 filtered out; finished in 34.91s
+# exit=101 (expected 101) seconds=36
+CHECK ok   base regression fails with the PR's assertion (80 of 80 kept)
+## 6. probes for the four maintainer items (head)
+## unit tests probes (head, expect exit 0)
+$ [container, --network none] postfiat_node-<hash> pr409_probe:: --nocapture --test-threads 1
+running 4 tests
+test validator_catch_up::pr409_probe::p1_start_while_a_pass_holds_the_lock ... PROBE p1 pass_lock_held=1 start_returned_ms=1 staged_files_before=1 window_dir_after_start=0 staged_archive_readable=0 restage_after_start=0 control_other_folder_kept=1
+test validator_catch_up::pr409_probe::p2_bytes_outside_payload_json_are_not_charged ... PROBE p2-control heights=64 answers=6 entries=64 staged=0 payload_bytes=2097152 held_entry_bytes=2099822
+PROBE p2 heights=64 answers=64 entries=64 staged=0 payload_bytes=0 held_entry_bytes=264243566 budget_bytes=4194304 held_over_budget_x=63 rss_before_kib=50892 rss_window_kib=318440 rss_after_clear_kib=246160
+test validator_catch_up::pr409_probe::p3_duplicate_heights_are_admitted ... PROBE p3-control heights=64 answers=6 kept=64 in_memory=32 staged=32 stage_files=32
+PROBE p3 dups_per_answer=1200 heights=64 answers=64 offered=76864 kept=33410 in_memory=2048 staged=31362 stage_files=31362 staged_bytes=67108285 stage_budget=67108864
+PROBE p3b dups_per_answer=4000 heights=64 answers=64 kept=256064 in_memory=256064 staged=0 stage_files=0 payload_bytes=0 rss_before_kib=89760 rss_window_kib=236188
+test validator_catch_up::pr409_probe::p4_window_folder_outlives_a_drop ... PROBE p4 unwound=1 unwind_dir_left=1 unwind_dir_files=1 early_return_dir_left=1 early_return_dir_files=0 control_clear_removes=1 leftovers_after_next_start=0
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 388 filtered out; finished in 289.98s
+# exit=0 (expected 0) seconds=291
+CHECK ok   4 probe tests passed (their controls held)
+CHECK ok   p1: start returned while pass_lock was held
+CHECK ok   p1: active window folder deleted by start (item 1 open)
+CHECK ok   p1: staged archive of the active window unreadable afterwards
+CHECK ok   p1 control: non-window folder kept
+CHECK ok   p2 control: honest window charged 2 MiB in 64 entries
+CHECK ok   p2: 64 archives kept in memory with payload_bytes=0 (item 2 open)
+CHECK ok   p2: held entry bytes > 50x the 4 MiB budget
+CHECK ok   p3 control: honest window keeps 64 archives
+CHECK ok   p3: kept archives > 64 distinct heights x 100 (item 3 open)
+CHECK ok   p3: stage files > 1000
+CHECK ok   p3b: kept in memory with payload_bytes=0 > 64 x 1000
+CHECK ok   p4: window folder left after an unwind (item 4 open)
+CHECK ok   p4: window folder left after the early-return drop
+CHECK ok   p4 control: clear() removes the folder
+CHECK ok   p4: the next worker start removes both leftovers
+## 7. pinned-head reads (229934911c3df53be103f6cfa6b05ee6897bc669)
+# item 1: start() clears without pass_lock; the pass loop holds pass_lock
+# 229934911c3df53be103f6cfa6b05ee6897bc669:crates/node/src/validator_catch_up.rs L1197-L1207
+  1197          let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+  1198          let signal = validator_catch_up_signal(&data_dir);
+  1199          let generation = signal.generation.fetch_add(1, Ordering::AcqRel) + 1;
+  1200          signal.wake.notify_all();
+  1201          if let Err(error) = clear_stale_catch_up_stages(&work_root) {
+  1202              eprintln!("validator catch-up `{local_node_id}`: {error}");
+  1203          }
+  1204          if catch_up_on_start {
+  1205              request_validator_catch_up(&data_dir);
+  1206          }
+  1207          let thread_stop = Arc::clone(&stop);
+# 229934911c3df53be103f6cfa6b05ee6897bc669:crates/node/src/validator_catch_up.rs L1257-L1262
+  1257                      };
+  1258                      let _pass = thread_signal
+  1259                          .pass_lock
+  1260                          .lock()
+  1261                          .unwrap_or_else(std::sync::PoisonError::into_inner);
+  1262                      for _ in 0..VALIDATOR_CATCH_UP_MAX_PASSES {
+# item 2: admit() charges payload_json only; BatchArchiveEntry fields
+# 229934911c3df53be103f6cfa6b05ee6897bc669:crates/node/src/validator_catch_up.rs L296-L311
+   296  
+   297      /// Keeps `archive` when it is the batch a block names and fits a budget.
+   298      fn admit(&mut self, batch_kind: &str, batch_id: &str, archive: BatchArchiveEntry) -> bool {
+   299          if archive.batch_kind != batch_kind || archive.batch_id != batch_id {
+   300              return false;
+   301          }
+   302          let key = (archive.batch_kind.clone(), archive.batch_id.clone());
+   303          self.remove(&key);
+   304          let size = archive.payload_json.len();
+   305          if self.payload_bytes.saturating_add(size) <= CATCH_UP_ARCHIVE_CACHE_MAX_BYTES {
+   306              self.payload_bytes += size;
+   307              self.entries.insert(key, archive);
+   308              return true;
+   309          }
+   310          self.stage(key, &archive)
+   311      }
+$ git -C ~/.cache/pr409rec.CSCeMu/src grep -n -A6 pub\ struct\ BatchArchiveEntry 229934911c3df53be103f6cfa6b05ee6897bc669 -- crates/types/src/core_chain.rs
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/types/src/core_chain.rs:915:pub struct BatchArchiveEntry {
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/types/src/core_chain.rs-916-    pub batch_kind: String,
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/types/src/core_chain.rs-917-    pub batch_id: String,
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/types/src/core_chain.rs-918-    pub payload_hash: String,
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/types/src/core_chain.rs-919-    pub payload_json: String,
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/types/src/core_chain.rs-920-}
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/types/src/core_chain.rs-921-
+# exit=0
+# item 3: every entry whose height is in the requested range is admitted
+# 229934911c3df53be103f6cfa6b05ee6897bc669:crates/node/src/validator_catch_up.rs L622-L637
+   622              let requested = from_height..from_height.saturating_add(limit);
+   623              let mut blocks = Vec::with_capacity(answer.blocks.len());
+   624              for entry in answer.blocks {
+   625                  if let Some(archive) = entry.archive {
+   626                      if requested.contains(&entry.block.header.height) {
+   627                          archives.admit(
+   628                              &entry.block.header.batch_kind,
+   629                              &entry.block.header.batch_id,
+   630                              archive,
+   631                          );
+   632                      }
+   633                  }
+   634                  blocks.push(entry.block);
+   635              }
+   636              to_value(serde_json::to_value(blocks))
+   637          }
+# item 4: no Drop for CatchUpArchiveCache; begin_archive_window before the early ?
+$ git -C ~/.cache/pr409rec.CSCeMu/src grep -n -e impl\ Drop\ for 229934911c3df53be103f6cfa6b05ee6897bc669 -- crates/node/src/validator_catch_up.rs
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/node/src/validator_catch_up.rs:687:impl Drop for CatchUpServingGuard {
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/node/src/validator_catch_up.rs:1177:impl Drop for CatchUpInProgressGuard {
+229934911c3df53be103f6cfa6b05ee6897bc669:crates/node/src/validator_catch_up.rs:1299:impl Drop for ValidatorCatchUpWorker {
+# exit=0
+# 229934911c3df53be103f6cfa6b05ee6897bc669:crates/node/src/validator_catch_up.rs L1379-L1386
+  1379          sessions[&peer].begin_archive_window(
+  1380              work_root
+  1381                  .join(CATCH_UP_ARCHIVE_STAGE_PARENT)
+  1382                  .join(format!("{CATCH_UP_ARCHIVE_STAGE_PREFIX}{work_name}")),
+  1383          );
+  1384          let topology_peer = topology
+  1385              .peer(&peer)
+  1386              .ok_or_else(|| format!("peer `{peer}` left the topology"))?;
+## 8. live guard
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-07T06:49:28Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-07T06:49:42Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+CHECK ok   postfiatd Id/StartedAt/RestartCount unchanged (c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0)
+CHECK ok   postfiatd-sentry Id/StartedAt/RestartCount unchanged (9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0)
+## 9. cleanup: target dir and scratch removed
+CHECK ok   target dir gone
+CHECK ok   scratch gone
+# task_4649 review run end 2026-12-07T06:49:48Z fails=0
+# runner exit=
