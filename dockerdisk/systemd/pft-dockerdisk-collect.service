@@ -1,0 +1,37 @@
+[Unit]
+Description=pft-dockerdisk collect: Docker storage breakdown as pft_dockerdisk_* textfile metrics (read-only)
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/dockerdisk
+After=docker.service
+
+[Service]
+Type=oneshot
+# root: reads the docker socket (three allowlisted GET endpoints: /system/df, /info, /containers/NAME/json)
+# and statvfs()s DockerRootDir; writes one file into the root-owned textfile dir. It never prunes, removes or execs.
+ExecStart=/usr/local/bin/pft-dockerdisk collect
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pft-exporter/textfile
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# AF_UNIX: the docker socket
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0022
+Nice=10
+MemoryMax=128M
+TimeoutStartSec=180

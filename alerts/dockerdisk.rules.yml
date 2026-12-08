@@ -1,0 +1,83 @@
+# Alert rules for pft-dockerdisk (../dockerdisk). pft-dockerdisk-collect.timer writes the Docker storage breakdown
+# every 15 minutes as pft_dockerdisk_*{host="..."} to the textfile dir (validator: local; pft-dockerdisk-pull@sentry.timer
+# copies the sentry's file over PULL_SSH); the pft exporter serves it. The sentry runs no Prometheus: every
+# host="sentry" series is evaluated here.
+# All five are digest-only (notify="digest"): Docker clutter is housekeeping that shows up BEFORE the host disk-fill
+# alerts page, so it never pages by itself. Thresholds (README "Alerts"):
+#   growth     reclaimable bytes rose >= 4 GiB above their 24 h minimum; or >= 25 more dangling volumes than 24 h ago
+#   threshold  reclaimable bytes >= 10% of the Docker filesystem and >= 5 GiB
+#   baseline   the node's data volume >= 2x its 7-day minimum and >= 1 GiB above it
+#   stale      newest report older than 45 min (three missed runs)
+#   failure    the collector reports up 0 (Docker API unreadable, statvfs failed or textfile over its cap)
+# Tests: dockerdisk.tests.yml (promtool test rules dockerdisk.tests.yml), 1m sample interval.
+groups:
+  - name: pft-dockerdisk
+    rules:
+      - alert: PFTDockerDiskReclaimableGrowth
+        expr: >-
+          label_replace(
+            max by (host) (pft_dockerdisk_reclaimable_bytes{kind="total"})
+            - max by (host) (min_over_time(pft_dockerdisk_reclaimable_bytes{kind="total"}[24h]))
+            >= 4294967296, "reason", "reclaimable", "", "")
+          or
+          label_replace(
+            max by (host) (pft_dockerdisk_volumes{state="dangling"})
+            - max by (host) (min_over_time(pft_dockerdisk_volumes{state="dangling"}[24h]))
+            >= 25, "reason", "dangling_volumes", "", "")
+        for: 30m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: Docker clutter is growing ({{ $labels.reason }})"
+          description: "pft-dockerdisk on {{ $labels.host }}: {{ if eq $labels.reason \"reclaimable\" }}reclaimable Docker bytes are at least 4 GiB above their 24 h minimum{{ else }}at least 25 more dangling volumes than at the 24 h minimum (throwaway containers removed without -v){{ end }}, for 30 min. Run `sudo pft-dockerdisk report` there and remove what you created by name; this tool never prunes (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+      - alert: PFTDockerDiskReclaimableHigh
+        expr: >-
+          max by (host) (pft_dockerdisk_reclaimable_bytes{kind="total"})
+          >= 0.10 * max by (host) (pft_dockerdisk_fs_size_bytes)
+          and max by (host) (pft_dockerdisk_reclaimable_bytes{kind="total"}) >= 5368709120
+        for: 1h
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: {{ $value | humanize1024 }}B of Docker storage is reclaimable"
+          description: "pft-dockerdisk on {{ $labels.host }}: unused/dangling images, stopped containers' writable layers, dangling volumes and idle build cache add up to >= 10% of the Docker filesystem and >= 5 GiB for 1 h. `sudo pft-dockerdisk report` shows the split by kind (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+      - alert: PFTDockerDiskNodeVolumeAboveBaseline
+        expr: >-
+          max by (host, container) (pft_dockerdisk_node_volume_bytes{role="data"})
+          >= 2 * max by (host, container) (min_over_time(pft_dockerdisk_node_volume_bytes{role="data"}[7d]))
+          and
+          max by (host, container) (pft_dockerdisk_node_volume_bytes{role="data"})
+          - max by (host, container) (min_over_time(pft_dockerdisk_node_volume_bytes{role="data"}[7d]))
+          >= 1073741824
+        for: 1h
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: node data volume of {{ $labels.container }} is {{ $value | humanize1024 }}B, over twice its 7-day minimum"
+          description: "pft-dockerdisk on {{ $labels.host }}: the {{ $labels.container }} data volume (/var/lib/postfiatd/db) is at least twice its 7-day minimum and at least 1 GiB above it, for 1 h. With online_delete the db should stay flat: check online_delete / node_size in postfiatd.cfg and the node's complete_ledgers span (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+      - alert: PFTDockerDiskStale
+        expr: time() - max by (host) (pft_dockerdisk_report_timestamp_seconds) > 2700
+        for: 5m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: pft-dockerdisk report is {{ $value | humanizeDuration }} old"
+          description: "The newest pft_dockerdisk report of {{ $labels.host }} is older than 45 min (collected every 15 min). Check `systemctl status pft-dockerdisk-collect.timer` there and, for the sentry, pft-dockerdisk-pull@sentry.timer on the validator (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+      - alert: PFTDockerDiskCollectorFailing
+        expr: max by (host) (pft_dockerdisk_up) == 0
+        for: 30m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: pft-dockerdisk cannot read Docker storage"
+          description: "pft-dockerdisk on {{ $labels.host }} has written up 0 for 30 min: the Docker API did not answer within DOCKER_TIMEOUT, statvfs failed, or the textfile went over TEXT_MAX_BYTES. `journalctl -u pft-dockerdisk-collect.service -n 20` shows the reason (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"

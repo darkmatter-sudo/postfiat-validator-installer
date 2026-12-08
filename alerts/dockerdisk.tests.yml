@@ -1,0 +1,313 @@
+# promtool unit tests for dockerdisk.rules.yml (hand-computed values in each test name and comment).
+# 5m sample interval (the exporter re-serves the 15-minute textfile on every scrape), 1m rule evaluation.
+# Run: promtool test rules dockerdisk.tests.yml
+rule_files:
+- dockerdisk.rules.yml
+evaluation_interval: 1m
+tests:
+- name: "clean hosts (validator-like 3 GiB reclaimable of 96.75 GiB, 149 flat dangling volumes) fire nothing for 24h"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="validator"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="validator"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="validator", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="validator", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="validator", container="postfiatd", role="data"}
+    values: '20000000x300'
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="sentry"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="sentry", kind="total"}
+    values: '0x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="sentry", state="dangling"}
+    values: '0x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry", role="data"}
+    values: '20000000x300'
+  alert_rule_test:
+  - alertname: PFTDockerDiskReclaimableGrowth
+    eval_time: 24h
+    exp_alerts: []
+  - alertname: PFTDockerDiskReclaimableHigh
+    eval_time: 24h
+    exp_alerts: []
+  - alertname: PFTDockerDiskNodeVolumeAboveBaseline
+    eval_time: 24h
+    exp_alerts: []
+  - alertname: PFTDockerDiskStale
+    eval_time: 24h
+    exp_alerts: []
+  - alertname: PFTDockerDiskCollectorFailing
+    eval_time: 24h
+    exp_alerts: []
+- name: "reclaimable +4 GiB over the 24h minimum fires 30m after the step (5h35m), not at 5h34m"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="validator"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="validator"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="validator", kind="total"}
+    values: '1073741824x60 5368709120x60'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="validator", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="validator", container="postfiatd", role="data"}
+    values: '20000000x300'
+  alert_rule_test:
+  - alertname: PFTDockerDiskReclaimableGrowth
+    eval_time: 5h34m
+    exp_alerts: []
+  - alertname: PFTDockerDiskReclaimableGrowth
+    eval_time: 5h35m
+    exp_alerts:
+    - exp_labels: {host: validator, reason: reclaimable, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "validator: Docker clutter is growing (reclaimable)"
+        description: "pft-dockerdisk on validator: reclaimable Docker bytes are at least 4 GiB above their 24 h minimum, for 30 min. Run `sudo pft-dockerdisk report` there and remove what you created by name; this tool never prunes (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+  - alertname: PFTDockerDiskReclaimableHigh
+    eval_time: 10h
+    exp_alerts: []
+- name: "negative control: reclaimable +4294967295 (1 byte under 4 GiB) never fires"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="validator"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="validator"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="validator", kind="total"}
+    values: '0x60 4294967295x60'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="validator", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="validator", container="postfiatd", role="data"}
+    values: '20000000x300'
+  alert_rule_test:
+  - alertname: PFTDockerDiskReclaimableGrowth
+    eval_time: 10h
+    exp_alerts: []
+- name: "dangling volumes 149 -> 174 (+25) fire at 5h35m"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="sentry"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="sentry", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="sentry", state="dangling"}
+    values: '149x60 174x60'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry", role="data"}
+    values: '20000000x300'
+  alert_rule_test:
+  - alertname: PFTDockerDiskReclaimableGrowth
+    eval_time: 5h34m
+    exp_alerts: []
+  - alertname: PFTDockerDiskReclaimableGrowth
+    eval_time: 5h35m
+    exp_alerts:
+    - exp_labels: {host: sentry, reason: dangling_volumes, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "sentry: Docker clutter is growing (dangling_volumes)"
+        description: "pft-dockerdisk on sentry: at least 25 more dangling volumes than at the 24 h minimum (throwaway containers removed without -v), for 30 min. Run `sudo pft-dockerdisk report` there and remove what you created by name; this tool never prunes (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+- name: "negative control: dangling volumes 149 -> 173 (+24) never fire"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="sentry"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="sentry", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="sentry", state="dangling"}
+    values: '149x60 173x60'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry", role="data"}
+    values: '20000000x300'
+  alert_rule_test:
+  - alertname: PFTDockerDiskReclaimableGrowth
+    eval_time: 10h
+    exp_alerts: []
+- name: "reclaimable 10 GiB of a 100 GiB filesystem (exactly 10%) fires at 1h; 10 GiB of 200 GiB (5%) and 4 GiB of 40 GiB (10% but < 5 GiB) do not"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="validator"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="validator"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '107374182400x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="validator", kind="total"}
+    values: '10737418240x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="validator", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="validator", container="postfiatd", role="data"}
+    values: '20000000x300'
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="sentry"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '214748364800x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="sentry", kind="total"}
+    values: '10737418240x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="sentry", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry", role="data"}
+    values: '20000000x300'
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="other"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="other"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="other"}
+    values: '42949672960x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="other", kind="total"}
+    values: '4294967296x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="other", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="other", container="postfiatd-sentry", role="data"}
+    values: '20000000x300'
+  alert_rule_test:
+  - alertname: PFTDockerDiskReclaimableHigh
+    eval_time: 59m
+    exp_alerts: []
+  - alertname: PFTDockerDiskReclaimableHigh
+    eval_time: 1h
+    exp_alerts:
+    - exp_labels: {host: validator, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "validator: 10GiB of Docker storage is reclaimable"
+        description: "pft-dockerdisk on validator: unused/dangling images, stopped containers' writable layers, dangling volumes and idle build cache add up to >= 10% of the Docker filesystem and >= 5 GiB for 1 h. `sudo pft-dockerdisk report` shows the split by kind (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+- name: "node data volume 20 MB -> 2.2 GB fires at 6h05m; 0.6 -> 1.3 GB (+0.7e9 < 1 GiB) and 2.0 -> 3.5 GB (< 2x) do not"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="validator"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="validator"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="validator", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="validator", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="validator", container="postfiatd", role="data"}
+    values: '20000000x60 2200000000x60'
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="sentry"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="sentry", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="sentry", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry", role="data"}
+    values: '600000000x60 1300000000x60'
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="other"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="other"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="other"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="other", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="other", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="other", container="postfiatd-sentry", role="data"}
+    values: '2000000000x60 3500000000x60'
+  alert_rule_test:
+  - alertname: PFTDockerDiskNodeVolumeAboveBaseline
+    eval_time: 6h04m
+    exp_alerts: []
+  - alertname: PFTDockerDiskNodeVolumeAboveBaseline
+    eval_time: 6h05m
+    exp_alerts:
+    - exp_labels: {host: validator, container: postfiatd, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "validator: node data volume of postfiatd is 2.049GiB, over twice its 7-day minimum"
+        description: "pft-dockerdisk on validator: the postfiatd data volume (/var/lib/postfiatd/db) is at least twice its 7-day minimum and at least 1 GiB above it, for 1 h. With online_delete the db should stay flat: check online_delete / node_size in postfiatd.cfg and the node's complete_ledgers span (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+- name: "report timestamp frozen at 2h: stale fires at 2h51m (age 3060 s), not at 2h50m"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x300'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="sentry"}
+    values: '0+300x24 7200x96'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="sentry", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="sentry", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry", role="data"}
+    values: '20000000x300'
+  alert_rule_test:
+  - alertname: PFTDockerDiskStale
+    eval_time: 2h50m
+    exp_alerts: []
+  - alertname: PFTDockerDiskStale
+    eval_time: 2h51m
+    exp_alerts:
+    - exp_labels: {host: sentry, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "sentry: pft-dockerdisk report is 51m 0s old"
+        description: "The newest pft_dockerdisk report of sentry is older than 45 min (collected every 15 min). Check `systemctl status pft-dockerdisk-collect.timer` there and, for the sentry, pft-dockerdisk-pull@sentry.timer on the validator (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+- name: "up 0 from 1h05m fires at 1h35m; a 25-minute up 0 on the other host never fires"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="validator"}
+    values: '1x12 0x48'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="validator"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="validator", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="validator", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="validator", container="postfiatd", role="data"}
+    values: '20000000x300'
+  - series: pft_dockerdisk_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x12 0x4 1x40'
+  - series: pft_dockerdisk_report_timestamp_seconds{job="postfiat", instance="node:9877", host="sentry"}
+    values: '0+300x300'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '103884746752x300'
+  - series: pft_dockerdisk_reclaimable_bytes{job="postfiat", instance="node:9877", host="sentry", kind="total"}
+    values: '3221225472x300'
+  - series: pft_dockerdisk_volumes{job="postfiat", instance="node:9877", host="sentry", state="dangling"}
+    values: '149x300'
+  - series: pft_dockerdisk_node_volume_bytes{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry", role="data"}
+    values: '20000000x300'
+  alert_rule_test:
+  - alertname: PFTDockerDiskCollectorFailing
+    eval_time: 1h34m
+    exp_alerts: []
+  - alertname: PFTDockerDiskCollectorFailing
+    eval_time: 1h35m
+    exp_alerts:
+    - exp_labels: {host: validator, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "validator: pft-dockerdisk cannot read Docker storage"
+        description: "pft-dockerdisk on validator has written up 0 for 30 min: the Docker API did not answer within DOCKER_TIMEOUT, statvfs failed, or the textfile went over TEXT_MAX_BYTES. `journalctl -u pft-dockerdisk-collect.service -n 20` shows the reason (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
