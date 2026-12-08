@@ -1,0 +1,201 @@
+budget projection tests - 2026-12-08T08:52:56Z - HEAD 81d1dc9efb315286ca9010e407ec15e741622696 base 6f521f06947ff320156f9499a7af2eb2a9b5b68e (clean: yes)
+$ git log -1 --format='%H %s' 6f521f06947ff320156f9499a7af2eb2a9b5b68e; git log --format='%H %s' 6f521f06947ff320156f9499a7af2eb2a9b5b68e..81d1dc9efb315286ca9010e407ec15e741622696 -- budget/budget.py budget/tests
+  6f521f06947ff320156f9499a7af2eb2a9b5b68e postfiatl1v2 PR #592 review: posted COMMENT review 6235908992, anonymous API twin, final live-container state (task_0a4d)
+  3b67f7d28a700829cfb2f9884de4c8fef9361330 budget: PROJ_MIN_RUNS=10 and Theil-Sen projection slope
+  (exit 0)
+$ git diff --name-status 6f521f06947ff320156f9499a7af2eb2a9b5b68e 81d1dc9efb315286ca9010e407ec15e741622696 -- budget | grep -vE '^[AM]\s+budget/(logs|drill)/'
+  M	budget/README.md
+  M	budget/budget.py
+  M	budget/pft-budget.env.example
+  A	budget/tests/fixtures/imagescan-sentry-6runs.jsonl
+  A	budget/tests/fixtures/imagescan-validator-4runs.jsonl
+  M	budget/tests/test_budget.py
+  (exit 0)
+$ sha256sum budget/budget.py budget/tests/test_budget.py budget/tests/fixtures/*.jsonl; git show 6f521f06947ff320156f9499a7af2eb2a9b5b68e:budget/budget.py | sha256sum
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7  budget/budget.py
+  8653729f76c5ff891de83580b7182d4ea4df8d53beb1dca1d89b59a38885b30a  budget/tests/test_budget.py
+  a0d675a58e1b2353dcf258cf87e7f5b09e7960330f1b4a6df6fb3bf1d2f97673  budget/tests/fixtures/imagescan-sentry-6runs.jsonl
+  d5b619a33776d16ff3cc8ee97a34d62f76e8727470b51495a9e71a53c6da663c  budget/tests/fixtures/imagescan-validator-4runs.jsonl
+  e90b4c39b377785d7cdfad2178d7c039c40a788e5c2a6cc8bbc72fd3135564c6  -
+  (exit 0)
+
+== 0. the live defect, reproduced from the real records on BASE code
+$ git worktree add -q --detach ~/.cache/bd94-base.lbgWob 6f521f06947ff320156f9499a7af2eb2a9b5b68e && cp -r budget/tests/test_budget.py budget/tests/fixtures ~/.cache/bd94-base.lbgWob/budget/tests/ && git -C ~/.cache/bd94-base.lbgWob status --short
+   M budget/tests/test_budget.py
+  ?? budget/tests/fixtures/
+  (exit 0)
+CHECK ok   base worktree at 6f521f06947ff320156f9499a7af2eb2a9b5b68e, only budget/tests changed
+$ (cd ~/.cache/bd94-base.lbgWob && python3 -I -c 'import json, sys
+sys.path.insert(0, "budget")
+import budget
+conf = budget.load_conf("/nonexistent")
+for fx in ("imagescan-validator-4runs.jsonl", "imagescan-sentry-6runs.jsonl"):
+    p = "budget/tests/fixtures/" + fx
+    recs = [json.loads(line) for line in open(p)]
+    t_now = max(r["t_last"] for r in recs) + 3600
+    rep = budget.build_report(conf, t_now, [p])
+    u = rep["units"][0]
+    plan = budget.build_plan(rep, conf, host=u["host"])
+    print(fx, u["host"], "runs", u["invocations"], "proj30", u["proj30"], "verdict", u["verdict"], "plan_to",
+          [q["to"] for q in plan], "|", "; ".join(u["reasons"]))')
+  imagescan-validator-4runs.jsonl validator runs 4 proj30 2491388045 verdict FAIL plan_to [7985954816] | 30-day projection 2376MiB >= cap 768MiB; headroom 1.51x < 2x (peak 510MiB)
+  imagescan-sentry-6runs.jsonl sentry runs 6 proj30 900633605 verdict FAIL plan_to [2214592512] | 30-day projection 859MiB >= cap 768MiB; headroom 1.47x < 2x (peak 523MiB)
+  (exit 0)
+CHECK ok   BASE: both real fixtures FAIL on a 30-day projection >= cap, plan proposes 7616 MiB (7.4 GiB) on the validator
+$ python3 -I -c 'import json, sys
+sys.path.insert(0, "budget")
+import budget
+conf = budget.load_conf("/nonexistent")
+for fx in ("imagescan-validator-4runs.jsonl", "imagescan-sentry-6runs.jsonl"):
+    p = "budget/tests/fixtures/" + fx
+    recs = [json.loads(line) for line in open(p)]
+    t_now = max(r["t_last"] for r in recs) + 3600
+    rep = budget.build_report(conf, t_now, [p])
+    u = rep["units"][0]
+    plan = budget.build_plan(rep, conf, host=u["host"])
+    print(fx, u["host"], "runs", u["invocations"], "proj30", u["proj30"], "verdict", u["verdict"], "plan_to",
+          [q["to"] for q in plan], "|", "; ".join(u["reasons"]))'
+  imagescan-validator-4runs.jsonl validator runs 4 proj30 None verdict WARN plan_to [1073741824] | headroom 1.51x < 2x (peak 510MiB); insufficient history: 4 run(s) < PROJ_MIN_RUNS 10: no projection
+  imagescan-sentry-6runs.jsonl sentry runs 6 proj30 None verdict WARN plan_to [1140850688] | headroom 1.47x < 2x (peak 523MiB); insufficient history: 6 run(s) < PROJ_MIN_RUNS 10: no projection
+  (exit 0)
+CHECK ok   HEAD: both real fixtures WARN (headroom only), no projection, insufficient-history reason, plan 1024 MiB
+
+== 1. RED: fixed tests against BASE budget.py
+$ (cd ~/.cache/bd94-base.lbgWob && python3 -m pytest -q -p no:cacheprovider budget/tests -rf 2>&1 | grep -E '^(FAILED|E  )|passed|failed')
+  E       AssertionError: (0.0, 7.0, 1795000000.0) != 0.0
+  E       AssertionError: Tuples differ: (15310676, 1027272064, 1945912632) != (0, 524288000, 524288000)
+  E       
+  E       First differing element 0:
+  E       15310676
+  E       0
+  E       
+  E       - (15310676, 1027272064, 1945912632)
+  E       + (0, 524288000, 524288000)
+  E       AssertionError: 5368709120 != 268435456
+  E               AssertionError: ConfError not raised
+  E       AssertionError: Tuples differ: (4, 2491388045, 6357886862, 64441646) != (4, None, None, None)
+  E       
+  E       First differing element 1:
+  E       2491388045
+  E       None
+  E       
+  E       - (4, 2491388045, 6357886862, 64441646)
+  E       + (4, None, None, None)
+  E       AssertionError: Tuples differ: (6, 900633605, 'FAIL') != (6, None, 'WARN')
+  E       
+  E       First differing element 1:
+  E       900633605
+  E       None
+  E       
+  E       - (6, 900633605, 'FAIL')
+  E       + (6, None, 'WARN')
+  FAILED budget/tests/test_budget.py::TestReport::test_fit_theil_sen - Assertio...
+  FAILED budget/tests/test_budget.py::TestReport::test_flat_with_outlier_stays_flat
+  FAILED budget/tests/test_budget.py::TestReport::test_plan_sizing_gate - Asser...
+  FAILED budget/tests/test_budget.py::TestReport::test_proj_min_runs_conf - Ass...
+  FAILED budget/tests/test_budget.py::TestReport::test_real_imagescan_four_runs_no_false_fail
+  FAILED budget/tests/test_budget.py::TestReport::test_real_imagescan_sentry_six_runs_no_false_fail
+  6 failed, 66 passed in 7.65s
+  (exit 1)
+CHECK ok   RED on BASE: exactly the 6 new regression tests fail (test_fit_theil_sen test_flat_with_outlier_stays_flat test_plan_sizing_gate test_proj_min_runs_conf test_real_imagescan_four_runs_no_false_fail test_real_imagescan_sentry_six_runs_no_false_fail)
+
+== 2. GREEN: full suite at HEAD
+$ python3 -m pytest -q -p no:cacheprovider budget/tests -rA 2>&1 | grep -E '^(PASSED|FAILED|ERROR)|passed|failed'
+  PASSED budget/tests/test_budget.py::TestCgroup::test_missing_root_is_conf_error
+  PASSED budget/tests/test_budget.py::TestCgroup::test_read_cgroup_dead_files_is_none
+  PASSED budget/tests/test_budget.py::TestCgroup::test_read_cgroup_fields
+  PASSED budget/tests/test_budget.py::TestCgroup::test_read_vanished_cgroup_is_none
+  PASSED budget/tests/test_budget.py::TestCgroup::test_scan_only_pft_services
+  PASSED budget/tests/test_budget.py::TestCgroup::test_tick_skips_a_dead_cgroup
+  PASSED budget/tests/test_budget.py::TestTracker::test_flush_writes_running
+  PASSED budget/tests/test_budget.py::TestTracker::test_lifecycle_peak_and_result
+  PASSED budget/tests/test_budget.py::TestTracker::test_new_invocation_while_present_finalizes_old
+  PASSED budget/tests/test_budget.py::TestTracker::test_oom_kill_result_counts_as_oom
+  PASSED budget/tests/test_budget.py::TestTracker::test_result_of_other_invocation_is_ignored
+  PASSED budget/tests/test_budget.py::TestTracker::test_running_checkpoint
+  PASSED budget/tests/test_budget.py::TestJsonl::test_final_beats_running_and_torn_line
+  PASSED budget/tests/test_budget.py::TestJsonl::test_peak_rss_on_24mib_fixture
+  PASSED budget/tests/test_budget.py::TestJsonl::test_rec_view_keeps_get_semantics
+  PASSED budget/tests/test_budget.py::TestJsonl::test_report_matches_full_dict_loader
+  PASSED budget/tests/test_budget.py::TestJsonl::test_rotation_is_bounded
+  PASSED budget/tests/test_budget.py::TestReport::test_bounded_histarchive_fits_512
+  PASSED budget/tests/test_budget.py::TestReport::test_exactly_2x_headroom_is_ok
+  PASSED budget/tests/test_budget.py::TestReport::test_exactly_fail_fraction_fails
+  PASSED budget/tests/test_budget.py::TestReport::test_fit_theil_sen
+  PASSED budget/tests/test_budget.py::TestReport::test_flat_with_outlier_stays_flat
+  PASSED budget/tests/test_budget.py::TestReport::test_history_from_drops_pre_fix_runs
+  PASSED budget/tests/test_budget.py::TestReport::test_hosts_are_separate
+  PASSED budget/tests/test_budget.py::TestReport::test_just_below_fail_fraction_warns
+  PASSED budget/tests/test_budget.py::TestReport::test_linear_projection_hand_computed
+  PASSED budget/tests/test_budget.py::TestReport::test_ok_with_flat_peaks
+  PASSED budget/tests/test_budget.py::TestReport::test_old_histarchive_under_stopgap_warns
+  PASSED budget/tests/test_budget.py::TestReport::test_oom_fails_even_with_headroom
+  PASSED budget/tests/test_budget.py::TestReport::test_peak_near_cap_fails
+  PASSED budget/tests/test_budget.py::TestReport::test_plan_sizing_gate
+  PASSED budget/tests/test_budget.py::TestReport::test_proj_min_runs_conf
+  PASSED budget/tests/test_budget.py::TestReport::test_projection_30d_over_cap_fails
+  PASSED budget/tests/test_budget.py::TestReport::test_projection_90d_over_cap_warns
+  PASSED budget/tests/test_budget.py::TestReport::test_real_imagescan_four_runs_no_false_fail
+  PASSED budget/tests/test_budget.py::TestReport::test_real_imagescan_sentry_six_runs_no_false_fail
+  PASSED budget/tests/test_budget.py::TestReport::test_runtime_and_counts
+  PASSED budget/tests/test_budget.py::TestReport::test_short_span_no_projection
+  PASSED budget/tests/test_budget.py::TestReport::test_shrinking_peaks_do_not_project_down
+  PASSED budget/tests/test_budget.py::TestReport::test_text_report_lines
+  PASSED budget/tests/test_budget.py::TestReport::test_too_few_runs_no_projection
+  PASSED budget/tests/test_budget.py::TestReport::test_twelve_run_growing_projects
+  PASSED budget/tests/test_budget.py::TestReport::test_uncapped_recommendation
+  PASSED budget/tests/test_budget.py::TestReport::test_uncapped_with_oom_is_fail
+  PASSED budget/tests/test_budget.py::TestReport::test_window_and_p50
+  PASSED budget/tests/test_budget.py::TestMetrics::test_metrics_labels_and_codes
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_apply_detects_cap_not_in_force
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_apply_dry_run_writes_nothing
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_apply_refused_without_window_writes_nothing
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_apply_refuses_excluded_unit_even_if_planned
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_apply_reports_unapplied_cap
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_apply_then_rollback
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_never_lower_on_few_runs_or_oom
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_never_set_on_few_runs
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_ok_unit_never_raised_by_rounding
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_plan_actions_and_exclusions
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_raise_even_on_one_run
+  PASSED budget/tests/test_budget.py::TestPlanApply::test_rollback_refused_without_window
+  PASSED budget/tests/test_budget.py::TestConf::test_bad_values
+  PASSED budget/tests/test_budget.py::TestConf::test_cli_rc
+  PASSED budget/tests/test_budget.py::TestConf::test_history_from_parsed_and_checked
+  PASSED budget/tests/test_budget.py::TestConf::test_shell_keys_ignored_unknown_rejected
+  PASSED budget/tests/test_budget.py::TestShell::test_collect_helper_failure_is_up0
+  PASSED budget/tests/test_budget.py::TestShell::test_collect_over_budget_is_up0
+  PASSED budget/tests/test_budget.py::TestShell::test_collect_writes_validated_textfile
+  PASSED budget/tests/test_budget.py::TestShell::test_pull
+  PASSED budget/tests/test_budget.py::TestShell::test_report_passthrough_rc
+  PASSED budget/tests/test_budget.py::TestShell::test_status
+  PASSED budget/tests/test_budget.py::TestShell::test_usage
+  PASSED budget/tests/test_budget.py::TestShell::test_validate_rejects_foreign_and_malformed
+  PASSED budget/tests/test_budget.py::TestUnits::test_collect_unit
+  PASSED budget/tests/test_budget.py::TestUnits::test_sampler_unit_caps_itself
+  72 passed in 5.65s
+  (exit 0)
+CHECK ok   GREEN at HEAD: all tests pass, 0 failed
+CHECK ok   GREEN: test_fit_theil_sen passed
+CHECK ok   GREEN: test_flat_with_outlier_stays_flat passed
+CHECK ok   GREEN: test_plan_sizing_gate passed
+CHECK ok   GREEN: test_proj_min_runs_conf passed
+CHECK ok   GREEN: test_real_imagescan_four_runs_no_false_fail passed
+CHECK ok   GREEN: test_real_imagescan_sentry_six_runs_no_false_fail passed
+CHECK ok   GREEN: test_twelve_run_growing_projects passed
+CHECK ok   GREEN: test_linear_projection_hand_computed passed
+
+== 3. lint
+$ cd budget && ruff --version && ruff check . && ruff format --check budget.py tests/test_budget.py; cd '~/work/postfiat-validator-installer'
+  ruff 0.17.1
+  All checks passed!
+  2 files already formatted
+  (exit 0)
+CHECK ok   ruff check + format --check clean
+$ shellcheck --version | sed -n 2p; shellcheck budget/*.sh budget/drill/*.sh && echo shellcheck-clean
+  version: 0.8.0
+  shellcheck-clean
+  (exit 0)
+CHECK ok   shellcheck clean on every budget shell script
+
+projection-tests done 2026-12-08T08:53:16Z: 0 check(s) failed -> PASS

@@ -16,6 +16,10 @@
 #   7. restore, read back every operator topic (0 messages).
 #   bash budget/drill/fix-install-run.sh 2>&1 | tee LOG     (repo root, agent user, clean pushed HEAD; run detached)
 #   PREFLIGHT_ONLY=1 bash budget/drill/fix-install-run.sh
+#   RESUME=1: continue after run 17 (logs/17), which installed + accepted on both hosts and then stopped at its own
+#      integrity grader (it matched '^WARN' but pft-integrity indents item lines; fixed here). Preflight expects the
+#      HEAD helper already installed and run 17's rollout silence (budget-projfix) still active; step 3 re-runs
+#      install.sh on both hosts (the files it rewrites show up as changed items again) and the run goes on to the end.
 set -uo pipefail
 REPO="$(git rev-parse --show-toplevel)"; cd "$REPO" || exit 3
 export TZ=UTC
@@ -87,9 +91,14 @@ git fetch -q origin
 echo; echo "== 0. preflight (read-only)"
 x "sha256sum budget/budget.py budget/pft-budget.sh budget/install.sh budget/drill/fix-install-run.sh | cut -c1-64; sudo -n sha256sum /usr/local/lib/pft-budget/budget.py | cut -c1-64; R 'sha256sum /usr/local/lib/pft-budget/budget.py | cut -c1-64'"
 NEW="$(sed -n 1p <<<"$XOUT")"
-check "installed helper on both hosts differs from HEAD (install pending)" "$([ "$(grep -cx "$NEW" <<<"$XOUT")" = 1 ] && [ "$(sed -n 5p <<<"$XOUT")" = "$(sed -n 6p <<<"$XOUT")" ] && echo 0 || echo 1)"
+RESUME="${RESUME:-0}"
+if [ "$RESUME" = 1 ]; then
+  check "RESUME: installed helper on both hosts = HEAD (installed by run 17)" "$([ "$(grep -cx "$NEW" <<<"$XOUT")" = 3 ] && echo 0 || echo 1)"
+else
+  check "installed helper on both hosts differs from HEAD (install pending)" "$([ "$(grep -cx "$NEW" <<<"$XOUT")" = 1 ] && [ "$(sed -n 5p <<<"$XOUT")" = "$(sed -n 6p <<<"$XOUT")" ] && echo 0 || echo 1)"
+fi
 x "git diff --stat $FROM $SHA -- budget/systemd budget/pft-budget.sh alerts/budget.rules.yml | tail -1; git diff -U0 $FROM $SHA -- fleet/manifest.tsv | grep -E '^[+-]budget[[:space:]]'; git diff --name-only $FROM $SHA -- budget | grep -vE '^budget/(logs|tests|drill)/' "
-check "installed helper = $FROM bytes on both hosts" "$([ "$(git show "$FROM":budget/budget.py | sha256sum | cut -c1-64)" = "$(sudo -n sha256sum /usr/local/lib/pft-budget/budget.py | cut -c1-64)" ] && [ "$(git show "$FROM":budget/budget.py | sha256sum | cut -c1-64)" = "$(R 'sha256sum /usr/local/lib/pft-budget/budget.py' | cut -c1-64)" ] && echo 0 || echo 1)"
+[ "$RESUME" = 1 ] || check "installed helper = $FROM bytes on both hosts" "$([ "$(git show "$FROM":budget/budget.py | sha256sum | cut -c1-64)" = "$(sudo -n sha256sum /usr/local/lib/pft-budget/budget.py | cut -c1-64)" ] && [ "$(git show "$FROM":budget/budget.py | sha256sum | cut -c1-64)" = "$(R 'sha256sum /usr/local/lib/pft-budget/budget.py' | cut -c1-64)" ] && echo 0 || echo 1)"
 check "since the installed commit $FROM only: $EXPECT(no unit/script/rule/manifest change)" "$([ "$(sort <<<"$XOUT" | grep -v '^$' | tr '\n' ' ')" = "$EXPECT" ] && echo 0 || echo 1)"
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
 check "pft-integrity PASS on both hosts" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
@@ -107,11 +116,17 @@ echo "operator topics to read back: $(wc -l < "$OPS") (not printed)"
 check "operator topics found" "$([ -s "$OPS" ] && echo 0 || echo 1)"
 x "other_alerts; curl -s $AM/api/v2/silences | jq -r '.[] | select(.status.state == \"active\") | \"silence \(.createdBy) \(.endsAt)\"'"
 check "alert queries answered" "$(grep -q query-error <<<"$XOUT" && echo 1 || echo 0)"
-BAD="$(grep -vE "$KNOWN_RE" <<<"$XOUT" | grep -vE "$DEFECT_RE" | grep -c .)"
-check "nothing but the watchdog, the known alerts and the defect (PFTBudgetCapReached $UNIT); no active silence" "$([ "$BAD" = 0 ] && echo 0 || echo 1)"
+OLDSIL=""
+if [ "$RESUME" = 1 ]; then
+  OLDSIL="$(curl -s --max-time 10 "$AM/api/v2/silences" | jq -r '[.[] | select(.status.state == "active" and .createdBy == "budget-projfix")] | first | .id // empty')"
+  check "RESUME: run 17's rollout silence (budget-projfix) still active" "$([ -n "$OLDSIL" ] && echo 0 || echo 1)"
+fi
+BAD="$(grep -vE "$KNOWN_RE" <<<"$XOUT" | grep -vE "$DEFECT_RE" | { if [ "$RESUME" = 1 ]; then grep -v '^silence budget-projfix '; else cat; fi; } | grep -c .)"
+check "nothing but the watchdog, the known alerts and the defect (PFTBudgetCapReached $UNIT); no other active silence" "$([ "$BAD" = 0 ] && echo 0 || echo 1)"
 echo; echo "== 1. BEFORE: $UNIT on both hosts (old helper $FROM)"
 rows
-check "BEFORE: $UNIT FAILs on both hosts on a 30-day projection >= cap" "$([ "$(grep -c '"verdict":"FAIL".*30-day projection [0-9]*MiB >= cap 768MiB' <<<"$JSON")" = 2 ] && echo 0 || echo 1)"
+if [ "$RESUME" = 1 ]; then echo "RESUME: the BEFORE rows of the old helper are in run 17 (logs/17); these rows are already the fixed helper's"
+else check "BEFORE: $UNIT FAILs on both hosts on a 30-day projection >= cap" "$([ "$(grep -c '"verdict":"FAIL".*30-day projection [0-9]*MiB >= cap 768MiB' <<<"$JSON")" = 2 ] && echo 0 || echo 1)"; fi
 
 [ "$FAILS" = 0 ] || { echo "preflight failed - stopping before any change"; exit 3; }
 [ "${PREFLIGHT_ONLY:-0}" = 1 ] && { echo "PREFLIGHT_ONLY: stopping before any change ($FAILS failed)"; exit 0; }
@@ -143,9 +158,9 @@ x "git archive --format=tar $SHA budget | R 'd=\$(mktemp -d -p ~/.cache bd94-ins
 check "sentry: install.sh --host sentry (git archive of budget/ at $SHORT) exit 0" "$XRC"
 x "sha256sum budget/budget.py budget/pft-budget.sh | cut -c1-64; sudo -n sha256sum /usr/local/lib/pft-budget/budget.py /usr/local/bin/pft-budget | cut -c1-64; R 'sha256sum /usr/local/lib/pft-budget/budget.py /usr/local/bin/pft-budget | cut -c1-64'"
 check "installed helper + script = HEAD bytes on both hosts" "$([ "$(sed -n '1p;3p;5p' <<<"$XOUT" | sort -u | wc -l)" = 1 ] && [ "$(sed -n '2p;4p;6p' <<<"$XOUT" | sort -u | wc -l)" = 1 ] && echo 0 || echo 1)"
-x "sudo -n pft-integrity verify | grep -E '^(WARN|FAIL)|RESULT'; R 'sudo -n pft-integrity verify' | grep -E '^(WARN|FAIL)|RESULT'"
+x "sudo -n pft-integrity verify | grep -E '^[[:space:]]*(WARN|FAIL)[[:space:]]|RESULT'; R 'sudo -n pft-integrity verify' | grep -E '^[[:space:]]*(WARN|FAIL)[[:space:]]|RESULT'"
 # a changed sha256 is a FAIL item in pft-integrity: every WARN/FAIL item must be a pft-budget path, none of postfiatd
-CH="$(grep -E '^(WARN|FAIL)' <<<"$XOUT")"
+CH="$(grep -E '^[[:space:]]*(WARN|FAIL)[[:space:]]' <<<"$XOUT")"  # item lines are indented (run 17 matched '^WARN')
 check "integrity before accept: changed items are pft-budget files only (nothing of postfiatd or any other path)" "$([ -n "$CH" ] && ! grep -qv 'pft-budget' <<<"$CH" && ! grep -q 'postfiatd' <<<"$CH" && echo 0 || echo 1)"
 x "sudo -n pft-integrity accept --reason '$TASK: pft-budget $SHORT (PROJ_MIN_RUNS + Theil-Sen) via install.sh' | tail -2; R \"sudo -n pft-integrity accept --reason '$TASK: pft-budget $SHORT (PROJ_MIN_RUNS + Theil-Sen) via install.sh'\" | tail -2"
 check "pft-integrity accept on both hosts" "$XRC"
@@ -192,7 +207,8 @@ check "the [MAINT] start and end messages reached the throwaway topic" "$([ "$(g
 x "for i in \$(seq 0 15 300); do n=\$(other_alerts | grep -vE \"\$KNOWN_RE\" | grep -c .); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; other_alerts"
 check "nothing but the watchdog and KNOWN_RE alerts pending/firing at the end" "$(grep -E '^[A-Z]' <<<"$XOUT" | grep -qvE "$KNOWN_RE" && echo 1 || echo 0)"
 x "curl -s --max-time 10 -X DELETE $AM/api/v2/silence/$SIL -o /dev/null -w '%{http_code}\n'; curl -s $AM/api/v2/silences | jq '[.[] | select(.status.state == \"active\")] | length'"
-check "rollout silence expired, 0 active silences" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "200 0 " ] && echo 0 || echo 1)"
+[ -z "$OLDSIL" ] || x "curl -s --max-time 10 -X DELETE $AM/api/v2/silence/$OLDSIL -o /dev/null -w '%{http_code}\n'; curl -s $AM/api/v2/silences | jq '[.[] | select(.status.state == \"active\")] | length'"
+check "rollout silence(s) expired, 0 active silences" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "200 0 " ] && echo 0 || echo 1)"
 x "srv_state"
 check "both nodes full or proposing at the end" "$([ "$(grep -cE '^(full|proposing)$' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 echo "operator topic read-back waits 90 s"; sleep 90
