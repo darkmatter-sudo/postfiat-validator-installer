@@ -1,0 +1,1074 @@
+# task_bda7 fresh public clone start 2026-12-08T01:06:36Z
+## a. clone at the pin
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+# exit=0
+$ git -c advice.detachedHead=false checkout -q 88d631900f799aa717447a1280099ae49197f5a8
+# exit=0
+CHECK ok   HEAD = pin 88d631900f799aa717447a1280099ae49197f5a8
+$ git log -1 --date=iso-strict-local --format=%H\ parent=%P\ %cd\ %s
+88d631900f799aa717447a1280099ae49197f5a8 parent=5966091f240db3fd1097db776e360c5d95b8fbcd 2026-12-08T01:06:34+00:00 postfiatl1v2 PR #594 review: recorded run 01 (fails=0), supplementary manifest check 03, EVIDENCE.md, SHA256SUMS (task_bda7)
+# exit=0
+$ git ls-tree -r --name-only HEAD -- logs/postfiatl1v2-pr594-review
+logs/postfiatl1v2-pr594-review/01-review-run.log
+logs/postfiatl1v2-pr594-review/03-suggestion-check.log
+logs/postfiatl1v2-pr594-review/EVIDENCE.md
+logs/postfiatl1v2-pr594-review/SHA256SUMS
+logs/postfiatl1v2-pr594-review/fresh-clone.sh
+logs/postfiatl1v2-pr594-review/l1v2-cargo.sh
+logs/postfiatl1v2-pr594-review/matrix.py
+logs/postfiatl1v2-pr594-review/review-run.sh
+logs/postfiatl1v2-pr594-review/suggestion-check.sh
+# exit=0
+$ sha256sum -c SHA256SUMS
+01-review-run.log: OK
+03-suggestion-check.log: OK
+EVIDENCE.md: OK
+fresh-clone.sh: OK
+l1v2-cargo.sh: OK
+matrix.py: OK
+review-run.sh: OK
+suggestion-check.sh: OK
+# exit=0
+$ bash -n review-run.sh
+# exit=0
+$ bash -n l1v2-cargo.sh
+# exit=0
+$ bash -n fresh-clone.sh
+# exit=0
+$ python3 -I -c import\ ast\,\ sys\;\ ast.parse\(open\(sys.argv\[1\]\).read\(\)\,\ sys.argv\[1\]\) matrix.py
+# exit=0
+## b. offline: changed-file list re-derived from a fresh anonymous postfiatl1v2 clone
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr594fc.Z3lBbL/l1v2
+# exit=0
+$ git -C ~/.cache/pr594fc.Z3lBbL/l1v2 fetch -q origin pull/594/head
+# exit=0
+CHECK ok   PR head = 4f7673018730ee13d576883dba60c19e9627a439
+$ git diff --name-status 7cccb4cc23ec222129bb63258c6141e85f767807 4f7673018730ee13d576883dba60c19e9627a439
+M	scripts/test-testnet-config-bundle
+M	scripts/testnet-config-bundle
+CHECK ok   changed-file list == the list in 01-review-run.log (byte-identical, 2 lines)
+## c. full rerun of the cloned review-run.sh
+rerun| # task_bda7 PR #594 review run start 2026-12-08T01:07:08Z
+rerun| # script sha256 4db0201e2d0e7daafb2cbe293514b2093fefc45bd3c14e2812a1c9eaff8c9294 review-run.sh
+rerun| # script sha256 c938b7ef6044fd436e6afddc4813524c9fdd6a14b9e576547a2bb65b5496a5e1 matrix.py
+rerun| # script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+rerun| $ uname -srm
+rerun| Linux 5.15.0-204-generic x86_64
+rerun| # exit=0
+rerun| $ grep PRETTY_NAME /etc/os-release
+rerun| PRETTY_NAME="Ubuntu 22.04.5 LTS"
+rerun| # exit=0
+rerun| $ docker image inspect -f \{\{.Id\}\} pft-l1v2-repro:305 rust:1.95.0-bookworm
+rerun| sha256:211e152abac62f33f5b44662bf1d5b7d6af3cff6a0290091c5af48aa8b456525
+rerun| sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1
+rerun| # exit=0
+rerun| $ docker history --no-trunc --format '{{.CreatedBy}}' pft-l1v2-repro:305  (newest layer only)
+rerun| /bin/sh -c apt-get update && apt-get install -y --no-install-recommends jq && rm -rf /var/lib/apt/lists/*
+rerun| # exit=0
+rerun| # live node containers (before): read-only docker inspect + pft-integrity verify
+rerun| $ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+rerun| /postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+rerun| /postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ sudo -n pft-integrity verify
+rerun| pft-integrity verify - 2026-12-08T01:07:32Z
+rerun| OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+rerun| RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+rerun| # exit=0
+rerun| $ ssh relay sudo\ -n\ pft-integrity\ verify
+rerun| pft-integrity verify - 2026-12-08T01:08:05Z
+rerun| OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+rerun| RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+rerun| # exit=0
+rerun| # pinned before: postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+rerun| # pinned before: postfiatd-sentry 9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+rerun| ## 1. anonymous clone, pins, PR state, changed files
+rerun| $ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr594rec.vuwQtD/src
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src fetch -q origin pull/594/head
+rerun| # exit=0
+rerun| CHECK ok   PR head = 4f7673018730ee13d576883dba60c19e9627a439
+rerun| CHECK ok   merge-base(head, origin/main) = base 7cccb4cc23ec222129bb63258c6141e85f767807
+rerun| # anonymous api.github.com/repos/postfiatorg/postfiatl1v2/pulls/594:
+rerun| PR 594 state=open merged=False head=4f7673018730ee13d576883dba60c19e9627a439 base_ref=main updated=2026-12-07T19:25:12Z
+rerun| CHECK ok   PR #594 still open, not merged, head unchanged
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src log -1 --date=iso-strict-local --format=%H\ %cd\ %s 4f7673018730ee13d576883dba60c19e9627a439
+rerun| 4f7673018730ee13d576883dba60c19e9627a439 2026-12-07T17:12:07+00:00 testnet-config-bundle: runbook setup that leaves a validator able to start
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src log -1 --format=%H\ %s origin/main
+rerun| 999cfb8218d44376be2cfd4036a4b66e70db5f46 Harden keyed-ledger checkpoints, profile signer link-key checks, and testnet genesis governance keys (#596)
+rerun| # exit=0
+rerun| $ git diff --name-status 7cccb4cc23ec222129bb63258c6141e85f767807 4f7673018730ee13d576883dba60c19e9627a439
+rerun| M	scripts/test-testnet-config-bundle
+rerun| M	scripts/testnet-config-bundle
+rerun| CHECK ok   changed files = M scripts/testnet-config-bundle, M scripts/test-testnet-config-bundle
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src diff --stat 7cccb4cc23ec222129bb63258c6141e85f767807 4f7673018730ee13d576883dba60c19e9627a439
+rerun|  scripts/test-testnet-config-bundle | 70 +++++++++++++++++++++++++++++++++++++-
+rerun|  scripts/testnet-config-bundle      | 16 +++++++--
+rerun|  2 files changed, 83 insertions(+), 3 deletions(-)
+rerun| # exit=0
+rerun| CHECK ok   no file outside scripts/ changed (no Rust)
+rerun| # files under the two changed scripts that main changed since base (if any):
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src diff --stat 7cccb4cc23ec222129bb63258c6141e85f767807 origin/main -- scripts/testnet-config-bundle scripts/test-testnet-config-bundle scripts/testnet-local-harness
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src worktree add -q --detach ~/.cache/pr594rec.vuwQtD/head 4f7673018730ee13d576883dba60c19e9627a439
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src worktree add -q --detach ~/.cache/pr594rec.vuwQtD/base 7cccb4cc23ec222129bb63258c6141e85f767807
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src worktree add -q --detach ~/.cache/pr594rec.vuwQtD/red 7cccb4cc23ec222129bb63258c6141e85f767807
+rerun| # exit=0
+rerun| # RED tree = base 7cccb4cc23ec222129bb63258c6141e85f767807 + only the PR's test file copied from head
+rerun| $ cp ~/.cache/pr594rec.vuwQtD/head/scripts/test-testnet-config-bundle ~/.cache/pr594rec.vuwQtD/red/scripts/test-testnet-config-bundle
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/red status --short
+rerun|  M scripts/test-testnet-config-bundle
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/red diff --numstat
+rerun| 69	1	scripts/test-testnet-config-bundle
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/red hash-object scripts/test-testnet-config-bundle
+rerun| dd5025cb00d35204491ee46f00b7f9e28b249777
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src rev-parse 4f7673018730ee13d576883dba60c19e9627a439:scripts/test-testnet-config-bundle 7cccb4cc23ec222129bb63258c6141e85f767807:scripts/test-testnet-config-bundle
+rerun| dd5025cb00d35204491ee46f00b7f9e28b249777
+rerun| 95061deff5b03252db21b08f26d1efe85a8f4ada
+rerun| # exit=0
+rerun| CHECK ok   RED test file blob = head blob
+rerun| CHECK ok   RED tree differs from base only in scripts/test-testnet-config-bundle
+rerun| ## 2. builds: debug postfiat-node at base and head (empty target dirs)
+rerun| CHECK ok   target dirs are new
+rerun| $ docker run --rm rust:1.95.0-bookworm sh -c rustc\ --version\;\ cargo\ --version
+rerun| rustc 1.95.0 (59807616e 2026-04-14)
+rerun| cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+rerun| # exit=0
+rerun| $ l1v2-cargo.sh base pr594-rec-base-20261208T010708Z build --locked -p postfiat-node --bin postfiat-node
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|     Finished `dev` profile [unoptimized] target(s) in 7m 22s
+rerun| # base exit=0 seconds=444
+rerun| $ l1v2-cargo.sh head pr594-rec-head-20261208T010708Z build --locked -p postfiat-node --bin postfiat-node
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|     Finished `dev` profile [unoptimized] target(s) in 7m 59s
+rerun| # head exit=0 seconds=483
+rerun| # sha256 pr594-rec-base-20261208T010708Z 16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7  debug/postfiat-node
+rerun| # sha256 pr594-rec-head-20261208T010708Z 16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7  debug/postfiat-node
+rerun| CHECK ok   head and base binaries are byte-identical (the PR changes no Rust)
+rerun| ## 3. upstream scripts/test-testnet-config-bundle, --network none
+rerun| # GREEN: head tree, head binary
+rerun| $ box head pr594-rec-head-20261208T010708Z env POSTFIAT_NODE_BIN=/pfbin/postfiat-node python3 scripts/test-testnet-config-bundle
+rerun| ok: init no-faucet-key-in-data-dir checks (build_profile='debug'; release faucet exclusion skipped)
+rerun| ok: runbook per-validator block (validator-1 of 2): untagged public state, migrate, status, run, verify-state
+rerun| ok: 12 validators (ip4 hosts): manifest, configs, topology, keys
+rerun| ok: 25 validators (default hosts): manifest, configs, topology, keys
+rerun| # exit=0
+rerun| CHECK ok   GREEN: exit 0, runbook check ok, 12 and 25 ok, no FAIL
+rerun| # RED: base + the PR's test file, base binary
+rerun| $ box red pr594-rec-base-20261208T010708Z env POSTFIAT_NODE_BIN=/pfbin/postfiat-node python3 scripts/test-testnet-config-bundle
+rerun| FAIL: runbook: per-validator block exited 1: error: status failed: integrity MAC mismatch in genesis `/tmp/pf-bundle-runbook-6i2nwbw3/remote/validator-1/genesis.json`; refusing to load possibly tampered state
+rerun| ok: init no-faucet-key-in-data-dir checks (build_profile='debug'; release faucet exclusion skipped)
+rerun| ok: 12 validators (ip4 hosts): manifest, configs, topology, keys
+rerun| ok: 25 validators (default hosts): manifest, configs, topology, keys
+rerun| # exit=1 (expected 1)
+rerun| CHECK ok   RED: exit 1, only the runbook check fails, by the native integrity-MAC mismatch; 12/25 still ok
+rerun| ## 4. expected-result matrix (matrix.py EXPECT table), throwaway --network none containers
+rerun| $ sed -n /\^EXPECT\ =\ \{/\,/\^\}/p ~/.cache/pr594fc.Z3lBbL/repo/logs/postfiatl1v2-pr594-review/matrix.py
+rerun| EXPECT = {
+rerun|     "head": {
+rerun|         "size-2": "pass", "size-12": "pass", "size-25": "pass",
+rerun|         "runbook-v0": "pass", "runbook-v1": "pass",
+rerun|         "trailer-lf": "stripped", "trailer-extra-newlines": "stripped", "trailer-blank-line-before": "stripped",
+rerun|         "trailer-crlf": "kept", "trailer-uppercase": "kept", "trailer-95-hex": "kept",
+rerun|         "trailer-not-last": "kept", "trailer-only-line": "kept", "trailer-none": "kept",
+rerun|         "native-lf": "migrate-ok", "native-blank-line-before": "migrate-ok",
+rerun|         "native-crlf": "refused", "native-uppercase": "refused",
+rerun|         "tamper-manifest": "detected", "tamper-runbook": "accepted",
+rerun|     },
+rerun|     "base": {
+rerun|         "size-2": "fail", "size-12": "fail", "size-25": "fail",
+rerun|         "runbook-v0": "fail", "runbook-v1": "fail",
+rerun|         "tamper-manifest": "detected",
+rerun|     },
+rerun| }
+rerun| # exit=0
+rerun| ### matrix head
+rerun| $ box head pr594-rec-head-20261208T010708Z bash -c 'mkdir /tmp/mx && python3 -u /h/matrix.py head . /pfbin/postfiat-node /tmp/mx'
+rerun| # matrix.py rev=head tree=. node sha256=16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7
+rerun| $ scripts/testnet-config-bundle
+rerun|   postfiat testnet config bundle
+rerun|   bundle_dir=/tmp/mx/size-2/bundles/testnet-config-bundle-20261208T012512Z
+rerun|   manifest=/tmp/mx/size-2/bundles/testnet-config-bundle-20261208T012512Z/bundle.json
+rerun|   validators=2 chain_id=postfiat-pr594-review topology_id=cbb084a81db710afe43892c83273b018ac95d6d76fa3b3d41786f584e0faa9d320db17c94fb3916a07e170b9ec646814
+rerun|   private_keys_included=false
+rerun|   local_private_material_dir=/tmp/mx/size-2/private/testnet-key-material-20261208T012512Z
+rerun| # exit=0
+rerun| size 2: source tagged 10/10, bundle files 18, manifest records 18, genesis_hash aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536
+rerun|   sha256 source 487a6758c4df4ff0e716ed241e4e77f1878c2f25929ba62cffd1499227289d11 bundle 62e4ee2a929dcb3b2c3eac78f907a5cc396224a894d1c15fdf0ad07b1315de34 genesis.json
+rerun|   sha256 source 99674b02adeafc657026c656d33d94fc864b4048918486d6b1eb33ef32bc1157 bundle 6b1faf575e447542f8f9c4e7943781ff57b024e91f4c0d77ba4fa4b387c36c03 governance.json
+rerun|   sha256 source 5a2a7b4dd83f9b23e38d117fc45bb7a5b10f83c3b34e1531ac640c193c4e1d80 bundle 369ce39c6be4c8ba2f78e00e2f481acef91d5cde18bd10250e9cdb26871751a7 ledger.json
+rerun|   sha256 source 57494abe91f25b18b620b0c5affcc6af05c25c1f020614237140c9746d07e1d6 bundle 3ea63b508ced82dd19cdad9fcfc716030e510d405d86b1e516195cb40352a164 blocks.json
+rerun|   sha256 source 6905331c0f76af5bc9b7c5f2c6553e60f635dab0952d812adda7d88519065f80 bundle d746fc39b087d72db1affae7b0ced184fdb075dd9a3b523112a156477489f46b batch_archive.json
+rerun|   sha256 source f8ee62d092633540cdfc3efaef8fea4a38f48b4f7d2e65ba311ff6d2ddf1391b bundle 42b962cf11b88e69387ddad24aea2cb96997e4e5b9b8734573d1fa5e4c08ad0d mempool.json
+rerun|   sha256 source e1dbd86db5292c6989de8cdab9dba049fc78216a5fdd07ec17b1f22c117f5f13 bundle 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570 ordered_batches.json
+rerun|   sha256 source e1dbd86db5292c6989de8cdab9dba049fc78216a5fdd07ec17b1f22c117f5f13 bundle 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570 receipts.json
+rerun|   sha256 source a96732a4dd78d5e79fabf8546f38bcab3b8f3272cad9297f6ea155c4b9055000 bundle 4009e4e0761988b2cc1651cce4a13e9f2341ed85dc0aa268046022d5b619d7f3 shielded.json
+rerun|   sha256 source 2448b3cdfb422d35cf43e39ce9a406960fd78225115a38ebd01d9db84b87c78d bundle b62c9a75d719d37857819b15f8b3947e1c764e4a0a3a357b7d9cc0663754879b bridge.json
+rerun|   sha256 source a74f3dd9478c243849833e5ed7f0dd1c54ca3f41503995a15c64cc7f41117105 bundle a74f3dd9478c243849833e5ed7f0dd1c54ca3f41503995a15c64cc7f41117105 faucet_account.json
+rerun|   sha256 source 9feb32917af1b3418fc213736a950e3bb345c72ef964ce01fd324f0e14d7f6bf bundle 9feb32917af1b3418fc213736a950e3bb345c72ef964ce01fd324f0e14d7f6bf validator_registry.json
+rerun|   sha256 source 9feb32917af1b3418fc213736a950e3bb345c72ef964ce01fd324f0e14d7f6bf bundle 9feb32917af1b3418fc213736a950e3bb345c72ef964ce01fd324f0e14d7f6bf validator_registry_genesis.json
+rerun| CASE ok         size-2                       expected=pass       got=pass
+rerun| $ scripts/testnet-config-bundle
+rerun|   postfiat testnet config bundle
+rerun|   bundle_dir=/tmp/mx/size-12/bundles/testnet-config-bundle-20261208T012515Z
+rerun|   manifest=/tmp/mx/size-12/bundles/testnet-config-bundle-20261208T012515Z/bundle.json
+rerun|   validators=12 chain_id=postfiat-pr594-review topology_id=643c02f6da3eef452388f843e3aec0640261d0f9cb2eaca11d467924edae44be41987d5c96be2fb6d7c429ad9e15f3ca
+rerun|   private_keys_included=false
+rerun|   local_private_material_dir=/tmp/mx/size-12/private/testnet-key-material-20261208T012515Z
+rerun| # exit=0
+rerun| size 12: source tagged 10/10, bundle files 28, manifest records 28, genesis_hash 043d5412d24153b4e425994187c192756b3b7aed07af44246ab50db163606b6c73f61e795821bc01ca024f61cb8b6205
+rerun|   sha256 source 816edbf7d1469e0f155180560ac6155f9c4a3ff6625773d1896f4ebc67f2480a bundle ff52e97c9e3128685551519de54f0ef68bf2356a359d04264ee2505e54b3db7a genesis.json
+rerun|   sha256 source 54424c17ab27f0619d39c728ce8d7a27b39a2004056aa1bac5ed9285a5457f99 bundle d3c859a94f1002283639244681d1eb5bd52424c517cfc2c20d1aafa328953854 governance.json
+rerun|   sha256 source 44129f95cd7738013dc75832be2d3b31cb756496c1c9b938c987de2dc8bbed13 bundle 48f49e0a659ba586969440e3389dc3437f1c88b96d2663a0d6caa5e6a3706c0e ledger.json
+rerun|   sha256 source 7f593d8647238ce2582fe87e96b1ed823d365c831944e6c8ef47ccb6ebaeeffb bundle 3ea63b508ced82dd19cdad9fcfc716030e510d405d86b1e516195cb40352a164 blocks.json
+rerun|   sha256 source dfe283ce0eca9bbdd91935728761e65f8ee3f0f5a9eb352c275c1e6feb7e5ad3 bundle d746fc39b087d72db1affae7b0ced184fdb075dd9a3b523112a156477489f46b batch_archive.json
+rerun|   sha256 source 5303d1d4cc73b1c2cee8a3ec5be886fe86f106377cf64d78ef6ecc662aeb1d6f bundle 42b962cf11b88e69387ddad24aea2cb96997e4e5b9b8734573d1fa5e4c08ad0d mempool.json
+rerun|   sha256 source 6d3335ac359f680de44124804790a8f83e9abf2529aef836ff87ad588bc1ef5a bundle 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570 ordered_batches.json
+rerun|   sha256 source 6d3335ac359f680de44124804790a8f83e9abf2529aef836ff87ad588bc1ef5a bundle 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570 receipts.json
+rerun|   sha256 source bee27d51142ad5c22662f79bf6c8a34b58b13a9914dc590ed2259947ceaae9be bundle 4009e4e0761988b2cc1651cce4a13e9f2341ed85dc0aa268046022d5b619d7f3 shielded.json
+rerun|   sha256 source 8abf763f095b0f6f816ec903cedf0d67fa84a1c1ebf1596e8b7623c7c9afe5bf bundle b62c9a75d719d37857819b15f8b3947e1c764e4a0a3a357b7d9cc0663754879b bridge.json
+rerun|   sha256 source 7fc8f9a38b44275f9c7fd92696424087a772dd9144670b96775655b3db49ed88 bundle 7fc8f9a38b44275f9c7fd92696424087a772dd9144670b96775655b3db49ed88 faucet_account.json
+rerun|   sha256 source 118b98e18f204470324e32d2993a7a0ab84a5d3d4e382651e54e22ec48585bf9 bundle 118b98e18f204470324e32d2993a7a0ab84a5d3d4e382651e54e22ec48585bf9 validator_registry.json
+rerun|   sha256 source 118b98e18f204470324e32d2993a7a0ab84a5d3d4e382651e54e22ec48585bf9 bundle 118b98e18f204470324e32d2993a7a0ab84a5d3d4e382651e54e22ec48585bf9 validator_registry_genesis.json
+rerun| CASE ok         size-12                      expected=pass       got=pass
+rerun| $ scripts/testnet-config-bundle
+rerun|   postfiat testnet config bundle
+rerun|   bundle_dir=/tmp/mx/size-25/bundles/testnet-config-bundle-20261208T012522Z
+rerun|   manifest=/tmp/mx/size-25/bundles/testnet-config-bundle-20261208T012522Z/bundle.json
+rerun|   validators=25 chain_id=postfiat-pr594-review topology_id=13c628c977209c08cb89449e764d1baa3bbe4ecf4bc81d97f137b6b34ac15b4b528a7cfa1f802fd2a7bb558872656427
+rerun|   private_keys_included=false
+rerun|   local_private_material_dir=/tmp/mx/size-25/private/testnet-key-material-20261208T012522Z
+rerun| # exit=0
+rerun| size 25: source tagged 10/10, bundle files 41, manifest records 41, genesis_hash efb0a37bcccf5ae077b6e72ae5073dbe0263e4e222f709b359ffbb449b67b6da85981e1337d43e1ba4ce261dd838b18c
+rerun|   sha256 source 264915c9ff072154f9c4d192fbdce149cc63f8e03f6be943d422bf0beeca3f9e bundle 209b254d4060dd60ac6f6c784801c435f3d29cdfb23ec5ba7494c76eadf3877e genesis.json
+rerun|   sha256 source 77000868ddd225e849e8848ac649be2501461623a5d48716f5882c41ef8b37fc bundle f1abd5902a8859c7db7f282b3d65ce68460b9af05c8524bf1d096cd57d23b367 governance.json
+rerun|   sha256 source 7997585fa2f760b8eeea71c35d5ddb600259c28a88ae88a8245655b87c9f7df7 bundle 606eccbf5f08a63a8c8dffca6f1535e0f9626cbb27e92b7ec7f386e5cd6195a7 ledger.json
+rerun|   sha256 source f3727d84723465b46461b44fe66bb980fe3a3d3702e7f743d3a967eba1132a53 bundle 3ea63b508ced82dd19cdad9fcfc716030e510d405d86b1e516195cb40352a164 blocks.json
+rerun|   sha256 source b135d7119523df4af675ec512be24cf4c0c4b93ba811880a277b9dc495d978fb bundle d746fc39b087d72db1affae7b0ced184fdb075dd9a3b523112a156477489f46b batch_archive.json
+rerun|   sha256 source 4b261cab0dcc7976cc9f96bca55c8b258128a8d396b89e76debdfd13ce313763 bundle 42b962cf11b88e69387ddad24aea2cb96997e4e5b9b8734573d1fa5e4c08ad0d mempool.json
+rerun|   sha256 source 9f6b1f19e94307c49e107da00e84a211517e0cd5e8faff65506ecf3920bf19f6 bundle 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570 ordered_batches.json
+rerun|   sha256 source 9f6b1f19e94307c49e107da00e84a211517e0cd5e8faff65506ecf3920bf19f6 bundle 37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570 receipts.json
+rerun|   sha256 source 93094475a66d904d2ef0eb0dd25f2fcd8828607a88e0d188f46fc9b7022886d8 bundle 4009e4e0761988b2cc1651cce4a13e9f2341ed85dc0aa268046022d5b619d7f3 shielded.json
+rerun|   sha256 source eb4185e5acfda5f33ab4d78289307b4337b614ff1b90b5042ad226dae0906068 bundle b62c9a75d719d37857819b15f8b3947e1c764e4a0a3a357b7d9cc0663754879b bridge.json
+rerun|   sha256 source f33d92b8d4be96e385be6221ce789e45857fd9b22d14135a3fb6e925d7e3b593 bundle f33d92b8d4be96e385be6221ce789e45857fd9b22d14135a3fb6e925d7e3b593 faucet_account.json
+rerun|   sha256 source 48d7fc1e2315854fd38727abf1554a7b42fbeb5dfcfdec938f45fafd882e3fd6 bundle 48d7fc1e2315854fd38727abf1554a7b42fbeb5dfcfdec938f45fafd882e3fd6 validator_registry.json
+rerun|   sha256 source 48d7fc1e2315854fd38727abf1554a7b42fbeb5dfcfdec938f45fafd882e3fd6 bundle 48d7fc1e2315854fd38727abf1554a7b42fbeb5dfcfdec938f45fafd882e3fd6 validator_registry_genesis.json
+rerun| CASE ok         size-25                      expected=pass       got=pass
+rerun| $ scripts/testnet-config-bundle
+rerun|   postfiat testnet config bundle
+rerun|   bundle_dir=/tmp/mx/rb/bundles/testnet-config-bundle-20261208T012537Z
+rerun|   manifest=/tmp/mx/rb/bundles/testnet-config-bundle-20261208T012537Z/bundle.json
+rerun|   validators=2 chain_id=postfiat-pr594-review topology_id=3205641b55c2a28ef5b539786cfe216d3402d76dd51baabec115e6a0fde22b0489e328549ea5aa7bd20df4655e22feb4
+rerun|   private_keys_included=false
+rerun|   local_private_material_dir=/tmp/mx/rb/private/testnet-key-material-20261208T012537Z
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node status --data-dir /tmp/mx/rb/private/testnet-key-material-20261208T012537Z/source-node
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-0",
+rerun|     "status": "initialized",
+rerun|     "last_run_unix": 0,
+rerun|     "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (12 more lines)
+rerun| # exit=0
+rerun| runbook block for validator-0 (sudo dropped, run with bash -e -o pipefail):
+rerun|   | mkdir -p $W/remote/validator-0 $W/log/validator-0
+rerun|   | cp genesis.json governance.json ledger.json blocks.json batch_archive.json mempool.json ordered_batches.json receipts.json shielded.json bridge.json faucet_account.json validator_registry.json validator_registry_genesis.json remote-topology.json $W/remote/validator-0/
+rerun|   | printf '{\n  "node_id": "validator-0",\n  "status": "initialized",\n  "last_run_unix": 0\n}\n' | tee $W/remote/validator-0/node_state.json >/dev/null
+rerun|   | install -m 600 validator_keys.json $W/remote/validator-0/validator_keys.json
+rerun|   | /pfbin/postfiat-node storage-integrity-migrate-legacy --data-dir $W/remote/validator-0 --offline-confirmed
+rerun|   | /pfbin/postfiat-node status --data-dir $W/remote/validator-0
+rerun|   | /pfbin/postfiat-node run --unsafe-devnet-json-storage --data-dir $W/remote/validator-0
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-0",
+rerun|     "status": "initialized",
+rerun|     "last_run_unix": 0,
+rerun|     "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (116 more lines)
+rerun|   warning: genesis `/tmp/mx/rb/remote/validator-0/genesis.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: node state `/tmp/mx/rb/remote/validator-0/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/governance.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/ledger.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/receipts.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/blocks.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/batch_archive.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/ordered_batches.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/mempool.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/shielded.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-0/bridge.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node status --data-dir /tmp/mx/rb/remote/validator-0
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-0",
+rerun|     "status": "running",
+rerun|     "last_run_unix": 1796693140,
+rerun|     "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (12 more lines)
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node verify-state --data-dir /tmp/mx/rb/remote/validator-0
+rerun|   {
+rerun|     "schema": "postfiat-state-verification-v1",
+rerun|     "verified": true,
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "block_log": {
+rerun|       "verified": true,
+rerun|       "block_count": 0,
+rerun|       "tip_hash": "genesis",
+rerun|       "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a"
+rerun|     },
+rerun|     "governance": {
+rerun|       "verified": true,
+rerun|       "cobalt_mode": "canonical",
+rerun|       "active_validator_count": 2,
+rerun|       "active_validators": [
+rerun|         "validator-0",
+rerun|         "validator-1"
+rerun|       ],
+rerun|       "crypto_policy_version": 1,
+rerun|       "bridge_witness_epoch": 1,
+rerun|       "authority_mode": 0,
+rerun|       "amendment_count": 0,
+rerun|       "latest_amendment_id": "",
+rerun|       "amendment_activation_record_count": 0,
+rerun|       "latest_amendment_activation_record_id": "",
+rerun|       "amendment_supersession_record_count": 0,
+rerun|       "latest_amendment_supersession_record_id": "",
+rerun|       "amendment_rollback_record_count": 0,
+rerun|       "latest_amendment_rollback_record_id": "",
+rerun|       "validator_registry_update_count": 0,
+rerun|       "latest_validator_registry_update_id": "",
+rerun|       "governance_agent_dry_run_count": 0,
+rerun|       "latest_governance_agent_dry_run_id": ""
+rerun|     },
+rerun|     "bridge": {
+rerun|       "verified": true,
+rerun|       "domain_count": 0,
+rerun|       "transfer_count": 0,
+rerun|   ... (38 more lines)
+rerun| # exit=0
+rerun|   validator-0: node_id=validator-0 block_height=0 state_root=9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a genesis_hash=aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536
+rerun|   source     : node_id=validator-0 block_height=0 state_root=9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a genesis_hash=aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536
+rerun| CASE ok         runbook-v0                   expected=pass       got=pass       block_exit=0 verified=True
+rerun| runbook block for validator-1 (sudo dropped, run with bash -e -o pipefail):
+rerun|   | mkdir -p $W/remote/validator-1 $W/log/validator-1
+rerun|   | cp genesis.json governance.json ledger.json blocks.json batch_archive.json mempool.json ordered_batches.json receipts.json shielded.json bridge.json faucet_account.json validator_registry.json validator_registry_genesis.json remote-topology.json $W/remote/validator-1/
+rerun|   | printf '{\n  "node_id": "validator-1",\n  "status": "initialized",\n  "last_run_unix": 0\n}\n' | tee $W/remote/validator-1/node_state.json >/dev/null
+rerun|   | install -m 600 validator_keys.json $W/remote/validator-1/validator_keys.json
+rerun|   | /pfbin/postfiat-node storage-integrity-migrate-legacy --data-dir $W/remote/validator-1 --offline-confirmed
+rerun|   | /pfbin/postfiat-node status --data-dir $W/remote/validator-1
+rerun|   | /pfbin/postfiat-node run --unsafe-devnet-json-storage --data-dir $W/remote/validator-1
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-1",
+rerun|     "status": "initialized",
+rerun|     "last_run_unix": 0,
+rerun|     "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (116 more lines)
+rerun|   warning: genesis `/tmp/mx/rb/remote/validator-1/genesis.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: node state `/tmp/mx/rb/remote/validator-1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/governance.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/ledger.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/receipts.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/blocks.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/batch_archive.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/ordered_batches.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/mempool.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/shielded.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/rb/remote/validator-1/bridge.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node status --data-dir /tmp/mx/rb/remote/validator-1
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-1",
+rerun|     "status": "running",
+rerun|     "last_run_unix": 1796693140,
+rerun|     "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (12 more lines)
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node verify-state --data-dir /tmp/mx/rb/remote/validator-1
+rerun|   {
+rerun|     "schema": "postfiat-state-verification-v1",
+rerun|     "verified": true,
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "block_log": {
+rerun|       "verified": true,
+rerun|       "block_count": 0,
+rerun|       "tip_hash": "genesis",
+rerun|       "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a"
+rerun|     },
+rerun|     "governance": {
+rerun|       "verified": true,
+rerun|       "cobalt_mode": "canonical",
+rerun|       "active_validator_count": 2,
+rerun|       "active_validators": [
+rerun|         "validator-0",
+rerun|         "validator-1"
+rerun|       ],
+rerun|       "crypto_policy_version": 1,
+rerun|       "bridge_witness_epoch": 1,
+rerun|       "authority_mode": 0,
+rerun|       "amendment_count": 0,
+rerun|       "latest_amendment_id": "",
+rerun|       "amendment_activation_record_count": 0,
+rerun|       "latest_amendment_activation_record_id": "",
+rerun|       "amendment_supersession_record_count": 0,
+rerun|       "latest_amendment_supersession_record_id": "",
+rerun|       "amendment_rollback_record_count": 0,
+rerun|       "latest_amendment_rollback_record_id": "",
+rerun|       "validator_registry_update_count": 0,
+rerun|       "latest_validator_registry_update_id": "",
+rerun|       "governance_agent_dry_run_count": 0,
+rerun|       "latest_governance_agent_dry_run_id": ""
+rerun|     },
+rerun|     "bridge": {
+rerun|       "verified": true,
+rerun|       "domain_count": 0,
+rerun|       "transfer_count": 0,
+rerun|   ... (38 more lines)
+rerun| # exit=0
+rerun|   validator-1: node_id=validator-1 block_height=0 state_root=9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a genesis_hash=aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536
+rerun|   source     : node_id=validator-0 block_height=0 state_root=9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a genesis_hash=aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536
+rerun| CASE ok         runbook-v1                   expected=pass       got=pass       block_exit=0 verified=True
+rerun| copy_public_artifact() under test, sha256 9763b0bd10a361549d2732c59cfe293e4a827ced4813f62acabda6fb0fa4ef79
+rerun| source genesis.json: 279 bytes, canonical tag line pftmac1:c267dc0258b8... (96 hex)
+rerun| CASE ok         trailer-lf                   expected=stripped   got=stripped   exit=0 in=279B sha=194792b6fcc6 out=174B sha=62e4ee2a929d
+rerun| CASE ok         trailer-extra-newlines       expected=stripped   got=stripped   exit=0 in=281B sha=568e57dc735b out=174B sha=62e4ee2a929d
+rerun| CASE ok         trailer-blank-line-before    expected=stripped   got=stripped   exit=0 in=280B sha=4cd87b1c96c3 out=175B sha=d3ff933a5216
+rerun| CASE ok         trailer-crlf                 expected=kept       got=kept       exit=0 in=280B sha=75a57d6bcd23 out=280B sha=75a57d6bcd23
+rerun| CASE ok         trailer-uppercase            expected=kept       got=kept       exit=0 in=279B sha=36ec2149843c out=279B sha=36ec2149843c
+rerun| CASE ok         trailer-95-hex               expected=kept       got=kept       exit=0 in=278B sha=649be4d371e3 out=278B sha=649be4d371e3
+rerun| CASE ok         trailer-not-last             expected=kept       got=kept       exit=0 in=282B sha=e40928dadd5a out=282B sha=e40928dadd5a
+rerun| CASE ok         trailer-only-line            expected=kept       got=kept       exit=0 in=105B sha=e562cbec7159 out=105B sha=e562cbec7159
+rerun| CASE ok         trailer-none                 expected=kept       got=kept       exit=0 in=174B sha=62e4ee2a929d out=174B sha=62e4ee2a929d
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-1",
+rerun|     "status": "initialized",
+rerun|     "last_run_unix": 0,
+rerun|     "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (116 more lines)
+rerun|   warning: genesis `/tmp/mx/native-trailer-lf/remote/validator-1/genesis.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: node state `/tmp/mx/native-trailer-lf/remote/validator-1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/governance.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/ledger.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/receipts.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/blocks.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/batch_archive.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/ordered_batches.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/mempool.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/shielded.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-lf/remote/validator-1/bridge.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun| # exit=0
+rerun| CASE ok         native-lf                    expected=migrate-ok got=migrate-ok block_exit=0 warning: genesis `$N/remote/validator-1/genesis.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-1",
+rerun|     "status": "initialized",
+rerun|     "last_run_unix": 0,
+rerun|     "state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (116 more lines)
+rerun|   warning: genesis `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/genesis.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: node state `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/governance.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/ledger.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/receipts.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/blocks.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/batch_archive.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/ordered_batches.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/mempool.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/shielded.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/native-trailer-blank-line-before/remote/validator-1/bridge.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun| # exit=0
+rerun| CASE ok         native-blank-line-before     expected=migrate-ok got=migrate-ok block_exit=0 warning: genesis `$N/remote/validator-1/genesis.json` has no integrity tag (legacy format); upgrading it to the keyed form
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   error: storage integrity migration failed: integrity MAC mismatch in genesis `/tmp/mx/native-trailer-crlf/remote/validator-1/genesis.json`; refusing to load possibly tampered state
+rerun|   (usage text omitted, 406 lines)
+rerun| # exit=1
+rerun| CASE ok         native-crlf                  expected=refused    got=refused    block_exit=1 error: storage integrity migration failed: integrity MAC mismatch in genesis `$N/remote/validator-1/genesis.json`; refusing to load pos
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   error: storage integrity migration failed: integrity MAC mismatch in genesis `/tmp/mx/native-trailer-uppercase/remote/validator-1/genesis.json`; refusing to load possibly tampered state
+rerun|   (usage text omitted, 406 lines)
+rerun| # exit=1
+rerun| CASE ok         native-uppercase             expected=refused    got=refused    block_exit=1 error: storage integrity migration failed: integrity MAC mismatch in genesis `$N/remote/validator-1/genesis.json`; refusing to loa
+rerun| tamper: ledger.json first balance 1000000000 -> 1000000001 in the operator copy
+rerun| CASE ok         tamper-manifest              expected=detected   got=detected   manifest sha256 mismatches=['ledger.json']
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-1",
+rerun|     "status": "initialized",
+rerun|     "last_run_unix": 0,
+rerun|     "state_root": "e597401ef86d652eb1ad08cf9dcf49cbb27e4c4bbe7483cc5e21ba1b340ddef7ccd0a8876a443e451ef5fcea01c94dba",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "e597401ef86d652eb1ad08cf9dcf49cbb27e4c4bbe7483cc5e21ba1b340ddef7ccd0a8876a443e451ef5fcea01c94dba",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (116 more lines)
+rerun|   warning: genesis `/tmp/mx/tamper/remote/validator-1/genesis.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: node state `/tmp/mx/tamper/remote/validator-1/node_state.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/governance.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/ledger.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/receipts.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/blocks.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/batch_archive.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/ordered_batches.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/mempool.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/shielded.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun|   warning: state file `/tmp/mx/tamper/remote/validator-1/bridge.json` has no integrity tag (legacy format); upgrading it to the keyed format
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node status --data-dir /tmp/mx/tamper/remote/validator-1
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-1",
+rerun|     "status": "running",
+rerun|     "last_run_unix": 1796693141,
+rerun|     "state_root": "e597401ef86d652eb1ad08cf9dcf49cbb27e4c4bbe7483cc5e21ba1b340ddef7ccd0a8876a443e451ef5fcea01c94dba",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "e597401ef86d652eb1ad08cf9dcf49cbb27e4c4bbe7483cc5e21ba1b340ddef7ccd0a8876a443e451ef5fcea01c94dba",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (12 more lines)
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node verify-state --data-dir /tmp/mx/tamper/remote/validator-1
+rerun|   error: verify-state failed: genesis state root 9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a does not match current state root e597401ef86d652eb1ad08cf9dcf49cbb27e4c4bbe7483cc5e21ba1b340ddef7ccd0a8876a443e451ef5fcea01c94dba
+rerun|   (usage text omitted, 406 lines)
+rerun| # exit=1
+rerun|   tampered validator-1: state_root=e597401ef86d652eb1ad08cf9dcf49cbb27e4c4bbe7483cc5e21ba1b340ddef7ccd0a8876a443e451ef5fcea01c94dba (source 9c56cbab64600e430e830b0a4a4a5b1baa6774329d9ceaeeb2bc3c787234f285923f2f06b5106ef21fc08f6da7a8159a)
+rerun| CASE ok         tamper-runbook               expected=accepted   got=accepted   block_exit=0 verify_state_exit=1 state_root_same=False
+rerun| MATRIX rev=head cases=20 unexpected=0 missing=0
+rerun| # exit=0
+rerun| CHECK ok   matrix head: exit 0, every case as declared
+rerun| CHECK ok   matrix head: summary line unexpected=0 missing=0
+rerun| ### matrix base
+rerun| $ box base pr594-rec-base-20261208T010708Z bash -c 'mkdir /tmp/mx && python3 -u /h/matrix.py base . /pfbin/postfiat-node /tmp/mx'
+rerun| # matrix.py rev=base tree=. node sha256=16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7
+rerun| $ scripts/testnet-config-bundle
+rerun|   postfiat testnet config bundle
+rerun|   bundle_dir=/tmp/mx/size-2/bundles/testnet-config-bundle-20261208T012543Z
+rerun|   manifest=/tmp/mx/size-2/bundles/testnet-config-bundle-20261208T012543Z/bundle.json
+rerun|   validators=2 chain_id=postfiat-pr594-review topology_id=cbb084a81db710afe43892c83273b018ac95d6d76fa3b3d41786f584e0faa9d320db17c94fb3916a07e170b9ec646814
+rerun|   private_keys_included=false
+rerun|   local_private_material_dir=/tmp/mx/size-2/private/testnet-key-material-20261208T012543Z
+rerun| # exit=0
+rerun| size 2: source tagged 10/10, bundle files 18, manifest records 18, genesis_hash aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536
+rerun|   sha256 source 233b9fd1fda9c6feb51bad2305dd9f4d36b3fcfa33eed03c7c3bb5d29f1b3739 bundle 233b9fd1fda9c6feb51bad2305dd9f4d36b3fcfa33eed03c7c3bb5d29f1b3739 genesis.json
+rerun|   sha256 source afbfd04508ca341c2e0f01ba8946c7c00ecdad9cba2399bcb4987ad41e938883 bundle afbfd04508ca341c2e0f01ba8946c7c00ecdad9cba2399bcb4987ad41e938883 governance.json
+rerun|   sha256 source a0734df4dc2ad2bbfd71a6506ed93caa20f40bcd0baeb0c905c251e39100c3f3 bundle a0734df4dc2ad2bbfd71a6506ed93caa20f40bcd0baeb0c905c251e39100c3f3 ledger.json
+rerun|   sha256 source e738f64f7573607f30bdcbf7e348eeaf3e93c5a1191d97b5d055c3b16d06d828 bundle e738f64f7573607f30bdcbf7e348eeaf3e93c5a1191d97b5d055c3b16d06d828 blocks.json
+rerun|   sha256 source 7a7b44adade866b8e7517882b4d10912ef903289ca3d1ffa6c6087d1e062fe46 bundle 7a7b44adade866b8e7517882b4d10912ef903289ca3d1ffa6c6087d1e062fe46 batch_archive.json
+rerun|   sha256 source 7baa1b927866a2ab15a156dfa0753b0c91bd3ea4dea98e34986ef52e76ba73f5 bundle 7baa1b927866a2ab15a156dfa0753b0c91bd3ea4dea98e34986ef52e76ba73f5 mempool.json
+rerun|   sha256 source 45058f68754106d7beda878aa50ca407a8d44f51c0f1d9203ce31ab06341d20e bundle 45058f68754106d7beda878aa50ca407a8d44f51c0f1d9203ce31ab06341d20e ordered_batches.json
+rerun|   sha256 source 45058f68754106d7beda878aa50ca407a8d44f51c0f1d9203ce31ab06341d20e bundle 45058f68754106d7beda878aa50ca407a8d44f51c0f1d9203ce31ab06341d20e receipts.json
+rerun|   sha256 source ecce86db547afa03c5b64ddae40b3e83fa60ee59d2b63dd4287a0325db3a2897 bundle ecce86db547afa03c5b64ddae40b3e83fa60ee59d2b63dd4287a0325db3a2897 shielded.json
+rerun|   sha256 source 3834213602b5e9a1b106e77cc3328f7a3c8aa27fc932adf5a52d478f31cb3b80 bundle 3834213602b5e9a1b106e77cc3328f7a3c8aa27fc932adf5a52d478f31cb3b80 bridge.json
+rerun|   sha256 source 91ff1d62e273c295c8b27405b593ad973b92d008656f807b9228cc1d068afc3b bundle 91ff1d62e273c295c8b27405b593ad973b92d008656f807b9228cc1d068afc3b faucet_account.json
+rerun|   sha256 source baf4d08d7d451d254e7612011a33d6b11270d44c9680a66f8bad3a81d0610430 bundle baf4d08d7d451d254e7612011a33d6b11270d44c9680a66f8bad3a81d0610430 validator_registry.json
+rerun|   sha256 source baf4d08d7d451d254e7612011a33d6b11270d44c9680a66f8bad3a81d0610430 bundle baf4d08d7d451d254e7612011a33d6b11270d44c9680a66f8bad3a81d0610430 validator_registry_genesis.json
+rerun| CASE ok         size-2                       expected=fail       got=fail       genesis.json:bundle-still-tagged,governance.json:bundle-still-tagged,ledger.json:bundle-still-tagged,blocks.json:bundle-still-tagged,batch_archive.json:bundle-still-tagged,mempool.json:bundle-still-tagged ...
+rerun| $ scripts/testnet-config-bundle
+rerun|   postfiat testnet config bundle
+rerun|   bundle_dir=/tmp/mx/size-12/bundles/testnet-config-bundle-20261208T012547Z
+rerun|   manifest=/tmp/mx/size-12/bundles/testnet-config-bundle-20261208T012547Z/bundle.json
+rerun|   validators=12 chain_id=postfiat-pr594-review topology_id=643c02f6da3eef452388f843e3aec0640261d0f9cb2eaca11d467924edae44be41987d5c96be2fb6d7c429ad9e15f3ca
+rerun|   private_keys_included=false
+rerun|   local_private_material_dir=/tmp/mx/size-12/private/testnet-key-material-20261208T012547Z
+rerun| # exit=0
+rerun| size 12: source tagged 10/10, bundle files 28, manifest records 28, genesis_hash 043d5412d24153b4e425994187c192756b3b7aed07af44246ab50db163606b6c73f61e795821bc01ca024f61cb8b6205
+rerun|   sha256 source e5da3b9d5bc60290b15d3ed7b2a9e85b0ba58ce4df8b72b17b316ef27e3de2dd bundle e5da3b9d5bc60290b15d3ed7b2a9e85b0ba58ce4df8b72b17b316ef27e3de2dd genesis.json
+rerun|   sha256 source 5e18b22aa7c37dc827c08e614c5944615a9822a0751d38f9422ac5805b22b097 bundle 5e18b22aa7c37dc827c08e614c5944615a9822a0751d38f9422ac5805b22b097 governance.json
+rerun|   sha256 source 5e023d05904f4423de87f9aa1594dbe3c15fe1564bc64f90206c907ed857c8a5 bundle 5e023d05904f4423de87f9aa1594dbe3c15fe1564bc64f90206c907ed857c8a5 ledger.json
+rerun|   sha256 source e9174d616ff0c517fc165e5acb58fb13dc92ac5248f731dfe2b3427cc6872584 bundle e9174d616ff0c517fc165e5acb58fb13dc92ac5248f731dfe2b3427cc6872584 blocks.json
+rerun|   sha256 source 303ff38d33ec77d33415365af3930ff59477967698ce0e9e3e46441781c85062 bundle 303ff38d33ec77d33415365af3930ff59477967698ce0e9e3e46441781c85062 batch_archive.json
+rerun|   sha256 source 82660a60607b5a4a6575c414a11e5945af3f68ee343cfca95cd5f811cec34d0a bundle 82660a60607b5a4a6575c414a11e5945af3f68ee343cfca95cd5f811cec34d0a mempool.json
+rerun|   sha256 source 38671a89ee74554a71cb63817e6673c245857db3c49185b128e3ff1789722b2a bundle 38671a89ee74554a71cb63817e6673c245857db3c49185b128e3ff1789722b2a ordered_batches.json
+rerun|   sha256 source 38671a89ee74554a71cb63817e6673c245857db3c49185b128e3ff1789722b2a bundle 38671a89ee74554a71cb63817e6673c245857db3c49185b128e3ff1789722b2a receipts.json
+rerun|   sha256 source 190a7c45b3708df105e74e80fad0fc2b9d7866b7744368a930df4a74b774f595 bundle 190a7c45b3708df105e74e80fad0fc2b9d7866b7744368a930df4a74b774f595 shielded.json
+rerun|   sha256 source 8da5bd7afd3ceb8d933fc624d77e1fcfc5effd50dc88d3ed7ee1000ba51ba4f5 bundle 8da5bd7afd3ceb8d933fc624d77e1fcfc5effd50dc88d3ed7ee1000ba51ba4f5 bridge.json
+rerun|   sha256 source 4edbf4e0d585de164309e83eeb0c0a7396215754889694fec9c2b3e28ee9732f bundle 4edbf4e0d585de164309e83eeb0c0a7396215754889694fec9c2b3e28ee9732f faucet_account.json
+rerun|   sha256 source 29e4e6493a49ac539484134b3186092f411c50cac3c8fcac09db3a77cba89be3 bundle 29e4e6493a49ac539484134b3186092f411c50cac3c8fcac09db3a77cba89be3 validator_registry.json
+rerun|   sha256 source 29e4e6493a49ac539484134b3186092f411c50cac3c8fcac09db3a77cba89be3 bundle 29e4e6493a49ac539484134b3186092f411c50cac3c8fcac09db3a77cba89be3 validator_registry_genesis.json
+rerun| CASE ok         size-12                      expected=fail       got=fail       genesis.json:bundle-still-tagged,governance.json:bundle-still-tagged,ledger.json:bundle-still-tagged,blocks.json:bundle-still-tagged,batch_archive.json:bundle-still-tagged,mempool.json:bundle-still-tagged ...
+rerun| $ scripts/testnet-config-bundle
+rerun|   postfiat testnet config bundle
+rerun|   bundle_dir=/tmp/mx/size-25/bundles/testnet-config-bundle-20261208T012556Z
+rerun|   manifest=/tmp/mx/size-25/bundles/testnet-config-bundle-20261208T012556Z/bundle.json
+rerun|   validators=25 chain_id=postfiat-pr594-review topology_id=13c628c977209c08cb89449e764d1baa3bbe4ecf4bc81d97f137b6b34ac15b4b528a7cfa1f802fd2a7bb558872656427
+rerun|   private_keys_included=false
+rerun|   local_private_material_dir=/tmp/mx/size-25/private/testnet-key-material-20261208T012556Z
+rerun| # exit=0
+rerun| size 25: source tagged 10/10, bundle files 41, manifest records 41, genesis_hash efb0a37bcccf5ae077b6e72ae5073dbe0263e4e222f709b359ffbb449b67b6da85981e1337d43e1ba4ce261dd838b18c
+rerun|   sha256 source f118ef685db0fe150f6f359211109070a077194044ac40cbdbcb792a156f7326 bundle f118ef685db0fe150f6f359211109070a077194044ac40cbdbcb792a156f7326 genesis.json
+rerun|   sha256 source fe1cfbc5c02a96e71d47eac99cdf8e02e7dbbe2275fae53b49fef51e2ee1a488 bundle fe1cfbc5c02a96e71d47eac99cdf8e02e7dbbe2275fae53b49fef51e2ee1a488 governance.json
+rerun|   sha256 source 061d3cc67a770b7bcec52ce054a45b86a4b27dcd58bf4466173fc749ad46efcf bundle 061d3cc67a770b7bcec52ce054a45b86a4b27dcd58bf4466173fc749ad46efcf ledger.json
+rerun|   sha256 source 86a0aa7e7e8d410d21f272c856f91a9478a03caff8669b132a54753504a1f09a bundle 86a0aa7e7e8d410d21f272c856f91a9478a03caff8669b132a54753504a1f09a blocks.json
+rerun|   sha256 source 71869a0fb04fe683c5de4e402c7aa87e266da983a486f1385c88181601ab495c bundle 71869a0fb04fe683c5de4e402c7aa87e266da983a486f1385c88181601ab495c batch_archive.json
+rerun|   sha256 source 07c2260762025957e2a8f2efbe0126104fbbaf9f16ee2108aa379070c741e90c bundle 07c2260762025957e2a8f2efbe0126104fbbaf9f16ee2108aa379070c741e90c mempool.json
+rerun|   sha256 source 8bc1d4fe69bf92709695de009ae02ee3ed86d402eea9bd0f297e4952496d64d7 bundle 8bc1d4fe69bf92709695de009ae02ee3ed86d402eea9bd0f297e4952496d64d7 ordered_batches.json
+rerun|   sha256 source 8bc1d4fe69bf92709695de009ae02ee3ed86d402eea9bd0f297e4952496d64d7 bundle 8bc1d4fe69bf92709695de009ae02ee3ed86d402eea9bd0f297e4952496d64d7 receipts.json
+rerun|   sha256 source 1a0fd8e64aec0b63eb9b4875b416c03e085573b3545cf83cc79adc63649b4cd6 bundle 1a0fd8e64aec0b63eb9b4875b416c03e085573b3545cf83cc79adc63649b4cd6 shielded.json
+rerun|   sha256 source 3ae964086fba716ae7b19da388b92759d3d7925eaa892bb73bdfadb210f9f248 bundle 3ae964086fba716ae7b19da388b92759d3d7925eaa892bb73bdfadb210f9f248 bridge.json
+rerun|   sha256 source 8ffb8757b5ab17385bf72317d41ba3f7fd4d5604eddd8fbfbef5a872b1f3d7b8 bundle 8ffb8757b5ab17385bf72317d41ba3f7fd4d5604eddd8fbfbef5a872b1f3d7b8 faucet_account.json
+rerun|   sha256 source 3fc5fd44f9c44d17b600f7dceb37233a7227cbadaac3b59593932c236c6019e5 bundle 3fc5fd44f9c44d17b600f7dceb37233a7227cbadaac3b59593932c236c6019e5 validator_registry.json
+rerun|   sha256 source 3fc5fd44f9c44d17b600f7dceb37233a7227cbadaac3b59593932c236c6019e5 bundle 3fc5fd44f9c44d17b600f7dceb37233a7227cbadaac3b59593932c236c6019e5 validator_registry_genesis.json
+rerun| CASE ok         size-25                      expected=fail       got=fail       genesis.json:bundle-still-tagged,governance.json:bundle-still-tagged,ledger.json:bundle-still-tagged,blocks.json:bundle-still-tagged,batch_archive.json:bundle-still-tagged,mempool.json:bundle-still-tagged ...
+rerun| $ scripts/testnet-config-bundle
+rerun|   postfiat testnet config bundle
+rerun|   bundle_dir=/tmp/mx/rb/bundles/testnet-config-bundle-20261208T012612Z
+rerun|   manifest=/tmp/mx/rb/bundles/testnet-config-bundle-20261208T012612Z/bundle.json
+rerun|   validators=2 chain_id=postfiat-pr594-review topology_id=3205641b55c2a28ef5b539786cfe216d3402d76dd51baabec115e6a0fde22b0489e328549ea5aa7bd20df4655e22feb4
+rerun|   private_keys_included=false
+rerun|   local_private_material_dir=/tmp/mx/rb/private/testnet-key-material-20261208T012612Z
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node status --data-dir /tmp/mx/rb/private/testnet-key-material-20261208T012612Z/source-node
+rerun|   {
+rerun|     "chain_id": "postfiat-pr594-review",
+rerun|     "genesis_hash": "aaace89e3a0a49426b27f668787b02c002374377c6963d7ff8a9f71194f723687cb8d8992b8d96fbff04b067048aa536",
+rerun|     "protocol_version": 1,
+rerun|     "rpc_schema": "postfiat-local-rpc-v1",
+rerun|     "build_git_revision": "unknown",
+rerun|     "build_profile": "debug",
+rerun|     "deployment_manifest_verified": false,
+rerun|     "validator_count": 2,
+rerun|     "node_id": "validator-0",
+rerun|     "status": "initialized",
+rerun|     "last_run_unix": 0,
+rerun|     "state_root": "0474e8541e8fec6c26c094baa78cad775257f1770a641d0632b2ee200a21208298ab45aa845b20a4adc7f11b2f1cae11",
+rerun|     "block_height": 0,
+rerun|     "block_tip_hash": "genesis",
+rerun|     "mempool_pending": 0,
+rerun|     "storage": {
+rerun|       "schema": "postfiat-storage-status-v1",
+rerun|       "storage_format": "postfiat-json-jsonl-legacy",
+rerun|       "storage_schema": "postfiat-authenticated-jsonl-head-v2",
+rerun|       "backend": "filesystem",
+rerun|       "backend_version": "legacy",
+rerun|       "generation": "legacy",
+rerun|       "commitment_version": "postfiat.replicated_state.v1",
+rerun|       "scheduled_activation_height": null,
+rerun|       "transactional_active": false,
+rerun|       "finalized_height": 0,
+rerun|       "finalized_block_hash": "genesis",
+rerun|       "finalized_state_root": "0474e8541e8fec6c26c094baa78cad775257f1770a641d0632b2ee200a21208298ab45aa845b20a4adc7f11b2f1cae11",
+rerun|       "ordered_batch_count": 0,
+rerun|       "ordered_history_accumulator": "04ae6dfb96ee2936b2828205b331b1922ba85b8ff0ef4a8eee7ac718885b0455377a6c127fbdd2617db31bc861689171",
+rerun|       "last_full_verification_height": null,
+rerun|       "last_rebuild_height": null,
+rerun|       "migration_packet_root": null,
+rerun|       "read_transactions": 0,
+rerun|       "write_transactions": 0,
+rerun|       "committed_write_transactions": 0,
+rerun|       "records_read": 0,
+rerun|       "records_written": 0,
+rerun|       "bytes_read": 0,
+rerun|   ... (12 more lines)
+rerun| # exit=0
+rerun| runbook block for validator-0 (sudo dropped, run with bash -e -o pipefail):
+rerun|   | mkdir -p $W/remote/validator-0 $W/log/validator-0
+rerun|   | cp genesis.json governance.json ledger.json blocks.json batch_archive.json mempool.json ordered_batches.json receipts.json shielded.json bridge.json faucet_account.json validator_registry.json validator_registry_genesis.json remote-topology.json $W/remote/validator-0/
+rerun|   | printf '{\n  "node_id": "validator-0",\n  "status": "initialized",\n  "last_run_unix": 0\n}\n' | tee $W/remote/validator-0/node_state.json >/dev/null
+rerun|   | install -m 600 validator_keys.json $W/remote/validator-0/validator_keys.json
+rerun|   | /pfbin/postfiat-node status --data-dir $W/remote/validator-0
+rerun|   | /pfbin/postfiat-node run --data-dir $W/remote/validator-0
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   error: status failed: integrity MAC mismatch in genesis `/tmp/mx/rb/remote/validator-0/genesis.json`; refusing to load possibly tampered state
+rerun|   (usage text omitted, 406 lines)
+rerun| # exit=1
+rerun| CASE ok         runbook-v0                   expected=fail       got=fail       block_exit=1 verified=False
+rerun| runbook block for validator-1 (sudo dropped, run with bash -e -o pipefail):
+rerun|   | mkdir -p $W/remote/validator-1 $W/log/validator-1
+rerun|   | cp genesis.json governance.json ledger.json blocks.json batch_archive.json mempool.json ordered_batches.json receipts.json shielded.json bridge.json faucet_account.json validator_registry.json validator_registry_genesis.json remote-topology.json $W/remote/validator-1/
+rerun|   | printf '{\n  "node_id": "validator-1",\n  "status": "initialized",\n  "last_run_unix": 0\n}\n' | tee $W/remote/validator-1/node_state.json >/dev/null
+rerun|   | install -m 600 validator_keys.json $W/remote/validator-1/validator_keys.json
+rerun|   | /pfbin/postfiat-node status --data-dir $W/remote/validator-1
+rerun|   | /pfbin/postfiat-node run --data-dir $W/remote/validator-1
+rerun| $ bash -e -o pipefail -c <runbook block above>
+rerun|   error: status failed: integrity MAC mismatch in genesis `/tmp/mx/rb/remote/validator-1/genesis.json`; refusing to load possibly tampered state
+rerun|   (usage text omitted, 406 lines)
+rerun| # exit=1
+rerun| CASE ok         runbook-v1                   expected=fail       got=fail       block_exit=1 verified=False
+rerun| tamper: ledger.json first balance 1000000000 -> 1000000001 in the operator copy
+rerun| CASE ok         tamper-manifest              expected=detected   got=detected   manifest sha256 mismatches=['ledger.json']
+rerun| MATRIX rev=base cases=6 unexpected=0 missing=0
+rerun| # exit=0
+rerun| CHECK ok   matrix base: exit 0, every case as declared
+rerun| CHECK ok   matrix base: summary line unexpected=0 missing=0
+rerun| CHECK ok   matrix head ran 20 cases, base 6
+rerun| # CASE summary
+rerun| head CASE ok         size-2                       expected=pass       got=pass
+rerun| head CASE ok         size-12                      expected=pass       got=pass
+rerun| head CASE ok         size-25                      expected=pass       got=pass
+rerun| head CASE ok         runbook-v0                   expected=pass       got=pass       block_exit=0 verified=True
+rerun| head CASE ok         runbook-v1                   expected=pass       got=pass       block_exit=0 verified=True
+rerun| head CASE ok         trailer-lf                   expected=stripped   got=stripped   exit=0 in=279B sha=194792b6fcc6 out
+rerun| head CASE ok         trailer-extra-newlines       expected=stripped   got=stripped   exit=0 in=281B sha=568e57dc735b out
+rerun| head CASE ok         trailer-blank-line-before    expected=stripped   got=stripped   exit=0 in=280B sha=4cd87b1c96c3 out
+rerun| head CASE ok         trailer-crlf                 expected=kept       got=kept       exit=0 in=280B sha=75a57d6bcd23 out
+rerun| head CASE ok         trailer-uppercase            expected=kept       got=kept       exit=0 in=279B sha=36ec2149843c out
+rerun| head CASE ok         trailer-95-hex               expected=kept       got=kept       exit=0 in=278B sha=649be4d371e3 out
+rerun| head CASE ok         trailer-not-last             expected=kept       got=kept       exit=0 in=282B sha=e40928dadd5a out
+rerun| head CASE ok         trailer-only-line            expected=kept       got=kept       exit=0 in=105B sha=e562cbec7159 out
+rerun| head CASE ok         trailer-none                 expected=kept       got=kept       exit=0 in=174B sha=62e4ee2a929d out
+rerun| head CASE ok         native-lf                    expected=migrate-ok got=migrate-ok block_exit=0 warning: genesis `$N/r
+rerun| head CASE ok         native-blank-line-before     expected=migrate-ok got=migrate-ok block_exit=0 warning: genesis `$N/r
+rerun| head CASE ok         native-crlf                  expected=refused    got=refused    block_exit=1 error: storage integri
+rerun| head CASE ok         native-uppercase             expected=refused    got=refused    block_exit=1 error: storage integri
+rerun| head CASE ok         tamper-manifest              expected=detected   got=detected   manifest sha256 mismatches=['ledger
+rerun| head CASE ok         tamper-runbook               expected=accepted   got=accepted   block_exit=0 verify_state_exit=1 st
+rerun| base CASE ok         size-2                       expected=fail       got=fail       genesis.json:bundle-still-tagged,go
+rerun| base CASE ok         size-12                      expected=fail       got=fail       genesis.json:bundle-still-tagged,go
+rerun| base CASE ok         size-25                      expected=fail       got=fail       genesis.json:bundle-still-tagged,go
+rerun| base CASE ok         runbook-v0                   expected=fail       got=fail       block_exit=1 verified=False
+rerun| base CASE ok         runbook-v1                   expected=fail       got=fail       block_exit=1 verified=False
+rerun| base CASE ok         tamper-manifest              expected=detected   got=detected   manifest sha256 mismatches=['ledger
+rerun| ## 5. cleanup + live-node guard
+rerun| $ rm -rf ~/.cache/pr594-rec-head-20261208T010708Z ~/.cache/pr594-rec-base-20261208T010708Z
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr594rec.vuwQtD/src worktree prune
+rerun| # exit=0
+rerun| # removed run scratch (clone, worktrees)
+rerun| # live node containers (after): read-only docker inspect + pft-integrity verify
+rerun| $ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+rerun| /postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+rerun| /postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ sudo -n pft-integrity verify
+rerun| pft-integrity verify - 2026-12-08T01:26:44Z
+rerun| OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+rerun| RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+rerun| # exit=0
+rerun| $ ssh relay sudo\ -n\ pft-integrity\ verify
+rerun| pft-integrity verify - 2026-12-08T01:27:12Z
+rerun| OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+rerun| RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+rerun| # exit=0
+rerun| # pinned after: postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+rerun| # pinned after: postfiatd-sentry 9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+rerun| CHECK ok   postfiatd: same container id, StartedAt and RestartCount before/after
+rerun| CHECK ok   postfiatd-sentry: same container id, StartedAt and RestartCount before/after
+rerun| # task_bda7 PR #594 review run end 2026-12-08T01:27:13Z fails=0
+# rerun exit=0
+CHECK ok   rerun ends fails=0
+CHECK ok   rerun printed the same CHECK lines as 01-review-run.log (18)
+CHECK ok   rerun graded the same CASE results as 01-review-run.log (26 lines)
+# sha256 pr594-rec-base-20261208T010708Z 16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7  debug/postfiat-node
+# sha256 pr594-rec-head-20261208T010708Z 16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7  debug/postfiat-node
+# task_bda7 fresh public clone end 2026-12-08T01:27:15Z fails=0
