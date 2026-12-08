@@ -72,6 +72,20 @@ ports published on host loopback only) whose cfg is the installer's port layout 
 admin ports (`tests/fixtures/planted-open-admin.cfg`). It passes only if the checker exits 1 with both static findings
 and admin methods `allowed` from the network vantages. The live node is never touched.
 
+## Fix for a `default_bridge` finding: `fix-sentry-network.sh`
+
+A node started with plain `docker run` sits on Docker's default `bridge`, together with every other container started
+without `--network`. Admin methods are still refused there, but `server_info` answers and the RPC/WS ports are open to
+those containers. `fix-sentry-network.sh apply --yes` re-creates the container on its own user-defined bridge
+(`pft-sentry-net`), with every other option copied from the running container: seccomp (inline profile, checked to
+equal `/etc/pft-seccomp/pft-postfiatd.json`), AppArmor, caps, read-only rootfs, tmpfs, limits, volumes, ports, env,
+log driver and restart policy. Then it waits for `full` and compares a 25-field run signature, old against new.
+Only the network may differ. Any failure rolls back to the kept `<name>-prenet-<UTC>` container. The script refuses
+without an active `pft-maint` window, when the image tag no longer resolves to the running image, and for compose
+containers (there, change the compose file). Because the network is now `HostConfig.NetworkMode`, the existing
+re-create tools (`pft-seccomp`, `pft-apparmor`, `pft-coredump`, `pft-confine`) keep it. `pft-egress` is bound to the
+old network, so it is re-applied right after the fix. `plan` is read-only.
+
 ## Evidence
 
 See `logs/` and `EVIDENCE.md` (added with the recorded runs).
