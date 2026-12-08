@@ -17,7 +17,7 @@
 #   bash budget/drill/fix-install-run.sh 2>&1 | tee LOG     (repo root, agent user, clean pushed HEAD; run detached)
 #   PREFLIGHT_ONLY=1 bash budget/drill/fix-install-run.sh
 #   RESUME=1: continue after run 17 (logs/17), which installed + accepted on both hosts and then stopped at its own
-#      integrity grader (it matched '^WARN' but pft-integrity indents item lines; fixed here). Preflight expects the
+#      integrity grader (it matched '^WARN' but pft-integrity prints items as '  [WARN] item change detail'; fixed here). Preflight expects the
 #      HEAD helper already installed and run 17's rollout silence (budget-projfix) still active; step 3 re-runs
 #      install.sh on both hosts (the files it rewrites show up as changed items again) and the run goes on to the end.
 set -uo pipefail
@@ -158,9 +158,9 @@ x "git archive --format=tar $SHA budget | R 'd=\$(mktemp -d -p ~/.cache bd94-ins
 check "sentry: install.sh --host sentry (git archive of budget/ at $SHORT) exit 0" "$XRC"
 x "sha256sum budget/budget.py budget/pft-budget.sh | cut -c1-64; sudo -n sha256sum /usr/local/lib/pft-budget/budget.py /usr/local/bin/pft-budget | cut -c1-64; R 'sha256sum /usr/local/lib/pft-budget/budget.py /usr/local/bin/pft-budget | cut -c1-64'"
 check "installed helper + script = HEAD bytes on both hosts" "$([ "$(sed -n '1p;3p;5p' <<<"$XOUT" | sort -u | wc -l)" = 1 ] && [ "$(sed -n '2p;4p;6p' <<<"$XOUT" | sort -u | wc -l)" = 1 ] && echo 0 || echo 1)"
-x "sudo -n pft-integrity verify | grep -E '^[[:space:]]*(WARN|FAIL)[[:space:]]|RESULT'; R 'sudo -n pft-integrity verify' | grep -E '^[[:space:]]*(WARN|FAIL)[[:space:]]|RESULT'"
+x "sudo -n pft-integrity verify | grep -E '^[[:space:]]*\[(WARN|FAIL)\]|RESULT'; R 'sudo -n pft-integrity verify' | grep -E '^[[:space:]]*\[(WARN|FAIL)\]|RESULT'"
 # a changed sha256 is a FAIL item in pft-integrity: every WARN/FAIL item must be a pft-budget path, none of postfiatd
-CH="$(grep -E '^[[:space:]]*(WARN|FAIL)[[:space:]]' <<<"$XOUT")"  # item lines are indented (run 17 matched '^WARN')
+CH="$(grep -E '^[[:space:]]*\[(WARN|FAIL)\]' <<<"$XOUT")"  # items print as '  [WARN] item change detail' (run 17 matched '^WARN')
 check "integrity before accept: changed items are pft-budget files only (nothing of postfiatd or any other path)" "$([ -n "$CH" ] && ! grep -qv 'pft-budget' <<<"$CH" && ! grep -q 'postfiatd' <<<"$CH" && echo 0 || echo 1)"
 x "sudo -n pft-integrity accept --reason '$TASK: pft-budget $SHORT (PROJ_MIN_RUNS + Theil-Sen) via install.sh' | tail -2; R \"sudo -n pft-integrity accept --reason '$TASK: pft-budget $SHORT (PROJ_MIN_RUNS + Theil-Sen) via install.sh'\" | tail -2"
 check "pft-integrity accept on both hosts" "$XRC"
