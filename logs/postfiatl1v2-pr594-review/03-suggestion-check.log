@@ -1,0 +1,53 @@
+# task_bda7 PR #594 supplementary manifest-check run start 2026-12-08T01:05:26Z
+# script sha256 83d0d190d0302116db25108a87147b5c08b4e8ebc9a39289f0815c512d1836cf suggestion-check.sh
+# head tree 4f7673018730ee13d576883dba60c19e9627a439, git status --short: ''
+# node sha256 16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7 (dev build of the same head, equal to the head/base binary in 01-review-run.log)
+$ docker run --rm --network none --cpus 2 --memory 3g --memory-swap 3g --user 1001:1001 -e HOME=/tmp -v ~/.cache/pr594dev/head:/src:ro -v ~/work/postfiatl1v2/.git:~/work/postfiatl1v2/.git:ro -v ~/.cache/pr594-dev-head/debug:/pfbin:ro -v ~/.cache/pr594dev/h:/h:ro -w /src pft-l1v2-repro:305 timeout -k 10 600 /h/suggestion-check.sh /pfbin/postfiat-node /tmp/sc
+# generator exit=0
+$ (cd BUNDLE && jq -r '.files[] | "\(.sha256)  \(.path)"' bundle.json | sha256sum -c -)   # untouched bundle
+batch_archive.json: OK
+blocks.json: OK
+bridge.json: OK
+faucet_account.json: OK
+genesis.json: OK
+governance.json: OK
+ledger.json: OK
+mempool.json: OK
+ordered_batches.json: OK
+receipts.json: OK
+remote-topology.json: OK
+runbook.md: OK
+shielded.json: OK
+source-local-topology.json: OK
+validator_registry.json: OK
+validator_registry_genesis.json: OK
+validators/validator-0.json: OK
+validators/validator-1.json: OK
+# exit=0
+CHECK ok   untouched bundle: suggested manifest check exits 0
+tamper: ledger.json first balance 1000000000 -> 1000000001
+$ (cd TAMPERED && jq -r ... bundle.json | sha256sum -c -)   # same tamper as matrix case tamper-runbook
+batch_archive.json: OK
+blocks.json: OK
+bridge.json: OK
+faucet_account.json: OK
+genesis.json: OK
+governance.json: OK
+ledger.json: FAILED
+mempool.json: OK
+ordered_batches.json: OK
+receipts.json: OK
+remote-topology.json: OK
+runbook.md: OK
+shielded.json: OK
+source-local-topology.json: OK
+validator_registry.json: OK
+validator_registry_genesis.json: OK
+validators/validator-0.json: OK
+validators/validator-1.json: OK
+sha256sum: WARNING: 1 computed checksum did NOT match
+# exit=1
+CHECK ok   tampered bundle: suggested manifest check exits 1 and names only ledger.json
+# suggestion-check fails=0
+# exit=0
+# end 2026-12-08T01:05:31Z
