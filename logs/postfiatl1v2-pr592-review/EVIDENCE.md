@@ -25,6 +25,8 @@ deleted at the end (L539-L543). The live validator and sentry were only read (`d
 | `l1v2-cargo.sh`, `Dockerfile.py-git` | the cargo build wrapper and the python + git test image |
 | `fresh-clone.sh` | anonymous fresh clone of this repo at a pin, `sha256sum -c`, offline changed-file re-derivation, full rerun |
 | `01-review-run.log` | the recorded run (redacted: home dir shown as `~`) |
+| `02-fresh-clone.log` | `fresh-clone.sh b8f829e...` from an anonymous public clone, fails=0 (redacted: home dir shown as `~`) |
+| `review-post.sh`, `04-review-body.md`, `04-review-post.log` | step 5 tail: PR re-check, the posted COMMENT review body, anonymous API twin, final PR and live container state |
 
 ## Card clause -> evidence
 
@@ -43,6 +45,7 @@ deleted at the end (L539-L543). The live validator and sentry were only read (`d
 | base node_id None + false `local_validator_not_in_active_registry`, head real ID | L349-L353 base v0r `node_id=None member=False` + `local_validator_not_in_active_registry`; L354-L358 head v0r `node_id='validator-0' member=True`, no registry critical; L377-L378 |
 | control (unbroken devnet) | L339-L348 base and head v0 identical; L369 `CONTROL v0 base vs head equal fields` all True; L370 `E2E reports=6 unexpected=0` |
 | no validator or sentry change | L553-L554; no live file or container was written |
+| re-grade from a fresh public clone to fails=0 | `02-fresh-clone.log` at pin `b8f829ed2161c8e8dc795787e0918b1a0045093d`: L3-L7 anonymous clone + `CHECK ok   HEAD = pin`, L25-L34 `sha256sum -c SHA256SUMS` 9x `OK`, L57 changed-file list byte-identical, L613 rerun `fails=0`, L615 `CHECK ok   rerun ends fails=0`, L616-L618 same 24 CHECK / 6 DOCTOR / 18 edge-case lines as 01, L622 `fresh public clone end ... fails=0` |
 
 ## RED / GREEN and suites
 

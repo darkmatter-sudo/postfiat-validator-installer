@@ -1,0 +1,622 @@
+# task_0a4d fresh public clone start 2026-12-08T06:40:38Z
+## a. clone at the pin
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+# exit=0
+$ git -c advice.detachedHead=false checkout -q b8f829ed2161c8e8dc795787e0918b1a0045093d
+# exit=0
+CHECK ok   HEAD = pin b8f829ed2161c8e8dc795787e0918b1a0045093d
+$ git log -1 --date=iso-strict-local --format=%H\ parent=%P\ %cd\ %s
+b8f829ed2161c8e8dc795787e0918b1a0045093d parent=55b890ff187f26e9c4bb45de163089caac78616a 2026-12-08T06:39:51+00:00 postfiatl1v2 PR #592 review: recorded run 01 (fails=0), EVIDENCE.md, SHA256SUMS (task_0a4d)
+# exit=0
+$ git ls-tree -r --name-only HEAD -- logs/postfiatl1v2-pr592-review
+logs/postfiatl1v2-pr592-review/.gitignore
+logs/postfiatl1v2-pr592-review/01-review-run.log
+logs/postfiatl1v2-pr592-review/Dockerfile.py-git
+logs/postfiatl1v2-pr592-review/EVIDENCE.md
+logs/postfiatl1v2-pr592-review/SHA256SUMS
+logs/postfiatl1v2-pr592-review/doctor_e2e.py
+logs/postfiatl1v2-pr592-review/e2e.sh
+logs/postfiatl1v2-pr592-review/edgecases.py
+logs/postfiatl1v2-pr592-review/fresh-clone.sh
+logs/postfiatl1v2-pr592-review/l1v2-cargo.sh
+logs/postfiatl1v2-pr592-review/review-post.sh
+logs/postfiatl1v2-pr592-review/review-run.sh
+# exit=0
+$ sha256sum -c SHA256SUMS
+01-review-run.log: OK
+Dockerfile.py-git: OK
+doctor_e2e.py: OK
+e2e.sh: OK
+edgecases.py: OK
+fresh-clone.sh: OK
+l1v2-cargo.sh: OK
+review-post.sh: OK
+review-run.sh: OK
+# exit=0
+$ bash -n review-run.sh
+# exit=0
+$ bash -n e2e.sh
+# exit=0
+$ bash -n l1v2-cargo.sh
+# exit=0
+$ bash -n fresh-clone.sh
+# exit=0
+$ python3 -I -c import\ ast\,\ sys\;\ ast.parse\(open\(sys.argv\[1\]\).read\(\)\,\ sys.argv\[1\]\) doctor_e2e.py
+# exit=0
+$ python3 -I -c import\ ast\,\ sys\;\ ast.parse\(open\(sys.argv\[1\]\).read\(\)\,\ sys.argv\[1\]\) edgecases.py
+# exit=0
+## b. offline: changed-file list re-derived from a fresh anonymous postfiatl1v2 clone
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr592fc.w511VL/l1v2
+# exit=0
+$ git -C ~/.cache/pr592fc.w511VL/l1v2 fetch -q origin pull/592/head
+# exit=0
+CHECK ok   PR head = 6f52015f25ba401f48a286cf32f5910362614a84
+$ git diff --name-status 7cccb4cc23ec222129bb63258c6141e85f767807 6f52015f25ba401f48a286cf32f5910362614a84
+A	python/tests/test_validator_doctor_node_state.py
+M	scripts/testnet-validator-doctor
+CHECK ok   changed-file list == the list in 01-review-run.log (byte-identical, 2 lines)
+## c. full rerun of the cloned review-run.sh
+rerun| # task_0a4d PR #592 review run start 2026-12-08T06:41:22Z
+rerun| # script sha256 d98e9b035c55e20614106e6ceb73a887436ea37ac67e3f0decd7f054583b6978 review-run.sh
+rerun| # script sha256 a32e8f795bb8e5eccc4334b3b4d5f7b6d9c12e51d7f85f20b3674c46170bdfff e2e.sh
+rerun| # script sha256 85b09964685982ae1893c80540853407f5689a588966301678078ba6b7d759b0 doctor_e2e.py
+rerun| # script sha256 a6d5bf18838bc8373ebaf883b8097692b6748202c47d040b6117d7bdd7f92578 edgecases.py
+rerun| # script sha256 fd8e68db110d889e2aa48197d467b80ce5fe67d61643969eb61cffdff17ee9f8 l1v2-cargo.sh
+rerun| # script sha256 16614f536172dd59bb7dc16f51c9643d6802ffbf13514fba4ba3ee792bf8464e Dockerfile.py-git
+rerun| $ uname -srm
+rerun| Linux 5.15.0-204-generic x86_64
+rerun| # exit=0
+rerun| $ grep PRETTY_NAME /etc/os-release
+rerun| PRETTY_NAME="Ubuntu 22.04.5 LTS"
+rerun| # exit=0
+rerun| $ docker build -q -t pft-l1v2-py:592 -f ~/.cache/pr592fc.w511VL/repo/logs/postfiatl1v2-pr592-review/Dockerfile.py-git ~/.cache/pr592fc.w511VL/repo/logs/postfiatl1v2-pr592-review
+rerun| DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+rerun|             Install the buildx component to build images with BuildKit:
+rerun|             https://docs.docker.com/go/buildx/
+rerun| 
+rerun| sha256:84c9711300d05cd110d482c91512fe66a4e73a76e4255b789eb2f7b240c896a3
+rerun| # exit=0
+rerun| $ docker image inspect -f \{\{.Id\}\} pft-l1v2-py:592 python:3.12-slim rust:1.95.0-bookworm
+rerun| sha256:84c9711300d05cd110d482c91512fe66a4e73a76e4255b789eb2f7b240c896a3
+rerun| sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+rerun| sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1
+rerun| # exit=0
+rerun| $ docker run --rm pft-l1v2-py:592 sh -c python3\ --version\;\ git\ --version
+rerun| Python 3.12.15
+rerun| git version 2.47.3
+rerun| # exit=0
+rerun| # live node containers (before): read-only docker inspect
+rerun| $ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+rerun| /postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+rerun| /postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+rerun| # exit=0
+rerun| # pinned before: postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+rerun| # pinned before: postfiatd-sentry 9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+rerun| ## 1. anonymous clone, pins, PR state, diff
+rerun| $ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr592rec.pUY0ZE/src
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src fetch -q origin pull/592/head
+rerun| # exit=0
+rerun| CHECK ok   PR head = 6f52015f25ba401f48a286cf32f5910362614a84
+rerun| CHECK ok   merge-base(head, origin/main) = base 7cccb4cc23ec222129bb63258c6141e85f767807
+rerun| # anonymous api.github.com/repos/postfiatorg/postfiatl1v2/pulls/592:
+rerun| PR 592 state=open merged=False head=6f52015f25ba401f48a286cf32f5910362614a84 base_ref=main updated=2026-12-07T18:52:06Z
+rerun| CHECK ok   PR #592 open, not merged, head unchanged
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src log -1 --date=iso-strict-local --format=%H\ %cd\ %s 6f52015f25ba401f48a286cf32f5910362614a84
+rerun| 6f52015f25ba401f48a286cf32f5910362614a84 2026-12-07T17:04:53+00:00 testnet-validator-doctor: read node_id from a tagged node_state.json
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src log -1 --format=%H\ %s origin/main
+rerun| 999cfb8218d44376be2cfd4036a4b66e70db5f46 Harden keyed-ledger checkpoints, profile signer link-key checks, and testnet genesis governance keys (#596)
+rerun| # exit=0
+rerun| $ git diff --name-status 7cccb4cc23ec222129bb63258c6141e85f767807 6f52015f25ba401f48a286cf32f5910362614a84
+rerun| A	python/tests/test_validator_doctor_node_state.py
+rerun| M	scripts/testnet-validator-doctor
+rerun| CHECK ok   changed files = A python/tests/test_validator_doctor_node_state.py, M scripts/testnet-validator-doctor
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src diff --stat 7cccb4cc23ec222129bb63258c6141e85f767807 6f52015f25ba401f48a286cf32f5910362614a84
+rerun|  python/tests/test_validator_doctor_node_state.py | 76 ++++++++++++++++++++++++
+rerun|  scripts/testnet-validator-doctor                 | 13 +++-
+rerun|  2 files changed, 88 insertions(+), 1 deletion(-)
+rerun| # exit=0
+rerun| CHECK ok   no Rust/Cargo file changed (base and head build the same node)
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src diff 7cccb4cc23ec222129bb63258c6141e85f767807 6f52015f25ba401f48a286cf32f5910362614a84 -- scripts/testnet-validator-doctor
+rerun| diff --git a/scripts/testnet-validator-doctor b/scripts/testnet-validator-doctor
+rerun| index 1c8bc51ff..e120832e7 100755
+rerun| --- a/scripts/testnet-validator-doctor
+rerun| +++ b/scripts/testnet-validator-doctor
+rerun| @@ -89,6 +89,17 @@ def load_json(path: Path) -> Any:
+rerun|      return json.loads(path.read_text(encoding="utf-8"))
+rerun|  
+rerun|  
+rerun| +def load_node_state_json(path: Path) -> Any:
+rerun| +    # The node writes node_state.json with a final `pftmac1:<96 hex>` integrity
+rerun| +    # line (split_mac_trailer in crates/storage). Drop it before parsing; the
+rerun| +    # MAC is not checked here, only the node_id is read.
+rerun| +    text = path.read_text(encoding="utf-8").rstrip("\r\n")
+rerun| +    body, _, last_line = text.rpartition("\n")
+rerun| +    if body and re.fullmatch(r"pftmac1:[0-9a-f]{96}", last_line):
+rerun| +        text = body
+rerun| +    return json.loads(text)
+rerun| +
+rerun| +
+rerun|  def write_text(path: Path, text: str) -> None:
+rerun|      path.parent.mkdir(parents=True, exist_ok=True)
+rerun|      path.write_text(redact_text(text), encoding="utf-8")
+rerun| @@ -604,7 +615,7 @@ def collect_validator(
+rerun|      )
+rerun|      if not node_id:
+rerun|          try:
+rerun| -            node_id = load_json(data_dir / "node_state.json").get("node_id")
+rerun| +            node_id = load_node_state_json(data_dir / "node_state.json").get("node_id")
+rerun|          except Exception:
+rerun|              node_id = None
+rerun|      summary["node_id"] = node_id
+rerun| # exit=0
+rerun| # scripts/testnet-validator-doctor changed on main since base (if any):
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src diff --stat 7cccb4cc23ec222129bb63258c6141e85f767807 origin/main -- scripts/testnet-validator-doctor
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src worktree add -q --detach ~/.cache/pr592rec.pUY0ZE/head 6f52015f25ba401f48a286cf32f5910362614a84
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src worktree add -q --detach ~/.cache/pr592rec.pUY0ZE/base 7cccb4cc23ec222129bb63258c6141e85f767807
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src worktree add -q --detach ~/.cache/pr592rec.pUY0ZE/red 7cccb4cc23ec222129bb63258c6141e85f767807
+rerun| # exit=0
+rerun| # RED tree = base 7cccb4cc23ec222129bb63258c6141e85f767807 + only the PR's test file copied from head
+rerun| $ cp ~/.cache/pr592rec.pUY0ZE/head/python/tests/test_validator_doctor_node_state.py ~/.cache/pr592rec.pUY0ZE/red/python/tests/test_validator_doctor_node_state.py
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/red status --short
+rerun| ?? python/tests/test_validator_doctor_node_state.py
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/red hash-object python/tests/test_validator_doctor_node_state.py
+rerun| 43ecbf2c9f9149e4bee4d44ca53da12787d82635
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src rev-parse 6f52015f25ba401f48a286cf32f5910362614a84:python/tests/test_validator_doctor_node_state.py
+rerun| 43ecbf2c9f9149e4bee4d44ca53da12787d82635
+rerun| # exit=0
+rerun| CHECK ok   RED test file blob = head blob
+rerun| CHECK ok   RED tree differs from base only by python/tests/test_validator_doctor_node_state.py
+rerun| ## 2. the PR's test file: GREEN at head, RED on base + test file
+rerun| CHECK ok   requirements-test.txt identical at base and head
+rerun| $ docker run --rm --user 1001:1001 -e HOME=/tmp -v ~/.cache/pr592rec.pUY0ZE/head:/src:ro -v ~/.cache/pr592rec.pUY0ZE/deps:/deps -w /src pft-l1v2-py:592 python3 -m pip install -q --no-cache-dir --disable-pip-version-check --require-hashes --target /deps -r requirements-test.txt
+rerun| # exit=0
+rerun| $ [head] python3 -m pytest -q -rA -p no:cacheprovider python/tests/test_validator_doctor_node_state.py
+rerun| ..                                                                       [100%]
+rerun| ==================================== PASSES ====================================
+rerun| =========================== short test summary info ============================
+rerun| PASSED python/tests/test_validator_doctor_node_state.py::NodeStateFallbackTest::test_tagged_node_state_gives_the_node_id_when_status_fails
+rerun| PASSED python/tests/test_validator_doctor_node_state.py::NodeStateFallbackTest::test_untagged_node_state_still_gives_the_node_id
+rerun| 2 passed in 1.92s
+rerun| # exit=0
+rerun| $ [red] python3 -m pytest -q -rA -p no:cacheprovider python/tests/test_validator_doctor_node_state.py
+rerun| F.                                                                       [100%]
+rerun| =================================== FAILURES ===================================
+rerun| _ NodeStateFallbackTest.test_tagged_node_state_gives_the_node_id_when_status_fails _
+rerun| 
+rerun| self = <test_validator_doctor_node_state.NodeStateFallbackTest testMethod=test_tagged_node_state_gives_the_node_id_when_status_fails>
+rerun| 
+rerun|     def test_tagged_node_state_gives_the_node_id_when_status_fails(self):
+rerun|         validator = self.run_doctor(TAGGED_NODE_STATE)
+rerun|         self.assertIn("status_unavailable", validator["criticals"])
+rerun| >       self.assertEqual(validator["node_id"], "validator-3")
+rerun| E       AssertionError: None != 'validator-3'
+rerun| 
+rerun| python/tests/test_validator_doctor_node_state.py:65: AssertionError
+rerun| ==================================== PASSES ====================================
+rerun| =========================== short test summary info ============================
+rerun| PASSED python/tests/test_validator_doctor_node_state.py::NodeStateFallbackTest::test_untagged_node_state_still_gives_the_node_id
+rerun| FAILED python/tests/test_validator_doctor_node_state.py::NodeStateFallbackTest::test_tagged_node_state_gives_the_node_id_when_status_fails
+rerun| 1 failed, 1 passed in 1.44s
+rerun| # exit=1
+rerun| CHECK ok   GREEN: exit 0, 2 passed
+rerun| CHECK ok   RED: exit 1; tagged test fails with AssertionError: None != 'validator-3', untagged test passes
+rerun| # base assertion (RED):
+rerun| 10:>       self.assertEqual(validator["node_id"], "validator-3")
+rerun| 11:E       AssertionError: None != 'validator-3'
+rerun| 13:python/tests/test_validator_doctor_node_state.py:65: AssertionError
+rerun| ## 3. full python/tests suite at head and at base
+rerun| $ [head] python3 -m pytest -q -rf -p no:cacheprovider python/tests
+rerun| # exit=1 seconds=761
+rerun| # head failures from junit-head.xml (test :: first line of the failure message):
+rerun| FAILURE python.tests.test_pq_wallet_cli.PqWalletMerge::test_two_wallets_restore_and_spend :: FileNotFoundError: [Errno 2] No such file or directory: 'cargo'
+rerun| FAILURE python.tests.test_refresh_pft_lane_export_identity.RefreshTests::test_main_rejects_duplicate_runs_before_fetching :: AssertionError: "distinct runs" does not match "refresh-pft-lane-export-identity: needs the GitHub CLI (gh)"
+rerun| FAILURE python.tests.test_release_flow.ReleaseFlow::test_keys_manifest_two_signatures_and_the_pre_start_check :: FileNotFoundError: [Errno 2] No such file or directory: 'cargo'
+rerun| FAILURE python.tests.test_validator_uptime_observer.ObserverSimulation::test_signed_bundled_and_read_by_two_implementations :: FileNotFoundError: [Errno 2] No such file or directory: 'cargo'
+rerun| FAILURE python.tests.test_validator_uptime_observer.MetricV2Observer::test_a_v2_statement_is_signed_by_the_node :: FileNotFoundError: [Errno 2] No such file or directory: 'cargo'
+rerun| 5 failed, 1671 passed, 5 skipped, 2 warnings, 1449 subtests passed in 756.44s (0:12:36)
+rerun| $ [base] python3 -m pytest -q -rf -p no:cacheprovider python/tests
+rerun| # exit=1 seconds=724
+rerun| # base failures from junit-base.xml (test :: first line of the failure message):
+rerun| FAILURE python.tests.test_pq_wallet_cli.PqWalletMerge::test_two_wallets_restore_and_spend :: FileNotFoundError: [Errno 2] No such file or directory: 'cargo'
+rerun| FAILURE python.tests.test_refresh_pft_lane_export_identity.RefreshTests::test_main_rejects_duplicate_runs_before_fetching :: AssertionError: "distinct runs" does not match "refresh-pft-lane-export-identity: needs the GitHub CLI (gh)"
+rerun| FAILURE python.tests.test_release_flow.ReleaseFlow::test_keys_manifest_two_signatures_and_the_pre_start_check :: FileNotFoundError: [Errno 2] No such file or directory: 'cargo'
+rerun| FAILURE python.tests.test_validator_uptime_observer.ObserverSimulation::test_signed_bundled_and_read_by_two_implementations :: FileNotFoundError: [Errno 2] No such file or directory: 'cargo'
+rerun| FAILURE python.tests.test_validator_uptime_observer.MetricV2Observer::test_a_v2_statement_is_signed_by_the_node :: FileNotFoundError: [Errno 2] No such file or directory: 'cargo'
+rerun| 5 failed, 1669 passed, 5 skipped, 2 warnings, 1449 subtests passed in 718.51s (0:11:58)
+rerun| # head: 5 failed 1671 passed 5 skipped 
+rerun| # base: 5 failed 1669 passed 5 skipped 
+rerun| CHECK ok   same failing tests at head and base
+rerun| CHECK ok   head passed = base passed + 2 (the PR's two new tests)
+rerun| CHECK ok   head: every failure is a missing cargo/gh in the test container
+rerun| CHECK ok   base: every failure is a missing cargo/gh in the test container
+rerun| CHECK ok   the PR's test file is not among the failures
+rerun| ## 4. code under test at the pins (line-numbered)
+rerun| $ git show 7cccb4c:scripts/testnet-validator-doctor | grep -n '' | sed -n '605,610p'
+rerun| 605:    if not node_id:
+rerun| 606:        try:
+rerun| 607:            node_id = load_json(data_dir / "node_state.json").get("node_id")
+rerun| 608:        except Exception:
+rerun| 609:            node_id = None
+rerun| 610:    summary["node_id"] = node_id
+rerun| $ git show 6f52015:scripts/testnet-validator-doctor | grep -n '' | sed -n '92,100p'
+rerun| 92:def load_node_state_json(path: Path) -> Any:
+rerun| 93:    # The node writes node_state.json with a final `pftmac1:<96 hex>` integrity
+rerun| 94:    # line (split_mac_trailer in crates/storage). Drop it before parsing; the
+rerun| 95:    # MAC is not checked here, only the node_id is read.
+rerun| 96:    text = path.read_text(encoding="utf-8").rstrip("\r\n")
+rerun| 97:    body, _, last_line = text.rpartition("\n")
+rerun| 98:    if body and re.fullmatch(r"pftmac1:[0-9a-f]{96}", last_line):
+rerun| 99:        text = body
+rerun| 100:    return json.loads(text)
+rerun| $ git show 6f52015:scripts/testnet-validator-doctor | grep -n '' | sed -n '616,621p'
+rerun| 616:    if not node_id:
+rerun| 617:        try:
+rerun| 618:            node_id = load_node_state_json(data_dir / "node_state.json").get("node_id")
+rerun| 619:        except Exception:
+rerun| 620:            node_id = None
+rerun| 621:    summary["node_id"] = node_id
+rerun| $ git show 6f52015:scripts/testnet-validator-doctor | grep -n '' | sed -n '741,741p'
+rerun| 741:    registry_summary = validator_record_summary(registry, node_id)
+rerun| $ git show 6f52015:scripts/testnet-validator-doctor | grep -n '' | sed -n '766,767p'
+rerun| 766:    if registry_summary["member"] is not True:
+rerun| 767:        summary["criticals"].append("local_validator_not_in_active_registry")
+rerun| $ git show 6f52015:crates/storage/src/lib.rs | grep -n '' | sed -n '2451,2458p'
+rerun| 2451:fn split_mac_trailer(raw: &str) -> Option<(&str, &str)> {
+rerun| 2452:    let trimmed = raw.trim_end_matches(['\n', '\r']);
+rerun| 2453:    let last_line = trimmed.lines().last()?;
+rerun| 2454:    let tag_hex = last_line.strip_prefix(FILE_MAC_MARKER)?;
+rerun| 2455:    let body_end = trimmed.len() - last_line.len();
+rerun| 2456:    let body = trimmed[..body_end].trim_end_matches(['\n', '\r']);
+rerun| 2457:    Some((body, tag_hex))
+rerun| 2458:}
+rerun| $ git show 6f52015:crates/storage/src/integrity.rs | grep -n '' | sed -n '47,47p'
+rerun| 47:pub const FILE_MAC_MARKER: &str = "pftmac1:";
+rerun| $ git show 6f52015:crates/storage/src/integrity.rs | grep -n '' | sed -n '167,187p'
+rerun| 167:pub fn from_hex(hex: &str) -> Option<Vec<u8>> {
+rerun| 168:    if !hex.len().is_multiple_of(2) || !hex.is_ascii() {
+rerun| 169:        return None;
+rerun| 170:    }
+rerun| 171:    let mut bytes = Vec::with_capacity(hex.len() / 2);
+rerun| 172:    for pair in hex.as_bytes().chunks_exact(2) {
+rerun| 173:        let high = hex_value(pair[0])?;
+rerun| 174:        let low = hex_value(pair[1])?;
+rerun| 175:        bytes.push((high << 4) | low);
+rerun| 176:    }
+rerun| 177:    Some(bytes)
+rerun| 178:}
+rerun| 179:
+rerun| 180:fn hex_value(byte: u8) -> Option<u8> {
+rerun| 181:    match byte {
+rerun| 182:        b'0'..=b'9' => Some(byte - b'0'),
+rerun| 183:        b'a'..=b'f' => Some(byte - b'a' + 10),
+rerun| 184:        b'A'..=b'F' => Some(byte - b'A' + 10),
+rerun| 185:        _ => None,
+rerun| 186:    }
+rerun| 187:}
+rerun| $ git show 6f52015:python/postfiat_rpc/cobalt.py | grep -n '' | sed -n '293,308p'
+rerun| 293:def read_node_json(path: Path, limit: int = 16 * 1024 * 1024) -> dict[str, Any]:
+rerun| 294:    """Read a bounded node JSON file with an optional integrity trailer."""
+rerun| 295:
+rerun| 296:    payload = read_packet_bytes(path, limit)
+rerun| 297:    framed = payload[:-1] if payload.endswith(b"\n") else payload
+rerun| 298:    if b"\npftmac1:" in framed:
+rerun| 299:        framed, trailer = framed.rsplit(b"\n", 1)
+rerun| 300:        if re.fullmatch(rb"pftmac1:[0-9a-f]{96}", trailer) is None:
+rerun| 301:            raise CobaltCliError(f"{path.name} has a malformed integrity trailer")
+rerun| 302:    try:
+rerun| 303:        value = json.loads(framed)
+rerun| 304:    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+rerun| 305:        raise CobaltCliError(f"{path.name} does not contain valid node JSON") from error
+rerun| 306:    if not isinstance(value, dict):
+rerun| 307:        raise CobaltCliError(f"{path.name} does not contain a JSON object")
+rerun| 308:    return value
+rerun| ## 5. throwaway devnet with a head-built postfiat-node
+rerun| CHECK ok   target dir is new
+rerun| $ docker run --rm rust:1.95.0-bookworm sh -c rustc\ --version\;\ cargo\ --version
+rerun| rustc 1.95.0 (59807616e 2026-04-14)
+rerun| cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+rerun| # exit=0
+rerun| $ l1v2-cargo.sh $W/head pr592-rec-head-20261208T064122Z build --locked -p postfiat-node --bin postfiat-node
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|     Finished `dev` profile [unoptimized] target(s) in 8m 14s
+rerun| # head build exit=0 seconds=498
+rerun| # sha256 pr592-rec-head-20261208T064122Z 16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7  debug/postfiat-node
+rerun| $ [--network none] e2e.sh $W/base $W/head
+rerun| $ /pfbin/postfiat-node init --data-dir v0 --node-id validator-0 --validators 1 --faucet-key-output faucet.key > init.txt
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node status --data-dir v0 > status-v0.txt
+rerun| # exit=0
+rerun| $ python3 -I -c import\ json\,sys\;\ d=json.load\(open\(sys.argv\[1\]\)\)\;\ print\(\{k:\ d\[k\]\ for\ k\ in\ \(\"node_id\"\,\ \"status\"\,\ \"height\"\)\ if\ k\ in\ d\}\) status-v0.txt
+rerun| {'node_id': 'validator-0', 'status': 'initialized'}
+rerun| # exit=0
+rerun| # v0r: cp v0/* v0r/ (the glob skips the hidden .integrity.key, as in the PR's repro)
+rerun| $ mkdir v0r
+rerun| # exit=0
+rerun| $ bash -c cp\ v0/\*\ v0r/
+rerun| # exit=0
+rerun| $ bash -c echo\ \"v0\ hidden:\"\;\ ls\ -A\ v0\ \|\ grep\ \"\^\\.\"\;\ echo\ \"v0r\ hidden:\"\;\ ls\ -A\ v0r\ \|\ grep\ \"\^\\.\"\ \|\|\ echo\ \"\(none\)\"
+rerun| v0 hidden:
+rerun| .integrity.key
+rerun| .mempool.mutation.lock
+rerun| .ordered-commit.mutation.lock
+rerun| v0r hidden:
+rerun| (none)
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node status --data-dir v0r
+rerun| error: status failed: integrity MAC mismatch in genesis `v0r/genesis.json`; refusing to load possibly tampered state
+rerun| # exit=1 (expected 1)
+rerun| # v0t: v0r with node_state.json's trailer hex upper-cased
+rerun| $ cp -r v0r v0t
+rerun| # exit=0
+rerun| $ python3 -I -c import\ pathlib\,sys\;\ p=pathlib.Path\(sys.argv\[1\]\)\;\ b\,_\,t=p.read_text\(\).rstrip\(\"\\n\"\).rpartition\(\"\\n\"\)\;\ p.write_text\(b+\"\\n\"+t\[:8\]+t\[8:\].upper\(\)+\"\\n\"\) v0t/node_state.json
+rerun| # exit=0
+rerun| $ /pfbin/postfiat-node status --data-dir v0t
+rerun| error: status failed: integrity MAC mismatch in genesis `v0t/genesis.json`; refusing to load possibly tampered state
+rerun| # exit=1 (expected 1)
+rerun| $ cat -A v0/node_state.json   (sha256 e05b58a1d2124cb577181a1467d67020050a145b7953fef0436bc3732a62a112)
+rerun| {$
+rerun|   "node_id": "validator-0",$
+rerun|   "status": "initialized",$
+rerun|   "last_run_unix": 0$
+rerun| }$
+rerun| pftmac1:d351d4eec56264c12cc27910102a917a4a9f0e6c9cfe9f45fb899dcfd36ad4eec99cc8a2b56174efb8679cad2aad114e$
+rerun| $ cat -A v0r/node_state.json   (sha256 e05b58a1d2124cb577181a1467d67020050a145b7953fef0436bc3732a62a112)
+rerun| {$
+rerun|   "node_id": "validator-0",$
+rerun|   "status": "initialized",$
+rerun|   "last_run_unix": 0$
+rerun| }$
+rerun| pftmac1:d351d4eec56264c12cc27910102a917a4a9f0e6c9cfe9f45fb899dcfd36ad4eec99cc8a2b56174efb8679cad2aad114e$
+rerun| $ cat -A v0t/node_state.json   (sha256 bac467a7395271c8a586f46be70dcc446fc0afe68be69452872acc58e4ce7431)
+rerun| {$
+rerun|   "node_id": "validator-0",$
+rerun|   "status": "initialized",$
+rerun|   "last_run_unix": 0$
+rerun| }$
+rerun| pftmac1:D351D4EEC56264C12CC27910102A917A4A9F0E6C9CFE9F45FB899DCFD36AD4EEC99CC8A2B56174EFB8679CAD2AAD114E$
+rerun| $ cmp v0/node_state.json v0r/node_state.json
+rerun| # exit=0
+rerun| $ python3 -u /h/doctor_e2e.py $W/base $W/head /pfbin/postfiat-node /w /w/validator-0.log
+rerun| EXPECT (declared before running):
+rerun|   base v0: {'node_id': 'validator-0', 'status_unavailable': False, 'not_in_registry': False, 'member': True, 'unit': 'postfiat-validator-0.service', 'log_available': True}
+rerun|   head v0: {'node_id': 'validator-0', 'status_unavailable': False, 'not_in_registry': False, 'member': True, 'unit': 'postfiat-validator-0.service', 'log_available': True}
+rerun|   base v0r: {'node_id': None, 'status_unavailable': True, 'not_in_registry': True, 'member': False, 'unit': None, 'log_available': False}
+rerun|   head v0r: {'node_id': 'validator-0', 'status_unavailable': True, 'not_in_registry': False, 'member': True, 'unit': 'postfiat-validator-0.service', 'log_available': True}
+rerun|   base v0t: {'node_id': None, 'status_unavailable': True, 'not_in_registry': True, 'member': False, 'unit': None, 'log_available': False}
+rerun|   head v0t: {'node_id': None, 'status_unavailable': True, 'not_in_registry': True, 'member': False, 'unit': None, 'log_available': False}
+rerun| $ /usr/local/bin/python3 -I $W/base/scripts/testnet-validator-doctor --data-dir /w/v0 --no-build --node-bin /pfbin/postfiat-node --log-dir /w/doctor-logs-base-v0 --output /w/report-base-v0.json --command-timeout-seconds 60 --validator-service-template postfiat-{node_id}.service --log-file validator-0=/w/validator-0.log
+rerun| # doctor exit=1 (1 = the report has criticals)
+rerun| DOCTOR base v0 node_id='validator-0' member=True unit='postfiat-validator-0.service' service_state='systemctl_unavailable' log_file_available=True ok
+rerun|   criticals=['required_state_file_missing', 'validator_service_not_active', 'node_not_running']
+rerun|   warnings=[]
+rerun| $ /usr/local/bin/python3 -I $W/head/scripts/testnet-validator-doctor --data-dir /w/v0 --no-build --node-bin /pfbin/postfiat-node --log-dir /w/doctor-logs-head-v0 --output /w/report-head-v0.json --command-timeout-seconds 60 --validator-service-template postfiat-{node_id}.service --log-file validator-0=/w/validator-0.log
+rerun| # doctor exit=1 (1 = the report has criticals)
+rerun| DOCTOR head v0 node_id='validator-0' member=True unit='postfiat-validator-0.service' service_state='systemctl_unavailable' log_file_available=True ok
+rerun|   criticals=['required_state_file_missing', 'validator_service_not_active', 'node_not_running']
+rerun|   warnings=[]
+rerun| $ /usr/local/bin/python3 -I $W/base/scripts/testnet-validator-doctor --data-dir /w/v0r --no-build --node-bin /pfbin/postfiat-node --log-dir /w/doctor-logs-base-v0r --output /w/report-base-v0r.json --command-timeout-seconds 60 --validator-service-template postfiat-{node_id}.service --log-file validator-0=/w/validator-0.log
+rerun| # doctor exit=1 (1 = the report has criticals)
+rerun| DOCTOR base v0r node_id=None member=False unit=None service_state='not_configured' log_file_available=False ok
+rerun|   criticals=['required_state_file_missing', 'status_unavailable', 'state_not_verified', 'metrics_unavailable', 'history_retention_not_ready', 'local_validator_not_in_active_registry', 'local_key_validation_unavailable']
+rerun|   warnings=['account_tx_index_not_ready']
+rerun| $ /usr/local/bin/python3 -I $W/head/scripts/testnet-validator-doctor --data-dir /w/v0r --no-build --node-bin /pfbin/postfiat-node --log-dir /w/doctor-logs-head-v0r --output /w/report-head-v0r.json --command-timeout-seconds 60 --validator-service-template postfiat-{node_id}.service --log-file validator-0=/w/validator-0.log
+rerun| # doctor exit=1 (1 = the report has criticals)
+rerun| DOCTOR head v0r node_id='validator-0' member=True unit='postfiat-validator-0.service' service_state='systemctl_unavailable' log_file_available=True ok
+rerun|   criticals=['required_state_file_missing', 'status_unavailable', 'state_not_verified', 'metrics_unavailable', 'history_retention_not_ready', 'validator_service_not_active', 'local_key_validation_unavailable']
+rerun|   warnings=['account_tx_index_not_ready']
+rerun| $ /usr/local/bin/python3 -I $W/base/scripts/testnet-validator-doctor --data-dir /w/v0t --no-build --node-bin /pfbin/postfiat-node --log-dir /w/doctor-logs-base-v0t --output /w/report-base-v0t.json --command-timeout-seconds 60 --validator-service-template postfiat-{node_id}.service --log-file validator-0=/w/validator-0.log
+rerun| # doctor exit=1 (1 = the report has criticals)
+rerun| DOCTOR base v0t node_id=None member=False unit=None service_state='not_configured' log_file_available=False ok
+rerun|   criticals=['required_state_file_missing', 'status_unavailable', 'state_not_verified', 'metrics_unavailable', 'history_retention_not_ready', 'local_validator_not_in_active_registry', 'local_key_validation_unavailable']
+rerun|   warnings=['account_tx_index_not_ready']
+rerun| $ /usr/local/bin/python3 -I $W/head/scripts/testnet-validator-doctor --data-dir /w/v0t --no-build --node-bin /pfbin/postfiat-node --log-dir /w/doctor-logs-head-v0t --output /w/report-head-v0t.json --command-timeout-seconds 60 --validator-service-template postfiat-{node_id}.service --log-file validator-0=/w/validator-0.log
+rerun| # doctor exit=1 (1 = the report has criticals)
+rerun| DOCTOR head v0t node_id=None member=False unit=None service_state='not_configured' log_file_available=False ok
+rerun|   criticals=['required_state_file_missing', 'status_unavailable', 'state_not_verified', 'metrics_unavailable', 'history_retention_not_ready', 'local_validator_not_in_active_registry', 'local_key_validation_unavailable']
+rerun|   warnings=['account_tx_index_not_ready']
+rerun| CONTROL v0 base vs head equal fields: {'node_id': True, 'criticals': True, 'warnings': True, 'services': True, 'validator_identity': True}
+rerun| E2E reports=6 unexpected=0
+rerun| # exit=0
+rerun| # e2e fails=0
+rerun| # exit=0
+rerun| CHECK ok   e2e: exit 0, e2e fails=0
+rerun| CHECK ok   e2e: 6 doctor reports as declared (unexpected=0)
+rerun| CHECK ok   e2e: status on v0r failed with the integrity MAC mismatch
+rerun| CHECK ok   e2e: base v0r node_id None + false local_validator_not_in_active_registry
+rerun| CHECK ok   e2e: head v0r node_id 'validator-0', no local_validator_not_in_active_registry
+rerun| ## 6. predeclared edge cases: base/head doctor readers vs cobalt read_node_json vs the Rust rule
+rerun| $ sed -n /\^CASES\ =\ \{/\,/\^\}/p ~/.cache/pr592fc.w511VL/repo/logs/postfiatl1v2-pr592-review/edgecases.py
+rerun| CASES = {
+rerun|     "untagged_pretty": (PRETTY + "\n", dict(base=NID, head=NID, cobalt=NID, rust=NID)),
+rerun|     "tagged_lf": (
+rerun|         PRETTY + "\npftmac1:" + H96 + "\n",
+rerun|         dict(base="ERR", head=NID, cobalt=NID, rust=NID),
+rerun|     ),
+rerun|     "real_devnet_node_state": (
+rerun|         "REAL",
+rerun|         dict(base="ERR", head="validator-0", cobalt="validator-0", rust="validator-0"),
+rerun|     ),
+rerun|     "tagged_no_final_newline": (
+rerun|         PRETTY + "\npftmac1:" + H96,
+rerun|         dict(base="ERR", head=NID, cobalt=NID, rust=NID),
+rerun|     ),
+rerun|     "tagged_compact_one_line_body": (
+rerun|         COMPACT + "\npftmac1:" + H96 + "\n",
+rerun|         dict(base="ERR", head=NID, cobalt=NID, rust=NID),
+rerun|     ),
+rerun|     "tagged_crlf": (
+rerun|         (PRETTY + "\npftmac1:" + H96 + "\n").replace("\n", "\r\n"),
+rerun|         dict(base="ERR", head=NID, cobalt="ERR", rust=NID),
+rerun|     ),
+rerun|     "tagged_extra_blank_lines": (
+rerun|         PRETTY + "\npftmac1:" + H96 + "\n\n\n",
+rerun|         dict(base="ERR", head=NID, cobalt="ERR", rust=NID),
+rerun|     ),
+rerun|     "tagged_uppercase_hex": (
+rerun|         PRETTY + "\npftmac1:" + H96.upper() + "\n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust=NID),
+rerun|     ),
+rerun|     "tagged_short_94_hex": (
+rerun|         PRETTY + "\npftmac1:" + H96[:94] + "\n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust=NID),
+rerun|     ),
+rerun|     "tagged_odd_95_hex": (
+rerun|         PRETTY + "\npftmac1:" + H96[:95] + "\n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust="ERR"),
+rerun|     ),
+rerun|     "tagged_long_98_hex": (
+rerun|         PRETTY + "\npftmac1:" + H96 + "ab\n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust=NID),
+rerun|     ),
+rerun|     "tagged_trailing_spaces": (
+rerun|         PRETTY + "\npftmac1:" + H96 + "  \n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust="ERR"),
+rerun|     ),
+rerun|     "trailer_only": (
+rerun|         "pftmac1:" + H96 + "\n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust="ERR"),
+rerun|     ),
+rerun|     "two_trailers": (
+rerun|         PRETTY + "\npftmac1:" + H96 + "\npftmac1:" + H96 + "\n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust="ERR"),
+rerun|     ),
+rerun|     "wrong_marker_pftmac2": (
+rerun|         PRETTY + "\npftmac2:" + H96 + "\n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust="ERR"),
+rerun|     ),
+rerun|     "body_not_object_tagged": (
+rerun|         "[1, 2]\npftmac1:" + H96 + "\n",
+rerun|         dict(base="ERR", head="ERR", cobalt="ERR", rust="ERR"),
+rerun|     ),
+rerun|     "tagged_missing_node_id": (
+rerun|         '{"status": "initialized"}\npftmac1:' + H96 + "\n",
+rerun|         dict(base="ERR", head=None, cobalt=None, rust=None),
+rerun|     ),
+rerun|     "empty_file": ("", dict(base="ERR", head="ERR", cobalt="ERR", rust="ERR")),
+rerun| }
+rerun| # exit=0
+rerun| $ [--network none] python3 -u /h/edgecases.py $W/base $W/head $W/w/v0/node_state.json
+rerun| # base has load_node_state_json: False
+rerun| EXPECT (declared before running):
+rerun|   untagged_pretty                base='validator-3' head='validator-3' cobalt='validator-3' rust='validator-3'
+rerun|   tagged_lf                      base='ERR' head='validator-3' cobalt='validator-3' rust='validator-3'
+rerun|   real_devnet_node_state         base='ERR' head='validator-0' cobalt='validator-0' rust='validator-0'
+rerun|   tagged_no_final_newline        base='ERR' head='validator-3' cobalt='validator-3' rust='validator-3'
+rerun|   tagged_compact_one_line_body   base='ERR' head='validator-3' cobalt='validator-3' rust='validator-3'
+rerun|   tagged_crlf                    base='ERR' head='validator-3' cobalt='ERR' rust='validator-3'
+rerun|   tagged_extra_blank_lines       base='ERR' head='validator-3' cobalt='ERR' rust='validator-3'
+rerun|   tagged_uppercase_hex           base='ERR' head='ERR' cobalt='ERR' rust='validator-3'
+rerun|   tagged_short_94_hex            base='ERR' head='ERR' cobalt='ERR' rust='validator-3'
+rerun|   tagged_odd_95_hex              base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|   tagged_long_98_hex             base='ERR' head='ERR' cobalt='ERR' rust='validator-3'
+rerun|   tagged_trailing_spaces         base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|   trailer_only                   base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|   two_trailers                   base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|   wrong_marker_pftmac2           base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|   body_not_object_tagged         base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|   tagged_missing_node_id         base='ERR' head=None cobalt=None rust=None
+rerun|   empty_file                     base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun| CASE untagged_pretty                bytes=80 tail=b'\n  "last_run_unix": 0\n}\n' base='validator-3' head='validator-3' cobalt='validator-3' rust='validator-3'
+rerun|     tagged_lf base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun| CASE tagged_lf                      bytes=185 tail=b'bababababababababababab\n' base='ERR' head='validator-3' cobalt='validator-3' rust='validator-3'
+rerun|     real_devnet_node_state base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun| CASE real_devnet_node_state         bytes=185 tail=b'56174efb8679cad2aad114e\n' base='ERR' head='validator-0' cobalt='validator-0' rust='validator-0'
+rerun|     tagged_no_final_newline base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun| CASE tagged_no_final_newline        bytes=184 tail=b'abababababababababababab' base='ERR' head='validator-3' cobalt='validator-3' rust='validator-3'
+rerun|     tagged_compact_one_line_body base: JSONDecodeError: Extra data: line 2 column 1 (char 67)
+rerun| CASE tagged_compact_one_line_body   bytes=172 tail=b'bababababababababababab\n' base='ERR' head='validator-3' cobalt='validator-3' rust='validator-3'
+rerun|     tagged_crlf base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_crlf cobalt: CobaltCliError: tagged_crlf.json has a malformed integrity trailer
+rerun| CASE tagged_crlf                    bytes=191 tail=b'ababababababababababab\r\n' base='ERR' head='validator-3' cobalt='ERR' rust='validator-3'
+rerun|     tagged_extra_blank_lines base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_extra_blank_lines cobalt: CobaltCliError: tagged_extra_blank_lines.json has a malformed integrity trailer
+rerun| CASE tagged_extra_blank_lines       bytes=187 tail=b'babababababababababab\n\n\n' base='ERR' head='validator-3' cobalt='ERR' rust='validator-3'
+rerun|     tagged_uppercase_hex base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_uppercase_hex head: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_uppercase_hex cobalt: CobaltCliError: tagged_uppercase_hex.json has a malformed integrity trailer
+rerun| CASE tagged_uppercase_hex           bytes=185 tail=b'BABABABABABABABABABABAB\n' base='ERR' head='ERR' cobalt='ERR' rust='validator-3'
+rerun|     tagged_short_94_hex base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_short_94_hex head: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_short_94_hex cobalt: CobaltCliError: tagged_short_94_hex.json has a malformed integrity trailer
+rerun| CASE tagged_short_94_hex            bytes=183 tail=b'bababababababababababab\n' base='ERR' head='ERR' cobalt='ERR' rust='validator-3'
+rerun|     tagged_odd_95_hex base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_odd_95_hex head: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_odd_95_hex cobalt: CobaltCliError: tagged_odd_95_hex.json has a malformed integrity trailer
+rerun|     tagged_odd_95_hex rust: ValueError: integrity tag is not valid hex
+rerun| CASE tagged_odd_95_hex              bytes=184 tail=b'abababababababababababa\n' base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|     tagged_long_98_hex base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_long_98_hex head: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_long_98_hex cobalt: CobaltCliError: tagged_long_98_hex.json has a malformed integrity trailer
+rerun| CASE tagged_long_98_hex             bytes=187 tail=b'bababababababababababab\n' base='ERR' head='ERR' cobalt='ERR' rust='validator-3'
+rerun|     tagged_trailing_spaces base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_trailing_spaces head: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     tagged_trailing_spaces cobalt: CobaltCliError: tagged_trailing_spaces.json has a malformed integrity trailer
+rerun|     tagged_trailing_spaces rust: ValueError: integrity tag is not valid hex
+rerun| CASE tagged_trailing_spaces         bytes=187 tail=b'babababababababababab  \n' base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|     trailer_only base: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+rerun|     trailer_only head: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+rerun|     trailer_only cobalt: CobaltCliError: trailer_only.json does not contain valid node JSON
+rerun|     trailer_only rust: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+rerun| CASE trailer_only                   bytes=105 tail=b'bababababababababababab\n' base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|     two_trailers base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     two_trailers head: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     two_trailers cobalt: CobaltCliError: two_trailers.json does not contain valid node JSON
+rerun|     two_trailers rust: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun| CASE two_trailers                   bytes=290 tail=b'bababababababababababab\n' base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|     wrong_marker_pftmac2 base: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     wrong_marker_pftmac2 head: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun|     wrong_marker_pftmac2 cobalt: CobaltCliError: wrong_marker_pftmac2.json does not contain valid node JSON
+rerun|     wrong_marker_pftmac2 rust: JSONDecodeError: Extra data: line 6 column 1 (char 80)
+rerun| CASE wrong_marker_pftmac2           bytes=185 tail=b'bababababababababababab\n' base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|     body_not_object_tagged base: JSONDecodeError: Extra data: line 2 column 1 (char 7)
+rerun|     body_not_object_tagged head: AttributeError: 'list' object has no attribute 'get'
+rerun|     body_not_object_tagged cobalt: CobaltCliError: body_not_object_tagged.json does not contain a JSON object
+rerun|     body_not_object_tagged rust: TypeError: not a JSON object
+rerun| CASE body_not_object_tagged         bytes=112 tail=b'bababababababababababab\n' base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun|     tagged_missing_node_id base: JSONDecodeError: Extra data: line 2 column 1 (char 26)
+rerun| CASE tagged_missing_node_id         bytes=131 tail=b'bababababababababababab\n' base='ERR' head=None cobalt=None rust=None
+rerun|     empty_file base: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+rerun|     empty_file head: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+rerun|     empty_file cobalt: CobaltCliError: empty_file.json does not contain valid node JSON
+rerun|     empty_file rust: JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+rerun| CASE empty_file                     bytes=0 tail=b'' base='ERR' head='ERR' cobalt='ERR' rust='ERR'
+rerun| EDGE cases=18 readers=4 unexpected=0
+rerun| # exit=0
+rerun| CHECK ok   edge cases: exit 0, 18 cases x 4 readers, unexpected=0
+rerun| ## 7. cleanup + live-node guard
+rerun| $ rm -rf ~/.cache/pr592-rec-head-20261208T064122Z
+rerun| # exit=0
+rerun| $ git -C ~/.cache/pr592rec.pUY0ZE/src worktree prune
+rerun| # exit=0
+rerun| # removed run scratch (clone, worktrees, devnet, deps)
+rerun| # live node containers (after): read-only docker inspect
+rerun| $ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+rerun| /postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+rerun| # exit=0
+rerun| $ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+rerun| /postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+rerun| # exit=0
+rerun| # pinned after: postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+rerun| # pinned after: postfiatd-sentry 9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+rerun| CHECK ok   postfiatd: same container id, StartedAt and RestartCount before/after
+rerun| CHECK ok   postfiatd-sentry: same container id, StartedAt and RestartCount before/after
+rerun| # task_0a4d PR #592 review run end 2026-12-08T07:16:37Z fails=0
+# rerun exit=0
+CHECK ok   rerun ends fails=0
+CHECK ok   rerun printed the same CHECK lines as 01-review-run.log (24)
+CHECK ok   rerun DOCTOR results == 01-review-run.log (6 lines)
+CHECK ok   rerun graded the same edge-case results as 01-review-run.log (18 lines)
+# head: 5 failed 1671 passed 5 skipped 
+# base: 5 failed 1669 passed 5 skipped 
+# sha256 pr592-rec-head-20261208T064122Z 16a3ab348c1e5bfd184f63907a81b0d63c26eb0c1dc207bc17b16d3a5f55e8d7  debug/postfiat-node
+# task_0a4d fresh public clone end 2026-12-08T07:16:38Z fails=0
