@@ -1,0 +1,24 @@
+# Alert rule for pft-rollbackgc (../rollbackgc). pft-rollbackgc-collect.timer writes the rollback-copy inventory every
+# 15 minutes as pft_rollbackgc_*{host="...",container="..."} to the textfile dir (validator: local;
+# pft-rollbackgc-pull@sentry.timer copies the sentry's file over PULL_SSH); the pft exporter serves it. The sentry runs
+# no Prometheus: every host="sentry" series is evaluated here.
+# One digest-only warning: stale or unsafe rollback copies are housekeeping, not an outage, so they never page. A
+# stale textfile is caught by pft-rulecheck (textfile line, 45m).
+# Tests: rollbackgc.tests.yml (promtool test rules rollbackgc.tests.yml).
+groups:
+  - name: pft-rollbackgc
+    rules:
+      - alert: PFTRollbackCopies
+        expr: >-
+          max by (host) (pft_rollbackgc_eligible_copies) > 0
+          or max by (host) (pft_rollbackgc_unsafe_copies) > 0
+          or max by (host) (pft_rollbackgc_live_present) == 0
+          or max by (host) (pft_rollbackgc_up) == 0
+        for: 6h
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: stale or unsafe node rollback containers"
+          description: "pft-rollbackgc on {{ $labels.host }} has reported for 6 h a stopped rollback copy past RETENTION_DAYS/KEEP_MAX that no add-on references, a copy that is running or has a restart policy other than no (it can start on the live node's volumes), a missing live container, or up 0. Run `sudo pft-rollbackgc list` there; `sudo pft-rollbackgc retire` shows the plan and `retire --apply` removes eligible copies by exact name only (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/rollbackgc/README.md#alert"

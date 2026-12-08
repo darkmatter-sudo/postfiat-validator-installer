@@ -1,0 +1,97 @@
+# promtool unit tests for rollbackgc.rules.yml (hand-computed). 5m sample interval: the exporter re-serves the
+# 15-minute textfile on every scrape; a 15m interval would fall outside the 5m lookback and reset the hold.
+# Run: promtool test rules rollbackgc.tests.yml
+rule_files:
+- rollbackgc.rules.yml
+evaluation_interval: 1m
+tests:
+- name: clean hosts (only referenced copies) fire nothing
+  interval: 5m
+  input_series:
+  - series: pft_rollbackgc_up{job="postfiat", instance="node:9877", host="validator"}
+    values: '1x150'
+  - series: pft_rollbackgc_live_present{job="postfiat", instance="node:9877", host="validator", container="postfiatd"}
+    values: '1x150'
+  - series: pft_rollbackgc_eligible_copies{job="postfiat", instance="node:9877", host="validator", container="postfiatd"}
+    values: '0x150'
+  - series: pft_rollbackgc_unsafe_copies{job="postfiat", instance="node:9877", host="validator", container="postfiatd"}
+    values: '0x150'
+  - series: pft_rollbackgc_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x150'
+  - series: pft_rollbackgc_live_present{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '1x150'
+  - series: pft_rollbackgc_eligible_copies{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '0x150'
+  - series: pft_rollbackgc_unsafe_copies{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '0x150'
+  - series: pft_rollbackgc_referenced_copies{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '3x150'
+  alert_rule_test:
+  - alertname: PFTRollbackCopies
+    eval_time: 10h
+    exp_alerts: []
+- name: an eligible copy fires after 6h, quiet one interval before, resolves after retire
+  interval: 5m
+  input_series:
+  - series: pft_rollbackgc_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x150'
+  - series: pft_rollbackgc_live_present{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '1x150'
+  - series: pft_rollbackgc_eligible_copies{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '1x75 0x75'
+  - series: pft_rollbackgc_unsafe_copies{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '0x150'
+  alert_rule_test:
+  - alertname: PFTRollbackCopies
+    eval_time: 5h55m
+    exp_alerts: []
+  - alertname: PFTRollbackCopies
+    eval_time: 6h
+    exp_alerts:
+    - exp_labels:
+        host: sentry
+        severity: warning
+        notify: digest
+      exp_annotations:
+        summary: "sentry: stale or unsafe node rollback containers"
+        description: "pft-rollbackgc on sentry has reported for 6 h a stopped rollback copy past RETENTION_DAYS/KEEP_MAX that no add-on references, a copy that is running or has a restart policy other than no (it can start on the live node's volumes), a missing live container, or up 0. Run `sudo pft-rollbackgc list` there; `sudo pft-rollbackgc retire` shows the plan and `retire --apply` removes eligible copies by exact name only (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/rollbackgc/README.md#alert"
+  - alertname: PFTRollbackCopies
+    eval_time: 7h45m
+    exp_alerts: []
+- name: unsafe copy, missing live container and up 0 each fire
+  interval: 5m
+  input_series:
+  - series: pft_rollbackgc_up{job="postfiat", instance="node:9877", host="validator"}
+    values: '0x150'
+  - series: pft_rollbackgc_up{job="postfiat", instance="node:9877", host="sentry"}
+    values: '1x150'
+  - series: pft_rollbackgc_live_present{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '1x150'
+  - series: pft_rollbackgc_eligible_copies{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '0x150'
+  - series: pft_rollbackgc_unsafe_copies{job="postfiat", instance="node:9877", host="sentry", container="postfiatd-sentry"}
+    values: '1x150'
+  - series: pft_rollbackgc_up{job="postfiat", instance="node:9877", host="relay2"}
+    values: '1x150'
+  - series: pft_rollbackgc_live_present{job="postfiat", instance="node:9877", host="relay2", container="postfiatd-sentry"}
+    values: '0x150'
+  alert_rule_test:
+  - alertname: PFTRollbackCopies
+    eval_time: 7h
+    exp_alerts:
+    - exp_labels: {host: relay2, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "relay2: stale or unsafe node rollback containers"
+        description: "pft-rollbackgc on relay2 has reported for 6 h a stopped rollback copy past RETENTION_DAYS/KEEP_MAX that no add-on references, a copy that is running or has a restart policy other than no (it can start on the live node's volumes), a missing live container, or up 0. Run `sudo pft-rollbackgc list` there; `sudo pft-rollbackgc retire` shows the plan and `retire --apply` removes eligible copies by exact name only (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/rollbackgc/README.md#alert"
+    - exp_labels: {host: sentry, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "sentry: stale or unsafe node rollback containers"
+        description: "pft-rollbackgc on sentry has reported for 6 h a stopped rollback copy past RETENTION_DAYS/KEEP_MAX that no add-on references, a copy that is running or has a restart policy other than no (it can start on the live node's volumes), a missing live container, or up 0. Run `sudo pft-rollbackgc list` there; `sudo pft-rollbackgc retire` shows the plan and `retire --apply` removes eligible copies by exact name only (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/rollbackgc/README.md#alert"
+    - exp_labels: {host: validator, severity: warning, notify: digest}
+      exp_annotations:
+        summary: "validator: stale or unsafe node rollback containers"
+        description: "pft-rollbackgc on validator has reported for 6 h a stopped rollback copy past RETENTION_DAYS/KEEP_MAX that no add-on references, a copy that is running or has a restart policy other than no (it can start on the live node's volumes), a missing live container, or up 0. Run `sudo pft-rollbackgc list` there; `sudo pft-rollbackgc retire` shows the plan and `retire --apply` removes eligible copies by exact name only (daily digest only)."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/rollbackgc/README.md#alert"
