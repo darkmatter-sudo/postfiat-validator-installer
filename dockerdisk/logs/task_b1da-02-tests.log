@@ -1,0 +1,49 @@
+dockerdisk offline tests - 2026-12-08T20:14:47Z - repo HEAD 4b7924c407cfd6d5e376ee7c422bbf192d798611 (clean: yes) - shellcheck 0.8.0 - Python 3.10.12 - ruff 0.17.1 - promtool via prom/prometheus:v3.16.0
+$ bash dockerdisk/tests/run-tests.sh
+shellcheck: OK
+All checks passed!
+2 files already formatted
+.....................                                                    [100%]
+21 passed in 8.70s
+Checking dockerdisk.rules.yml
+  SUCCESS: 5 rules found
+
+Processing test file: dockerdisk.tests.yml
+  SUCCESS
+
+dockerdisk tests: OK
+(exit 0)
+$ cd dockerdisk && python3 -m pytest -q -p no:cacheprovider -rA tests/
+PASSED tests/test_dockerdisk.py::TestFixtures::test_api_152_nested_items
+PASSED tests/test_dockerdisk.py::TestFixtures::test_sentry_capture
+PASSED tests/test_dockerdisk.py::TestFixtures::test_states_partition_totals
+PASSED tests/test_dockerdisk.py::TestFixtures::test_synthetic_edge_cases
+PASSED tests/test_dockerdisk.py::TestFixtures::test_validator_capture
+PASSED tests/test_dockerdisk.py::TestMetricsFile::test_collect_through_socket_writes_atomically
+PASSED tests/test_dockerdisk.py::TestMetricsFile::test_offline_metrics_both_hosts
+PASSED tests/test_dockerdisk.py::TestMetricsFile::test_report_human_and_json
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc10_metrics_fails_without_writing
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc1_request_outside_allowlist_is_refused_before_sending
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc2_socket_missing
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc3_timeout
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc4_http_error
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc5_not_json
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc6_text_over_cap
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc7_conf_not_root_owned
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc8_conf_values_refused
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc9_node_container_missing_is_reported_not_failed
+PASSED tests/test_dockerdisk.py::TestPullValidate::test_pull_copies_a_valid_file_and_refuses_a_bad_one
+PASSED tests/test_dockerdisk.py::TestPullValidate::test_validate_accepts_and_refuses
+20 passed in 9.36s
+(exit 0)
+$ python3 -I alertcov/check_alertcov.py | grep -E "dockerdisk|^SUMMARY|^open="
+SUMMARY rules_files=45 tests_files=45 alerts=163 holds=146 C1=0 C2=0 C3=0 C4=0 C5=0
+open=0 allowed=1
+$ python3 -I alertcov/check_alertcov.py --rows | grep PFTDockerDisk
+alert	file:line	for_s	C1	C2	C3	C4	C5
+PFTDockerDiskReclaimableGrowth	alerts/dockerdisk.rules.yml:16	1800	2 firing	5 quiet	held	3 set(s) ok	alerts/dockerdisk.tests.yml
+PFTDockerDiskReclaimableHigh	alerts/dockerdisk.rules.yml:35	3600	1 firing	3 quiet	held	2 set(s) ok	alerts/dockerdisk.tests.yml
+PFTDockerDiskNodeVolumeAboveBaseline	alerts/dockerdisk.rules.yml:48	3600	1 firing	2 quiet	held	2 set(s) ok	alerts/dockerdisk.tests.yml
+PFTDockerDiskStale	alerts/dockerdisk.rules.yml:64	300	1 firing	2 quiet	held	2 set(s) ok	alerts/dockerdisk.tests.yml
+PFTDockerDiskCollectorFailing	alerts/dockerdisk.rules.yml:74	1800	1 firing	2 quiet	held	2 set(s) ok	alerts/dockerdisk.tests.yml
+(exit 0)
