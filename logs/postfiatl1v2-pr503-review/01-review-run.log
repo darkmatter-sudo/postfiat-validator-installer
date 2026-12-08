@@ -1,0 +1,449 @@
+# task_9851 PR #503 review run start 2026-12-08T03:01:48Z
+# script sha256 551c964fa414c1770a72188351207cf59c14272ae8deb0f9224f7751567cb250 review-run.sh
+# script sha256 abb31aa168a4d503a49def11ab6db8f8084e7352283bf472929c57d7281b9f0f edge.test.js
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+$ docker pull -q node:22-bookworm-slim
+docker.io/library/node:22-bookworm-slim
+# exit=0
+$ docker image inspect -f \{\{.Id\}\} node:22-bookworm-slim
+sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+# exit=0
+$ docker run --rm --network none node:22-bookworm-slim sh -c echo\ node\ \$\(node\ --version\)\ npm\ \$\(npm\ --version\)
+node v22.23.5 npm 10.9.9
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-08T03:02:15Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-08T02:53:10Z
+RESULT: PASS - 319 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-08T03:02:36Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# pinned before: postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+# pinned before: postfiatd-sentry 9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+## 1. anonymous clone, pins, PR state, changed files
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr503rec.peQ3m5/src
+# exit=0
+$ git -C ~/.cache/pr503rec.peQ3m5/src fetch -q origin pull/503/head
+# exit=0
+CHECK ok   PR head = 1a111d32e8c09ca38cde4e401cb705cd32246a65
+CHECK ok   merge-base(head, base) = base 719b949adf682bc5675045b649af1031f095ab7f
+# pinned main = 999cfb8218d44376be2cfd4036a4b66e70db5f46; live origin/main = 999cfb8218d44376be2cfd4036a4b66e70db5f46
+CHECK ok   pinned main is an ancestor of (or equal to) live origin/main
+$ git -C ~/.cache/pr503rec.peQ3m5/src log -1 --date=iso-strict-local --format=%H\ %cd\ %s 999cfb8218d44376be2cfd4036a4b66e70db5f46
+999cfb8218d44376be2cfd4036a4b66e70db5f46 2026-12-07T22:33:48+00:00 Harden keyed-ledger checkpoints, profile signer link-key checks, and testnet genesis governance keys (#596)
+# exit=0
+# anonymous api.github.com/repos/postfiatorg/postfiatl1v2/pulls/503:
+PR 503 state=open merged=False head=1a111d32e8c09ca38cde4e401cb705cd32246a65 base_ref=main mergeable=False mergeable_state=dirty
+CHECK ok   PR #503 open, not merged, head unchanged
+$ git diff --name-status 719b949adf682bc5675045b649af1031f095ab7f 1a111d32e8c09ca38cde4e401cb705cd32246a65
+A	wallet-web/src/lib/fastpay-cancel-recovery.test.js
+M	wallet-web/src/lib/rpc-client.js
+M	wallet-web/src/lib/tx-builder.js
+CHECK ok   changed files = A src/lib/fastpay-cancel-recovery.test.js, M rpc-client.js, M tx-builder.js (wallet-web only)
+$ git -C ~/.cache/pr503rec.peQ3m5/src diff --stat 719b949adf682bc5675045b649af1031f095ab7f 1a111d32e8c09ca38cde4e401cb705cd32246a65
+ wallet-web/src/lib/fastpay-cancel-recovery.test.js | 197 +++++++++++++++++++++
+ wallet-web/src/lib/rpc-client.js                   |   3 +
+ wallet-web/src/lib/tx-builder.js                   |  87 ++++++++-
+ 3 files changed, 285 insertions(+), 2 deletions(-)
+# exit=0
+$ git -C ~/.cache/pr503rec.peQ3m5/src worktree add -q --detach ~/.cache/pr503rec.peQ3m5/base 719b949adf682bc5675045b649af1031f095ab7f
+# exit=0
+$ git -C ~/.cache/pr503rec.peQ3m5/src worktree add -q --detach ~/.cache/pr503rec.peQ3m5/head 1a111d32e8c09ca38cde4e401cb705cd32246a65
+# exit=0
+$ git -C ~/.cache/pr503rec.peQ3m5/src worktree add -q --detach ~/.cache/pr503rec.peQ3m5/red 719b949adf682bc5675045b649af1031f095ab7f
+# exit=0
+# RED tree = base + only the PR's test file copied from head
+$ cp ~/.cache/pr503rec.peQ3m5/head/wallet-web/src/lib/fastpay-cancel-recovery.test.js ~/.cache/pr503rec.peQ3m5/red/wallet-web/src/lib/fastpay-cancel-recovery.test.js
+# exit=0
+$ git -C ~/.cache/pr503rec.peQ3m5/red status --short
+?? wallet-web/src/lib/fastpay-cancel-recovery.test.js
+# exit=0
+$ git -C ~/.cache/pr503rec.peQ3m5/red hash-object wallet-web/src/lib/fastpay-cancel-recovery.test.js
+300523efcc8b16b2e5904326f457ec204a3db641
+# exit=0
+$ git -C ~/.cache/pr503rec.peQ3m5/src rev-parse 1a111d32e8c09ca38cde4e401cb705cd32246a65:wallet-web/src/lib/fastpay-cancel-recovery.test.js
+300523efcc8b16b2e5904326f457ec204a3db641
+# exit=0
+CHECK ok   RED test blob = head blob
+CHECK ok   RED tree differs from base only by the new test file
+CHECK ok   RED production code = base (rpc-client.js, tx-builder.js unchanged)
+## 2. npm ci and the full wallet-web suite at base and head
+$ box bridge base npm ci --no-audit --no-fund
+added 26 packages in 17s
+# npm ci base exit=0
+$ box bridge head npm ci --no-audit --no-fund
+added 26 packages in 16s
+# npm ci head exit=0
+$ box bridge red npm ci --no-audit --no-fund
+added 26 packages in 23s
+# npm ci red exit=0
+$ box none base node --test src/lib/*.test.js
+# base-full exit=0 tests=302 pass=302 fail=0
+$ box none head node --test src/lib/*.test.js
+# head-full exit=0 tests=324 pass=324 fail=0
+CHECK ok   base full suite: fail=0
+CHECK ok   head full suite: fail=0
+CHECK ok   head runs exactly 22 more tests than base (302 -> 324)
+## 3. RED (base production code + PR test) and GREEN (head, the PR's 5-file command)
+$ box none red node --test src/lib/fastpay-cancel-recovery.test.js
+# red exit=1 tests=22 pass=9 fail=13
+# red not ok 1 - cancel attestation RPC uses the tagged order, validator and signing timeout
+# red not ok 2 - v2 transfer cancellation retries a confirmed quorum refusal with attestations
+# red not ok 3 - v2 unwrap cancellation retries a confirmed quorum refusal with attestations
+# red not ok 10 - quorum returns without waiting for a slow fourth validator
+# red not ok 11 - reject mismatched validator attestation and keep partial quorum pending
+# red not ok 12 - reject mismatched lock attestation and keep partial quorum pending
+# red not ok 13 - reject mismatched inputs attestation and keep partial quorum pending
+# red not ok 14 - reject mismatched domain attestation and keep partial quorum pending
+# red not ok 15 - reject mismatched epoch attestation and keep partial quorum pending
+# red not ok 16 - reject mismatched signature attestation and keep partial quorum pending
+# red not ok 17 - reject mismatched schema attestation and keep partial quorum pending
+# red not ok 20 - a second rejection remains pending rather than looping or claiming success
+# red not ok 21 - expired receipt at a rotated committee uses current committee, not the order epoch
+# RED failing assertions (first error line per failing test):
+#   not ok 1 - cancel attestation RPC uses the tagged order, validator and signing timeout :: 'client.ownedCancelAttestV3 is not a function'
+#   not ok 2 - v2 transfer cancellation retries a confirmed quorum refusal with attestations :: 'FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected'
+#   not ok 3 - v2 unwrap cancellation retries a confirmed quorum refusal with attestations :: 'FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected'
+#   not ok 10 - quorum returns without waiting for a slow fourth validator :: 'FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected'
+#   not ok 11 - reject mismatched validator attestation and keep partial quorum pending :: |- The validation function is expected to return "true". Received false Caught error: FastPayRecoveryPendingError: FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected
+#   not ok 12 - reject mismatched lock attestation and keep partial quorum pending :: |- The validation function is expected to return "true". Received false Caught error: FastPayRecoveryPendingError: FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected
+#   not ok 13 - reject mismatched inputs attestation and keep partial quorum pending :: |- The validation function is expected to return "true". Received false Caught error: FastPayRecoveryPendingError: FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected
+#   not ok 14 - reject mismatched domain attestation and keep partial quorum pending :: |- The validation function is expected to return "true". Received false Caught error: FastPayRecoveryPendingError: FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected
+#   not ok 15 - reject mismatched epoch attestation and keep partial quorum pending :: |- The validation function is expected to return "true". Received false Caught error: FastPayRecoveryPendingError: FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected
+#   not ok 16 - reject mismatched signature attestation and keep partial quorum pending :: |- The validation function is expected to return "true". Received false Caught error: FastPayRecoveryPendingError: FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected
+#   not ok 17 - reject mismatched schema attestation and keep partial quorum pending :: |- The validation function is expected to return "true". Received false Caught error: FastPayRecoveryPendingError: FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected
+#   not ok 20 - a second rejection remains pending rather than looping or claiming success :: |- Expected values to be strictly equal: 1 !== 2
+#   not ok 21 - expired receipt at a rotated committee uses current committee, not the order epoch :: 'FastPay recovery decision was not accepted: fastpay_recovery_decision_rejected'
+CHECK ok   RED: tests=22 pass=9 fail=13 (PR claim: 13 failures)
+$ box none head node --test src/lib/fastpay-cancel-recovery.test.js src/lib/tx-builder.test.js src/lib/rpc-client.test.js src/lib/fastpay.test.js src/lib/fastpay-recovery-store.test.js
+# green exit=0 tests=103 pass=103 fail=0
+CHECK ok   GREEN: tests=103 pass=103 fail=0 (PR claim: 103/103)
+## 4. merge head onto (pinned) current main 999cfb8218d44376be2cfd4036a4b66e70db5f46
+$ git -C ~/.cache/pr503rec.peQ3m5/src worktree add -q --detach ~/.cache/pr503rec.peQ3m5/merge 999cfb8218d44376be2cfd4036a4b66e70db5f46
+# exit=0
+$ git merge --no-commit --no-ff 1a111d32e8c09ca38cde4e401cb705cd32246a65
+Auto-merging wallet-web/src/lib/rpc-client.js
+Auto-merging wallet-web/src/lib/tx-builder.js
+CONFLICT (content): Merge conflict in wallet-web/src/lib/tx-builder.js
+Automatic merge failed; fix conflicts and then commit the result.
+# merge exit=1
+$ git -C ~/.cache/pr503rec.peQ3m5/merge status --short
+A  wallet-web/src/lib/fastpay-cancel-recovery.test.js
+M  wallet-web/src/lib/rpc-client.js
+UU wallet-web/src/lib/tx-builder.js
+# exit=0
+# conflicted: wallet-web/src/lib/tx-builder.js  hunks=2
+CHECK ok   merge: exit 1, conflict only in wallet-web/src/lib/tx-builder.js (2 hunks)
+# main's commits touching tx-builder.js / rpc-client.js since base:
+$ git -C ~/.cache/pr503rec.peQ3m5/src log --format=%h\ %s 719b949adf682bc5675045b649af1031f095ab7f..999cfb8218d44376be2cfd4036a4b66e70db5f46 -- wallet-web/src/lib/tx-builder.js wallet-web/src/lib/rpc-client.js
+1d01597dc Validator suites for the root-key chain profile (#568)
+60a06cec3 Fix six wallet findings from the v1 specification (#542)
+cd8a47633 Sign an offer quote only for the operation the caller asked for (#523)
+# exit=0
+# conflict hunk 1, main side (first 8 lines) - main already collects cancel attestations for root-profile orders:
+<<<<<<< HEAD
+    let filingJson = stringifyRpcJson(decision);
+    if (rootProfile && status?.status !== 'certificate_revealed') {
+      if (submittedAtHeight < Number(recovery.recovery_closes_at_height)) {
+        throw new FastPayRecoveryPendingError('Waiting for the FastPay cancellation window', pending);
+      }
+      // A later committee may be the sole cancellation witness after rotation.
+      // Query installed epochs explicitly so a closed order window can still be recovered.
+        v => this.rpc.ownedCancelAttestV3(orderJson, v.validator_id, committee.committee_epoch),
+=======
+    let submit = await this.rpc.submitFastlanePrimary(stringifyRpcJson(decision));
+>>>>>>> 1a111d32e8c09ca38cde4e401cb705cd32246a65
+# the auto-merged rpc-client.js now defines ownedCancelAttestV3 twice:
+$ grep -n -A3 async\ ownedCancelAttestV3 ~/.cache/pr503rec.peQ3m5/merge/wallet-web/src/lib/rpc-client.js
+684:  async ownedCancelAttestV3(orderJson, validatorId, attestingEpoch) {
+685-    return this.call('owned_cancel_attest_v3', {
+686-      order_json: orderJson, validator_id: validatorId, attesting_epoch: attestingEpoch,
+687-    }, 30000);
+--
+695:  async ownedCancelAttestV3(orderJson, validatorId) {
+696-    return this.call('owned_cancel_attest_v3', { order_json: orderJson, validator_id: validatorId }, 30000);
+697-  }
+698-  async ownedApplyV3(certJson) {
+# exit=0
+CHECK ok   auto-merged rpc-client.js has 2 ownedCancelAttestV3 definitions
+# which definition wins at runtime (class body: the later one) - probe in the merged tree:
+# merged tree: tx-builder.js taken from main (conflict resolved as 'ours'), rpc-client.js auto-merged, PR test added
+$ git -C ~/.cache/pr503rec.peQ3m5/merge checkout --ours -- wallet-web/src/lib/tx-builder.js
+# exit=0
+CHECK ok   merged tx-builder.js == main
+$ box none merge node probe-dup.mjs
+PROBE merged ownedCancelAttestV3 params={"order_json":"order","validator_id":"v1"} length=2
+# exit=0
+CHECK ok   probe: the PR's 2-arg definition wins, attesting_epoch is dropped
+$ git -C ~/.cache/pr503rec.peQ3m5/src worktree add -q --detach ~/.cache/pr503rec.peQ3m5/main 999cfb8218d44376be2cfd4036a4b66e70db5f46
+# exit=0
+$ box bridge main npm ci --no-audit --no-fund
+added 26 packages in 18s
+# npm ci main exit=0
+$ box bridge merge npm ci --no-audit --no-fund
+added 26 packages in 14s
+# npm ci merge exit=0
+$ box none main node --test src/lib/*.test.js
+# main-full exit=0 tests=354 pass=354 fail=0
+$ box none merge node --test src/lib/*.test.js
+# merge-full exit=1 tests=376 pass=355 fail=21
+# merge-full not ok 48 - v2 transfer cancellation retries a confirmed quorum refusal with attestations
+# merge-full not ok 49 - v2 unwrap cancellation retries a confirmed quorum refusal with attestations
+# merge-full not ok 50 - legacy or already revealed decision fastpay_recovery_cancelled needs no attestations
+# merge-full not ok 51 - legacy or already revealed decision fastpay_recovery_confirmed needs no attestations
+# merge-full not ok 52 - do not retry uncertain or unrelated decision: {"accepted":null,"message":"timeout"}
+# merge-full not ok 53 - do not retry uncertain or unrelated decision: {"accepted":false,"code":"fastpay_recovery_decision_rejected","message":"FastPay recovery decision rejected: NotYetValid"}
+# merge-full not ok 54 - do not retry uncertain or unrelated decision: {"accepted":false,"code":"unrelated_rejection","message":"FastPay recovery decision rejected: InsufficientQuorum { have: 0, need: 3 }"}
+# merge-full not ok 55 - do not retry uncertain or unrelated decision: {"accepted":true,"code":"fastpay_recovery_decision_rejected","message":"FastPay recovery decision rejected: InsufficientQuorum { have: 0, need: 3 }"}
+# merge-full not ok 56 - quorum returns without waiting for a slow fourth validator
+# merge-full not ok 57 - reject mismatched validator attestation and keep partial quorum pending
+# merge-full not ok 58 - reject mismatched lock attestation and keep partial quorum pending
+# merge-full not ok 59 - reject mismatched inputs attestation and keep partial quorum pending
+# merge-full not ok 60 - reject mismatched domain attestation and keep partial quorum pending
+# merge-full not ok 61 - reject mismatched epoch attestation and keep partial quorum pending
+# merge-full not ok 62 - reject mismatched signature attestation and keep partial quorum pending
+# merge-full not ok 63 - reject mismatched schema attestation and keep partial quorum pending
+# merge-full not ok 64 - validator refusal during committee overlap stays pending
+# merge-full not ok 65 - roster mismatch prevents attestations and a second decision
+# merge-full not ok 66 - a second rejection remains pending rather than looping or claiming success
+# merge-full not ok 67 - expired receipt at a rotated committee uses current committee, not the order epoch
+# merge-full not ok 68 - committee rotation during collection leaves the recovery pending
+CHECK ok   current main full suite: fail=0
+# merged tree, PR test file only:
+$ box none merge node --test src/lib/fastpay-cancel-recovery.test.js
+# merge-pr exit=1 tests=22 pass=1 fail=21
+# merge-pr not ok 2 - v2 transfer cancellation retries a confirmed quorum refusal with attestations
+# merge-pr not ok 3 - v2 unwrap cancellation retries a confirmed quorum refusal with attestations
+# merge-pr not ok 4 - legacy or already revealed decision fastpay_recovery_cancelled needs no attestations
+# merge-pr not ok 5 - legacy or already revealed decision fastpay_recovery_confirmed needs no attestations
+# merge-pr not ok 6 - do not retry uncertain or unrelated decision: {"accepted":null,"message":"timeout"}
+# merge-pr not ok 7 - do not retry uncertain or unrelated decision: {"accepted":false,"code":"fastpay_recovery_decision_rejected","message":"FastPay recovery decision rejected: NotYetValid"}
+# merge-pr not ok 8 - do not retry uncertain or unrelated decision: {"accepted":false,"code":"unrelated_rejection","message":"FastPay recovery decision rejected: InsufficientQuorum { have: 0, need: 3 }"}
+# merge-pr not ok 9 - do not retry uncertain or unrelated decision: {"accepted":true,"code":"fastpay_recovery_decision_rejected","message":"FastPay recovery decision rejected: InsufficientQuorum { have: 0, need: 3 }"}
+# merge-pr not ok 10 - quorum returns without waiting for a slow fourth validator
+# merge-pr not ok 11 - reject mismatched validator attestation and keep partial quorum pending
+# merge-pr not ok 12 - reject mismatched lock attestation and keep partial quorum pending
+# merge-pr not ok 13 - reject mismatched inputs attestation and keep partial quorum pending
+# merge-pr not ok 14 - reject mismatched domain attestation and keep partial quorum pending
+# merge-pr not ok 15 - reject mismatched epoch attestation and keep partial quorum pending
+# merge-pr not ok 16 - reject mismatched signature attestation and keep partial quorum pending
+# merge-pr not ok 17 - reject mismatched schema attestation and keep partial quorum pending
+# merge-pr not ok 18 - validator refusal during committee overlap stays pending
+# merge-pr not ok 19 - roster mismatch prevents attestations and a second decision
+# merge-pr not ok 20 - a second rejection remains pending rather than looping or claiming success
+# merge-pr not ok 21 - expired receipt at a rotated committee uses current committee, not the order epoch
+# merge-pr not ok 22 - committee rotation during collection leaves the recovery pending
+CHECK ok   merged tree (main tx-builder + auto-merged rpc-client + PR test): main's tests all pass, the 21 failures are exactly the PR test failures
+## 5. pre-declared edge cases (edge.test.js header) at head
+$ sed -n 1\,12p ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr503-review/edge.test.js
+// Pre-declared edge cases for postfiatl1v2 PR #503 (task_9851), written before the recorded run.
+// Copied next to tx-builder.js in a scratch tree; all RPC responses are synthetic (no network, no keys).
+// EXPECT (each test asserts exactly this):
+//   E1 partial quorum: 2 of 4 validators attest, 2 refuse -> FastPayRecoveryPendingError '2/3', 1 submission
+//   E2a duplicate roster member (v1 listed twice) -> pending 'non-distinct', 0 attest calls, 1 submission
+//   E2b two validators return an attestation naming the same member -> counted once, quorum 3 still met
+//       from distinct members, retry carries 3 distinct validator_ids
+//   E3 committee rotation between collection and the fresh capability read (epoch 7 -> 8)
+//       -> pending 'committee changed', 1 submission; quorum change 3 -> 4 -> same
+//   E4 uncertain receipt: first receipt null (poll timeout) -> pending, 1 submission, 0 attest calls;
+//       retry receipt null -> pending, exactly 2 submissions (no third)
+import assert from 'node:assert/strict';
+# exit=0
+$ cp ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr503-review/edge.test.js ~/.cache/pr503rec.peQ3m5/head/wallet-web/src/lib/zz-edge.test.js
+# exit=0
+$ box none head node --test src/lib/zz-edge.test.js
+# edge exit=0 tests=7 pass=7 fail=0
+# EDGE-ERROR fastpay_recovery_pending FastPay cancellation has 2/3 attestations; retry later. synthetic refusal v2; synthetic refusal v3
+# EDGE E1 submissions=1 attestCalls=2 retryAttestations=null
+# EDGE-ERROR fastpay_recovery_pending FastPay validator roster is incomplete or non-distinct
+# EDGE E2a submissions=1 attestCalls=0 retryAttestations=null
+# EDGE E2b submissions=2 attestCalls=4 retryAttestations=["v0","v1","v3"]
+# EDGE-ERROR fastpay_recovery_pending FastPay cancellation committee changed; retry later
+# EDGE E3 epoch 7->8 submissions=1 attestCalls=4 retryAttestations=null
+# EDGE-ERROR fastpay_recovery_pending FastPay cancellation committee changed; retry later
+# EDGE E3 quorum 3->4 submissions=1 attestCalls=4 retryAttestations=null
+# EDGE-ERROR fastpay_recovery_pending FastPay recovery decision was not accepted: unknown
+# EDGE E4a submissions=1 attestCalls=0 retryAttestations=null
+# EDGE-ERROR fastpay_recovery_pending FastPay recovery decision was not accepted: unknown
+# EDGE E4b submissions=2 attestCalls=4 retryAttestations=["v0","v1","v2"]
+CHECK ok   edge: tests=7 pass=7 fail=0
+CHECK ok   edge: every EDGE line as declared (E1 2/3 pending, E2a 0 calls, E2b distinct v0,v1,v3, E3 x2 pending, E4a/E4b 1/2 submissions)
+## 6. protocol cross-check: wallet JS at head vs Rust on main 999cfb8218d44376be2cfd4036a4b66e70db5f46
+# rpc-client.js @head
+687:  async ownedCancelAttestV3(orderJson, validatorId) {
+688:    return this.call('owned_cancel_attest_v3', { order_json: orderJson, validator_id: validatorId }, 30000);
+# tx-builder.js @head
+395:        && attestation?.schema === 'postfiat-fastpay-cancel-attestation-v1'
+396:        && attestation.validator_id === item.validatorId
+397:        && JSON.stringify(attestation.domain) === JSON.stringify(capabilities.domain)
+398:        && Number(attestation.committee_epoch) === Number(capabilities.committee_epoch)
+399:        && attestation.lock_id === order.recovery.lock_id
+400:        && stringifyRpcJson(attestation.inputs) === stringifyRpcJson(order.inputs)
+401:        && typeof attestation.signature_hex === 'string'
+402:        && attestation.signature_hex.length > 0
+549:      && receipt.code === 'fastpay_recovery_decision_rejected'
+550:      && /^FastPay recovery decision rejected: InsufficientQuorum \{ have: 0, need: [1-9]\d* \}$/.test(receipt.message)
+572:        decision.operation.request.submitted_at_height = retryHeight;
+573:        decision.operation.request.cancel_attestations = attestations;
+# crates/node/src/rpc_cli.rs @main L1605-L1625
+1605     } else if method == "owned_cancel_attest_v3" {
+1606         let validator_id = request
+1607             .params
+1608             .get("validator_id")
+1609             .and_then(|value| value.as_str())
+1610             .unwrap_or("");
+1611         if validator_id.is_empty() {
+1612             rpc_serve_error_response(
+1613                 &id,
+1614                 "rpc_protocol_error",
+1615                 "owned_cancel_attest_v3 requires validator_id",
+1616             )
+1617         } else {
+1618             match rpc_owned_sign_order_json(&request, context.root_accounts) {
+1619                 Ok(order_json) => match crate::owned_cancel_attest_v3(
+1620                     NodeOptions {
+1621                         data_dir: context.data_dir.clone(),
+1622                     },
+1623                     &order_json,
+1624                     validator_id,
+1625                 ) {
+# crates/types/src/fastpay_recovery_types.rs @main L1217-L1226
+1217 pub struct FastPayRecoveryDecisionRequestV1 {
+1218     pub schema: String,
+1219     pub submitted_at_height: u64,
+1220     pub signed_order: FastPaySignedOrderV1,
+1221     /// Validator cancel attestations (recovery v2). Omitted when empty, so a
+1222     /// request without them has the same JSON and the same canonical bytes,
+1223     /// and so the same transaction id, as before the field existed.
+1224     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+1225     pub cancel_attestations: Vec<FastPayCancelAttestationV1>,
+1226 }
+# crates/types/src/fastpay_recovery_types.rs @main L1271-L1271
+1271 pub const FASTPAY_CANCEL_ATTESTATION_SCHEMA_V1: &str = "postfiat-fastpay-cancel-attestation-v1";
+# crates/types/src/fastpay_recovery_types.rs @main L1296-L1309
+1296 #[serde(deny_unknown_fields)]
+1297 pub struct FastPayCancelAttestationV1 {
+1298     pub schema: String,
+1299     /// Domain of the attesting committee (its registry root is the lock
+1300     /// table namespace the validator locked under).
+1301     pub domain: OwnedCertificateDomain,
+1302     pub committee_epoch: u64,
+1303     /// Lock id of the order being cancelled.
+1304     pub lock_id: String,
+1305     /// Exactly the cancelled order's inputs, in order.
+1306     pub inputs: Vec<OwnedObjectRef>,
+1307     pub validator_id: String,
+1308     pub signature_hex: String,
+1309 }
+# crates/types/src/fastpay_recovery_types.rs @main L90-L98
+90 pub struct FastPayRecoveryCapabilitiesV1 {
+91     pub schema: String,
+92     pub domain: OwnedCertificateDomain,
+93     pub committee_epoch: u64,
+94     pub current_height: u64,
+95     pub validator_count: usize,
+96     pub quorum: usize,
+97     pub policy: FastPayRecoveryPolicyV1,
+98 }
+# crates/execution/src/owned_transfer.rs @main L38-L38
+38     InsufficientQuorum { have: usize, need: usize },
+# crates/execution/src/owned_transfer_recovery.rs @main L1726-L1752
+1726     let relevant = fastpay_cancel_relevant_committees(ledger, policy, current_height);
+1727     let committee = match relevant.as_slice() {
+1728         [] if ledger.everyday_key_owners.is_none() && request.cancel_attestations.is_empty() => return Ok(()),
+1729         [] => return Err(OwnedTransferError::InvalidRecovery),
+1730         [committee] => *committee,
+1731         _ => return Err(OwnedTransferError::NotYetValid),
+1732     };
+1733     if request.cancel_attestations.len() < committee.quorum {
+1734         return Err(OwnedTransferError::InsufficientQuorum {
+1735             have: request.cancel_attestations.len(),
+1736             need: committee.quorum,
+1737         });
+1738     }
+1739     let domain = committee.certificate_domain();
+1740     let lock_id = request.signed_order.recovery().lock_id.as_str();
+1741     let inputs = request.signed_order.inputs();
+1742     let mut seen = std::collections::BTreeSet::new();
+1743     let mut keyed = Vec::with_capacity(request.cancel_attestations.len());
+1744     for attestation in &request.cancel_attestations {
+1745         if attestation.domain != domain
+1746             || attestation.committee_epoch != committee.committee_epoch
+1747             || attestation.lock_id != lock_id
+1748             || attestation.inputs != inputs
+1749             || !seen.insert(attestation.validator_id.as_str())
+1750         {
+1751             return Err(OwnedTransferError::InvalidRecovery);
+1752         }
+# crates/execution/src/fastlane_primary.rs @main L366-L386
+366         FastLanePrimaryOperationV1::FastPayRecoveryDecision { request } => {
+367             let recovery_v2 = ledger.everyday_key_owners.is_some()
+368                 || compatibility.fastpay_recovery_v2_active(finalized_height);
+369             if !recovery_v2 && !request.cancel_attestations.is_empty() {
+370                 return Receipt::rejected(
+371                     tx_id,
+372                     "fastpay_recovery_decision_rejected",
+373                     "FastPay cancel attestations are not active at this height",
+374                 );
+375             }
+376             let (policy, committee) = match fastpay_recovery_context(
+377                 ledger,
+378                 request.signed_order.domain(),
+379                 request.signed_order.recovery(),
+380                 finalized_height,
+381             ) {
+382                 Ok(context) => context,
+383                 Err(error) => {
+384                     return Receipt::rejected(tx_id, "fastpay_recovery_decision_rejected", error);
+385                 }
+386             };
+# crates/execution/src/fastlane_primary.rs @main L446-L450
+446                 Err(error) => Receipt::rejected(
+447                     tx_id,
+448                     "fastpay_recovery_decision_rejected",
+449                     format!("FastPay recovery decision rejected: {error:?}"),
+450                 ),
+# Rust references to the attesting_epoch param that main's wallet sends (git grep on main, *.rs):
+$ git grep -c attesting_epoch 999cfb8218d44376be2cfd4036a4b66e70db5f46 -- '*.rs'
+# files with a match: 0
+## 7. cleanup + live-node guard
+$ git -C ~/.cache/pr503rec.peQ3m5/src worktree prune
+# exit=0
+# removed run scratch (clone, worktrees, node_modules)
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-08T03:08:39Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-08T02:53:10Z
+RESULT: PASS - 319 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-08T03:08:53Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# pinned after: postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+# pinned after: postfiatd-sentry 9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+CHECK ok   postfiatd: same container id, StartedAt and RestartCount before/after
+CHECK ok   postfiatd-sentry: same container id, StartedAt and RestartCount before/after
+# task_9851 PR #503 review run end 2026-12-08T03:08:54Z fails=0
