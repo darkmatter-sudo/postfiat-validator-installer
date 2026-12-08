@@ -1,0 +1,17 @@
+# pft-rpcauthz expected policy. One rule per vantage and method class.
+#   allow        the method must answer successfully
+#   deny         the method must be refused (403 / noPermission / forbidden) or the port unreachable
+#   unreachable  nothing may answer at all (refused, reset, timeout)
+#   any          not judged (recorded only)
+# admin = peers, validator_info, log_level (no arguments), consensus_info; public = server_info.
+# Admin methods are only meant to work from INSIDE the node container (docker exec ... 127.0.0.1), which this
+# tool never needs to test: every network vantage must be refused.
+vantages:
+  host_loopback:   {admin: deny, public: any}           # host 127.0.0.1 -> published port (docker-proxy)
+  node_net:        {admin: deny, public: any}           # throwaway container on the node's own Docker network
+  default_bridge:  {admin: unreachable, public: unreachable}  # unrelated containers on Docker's default bridge
+  other_host:      {admin: unreachable, public: unreachable}  # the peer host, over the network path between hosts
+required_vantages: [host_loopback, node_net, default_bridge, other_host]
+static:
+  # every admin= / secure_gateway= entry in postfiatd.cfg must be one of these
+  admin_allowed: ["127.0.0.1", "::1"]
