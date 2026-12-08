@@ -1,0 +1,34 @@
+# task_bda7 PR #594 review post record start 2026-12-08T01:28:57Z
+$ curl -s -o review-anon.json -w '%{http_code}' https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/594/reviews/6232633591   # anonymous, no token
+http_code=200
+$ jq '{id, user: .user.login, state, commit_id, submitted_at, html_url}' review-anon.json
+{
+  "id": 6232633591,
+  "user": "darkmatter-sudo",
+  "state": "COMMENTED",
+  "commit_id": "4f7673018730ee13d576883dba60c19e9627a439",
+  "submitted_at": "2026-12-08T01:27:43Z",
+  "html_url": "https://github.com/postfiatorg/postfiatl1v2/pull/594#pullrequestreview-6232633591"
+}
+# review body sha256 (API, jq -j .body) 8bc35c38e2a929aaabc45e8b7b55c235399e5bd3f4d0cb41872eccab5b727a8f
+# review body sha256 (file posted with gh api -F body=@review-final.md) 8bc35c38e2a929aaabc45e8b7b55c235399e5bd3f4d0cb41872eccab5b727a8f
+$ curl -s https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/594 | jq -r ...   # anonymous, no token
+PR 594 state=open merged=false head=4f7673018730ee13d576883dba60c19e9627a439 updated=2026-12-08T01:27:43Z
+# live node containers (final): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-08T01:29:23Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-05T23:44:44Z
+RESULT: PASS - 318 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-08T01:29:42Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-04T07:47:56Z
+RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# task_bda7 PR #594 review post record end 2026-12-08T01:29:42Z fails=0
