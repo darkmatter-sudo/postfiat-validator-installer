@@ -1,0 +1,37 @@
+# task_0a4d PR #592 review post start 2026-12-08T07:18:05Z
+# review body sha256 04c44ec4d8c30e987ea13899accf78cd6d740a98d763c250190c6c2b42122ecc (52 lines)
+## 1. PR state before posting
+$ curl -s https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/592   # anonymous, no token
+PR 592 state=open merged=False head=6f52015f25ba401f48a286cf32f5910362614a84 updated=2026-12-07T18:52:06Z
+CHECK ok   PR #592 open, not merged, head = 6f52015f25ba401f48a286cf32f5910362614a84
+## 2. post the COMMENT review on 6f52015f25ba401f48a286cf32f5910362614a84
+$ gh api -X POST repos/postfiatorg/postfiatl1v2/pulls/592/reviews -f event=COMMENT -f commit_id=6f52015f25ba401f48a286cf32f5910362614a84 -F body=@review-body.md
+# exit=0
+## 3. the review read back anonymously
+$ curl -s https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/592/reviews/6235908992   # anonymous, no token
+http_code=200
+CHECK ok   review API twin returns 200 anonymously
+{
+ "id": 6235908992,
+ "state": "COMMENTED",
+ "commit_id": "6f52015f25ba401f48a286cf32f5910362614a84",
+ "submitted_at": "2026-12-08T07:18:07Z",
+ "html_url": "https://github.com/postfiatorg/postfiatl1v2/pull/592#pullrequestreview-6235908992",
+ "user": "darkmatter-sudo"
+}
+# review body sha256 (API .body) 04c44ec4d8c30e987ea13899accf78cd6d740a98d763c250190c6c2b42122ecc
+# review body sha256 (posted file) 04c44ec4d8c30e987ea13899accf78cd6d740a98d763c250190c6c2b42122ecc
+CHECK ok   API body == posted file (byte-identical)
+CHECK ok   review is COMMENTED by darkmatter-sudo on 6f52015f25ba401f48a286cf32f5910362614a84
+## 4. final PR state and live containers
+$ curl -s https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/592   # anonymous, no token
+PR 592 state=open merged=False head=6f52015f25ba401f48a286cf32f5910362614a84 updated=2026-12-07T18:52:06Z
+CHECK ok   PR #592 still open, not merged, head = 6f52015f25ba401f48a286cf32f5910362614a84 after the review
+# live node containers (final): read-only docker inspect
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-03T00:10:46.403186101Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b started=2026-12-02T23:55:50.164145377Z restarts=0 running=true
+# exit=0
+# task_0a4d PR #592 review post end 2026-12-08T07:18:10Z fails=0 review_id=6235908992

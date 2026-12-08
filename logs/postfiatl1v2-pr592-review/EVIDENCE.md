@@ -46,6 +46,7 @@ deleted at the end (L539-L543). The live validator and sentry were only read (`d
 | control (unbroken devnet) | L339-L348 base and head v0 identical; L369 `CONTROL v0 base vs head equal fields` all True; L370 `E2E reports=6 unexpected=0` |
 | no validator or sentry change | L553-L554; no live file or container was written |
 | re-grade from a fresh public clone to fails=0 | `02-fresh-clone.log` at pin `b8f829ed2161c8e8dc795787e0918b1a0045093d`: L3-L7 anonymous clone + `CHECK ok   HEAD = pin`, L25-L34 `sha256sum -c SHA256SUMS` 9x `OK`, L57 changed-file list byte-identical, L613 rerun `fails=0`, L615 `CHECK ok   rerun ends fails=0`, L616-L618 same 24 CHECK / 6 DOCTOR / 18 edge-case lines as 01, L622 `fresh public clone end ... fails=0` |
+| recheck PR state, post the COMMENT review, record final container and PR state | `04-review-post.log`: PR open / not merged / head `6f52015...` before posting (L5-L6); review [6235908992](https://github.com/postfiatorg/postfiatl1v2/pull/592#pullrequestreview-6235908992) COMMENTED by darkmatter-sudo on the head (L14-L21, L25); anonymous API twin http 200 (L12-L13), body sha256 == `04-review-body.md` (L22-L24); PR still open / not merged / head unchanged after (L28-L29); final live containers = same Id, StartedAt, RestartCount 0 as `01` L31-L38 (L30-L36); L37 `fails=0` |
 
 ## RED / GREEN and suites
 
@@ -92,3 +93,9 @@ All six results matched the expectations declared before the doctor ran (L332-L3
   systemd (`service_state='systemctl_unavailable'`), so `node_not_running` / `validator_service_not_active` appear in
   every report. They are the same at base and head on `v0` (L369) and are not what the PR changes.
 - No repository fixture replaced the devnet: the devnet build succeeded (L274).
+
+## Statement on merge / head change
+
+PR #592 was open and not merged, with head `6f52015f25ba401f48a286cf32f5910362614a84`, at the start of the recorded run
+(`01` L47-L48), right before posting and right after posting the review (`04` L5-L6, L28-L29). It did not merge or change
+head during this review.
