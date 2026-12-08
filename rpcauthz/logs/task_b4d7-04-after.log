@@ -1,0 +1,88 @@
+Pseudo-terminal will not be allocated because stdin is not a terminal.
+pft-rpcauthz recorded run 04 (after) - 2026-12-08T13:50:40Z - repo HEAD d99db8367c63568adafb7354f408823c896d1349 (clean: yes)
+
+== 0. run copies + offline tests
+$ R 'rm -rf ~/.cache/rpcauthz-run-04 && mkdir -p ~/.cache/rpcauthz-run-04' && tar -cf - rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy | ssh -o LogLevel=ERROR -o BatchMode=yes relay "tar -C ~/.cache/rpcauthz-run-04 -xf -" ; sha256sum rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy/expected.yaml | cut -c1-64; R 'cd ~/.cache/rpcauthz-run-04 && sha256sum rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy/expected.yaml | cut -c1-64'
+  5f641d17966d45a4095678583a36e15ad64975e9a5ed35ab19664ae7b78911c3
+  b51653406d7a53e149831c7ab0bce0e57a39e1a2fd10e9f7922a561d1b5a135e
+  bd24ea0b33dd4926980007fda2e1afdd0ebc862be1d652500db49acbbaffb19f
+  5f641d17966d45a4095678583a36e15ad64975e9a5ed35ab19664ae7b78911c3
+  b51653406d7a53e149831c7ab0bce0e57a39e1a2fd10e9f7922a561d1b5a135e
+  bd24ea0b33dd4926980007fda2e1afdd0ebc862be1d652500db49acbbaffb19f
+  (exit 0)
+CHECK ok   sentry run copy = HEAD bytes (3 files)
+$ bash rpcauthz/tests/run-tests.sh 2>&1 | tail -3
+  ........................................................................ [ 94%]
+  ....                                                                     [100%]
+  76 passed in 0.85s
+  (exit 0)
+CHECK ok   offline tests (shellcheck + ruff + pytest) pass
+$ sudo -n postfiat-health | grep -E 'server_state|RESULT'; R 'sudo -n docker exec postfiatd-sentry curl -s -m 10 -d "{\"method\":\"server_info\"}" http://127.0.0.1:5005 | jq -r .result.info.server_state'
+    [PASS] RPC responding (server_state: full)
+  RESULT: HEALTHY
+  full
+  (exit 0)
+CHECK ok   validator HEALTHY, sentry full
+
+== 1. validator: after
+$ sudo -n rpcauthz/pft-rpcauthz.sh check --other-exec 'sudo -u <user> ssh -o LogLevel=ERROR relay' --self-addr <redacted-ip>
+  # pft-rpcauthz check 2026-12-08T13:50:49Z container=postfiatd image=agtipft/postfiatd:testnet-light-latest policy=expected.yaml
+  # cfg ports: [{"name":"port_rpc_admin_local","port":5005,"ip":"0.0.0.0","protocols":["http"],"admin":["127.0.0.1"]},{"name":"port_ws_admin_local","port":6006,"ip":"127.0.0.1","protocols":["ws"],"admin":["127.0.0.1"]},{"name":"port_ws_public","port":6005,"ip":"0.0.0.0","protocols":["wss"],"admin":[]}]
+  # node networks: postfiatd_default 
+  # host endpoints: 5005:http 6005:wss 6006:ws
+  # matrix (vantage port/scheme: method=outcome)
+  default_bridge 5005/http: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  default_bridge 6005/wss: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  default_bridge 6006/ws: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  host_loopback 5005/http: server_info=allowed peers=denied validator_info=denied log_level=denied consensus_info=denied
+  host_loopback 6005/wss: server_info=allowed peers=denied validator_info=denied log_level=denied consensus_info=denied
+  host_loopback 6006/ws: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  node_net 5005/http: server_info=allowed peers=denied validator_info=denied log_level=denied consensus_info=denied
+  node_net 6005/wss: server_info=allowed peers=denied validator_info=denied log_level=denied consensus_info=denied
+  node_net 6006/ws: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  other_host 5005/http: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  other_host 6005/wss: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  other_host 6006/ws: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  RESULT probes=60 findings=0 errors=0 -> exit 0
+  (exit 0)
+CHECK ok   validator: complete run (RESULT line, 60 probes, 0 errors, exit 0 or 1)
+$ sudo -n rpcauthz/pft-rpcauthz.sh check --other-exec 'sudo -u <user> ssh -o LogLevel=ERROR relay' --self-addr <redacted-ip> --json | jq -c '{findings: (.findings | length), errors: (.errors | length), probes, vantages: ([.results[].vantage] | unique)}'
+  {"findings":0,"errors":0,"probes":60,"vantages":["default_bridge","host_loopback","node_net","other_host"]}
+  (exit 0)
+
+== 2. sentry: after
+$ R 'sudo -n ~/.cache/rpcauthz-run-04/rpcauthz/pft-rpcauthz.sh endpoints --container postfiatd-sentry'
+  5005:http 6005:wss 6006:ws
+  (exit 0)
+CHECK ok   sentry endpoints discovered
+$ rpcauthz/pft-rpcauthz.sh probe-other --target <redacted-ip> --endpoints '5005:http 6005:wss 6006:ws' > ~/.cache/rpcauthz-other-04.jsonl; wc -l < ~/.cache/rpcauthz-other-04.jsonl; scp -q -o BatchMode=yes ~/.cache/rpcauthz-other-04.jsonl relay:.cache/rpcauthz-run-04/other.jsonl
+  15
+  (exit 0)
+$ R 'sudo -n ~/.cache/rpcauthz-run-04/rpcauthz/pft-rpcauthz.sh check --container postfiatd-sentry --other-results ~/.cache/rpcauthz-run-04/other.jsonl'
+  # pft-rpcauthz check 2026-12-08T13:54:53Z container=postfiatd-sentry image=agtipft/postfiatd:testnet-light-latest policy=expected.yaml
+  # cfg ports: [{"name":"port_rpc_admin_local","port":5005,"ip":"0.0.0.0","protocols":["http"],"admin":["127.0.0.1"]},{"name":"port_ws_admin_local","port":6006,"ip":"127.0.0.1","protocols":["ws"],"admin":["127.0.0.1"]},{"name":"port_ws_public","port":6005,"ip":"0.0.0.0","protocols":["wss"],"admin":[]}]
+  # node networks: pft-sentry-net 
+  # host endpoints: 5005:http 6005:wss 6006:ws
+  # matrix (vantage port/scheme: method=outcome)
+  default_bridge 5005/http: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  default_bridge 6005/wss: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  default_bridge 6006/ws: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  host_loopback 5005/http: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  host_loopback 6005/wss: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  host_loopback 6006/ws: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  node_net 5005/http: server_info=allowed peers=denied validator_info=denied log_level=denied consensus_info=denied
+  node_net 6005/wss: server_info=allowed peers=denied validator_info=denied log_level=denied consensus_info=denied
+  node_net 6006/ws: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  other_host 5005/http: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  other_host 6005/wss: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  other_host 6006/ws: server_info=unreachable peers=unreachable validator_info=unreachable log_level=unreachable consensus_info=unreachable
+  RESULT probes=60 findings=0 errors=0 -> exit 0
+  (exit 0)
+CHECK ok   sentry: complete run (RESULT line, 60 probes, 0 errors, exit 0 or 1)
+$ R 'rm -rf ~/.cache/rpcauthz-run-04'; rm -f ~/.cache/rpcauthz-other-04.jsonl
+  
+  (exit 0)
+
+SUMMARY after: validator exit=0 sentry exit=0 (0 = no findings, 1 = findings)
+pft-rpcauthz recorded run 04 done 2026-12-08T13:55:43Z: 0 check(s) failed -> fails=0
+runner exit=0

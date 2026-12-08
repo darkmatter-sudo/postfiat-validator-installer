@@ -1,0 +1,230 @@
+pft-rpcauthz fix run 03 - 2026-12-08T13:38:36Z - Ubuntu 22.04.5 LTS - repo HEAD d99db8367c63568adafb7354f408823c896d1349 (clean: yes)
+
+== 0. preflight (read-only)
+$ R 'rm -rf ~/.cache/rpcauthz-fix-03 && mkdir -p ~/.cache/rpcauthz-fix-03' && tar -cf - rpcauthz/fix-sentry-network.sh | ssh -o LogLevel=ERROR -o BatchMode=yes relay "tar -C ~/.cache/rpcauthz-fix-03 -xf -"; sha256sum rpcauthz/fix-sentry-network.sh | cut -c1-64; R 'sha256sum ~/.cache/rpcauthz-fix-03/rpcauthz/fix-sentry-network.sh' | cut -c1-64
+  e31830d0c3d70143639ee66c1216ebd26b33d6bbdc595edb2443f1da68838b1b
+  e31830d0c3d70143639ee66c1216ebd26b33d6bbdc595edb2443f1da68838b1b
+  (exit 0)
+CHECK ok   sentry run copy of fix-sentry-network.sh = HEAD bytes
+$ bash rpcauthz/tests/run-tests.sh 2>&1 | tail -2
+  ....                                                                     [100%]
+  76 passed in 0.94s
+  (exit 0)
+CHECK ok   offline tests pass
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 320 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ state_v; state_s
+  full
+  full
+  (exit 0)
+CHECK ok   both nodes full or proposing
+validator postfiatd StartedAt 2026-12-03T00:10:46.403186101Z, server_info uptime 480528s
+$ sudo -n pft-maint status | head -1; sudo -n pft-maint lock list; R 'sudo -n pft-maint status | head -1'
+  no maintenance window (alerting is live)
+  no data-collection locks
+  no maintenance window (alerting is live)
+  (exit 0)
+CHECK ok   no maintenance window on either host, no lock
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'
+  0
+  (exit 0)
+CHECK ok   no active silence
+preflight alert snapshot (pre-existing, not caused by this run; drain waits only for alerts beyond these):
+  PFTVulnRebootOwed sentry
+CHECK ok   alert snapshot readable
+$ R 'sudo -n pft-egress check --container postfiatd-sentry | tail -1; systemctl is-active pft-egress-reapply@postfiatd-sentry.timer; sudo -n pft-fwaudit audit --role sentry | tail -1'
+  RESULT: PASS
+  active
+  RESULT: PASS
+  (exit 0)
+CHECK ok   sentry egress PASS + reapply timer active (before)
+sentry fwaudit before: RESULT: PASS
+$ R 'sudo -n bash ~/.cache/rpcauthz-fix-03/rpcauthz/fix-sentry-network.sh plan'
+  2026-12-08T13:39:42Z postfiatd-sentry: network mode bridge, networks bridge
+  2026-12-08T13:39:44Z recreate: docker run -d --name=postfiatd-sentry --restart=unless-stopped --stop-timeout=60 --user=0:0 --log-driver=json-file --log-opt=max-file=10 --log-opt=max-size=100m --network=pft-sentry-net --publish=127.0.0.1:2560:2559 --volume=pft-sentry-data:/var/lib/postfiatd/db --volume=7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9:/var/log/postfiatd --volume=pft-sentry-config:/etc/postfiatd --cap-drop=ALL --cap-add=CAP_SETGID --cap-add=CAP_SETUID --read-only --tmpfs=/run:rw,noexec,nosuid,size=64m --tmpfs=/tmp:rw,noexec,nosuid,size=64m --tmpfs=/var/backups:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/apt:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/logrotate:rw,noexec,nosuid,size=64m --pids-limit=256 --memory=2147483648 --memory-swap=2147483648 --cpu-shares=8192 --memory-reservation=1342177280 --security-opt=no-new-privileges --security-opt=apparmor=pft-postfiatd --security-opt=seccomp=/etc/pft-seccomp/pft-postfiatd.json agtipft/postfiatd:testnet-light-latest --conf /etc/postfiatd/postfiatd.cfg
+  2026-12-08T13:39:44Z plan only - nothing changed
+  (exit 0)
+CHECK ok   fix plan accepted (image + seccomp guards pass)
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+
+== 1. throwaway [MAINT] target, silence, maintenance window on both hosts
+real $NE present before: 0
+$ { [ 0 = 0 ] || sudo -n cp -p /etc/pft-maint/ntfy.env /etc/pft-maint/ntfy.env.pre-rpcauthz; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-topic>' | sudo -n tee /etc/pft-maint/ntfy.env >/dev/null && sudo -n chmod 600 /etc/pft-maint/ntfy.env && sudo -n stat -c '%a %U' /etc/pft-maint/ntfy.env
+  600 root
+  (exit 0)
+CHECK ok   pft-maint target is the throwaway topic
+silence (every alert but the watchdog and the digest-only ones, both hosts) until 2026-12-08T15:09:45Z id 18f221bc
+CHECK ok   Alertmanager silence created
+$ sudo -n pft-maint start --ttl 75m --reason 'task_b4d74059857f59a2315f213a36c1b398 rpcauthz fix run 03'
+  window started: id m1796737185-913217 until 2026-12-08T14:54:45Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   maintenance window started
+$ R 'sudo -n pft-maint active && echo active'
+  active
+  (exit 0)
+CHECK ok   window valid on the sentry
+
+== 2. sentry: fix (re-create on its own network) + egress re-bind
+$ R 'sudo -n systemctl stop pft-egress-reapply@postfiatd-sentry.timer; systemctl is-active pft-egress-reapply@postfiatd-sentry.timer'
+  inactive
+  (exit 3)
+$ R 'sudo -n bash ~/.cache/rpcauthz-fix-03/rpcauthz/fix-sentry-network.sh apply --yes'
+  2026-12-08T13:41:00Z postfiatd-sentry: network mode bridge, networks bridge
+  2026-12-08T13:41:01Z recreate: docker run -d --name=postfiatd-sentry --restart=unless-stopped --stop-timeout=60 --user=0:0 --log-driver=json-file --log-opt=max-file=10 --log-opt=max-size=100m --network=pft-sentry-net --publish=127.0.0.1:2560:2559 --volume=pft-sentry-config:/etc/postfiatd --volume=pft-sentry-data:/var/lib/postfiatd/db --volume=7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9:/var/log/postfiatd --cap-drop=ALL --cap-add=CAP_SETGID --cap-add=CAP_SETUID --read-only --tmpfs=/run:rw,noexec,nosuid,size=64m --tmpfs=/tmp:rw,noexec,nosuid,size=64m --tmpfs=/var/backups:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/apt:rw,noexec,nosuid,size=64m --tmpfs=/var/lib/logrotate:rw,noexec,nosuid,size=64m --pids-limit=256 --memory=2147483648 --memory-swap=2147483648 --cpu-shares=8192 --memory-reservation=1342177280 --security-opt=no-new-privileges --security-opt=apparmor=pft-postfiatd --security-opt=seccomp=/etc/pft-seccomp/pft-postfiatd.json agtipft/postfiatd:testnet-light-latest --conf /etc/postfiatd/postfiatd.cfg
+  2026-12-08T13:41:02Z network pft-sentry-net: bridge internal=false
+  2026-12-08T13:41:02Z stop postfiatd-sentry (stop timeout 60s), keep it as postfiatd-sentry-prenet-20261208T134102Z
+  2026-12-08T13:42:26Z postfiatd-sentry server_state=full after 50s
+  2026-12-08T13:42:26Z signature: old == new (25 fields incl. security_opt, mounts, ports, limits)
+  2026-12-08T13:42:26Z new: network mode pft-sentry-net, networks pft-sentry-net, ports {"2559/tcp":[{"HostIp":"127.0.0.1","HostPort":"2560"}]}
+  2026-12-08T13:42:26Z apply RESULT: PASS (pre-fix container kept stopped as postfiatd-sentry-prenet-20261208T134102Z for rollback)
+  (exit 0)
+CHECK ok   sentry fix apply PASS (signature old == new, full)
+$ R 'sudo -n docker inspect -f "{{.HostConfig.NetworkMode}} {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{end}}{{json .HostConfig.PortBindings}}" postfiatd-sentry'
+  pft-sentry-net pft-sentry-net {"2559/tcp":[{"HostIp":"127.0.0.1","HostPort":"2560"}]}
+  (exit 0)
+CHECK ok   sentry NetworkMode + only network = pft-sentry-net
+$ state_v; state_s
+  full
+  full
+  (exit 0)
+CHECK ok   sentry re-created: both nodes full
+validator postfiatd StartedAt 2026-12-03T00:10:46.403186101Z, uptime 480701s (+173s since preflight, wall +172s)
+CHECK ok   sentry re-created: validator postfiatd not restarted (StartedAt unchanged, uptime grew)
+$ R 'sudo -n pft-egress plan --container postfiatd-sentry | tail -12'
+  everything else: LOG (rate-limited) + DROP
+  WARNING: resolver 127.0.0.11 is loopback (Docker embedded DNS): lookups leave via dockerd on the host, not this chain
+  iptables-restore --noflush input:
+    | *filter
+    | :PFT-EGRESS - [0:0]
+    | -F PFT-EGRESS
+    | -A PFT-EGRESS -m conntrack --ctstate RELATED,ESTABLISHED -m comment --comment "pft-egress replies" -j RETURN
+    | -A PFT-EGRESS -p tcp -m multiport --dports 443,2559,6005,53494 -m comment --comment "pft-egress peers+vl" -j RETURN
+    | -A PFT-EGRESS -m limit --limit 6/min --limit-burst 10 -j LOG --log-prefix "pft-egress-drop: " --log-level 4
+    | -A PFT-EGRESS -m comment --comment "pft-egress default deny" -j DROP
+    | COMMIT
+  DOCKER-USER jump (position 1): -s 172.18.0.2/32 -i br-f7f07fa17878 ! -o br-f7f07fa17878 -m comment --comment pft-egress:postfiatd-sentry -j PFT-EGRESS 
+  (exit 0)
+$ R 'sudo -n pft-egress apply --yes --container postfiatd-sentry --foreground --deadman 5 2>&1 | tail -15'
+  WARNING: resolver 127.0.0.11 is loopback (Docker embedded DNS): lookups leave via dockerd on the host, not this chain
+  [2026-12-08T13:42:35Z] chain PFT-EGRESS loaded (4 rules), jump at DOCKER-USER 1; state /var/lib/pft-egress/postfiatd-sentry.json
+  [2026-12-08T13:42:36Z] persistence: pft-egress-reapply@postfiatd-sentry.timer enabled (/usr/local/sbin/pft-egress reapply)
+  [2026-12-08T13:42:37Z] dead-man: until 2026-12-08T13:47:35Z, rollback after 3 consecutive polls with state != full or peers < 10 (baseline 11 - slack 1)
+  [2026-12-08T13:43:07Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:43:37Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:44:08Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:44:38Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:45:09Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:45:39Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:46:10Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:46:40Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:47:11Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:47:41Z] dead-man poll: full peers 11 ok
+  [2026-12-08T13:47:41Z] dead-man: PASS - policy kept
+  (exit 0)
+CHECK ok   pft-egress re-applied on the new network (dead-man passed)
+$ R 'sudo -n pft-egress check --container postfiatd-sentry | tail -6; systemctl is-active pft-egress-reapply@postfiatd-sentry.timer; sudo -n iptables -S DOCKER-USER | grep -c pft-egress:postfiatd-sentry'
+    [PASS] reapply timer enabled
+    [INFO] default-deny DROP counter: 0 pkts 0 bytes
+    [INFO] drop log lines in the last hour: 0
+    [PASS] server_state full
+    [PASS] peers 11 >= baseline 11
+  RESULT: PASS
+  active
+  1
+  (exit 0)
+CHECK ok   sentry egress check PASS, reapply timer active, exactly one jump
+$ state_v; state_s
+  full
+  full
+  (exit 0)
+CHECK ok   egress re-applied: both nodes full
+validator postfiatd StartedAt 2026-12-03T00:10:46.403186101Z, uptime 481015s (+487s since preflight, wall +487s)
+CHECK ok   egress re-applied: validator postfiatd not restarted (StartedAt unchanged, uptime grew)
+
+== 3. AFTER: pft-rpcauthz on both hosts
+$ RUN=03-after LABEL=after NC=0 bash rpcauthz/drill/check-run.sh 2>&1 | grep -vE '^\$ |^  \(exit'
+  Pseudo-terminal will not be allocated because stdin is not a terminal.
+  pft-rpcauthz recorded run 03-after (after) - 2026-12-08T13:47:44Z - repo HEAD d99db8367c63568adafb7354f408823c896d1349 (clean: NO)
+  dirty tree - stopping
+  (exit 3)
+CHECK FAIL AFTER: validator exit=0 and sentry exit=0 (zero findings on both)
+
+== 4. intended changes into pft-integrity; audits
+$ sudo -n pft-integrity verify | grep -vE '^ *(OK|PASS)' | tail -12; R 'sudo -n pft-integrity verify | grep -vE "^ *(OK|PASS)" | tail -20'
+  pft-integrity verify - 2026-12-08T13:48:13Z
+  OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-08T09:02:15Z
+  RESULT: PASS - 320 unchanged, 0 warn, 0 fail -> exit 0
+  pft-integrity verify - 2026-12-08T13:48:30Z
+  OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-08T09:02:30Z
+    [FAIL] container:postfiatd-sentry                   changed  network_mode
+    [FAIL] fw:docker-user                               changed  sha256
+    [WARN] unit:pft-egress-reapply@.service             changed  mtime
+    [WARN] unit:pft-egress-reapply@.timer               changed  mtime
+  RESULT: FAIL - 181 unchanged, 2 warn, 2 fail -> exit 2
+  (exit 0)
+$ R 'sudo -n pft-integrity accept --reason "task_b4d74059857f59a2315f213a36c1b398: rpcauthz fix run 03 (postfiatd-sentry re-created on its own bridge network pft-sentry-net, options unchanged; pft-egress re-applied for the new network; pre-fix container kept stopped)" | tail -1'
+  manifest sha256: a3fb0c618f662aebb6a244b8b1b0f023a34e82ff2cae66a517c1ecce74d6346b -> af6807e2a9ff272f7b65320c169e0755d1379d312a16e663aa04d5f37f76ca1f (logged to accept.log)
+  (exit 0)
+CHECK ok   sentry integrity accept
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 320 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   integrity PASS both hosts after accept
+$ sudo -n pft-apparmor audit | grep RESULT; sudo -n pft-seccomp audit | grep RESULT; R 'sudo -n pft-apparmor audit | grep RESULT; sudo -n pft-seccomp audit | grep RESULT'
+  RESULT: PASS
+  RESULT: PASS
+  RESULT: PASS
+  RESULT: PASS
+  (exit 0)
+CHECK ok   AppArmor + seccomp PASS on both hosts
+$ R 'sudo -n pft-fwaudit audit --role sentry | tail -1'
+  RESULT: PASS
+  (exit 0)
+CHECK ok   sentry fwaudit PASS or unchanged vs before (RESULT: PASS)
+
+== 5. end window, restore, drain, read back
+$ sudo -n pft-maint end
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+  (exit 0)
+CHECK ok   window ended
+$ sudo -n rm -f /etc/pft-maint/ntfy.env
+  
+  (exit 0)
+$ sudo -n systemctl start pft-keyescrow.service; sudo -n pft-keyescrow inventory | tail -1
+  RESULT: ok 11, perm 0, missing 0, unreadable 0, absent(optional) 2; escrow drift 0, new 0, evolving 1 -> exit 0
+  (exit 0)
+CHECK ok   keyescrow drift 0 after the target restore
+$ state_v; state_s
+  full
+  full
+  (exit 0)
+CHECK ok   end: both nodes full
+validator postfiatd StartedAt 2026-12-03T00:10:46.403186101Z, uptime 481136s (+608s since preflight, wall +607s)
+CHECK ok   end: validator postfiatd not restarted (StartedAt unchanged, uptime grew)
+drain after 1470s (alerts beyond the preflight snapshot):
+    (none)
+$ curl -s -m 10 -o /dev/null -w '%{http_code}' -X DELETE http://127.0.0.1:9093/api/v2/silence/18f221bc-b97c-4259-8a86-6df2a38c3b12
+  200
+  (exit 0)
+CHECK ok   silence expired after a clean drain
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1796737116' | jq -r 'select(.event == "message") | .title'
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+CHECK ok   [MAINT] start/end reached the throwaway topic
+  operator #1 topic: 0 non-agent message(s)
+  operator #2 topic: 0 non-agent message(s)
+CHECK ok   operator topics got no alert/[MAINT] message during the run (2 topic(s))
+$ R 'rm -rf ~/.cache/rpcauthz-fix-03'
+  
+  (exit 0)
+
+pft-rpcauthz fix run 03 done 2026-12-08T14:16:27Z: 1 check(s) failed -> fails=1
+
+== restore (trap)
+runner exit=1
