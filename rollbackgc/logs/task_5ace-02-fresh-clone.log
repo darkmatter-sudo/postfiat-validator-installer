@@ -1,0 +1,217 @@
+OS: Ubuntu 22.04.5 LTS | 2026-12-08T16:45:27Z | rollbackgc fresh-clone verification at 3e56d74e329218d6ca4d9d33bb358a8076431162 | shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1
+(work dir: a new mktemp dir under ~/.cache, mode 755; /tmp is noexec on this host)
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+(exit 0)
+$ git checkout -q 3e56d74e329218d6ca4d9d33bb358a8076431162 && git rev-parse HEAD && git rev-parse origin/main
+3e56d74e329218d6ca4d9d33bb358a8076431162
+3e56d74e329218d6ca4d9d33bb358a8076431162
+(exit 0)
+$ test "$(git rev-parse origin/main)" = 3e56d74e329218d6ca4d9d33bb358a8076431162 && echo 'origin/main == pin'
+origin/main == pin
+(exit 0)
+$ test "$(git status --short | wc -l)" = 0 && echo 'clean tree'
+clean tree
+(exit 0)
+
+== 1. code at the pin = the recorded run's copies = the installed copies on both hosts
+recorded run 01 ran at repo HEAD 1c440453f85a3293a999ec7f30fcb3a35f935adb (log 01 line 1)
+$ git cat-file -t 1c440453f85a3293a999ec7f30fcb3a35f935adb && git merge-base --is-ancestor 1c440453f85a3293a999ec7f30fcb3a35f935adb 3e56d74e329218d6ca4d9d33bb358a8076431162 && echo 'run HEAD is an ancestor of the pin'
+commit
+run HEAD is an ancestor of the pin
+(exit 0)
+$ git diff --stat 1c440453f85a3293a999ec7f30fcb3a35f935adb 3e56d74e329218d6ca4d9d33bb358a8076431162 -- rollbackgc alerts fleet prometheus.yml
+ rollbackgc/EVIDENCE.md                          |  40 ++
+ rollbackgc/drill/fresh-clone.sh                 | 120 ++++
+ rollbackgc/drill/install-run.sh                 |   2 +-
+ rollbackgc/logs/task_5ace-01-install-retire.log | 768 ++++++++++++++++++++++++
+ 4 files changed, 929 insertions(+), 1 deletion(-)
+(exit 0)
+$ sha256sum rollbackgc/pft-rollbackgc.sh rollbackgc/pft_rollbackgc.py rollbackgc/install.sh rollbackgc/systemd/pft-rollbackgc-collect.service rollbackgc/systemd/pft-rollbackgc-collect.timer rollbackgc/systemd/pft-rollbackgc-pull@.service rollbackgc/systemd/pft-rollbackgc-pull@.timer alerts/rollbackgc.rules.yml alerts/rollbackgc.tests.yml
+8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a  rollbackgc/pft-rollbackgc.sh
+5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2  rollbackgc/pft_rollbackgc.py
+803cba901e8e10a5340e9a77187afc7a04708f0a29d97a1bc32dcdd245437bad  rollbackgc/install.sh
+11867f27fa60efbaf3417ee018eecd8c24e6c79e18ffb1e9671b349efe92ce2c  rollbackgc/systemd/pft-rollbackgc-collect.service
+28bd024b3fd8fd33bcf729a15566ab4292fc537defa9027c995000276caed079  rollbackgc/systemd/pft-rollbackgc-collect.timer
+8ab941e23f6db457d9e77a0733d4c1a13a9e476e9f37c826309ec410e1119823  rollbackgc/systemd/pft-rollbackgc-pull@.service
+118f8d31f10e5c8ae6b4224ab225735cf5858af3206df88d7a107daa7f03b730  rollbackgc/systemd/pft-rollbackgc-pull@.timer
+84515e8d2fa04f2882aa5f11f8f8f9ab697a67e5949a50e2bb59d352d84f04a6  alerts/rollbackgc.rules.yml
+f59bcd22b16d3a542fc45b725e0597afa57988f7daa703ae453bf11015261dc1  alerts/rollbackgc.tests.yml
+(exit 0)
+$ h=$(sha256sum rollbackgc/pft-rollbackgc.sh | cut -c1-64); grep -nE "^  $h  rollbackgc/pft-rollbackgc.sh$" rollbackgc/logs/task_5ace-01-install-retire.log
+5:  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a  rollbackgc/pft-rollbackgc.sh
+(exit 0)
+$ h=$(sha256sum rollbackgc/pft_rollbackgc.py | cut -c1-64); grep -nE "^  $h  rollbackgc/pft_rollbackgc.py$" rollbackgc/logs/task_5ace-01-install-retire.log
+6:  5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2  rollbackgc/pft_rollbackgc.py
+(exit 0)
+$ h=$(sha256sum rollbackgc/install.sh | cut -c1-64); grep -nE "^  $h  rollbackgc/install.sh$" rollbackgc/logs/task_5ace-01-install-retire.log
+7:  803cba901e8e10a5340e9a77187afc7a04708f0a29d97a1bc32dcdd245437bad  rollbackgc/install.sh
+(exit 0)
+$ h=$(sha256sum rollbackgc/systemd/pft-rollbackgc-collect.service | cut -c1-64); grep -nE "^  $h  rollbackgc/systemd/pft-rollbackgc-collect.service$" rollbackgc/logs/task_5ace-01-install-retire.log
+9:  11867f27fa60efbaf3417ee018eecd8c24e6c79e18ffb1e9671b349efe92ce2c  rollbackgc/systemd/pft-rollbackgc-collect.service
+(exit 0)
+$ h=$(sha256sum rollbackgc/systemd/pft-rollbackgc-collect.timer | cut -c1-64); grep -nE "^  $h  rollbackgc/systemd/pft-rollbackgc-collect.timer$" rollbackgc/logs/task_5ace-01-install-retire.log
+10:  28bd024b3fd8fd33bcf729a15566ab4292fc537defa9027c995000276caed079  rollbackgc/systemd/pft-rollbackgc-collect.timer
+(exit 0)
+$ h=$(sha256sum rollbackgc/systemd/pft-rollbackgc-pull@.service | cut -c1-64); grep -nE "^  $h  rollbackgc/systemd/pft-rollbackgc-pull@.service$" rollbackgc/logs/task_5ace-01-install-retire.log
+11:  8ab941e23f6db457d9e77a0733d4c1a13a9e476e9f37c826309ec410e1119823  rollbackgc/systemd/pft-rollbackgc-pull@.service
+(exit 0)
+$ h=$(sha256sum rollbackgc/systemd/pft-rollbackgc-pull@.timer | cut -c1-64); grep -nE "^  $h  rollbackgc/systemd/pft-rollbackgc-pull@.timer$" rollbackgc/logs/task_5ace-01-install-retire.log
+12:  118f8d31f10e5c8ae6b4224ab225735cf5858af3206df88d7a107daa7f03b730  rollbackgc/systemd/pft-rollbackgc-pull@.timer
+(exit 0)
+$ h=$(sha256sum alerts/rollbackgc.rules.yml | cut -c1-64); grep -nE "^  $h  alerts/rollbackgc.rules.yml$" rollbackgc/logs/task_5ace-01-install-retire.log
+13:  84515e8d2fa04f2882aa5f11f8f8f9ab697a67e5949a50e2bb59d352d84f04a6  alerts/rollbackgc.rules.yml
+(exit 0)
+$ h=$(sha256sum alerts/rollbackgc.tests.yml | cut -c1-64); grep -nE "^  $h  alerts/rollbackgc.tests.yml$" rollbackgc/logs/task_5ace-01-install-retire.log
+14:  f59bcd22b16d3a542fc45b725e0597afa57988f7daa703ae453bf11015261dc1  alerts/rollbackgc.tests.yml
+(exit 0)
+$ inst /usr/local/bin/pft-rollbackgc rollbackgc/pft-rollbackgc.sh
+rollbackgc/pft-rollbackgc.sh clone=8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a validator=8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a sentry=8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a
+(exit 0)
+$ inst /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py rollbackgc/pft_rollbackgc.py
+rollbackgc/pft_rollbackgc.py clone=5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2 validator=5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2 sentry=5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2
+(exit 0)
+$ inst /etc/systemd/system/pft-rollbackgc-collect.service rollbackgc/systemd/pft-rollbackgc-collect.service
+rollbackgc/systemd/pft-rollbackgc-collect.service clone=11867f27fa60efbaf3417ee018eecd8c24e6c79e18ffb1e9671b349efe92ce2c validator=11867f27fa60efbaf3417ee018eecd8c24e6c79e18ffb1e9671b349efe92ce2c sentry=11867f27fa60efbaf3417ee018eecd8c24e6c79e18ffb1e9671b349efe92ce2c
+(exit 0)
+$ inst /etc/systemd/system/pft-rollbackgc-collect.timer rollbackgc/systemd/pft-rollbackgc-collect.timer
+rollbackgc/systemd/pft-rollbackgc-collect.timer clone=28bd024b3fd8fd33bcf729a15566ab4292fc537defa9027c995000276caed079 validator=28bd024b3fd8fd33bcf729a15566ab4292fc537defa9027c995000276caed079 sentry=28bd024b3fd8fd33bcf729a15566ab4292fc537defa9027c995000276caed079
+(exit 0)
+
+== 2. offline suite from the clone, then the negative controls by name
+$ TMPDIR=~/.cache/tmp.IWVNg6yjLH bash rollbackgc/tests/run-tests.sh </dev/null 2>&1 | tail -n 4
+Processing test file: rollbackgc.tests.yml
+  SUCCESS
+
+rollbackgc tests: OK
+(exit 0)
+$ cd rollbackgc && TMPDIR=~/.cache/tmp.IWVNg6yjLH python3 -m pytest -q -p no:cacheprovider -rp -k 'control or forbidden or rm_call or exact_name or dry_run' tests/ </dev/null 2>&1 | grep -E '^PASSED|^FAILED|passed|failed'
+PASSED tests/test_rollbackgc.py::TestRetire::test_apply_removes_only_the_eligible_copy_by_exact_name
+PASSED tests/test_rollbackgc.py::TestRetire::test_control_changed_since_plan_refused
+PASSED tests/test_rollbackgc.py::TestRetire::test_control_live_not_full_refused
+PASSED tests/test_rollbackgc.py::TestRetire::test_control_referenced_refused
+PASSED tests/test_rollbackgc.py::TestRetire::test_control_restart_policy_refused
+PASSED tests/test_rollbackgc.py::TestRetire::test_control_rm_failure_exit_1
+PASSED tests/test_rollbackgc.py::TestRetire::test_control_running_copy_refused
+PASSED tests/test_rollbackgc.py::TestRetire::test_control_volume_loss_fails_the_assertion
+PASSED tests/test_rollbackgc.py::TestRetire::test_control_young_copy_refused
+PASSED tests/test_rollbackgc.py::TestRetire::test_dry_run_is_default_and_changes_nothing
+PASSED tests/test_rollbackgc.py::TestNoDestructiveCommands::test_no_forbidden_tokens
+PASSED tests/test_rollbackgc.py::TestNoDestructiveCommands::test_single_rm_call_site
+12 passed, 19 deselected in 4.17s
+(exit 0)
+$ grep -nE 'def test_control_|assert .*(REFUSE|reason|FAIL|exit)' rollbackgc/tests/test_rollbackgc.py | sed -n '1,60p'
+278:    def test_control_running_copy_refused(self):
+284:    def test_control_restart_policy_refused(self):
+290:    def test_control_referenced_refused(self):
+297:    def test_control_young_copy_refused(self):
+303:    def test_control_live_not_full_refused(self):
+310:    def test_control_changed_since_plan_refused(self):
+317:    def test_control_volume_loss_fails_the_assertion(self):
+327:    def test_control_rm_failure_exit_1(self):
+(exit 0)
+$ shellcheck rollbackgc/drill/install-run.sh rollbackgc/drill/fresh-clone.sh && echo 'shellcheck runner + fresh-clone: OK'
+shellcheck runner + fresh-clone: OK
+(exit 0)
+
+== 3. run 01's only FAIL (log 01 'CHECK FAIL dry run changed nothing'), found -> fixed in 1a50ad7
+$ grep -n 'CHECK FAIL' rollbackgc/logs/task_5ace-01-install-retire.log
+403:CHECK FAIL dry run changed nothing: every step-4 copy still present
+(exit 0)
+log 01 line 396: the recorded dry-run 'docker ps -a' output (5 names):
+  postfiatd-sentry
+  postfiatd-sentry-preaa-20261103T121134Z
+  postfiatd-sentry-preconfine-20261024T222524Z
+  postfiatd-sentry-presc-20261202T061355Z
+  postfiatd-sentry-presc-20261202T235448Z
+eligible (log 01): postfiatd-sentry-presc-20261202T061355Z 
+kept (log 01): postfiatd-sentry-preaa-20261103T121134Z postfiatd-sentry-preconfine-20261024T222524Z postfiatd-sentry-presc-20261202T235448Z 
+$ git show 1a50ad7 -- rollbackgc/drill/install-run.sh | grep -E '^[-+]check'
+-check "dry run changed nothing: every step-4 copy still present" "$(for c in $ELIG $KEPT; do grep -qx "$c" <<<"$XOUT" || echo missing; done | grep -c missing | grep -qx 0 && echo 0 || echo 1)"
++check "dry run changed nothing: every step-4 copy still present" "$(r=0; for c in $ELIG $KEPT; do grep -qx "$c" <<<"$XOUT" || r=1; done; echo $r)"
+(exit 0)
+$ grep -cF 'r=0; for c in $ELIG $KEPT; do grep -qx "$c" <<<"$XOUT" || r=1; done; echo $r' rollbackgc/drill/install-run.sh
+1
+(exit 0)
+$ o=$(old); f=$(new); echo "old expression -> $o (1 = the false FAIL), fixed expression -> $f"; [ "$o" = 1 ] && [ "$f" = 0 ]
+old expression -> 1 (1 = the false FAIL), fixed expression -> 0
+(exit 0)
+$ XOUT=$(grep -v 'presc-20261202T061355Z' <<<"$XOUT"); f=$(new); echo "control: one copy missing -> fixed expression $f (must be 1)"; [ "$f" = 1 ]
+control: one copy missing -> fixed expression 1 (must be 1)
+(exit 0)
+
+== 4. live AFTER on both hosts (read-only)
+$ sudo -n pft-rollbackgc check
+pft-rollbackgc list - host validator - RETENTION_DAYS 3 KEEP_MAX 1
+LIVE postfiatd running=true image=cc139becfe50 volumes=postfiatd_postfiatd-config,postfiatd_postfiatd-data
+SUMMARY copies=0 eligible=0 unsafe=0 referenced=0 dangling=0 live_missing=0
+RESULT OK -> exit 0
+(exit 0)
+$ R 'sudo -n pft-rollbackgc check'
+pft-rollbackgc list - host sentry - RETENTION_DAYS 3 KEEP_MAX 1
+LIVE postfiatd-sentry running=true image=cc139becfe50 volumes=7f5059929987,pft-sentry-config,pft-sentry-data
+COPY postfiatd-sentry-presc-20261202T235448Z KEEP-referenced status=exited restart=no age=5.7d image=cc139becfe50 shared_volumes=3 ref=/var/lib/pft-seccomp/apply-postfiatd-sentry.json findings=referenced,shared_volume
+COPY postfiatd-sentry-preaa-20261103T121134Z KEEP-referenced status=exited restart=no age=35.2d image=cc139becfe50 shared_volumes=3 ref=/var/lib/pft-apparmor/apply-postfiatd-sentry.json findings=referenced,shared_volume
+COPY postfiatd-sentry-preconfine-20261024T222524Z KEEP-referenced status=exited restart=no age=44.8d image=cc139becfe50 shared_volumes=3 ref=/var/lib/pft-confine/postfiatd-sentry.json findings=referenced,shared_volume
+SUMMARY copies=3 eligible=0 unsafe=0 referenced=3 dangling=0 live_missing=0
+RESULT OK -> exit 0
+(exit 0)
+$ R 'sudo -n docker ps -a --format "{{.Names}} {{.Status}}" | sort'
+postfiatd-sentry Up 3 hours
+postfiatd-sentry-preaa-20261103T121134Z Exited (0) 5 weeks ago
+postfiatd-sentry-preconfine-20261024T222524Z Exited (0) 6 weeks ago
+postfiatd-sentry-presc-20261202T235448Z Exited (137) 5 days ago
+(exit 0)
+$ names=$(R 'sudo -n docker ps -a --format "{{.Names}}"'); ! grep -qx postfiatd-sentry-presc-20261202T061355Z <<<"$names" && echo 'retired copy absent'
+retired copy absent
+(exit 0)
+$ names=$(R 'sudo -n docker ps -a --format "{{.Names}}"'); r=0; for c in postfiatd-sentry-preaa-20261103T121134Z postfiatd-sentry-preconfine-20261024T222524Z postfiatd-sentry-presc-20261202T235448Z ; do grep -qx "$c" <<<"$names" || r=1; done; [ $r = 0 ] && echo 'every kept copy present: postfiatd-sentry-preaa-20261103T121134Z postfiatd-sentry-preconfine-20261024T222524Z postfiatd-sentry-presc-20261202T235448Z '
+every kept copy present: postfiatd-sentry-preaa-20261103T121134Z postfiatd-sentry-preconfine-20261024T222524Z postfiatd-sentry-presc-20261202T235448Z 
+(exit 0)
+$ v="sentry volumes: $(R 'sudo -n docker volume ls -q | sort | wc -l') sha256 $(R 'sudo -n docker volume ls -q | sort | sha256sum | cut -c1-16')"; echo "$v"; grep -nF "  $v (" rollbackgc/logs/task_5ace-01-install-retire.log
+sentry volumes: 3 sha256 aaf672c4ff1746a4
+329:  sentry volumes: 3 sha256 aaf672c4ff1746a4 (7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9 pft-sentry-config pft-sentry-data )
+428:  sentry volumes: 3 sha256 aaf672c4ff1746a4 (7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9 pft-sentry-config pft-sentry-data )
+(exit 0)
+$ live_cmp validator
+validator live now: c28f9e6ae717 volume:postfiatd_postfiatd-config->/etc/postfiatd volume:postfiatd_postfiatd-data->/var/lib/postfiatd/db bind:/opt/postfiatd/logs->/var/log/postfiatd 
+log 01 line 328 (BEFORE): c28f9e6ae717 volume:postfiatd_postfiatd-data->/var/lib/postfiatd/db bind:/opt/postfiatd/logs->/var/log/postfiatd volume:postfiatd_postfiatd-config->/etc/postfiatd 
+validator: same container id and mount set as BEFORE
+(exit 0)
+$ live_cmp sentry
+sentry live now: 765c07c596a0 volume:pft-sentry-data->/var/lib/postfiatd/db volume:7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9->/var/log/postfiatd volume:pft-sentry-config->/etc/postfiatd 
+log 01 line 330 (BEFORE): 765c07c596a0 volume:pft-sentry-data->/var/lib/postfiatd/db volume:7f505992998799bdc092cfb03d16aaae688a0190738c4429bb66f05355511ec9->/var/log/postfiatd volume:pft-sentry-config->/etc/postfiatd 
+sentry: same container id and mount set as BEFORE
+(exit 0)
+$ a=$(sudo -n docker exec postfiatd curl -s -m 10 -d '{"method":"server_info"}' http://<redacted-ip>:5005 | jq -r .result.info.server_state); b=$(R "sudo -n docker exec postfiatd-sentry curl -s -m 10 -d '{\"method\":\"server_info\"}' http://<redacted-ip>:5005 | jq -r .result.info.server_state"); echo "validator $a sentry $b"; [ "$a" = full ] && [ "$b" = full ]
+validator full sentry full
+(exit 0)
+$ curl -s http://<redacted-ip>:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-rollbackgc") | .rules[] | "\(.name) health=\(.health) state=\(.state) last=\(.lastEvaluation[0:19])Z"' | tee /dev/stderr | grep -qx 'PFTRollbackCopies health=ok state=inactive last=.*'
+PFTRollbackCopies health=ok state=inactive last=2026-12-08T16:45:58Z
+(exit 0)
+$ curl -s 'http://<redacted-ip>:9090/api/v1/query' --data-urlencode 'query={__name__=~"pft_rollbackgc_(up|copies|eligible_copies|unsafe_copies|referenced_copies)"}' | jq -r '.data.result[] | "\(.metric.host) \(.metric.__name__) \(.value[1])"' | sort
+sentry pft_rollbackgc_copies 3
+sentry pft_rollbackgc_eligible_copies 0
+sentry pft_rollbackgc_referenced_copies 3
+sentry pft_rollbackgc_unsafe_copies 0
+sentry pft_rollbackgc_up 1
+validator pft_rollbackgc_copies 0
+validator pft_rollbackgc_eligible_copies 0
+validator pft_rollbackgc_referenced_copies 0
+validator pft_rollbackgc_unsafe_copies 0
+validator pft_rollbackgc_up 1
+(exit 0)
+$ n=$(curl -s 'http://<redacted-ip>:9093/api/v2/alerts?silenced=true&inhibited=true' | jq '[.[] | select(.labels.alertname | test("Rollback"))] | length'); echo "Alertmanager PFTRollback* alerts (incl. silenced): $n"; [ "$n" = 0 ]
+Alertmanager PFTRollback* alerts (incl. silenced): 0
+(exit 0)
+$ sudo -n pft-integrity verify | tail -n 1; R 'sudo -n pft-integrity verify | tail -n 1'
+RESULT: PASS - 325 unchanged, 0 warn, 0 fail -> exit 0
+RESULT: PASS - 188 unchanged, 0 warn, 0 fail -> exit 0
+(exit 0)
+run-01 window from log 01: 2026-12-08T15:56:11Z .. 2026-12-08T16:14:18Z; operator topics: 2 (not printed)
+  operator #1 topic: 0 message(s) in the run-01 window
+  operator #2 topic: 0 message(s) in the run-01 window
+$ [ 2 -ge 1 ] && [ 0 = 0 ] && echo 'operator topics: 2 read, 0 with messages in the run-01 window'
+operator topics: 2 read, 0 with messages in the run-01 window
+(exit 0)
+
+fresh-clone done 2026-12-08T16:46:59Z: 0 check(s) failed -> fails=0
