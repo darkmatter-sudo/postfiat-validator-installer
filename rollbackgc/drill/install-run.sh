@@ -199,7 +199,7 @@ echo; echo "== 9. retire on the sentry: dry run, --apply, AFTER check on both ho
 x "R 'sudo -n pft-rollbackgc retire'"
 check "dry run exit 2, plans exactly the step-4 eligible copies, removes nothing" "$([ "$XRC" = 2 ] && [ "$(grep -oE '^PLAN docker rm \S+' <<<"$XOUT" | awk '{print $4}' | sort | tr '\n' ' ')" = "$ELIG" ] && echo 0 || echo 1)"
 x "R 'sudo -n docker ps -a --format \"{{.Names}}\" | sort'"
-check "dry run changed nothing: every step-4 copy still present" "$(for c in $ELIG $KEPT; do grep -qx "$c" <<<"$XOUT" || echo missing; done | grep -c missing | grep -qx 0 && echo 0 || echo 1)"
+check "dry run changed nothing: every step-4 copy still present" "$(r=0; for c in $ELIG $KEPT; do grep -qx "$c" <<<"$XOUT" || r=1; done; echo $r)"
 x "R 'sudo -n pft-rollbackgc retire --apply'"
 check "--apply exit 0: RM lines = the eligible copies only, exit 0 each, ASSERT ok, assertions PASS" "$([ "$XRC" = 0 ] && [ "$(grep -oE '^RM \S+ exit=0' <<<"$XOUT" | awk '{print $2}' | sort | tr '\n' ' ')" = "$ELIG" ] && grep -q 'ASSERT ok volumes' <<<"$XOUT" && grep -q 'assertions PASS' <<<"$XOUT" && echo 0 || echo 1)"
 x "R 'sudo -n docker ps -a --format \"{{.Names}} {{.Status}}\" | sort'"
