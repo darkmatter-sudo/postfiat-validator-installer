@@ -1,0 +1,251 @@
+OS: Ubuntu 22.04.5 LTS | 2026-12-08T20:19:16Z | dockerdisk fresh-clone verification at a06608233708e2cd5f63070cf543c8d293cf95fc | shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1
+(work dir: a new mktemp dir under ~/.cache, mode 755; /tmp is noexec on this host)
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+(exit 0)
+$ git checkout -q a06608233708e2cd5f63070cf543c8d293cf95fc && git rev-parse HEAD && git rev-parse origin/main
+a06608233708e2cd5f63070cf543c8d293cf95fc
+a06608233708e2cd5f63070cf543c8d293cf95fc
+(exit 0)
+$ git merge-base --is-ancestor a06608233708e2cd5f63070cf543c8d293cf95fc origin/main && echo 'pin is on origin/main'
+pin is on origin/main
+(exit 0)
+$ test "$(git status --short | wc -l)" = 0 && echo 'clean tree'
+clean tree
+(exit 0)
+
+== 1. code at the pin = the recorded install's copies = the installed copies on both hosts
+recorded install 01 ran at repo HEAD 4b7924c407cfd6d5e376ee7c422bbf192d798611 (log 01 header)
+$ [ -n '4b7924c407cfd6d5e376ee7c422bbf192d798611' ] && git cat-file -t 4b7924c407cfd6d5e376ee7c422bbf192d798611 && git merge-base --is-ancestor 4b7924c407cfd6d5e376ee7c422bbf192d798611 a06608233708e2cd5f63070cf543c8d293cf95fc && echo 'run HEAD is an ancestor of the pin'
+commit
+run HEAD is an ancestor of the pin
+(exit 0)
+$ git diff --name-status 4b7924c407cfd6d5e376ee7c422bbf192d798611 a06608233708e2cd5f63070cf543c8d293cf95fc
+A	dockerdisk/EVIDENCE.md
+A	dockerdisk/drill/fresh-clone.sh
+A	dockerdisk/logs/task_b1da-01-install.log
+A	dockerdisk/logs/task_b1da-02-tests.log
+(exit 0)
+$ [ -z "$(git diff --name-only 4b7924c407cfd6d5e376ee7c422bbf192d798611 a06608233708e2cd5f63070cf543c8d293cf95fc -- dockerdisk alerts fleet rulecheck | grep -vE '^dockerdisk/(logs/|drill/fresh-clone\.sh$|EVIDENCE\.md$|README\.md$)')" ] && echo 'no code/rule/manifest change between the run HEAD and the pin (only logs, fresh-clone.sh, EVIDENCE.md, README.md)'
+no code/rule/manifest change between the run HEAD and the pin (only logs, fresh-clone.sh, EVIDENCE.md, README.md)
+(exit 0)
+0b645a368275251f63a2744a9a80954b3b67d297d0b055668db6e89e43273311  dockerdisk/pft-dockerdisk.sh
+af3f39f2415de27ecbfc7f5294dabbac5b9e9e698beb120f8f33c1291057e707  dockerdisk/pft_dockerdisk.py
+5e2798f8e2a6c4bfcc239ebf7f4d37d86c2ed1a1da749604a540ea664a62d806  dockerdisk/install.sh
+66ff091e5f8a1bfb72b68778e0ac8b09e4192ef3ad02b09a43df9087c7868a62  dockerdisk/drill/install-run.sh
+aa248c6865236b7c7d71e37de3e0d14735e76866baff5a76760e2df974e34c93  dockerdisk/systemd/pft-dockerdisk-collect.service
+f2874270632f12054e6745807a1214cdea3c8cde8654dd843c48ac69c195f3e4  dockerdisk/systemd/pft-dockerdisk-collect.timer
+1abfd897b83b49edc3b321a4804e2ae2e5795e2d8cf7802dc2e7e61bbe0237f2  dockerdisk/systemd/pft-dockerdisk-pull@.service
+881767d5d5b7badb3779770e1559f4ae737b74180a20dad6b766f459609166bf  dockerdisk/systemd/pft-dockerdisk-pull@.timer
+c0b28cbf0becb25f4190bf1d5015c387969c314446b7c89c408d2b9f3f3c0489  alerts/dockerdisk.rules.yml
+7b9ed347e94261bee1cfea36ba645aeecc593bd4e4f77ae981a9b7807d088266  alerts/dockerdisk.tests.yml
+dab03dec218f4f45d9ab66f339bc19b6ed246bd9ab3edc08043f054ab827dd5d  alerts/alertstats.rules.yml
+89645db8d82fc518d6397ab6d7b0e316ae28d48e607da31a93d6baf18945f838  fleet/manifest.tsv
+$ h=$(sha256sum dockerdisk/pft-dockerdisk.sh | cut -c1-64); grep -nE "^  $h  dockerdisk/pft-dockerdisk.sh$" dockerdisk/logs/task_b1da-01-install.log
+5:  0b645a368275251f63a2744a9a80954b3b67d297d0b055668db6e89e43273311  dockerdisk/pft-dockerdisk.sh
+(exit 0)
+$ h=$(sha256sum dockerdisk/pft_dockerdisk.py | cut -c1-64); grep -nE "^  $h  dockerdisk/pft_dockerdisk.py$" dockerdisk/logs/task_b1da-01-install.log
+6:  af3f39f2415de27ecbfc7f5294dabbac5b9e9e698beb120f8f33c1291057e707  dockerdisk/pft_dockerdisk.py
+(exit 0)
+$ h=$(sha256sum dockerdisk/install.sh | cut -c1-64); grep -nE "^  $h  dockerdisk/install.sh$" dockerdisk/logs/task_b1da-01-install.log
+7:  5e2798f8e2a6c4bfcc239ebf7f4d37d86c2ed1a1da749604a540ea664a62d806  dockerdisk/install.sh
+(exit 0)
+$ h=$(sha256sum dockerdisk/drill/install-run.sh | cut -c1-64); grep -nE "^  $h  dockerdisk/drill/install-run.sh$" dockerdisk/logs/task_b1da-01-install.log
+8:  66ff091e5f8a1bfb72b68778e0ac8b09e4192ef3ad02b09a43df9087c7868a62  dockerdisk/drill/install-run.sh
+(exit 0)
+$ h=$(sha256sum dockerdisk/systemd/pft-dockerdisk-collect.service | cut -c1-64); grep -nE "^  $h  dockerdisk/systemd/pft-dockerdisk-collect.service$" dockerdisk/logs/task_b1da-01-install.log
+9:  aa248c6865236b7c7d71e37de3e0d14735e76866baff5a76760e2df974e34c93  dockerdisk/systemd/pft-dockerdisk-collect.service
+(exit 0)
+$ h=$(sha256sum dockerdisk/systemd/pft-dockerdisk-collect.timer | cut -c1-64); grep -nE "^  $h  dockerdisk/systemd/pft-dockerdisk-collect.timer$" dockerdisk/logs/task_b1da-01-install.log
+10:  f2874270632f12054e6745807a1214cdea3c8cde8654dd843c48ac69c195f3e4  dockerdisk/systemd/pft-dockerdisk-collect.timer
+(exit 0)
+$ h=$(sha256sum dockerdisk/systemd/pft-dockerdisk-pull@.service | cut -c1-64); grep -nE "^  $h  dockerdisk/systemd/pft-dockerdisk-pull@.service$" dockerdisk/logs/task_b1da-01-install.log
+11:  1abfd897b83b49edc3b321a4804e2ae2e5795e2d8cf7802dc2e7e61bbe0237f2  dockerdisk/systemd/pft-dockerdisk-pull@.service
+(exit 0)
+$ h=$(sha256sum dockerdisk/systemd/pft-dockerdisk-pull@.timer | cut -c1-64); grep -nE "^  $h  dockerdisk/systemd/pft-dockerdisk-pull@.timer$" dockerdisk/logs/task_b1da-01-install.log
+12:  881767d5d5b7badb3779770e1559f4ae737b74180a20dad6b766f459609166bf  dockerdisk/systemd/pft-dockerdisk-pull@.timer
+(exit 0)
+$ h=$(sha256sum alerts/dockerdisk.rules.yml | cut -c1-64); grep -nE "^  $h  alerts/dockerdisk.rules.yml$" dockerdisk/logs/task_b1da-01-install.log
+13:  c0b28cbf0becb25f4190bf1d5015c387969c314446b7c89c408d2b9f3f3c0489  alerts/dockerdisk.rules.yml
+(exit 0)
+$ h=$(sha256sum alerts/dockerdisk.tests.yml | cut -c1-64); grep -nE "^  $h  alerts/dockerdisk.tests.yml$" dockerdisk/logs/task_b1da-01-install.log
+14:  7b9ed347e94261bee1cfea36ba645aeecc593bd4e4f77ae981a9b7807d088266  alerts/dockerdisk.tests.yml
+(exit 0)
+$ h=$(sha256sum alerts/alertstats.rules.yml | cut -c1-64); grep -nE "^  $h  alerts/alertstats.rules.yml$" dockerdisk/logs/task_b1da-01-install.log
+15:  dab03dec218f4f45d9ab66f339bc19b6ed246bd9ab3edc08043f054ab827dd5d  alerts/alertstats.rules.yml
+(exit 0)
+$ h=$(sha256sum fleet/manifest.tsv | cut -c1-64); grep -nE "^  $h  fleet/manifest.tsv$" dockerdisk/logs/task_b1da-01-install.log
+16:  89645db8d82fc518d6397ab6d7b0e316ae28d48e607da31a93d6baf18945f838  fleet/manifest.tsv
+(exit 0)
+$ inst /usr/local/bin/pft-dockerdisk dockerdisk/pft-dockerdisk.sh
+dockerdisk/pft-dockerdisk.sh clone=0b645a368275251f63a2744a9a80954b3b67d297d0b055668db6e89e43273311 validator=0b645a368275251f63a2744a9a80954b3b67d297d0b055668db6e89e43273311 sentry=0b645a368275251f63a2744a9a80954b3b67d297d0b055668db6e89e43273311
+(exit 0)
+$ inst /usr/local/lib/pft-dockerdisk/pft_dockerdisk.py dockerdisk/pft_dockerdisk.py
+dockerdisk/pft_dockerdisk.py clone=af3f39f2415de27ecbfc7f5294dabbac5b9e9e698beb120f8f33c1291057e707 validator=af3f39f2415de27ecbfc7f5294dabbac5b9e9e698beb120f8f33c1291057e707 sentry=af3f39f2415de27ecbfc7f5294dabbac5b9e9e698beb120f8f33c1291057e707
+(exit 0)
+$ inst /etc/systemd/system/pft-dockerdisk-collect.service dockerdisk/systemd/pft-dockerdisk-collect.service
+dockerdisk/systemd/pft-dockerdisk-collect.service clone=aa248c6865236b7c7d71e37de3e0d14735e76866baff5a76760e2df974e34c93 validator=aa248c6865236b7c7d71e37de3e0d14735e76866baff5a76760e2df974e34c93 sentry=aa248c6865236b7c7d71e37de3e0d14735e76866baff5a76760e2df974e34c93
+(exit 0)
+$ inst /etc/systemd/system/pft-dockerdisk-collect.timer dockerdisk/systemd/pft-dockerdisk-collect.timer
+dockerdisk/systemd/pft-dockerdisk-collect.timer clone=f2874270632f12054e6745807a1214cdea3c8cde8654dd843c48ac69c195f3e4 validator=f2874270632f12054e6745807a1214cdea3c8cde8654dd843c48ac69c195f3e4 sentry=f2874270632f12054e6745807a1214cdea3c8cde8654dd843c48ac69c195f3e4
+(exit 0)
+$ inst /etc/systemd/system/pft-dockerdisk-pull@.service dockerdisk/systemd/pft-dockerdisk-pull@.service validator-only
+dockerdisk/systemd/pft-dockerdisk-pull@.service clone=1abfd897b83b49edc3b321a4804e2ae2e5795e2d8cf7802dc2e7e61bbe0237f2 validator=1abfd897b83b49edc3b321a4804e2ae2e5795e2d8cf7802dc2e7e61bbe0237f2
+(exit 0)
+$ inst /etc/systemd/system/pft-dockerdisk-pull@.timer dockerdisk/systemd/pft-dockerdisk-pull@.timer validator-only
+dockerdisk/systemd/pft-dockerdisk-pull@.timer clone=881767d5d5b7badb3779770e1559f4ae737b74180a20dad6b766f459609166bf validator=881767d5d5b7badb3779770e1559f4ae737b74180a20dad6b766f459609166bf
+(exit 0)
+
+== 2. offline suite from the clone, then the negative controls by name
+$ TMPDIR=~/.cache/tmp.hLf7D7clse bash dockerdisk/tests/run-tests.sh </dev/null 2>&1 | tail -n 12
+shellcheck: OK
+All checks passed!
+2 files already formatted
+.....................                                                    [100%]
+21 passed in 9.50s
+Checking dockerdisk.rules.yml
+  SUCCESS: 5 rules found
+
+Processing test file: dockerdisk.tests.yml
+  SUCCESS
+
+dockerdisk tests: OK
+(exit 0)
+$ cd dockerdisk && TMPDIR=~/.cache/tmp.hLf7D7clse python3 -m pytest -q -p no:cacheprovider -rp -k 'nc' tests/ </dev/null 2>&1 | grep -E '^PASSED|^FAILED|passed|failed'
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc10_metrics_fails_without_writing
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc1_request_outside_allowlist_is_refused_before_sending
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc2_socket_missing
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc3_timeout
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc4_http_error
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc5_not_json
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc6_text_over_cap
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc7_conf_not_root_owned
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc8_conf_values_refused
+PASSED tests/test_dockerdisk.py::TestNegativeControls::test_nc9_node_container_missing_is_reported_not_failed
+10 passed, 10 deselected in 5.87s
+(exit 0)
+$ shellcheck dockerdisk/drill/install-run.sh dockerdisk/drill/fresh-clone.sh && echo 'shellcheck runner + fresh-clone: OK'
+shellcheck runner + fresh-clone: OK
+(exit 0)
+$ python3 -I alertcov/check_alertcov.py 2>&1 | grep -E 'dockerdisk|^SUMMARY|^open='; python3 -I alertcov/check_alertcov.py >/dev/null 2>&1
+SUMMARY rules_files=45 tests_files=45 alerts=163 holds=146 C1=0 C2=0 C3=0 C4=0 C5=0
+open=0 allowed=1
+(exit 0)
+
+== 3. live, read-only, both hosts
+$ sudo -n pft-dockerdisk report
+pft-dockerdisk report  host=validator  queries 1.24 s
+filesystem of DockerRootDir: size 96.73 GiB, available 25.01 GiB
+image layers (LayersSize): 12.47 GiB
+  images used         4  size 8.29 GiB  unique 8.28 GiB
+  images unused      12  size 6.78 GiB  unique 3.03 GiB
+  images dangling     0  size 0.00 GiB  unique 0.00 GiB
+  containers running      4  writable layers 0.00 GiB
+  containers stopped      0  writable layers 0.00 GiB
+  volumes in_use       4  size 0.87 GiB
+  volumes dangling   149  size 0.09 GiB
+  volumes with unknown size: 0
+  build cache in_use       0  size 0.00 GiB
+  build cache idle         0  size 0.00 GiB
+reclaimable: images 3.03 GiB, containers 0.00 GiB, volumes 0.09 GiB, build_cache 0.00 GiB, total 3.12 GiB
+node postfiatd data: volume 0.02 GiB
+node postfiatd config: volume 0.00 GiB
+node postfiatd log: bind -
+(exit 0)
+$ R 'sudo -n pft-dockerdisk report'
+pft-dockerdisk report  host=sentry  queries 1.67 s
+filesystem of DockerRootDir: size 96.73 GiB, available 72.03 GiB
+image layers (LayersSize): 7.72 GiB
+  images used         1  size 7.72 GiB  unique 7.72 GiB
+  images unused       0  size 0.00 GiB  unique 0.00 GiB
+  images dangling     0  size 0.00 GiB  unique 0.00 GiB
+  containers running      1  writable layers 0.00 GiB
+  containers stopped      3  writable layers 0.00 GiB
+  volumes in_use       3  size 0.21 GiB
+  volumes dangling     0  size 0.00 GiB
+  volumes with unknown size: 0
+  build cache in_use       0  size 0.00 GiB
+  build cache idle         0  size 0.00 GiB
+reclaimable: images 0.00 GiB, containers 0.00 GiB, volumes 0.00 GiB, build_cache 0.00 GiB, total 0.00 GiB
+node postfiatd-sentry data: volume 0.02 GiB
+node postfiatd-sentry config: volume 0.00 GiB
+node postfiatd-sentry log: volume 0.20 GiB
+(exit 0)
+$ grep -E '^pft_dockerdisk_(up|reclaimable_bytes|volumes|node_volume_bytes|report_timestamp_seconds)\{' /var/lib/pft-exporter/textfile/pft_dockerdisk_validator.prom
+pft_dockerdisk_up{host="validator"} 1
+pft_dockerdisk_report_timestamp_seconds{host="validator"} 1796761060
+pft_dockerdisk_volumes{host="validator",state="in_use"} 4
+pft_dockerdisk_volumes{host="validator",state="dangling"} 149
+pft_dockerdisk_reclaimable_bytes{host="validator",kind="images"} 3254528483
+pft_dockerdisk_reclaimable_bytes{host="validator",kind="containers"} 0
+pft_dockerdisk_reclaimable_bytes{host="validator",kind="volumes"} 99239976
+pft_dockerdisk_reclaimable_bytes{host="validator",kind="build_cache"} 0
+pft_dockerdisk_reclaimable_bytes{host="validator",kind="total"} 3353768459
+pft_dockerdisk_node_volume_bytes{host="validator",container="postfiatd",role="data"} 15783325
+pft_dockerdisk_node_volume_bytes{host="validator",container="postfiatd",role="config"} 173570
+(exit 0)
+$ R "grep -E '^pft_dockerdisk_(up|reclaimable_bytes|volumes|node_volume_bytes|report_timestamp_seconds)\\{' /var/lib/pft-exporter/textfile/pft_dockerdisk_sentry.prom"
+pft_dockerdisk_up{host="sentry"} 1
+pft_dockerdisk_report_timestamp_seconds{host="sentry"} 1796761062
+pft_dockerdisk_volumes{host="sentry",state="in_use"} 3
+pft_dockerdisk_volumes{host="sentry",state="dangling"} 0
+pft_dockerdisk_reclaimable_bytes{host="sentry",kind="images"} 0
+pft_dockerdisk_reclaimable_bytes{host="sentry",kind="containers"} 417792
+pft_dockerdisk_reclaimable_bytes{host="sentry",kind="volumes"} 0
+pft_dockerdisk_reclaimable_bytes{host="sentry",kind="build_cache"} 0
+pft_dockerdisk_reclaimable_bytes{host="sentry",kind="total"} 417792
+pft_dockerdisk_node_volume_bytes{host="sentry",container="postfiatd-sentry",role="data"} 20632097
+pft_dockerdisk_node_volume_bytes{host="sentry",container="postfiatd-sentry",role="config"} 60009
+pft_dockerdisk_node_volume_bytes{host="sentry",container="postfiatd-sentry",role="log"} 210295773
+(exit 0)
+$ curl -s http://<redacted-ip>:9090/api/v1/query --data-urlencode 'query={__name__=~"pft_dockerdisk_(up|reclaimable_bytes|volumes|node_volume_bytes)"}' | jq -r '.data.result[] | "\(.metric.host) \(.metric.__name__){\(.metric | del(.__name__, .host, .job, .instance) | to_entries | map("\(.key)=\(.value)") | join(","))} \(.value[1])"' | sort | tee ~/.cache/tmp.hLf7D7clse/series; [ "$(grep -cE '^(validator|sentry) pft_dockerdisk_up\{\} 1$' ~/.cache/tmp.hLf7D7clse/series)" = 2 ]
+sentry pft_dockerdisk_node_volume_bytes{container=postfiatd-sentry,role=config} 60009
+sentry pft_dockerdisk_node_volume_bytes{container=postfiatd-sentry,role=data} 20632097
+sentry pft_dockerdisk_node_volume_bytes{container=postfiatd-sentry,role=log} 210295773
+sentry pft_dockerdisk_reclaimable_bytes{kind=build_cache} 0
+sentry pft_dockerdisk_reclaimable_bytes{kind=containers} 417792
+sentry pft_dockerdisk_reclaimable_bytes{kind=images} 0
+sentry pft_dockerdisk_reclaimable_bytes{kind=total} 417792
+sentry pft_dockerdisk_reclaimable_bytes{kind=volumes} 0
+sentry pft_dockerdisk_up{} 1
+sentry pft_dockerdisk_volumes{state=dangling} 0
+sentry pft_dockerdisk_volumes{state=in_use} 3
+validator pft_dockerdisk_node_volume_bytes{container=postfiatd,role=config} 173570
+validator pft_dockerdisk_node_volume_bytes{container=postfiatd,role=data} 15783325
+validator pft_dockerdisk_reclaimable_bytes{kind=build_cache} 0
+validator pft_dockerdisk_reclaimable_bytes{kind=containers} 0
+validator pft_dockerdisk_reclaimable_bytes{kind=images} 3254528483
+validator pft_dockerdisk_reclaimable_bytes{kind=total} 3353768459
+validator pft_dockerdisk_reclaimable_bytes{kind=volumes} 99239976
+validator pft_dockerdisk_up{} 1
+validator pft_dockerdisk_volumes{state=dangling} 149
+validator pft_dockerdisk_volumes{state=in_use} 4
+(exit 0)
+$ curl -s http://<redacted-ip>:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-dockerdisk") | .rules[] | "\(.name) health=\(.health) state=\(.state)"' | tee ~/.cache/tmp.hLf7D7clse/rules; [ "$(grep -c 'health=ok' ~/.cache/tmp.hLf7D7clse/rules)" = 5 ]
+PFTDockerDiskReclaimableGrowth health=ok state=inactive
+PFTDockerDiskReclaimableHigh health=ok state=inactive
+PFTDockerDiskNodeVolumeAboveBaseline health=ok state=inactive
+PFTDockerDiskStale health=ok state=inactive
+PFTDockerDiskCollectorFailing health=ok state=inactive
+(exit 0)
+$ node_cmp validator postfiatd
+validator now:              c28f9e6ae717 started=2026-12-03T00:10:46.403186101Z restarts=0 status=running
+validator log 01 (BEFORE): c28f9e6ae717 started=2026-12-03T00:10:46.403186101Z restarts=0 status=running
+validator: same container, same StartedAt, no restart since the install
+(exit 0)
+$ node_cmp sentry postfiatd-sentry
+sentry now:              765c07c596a0 started=2026-12-08T13:41:33.073578831Z restarts=0 status=running
+sentry log 01 (BEFORE): 765c07c596a0 started=2026-12-08T13:41:33.073578831Z restarts=0 status=running
+sentry: same container, same StartedAt, no restart since the install
+(exit 0)
+$ sudo -n pft-integrity verify | tail -n 1; R 'sudo -n pft-integrity verify | tail -n 1'
+RESULT: PASS - 330 unchanged, 0 warn, 0 fail -> exit 0
+RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+(exit 0)
+run-01 window from log 01: 2026-12-08T19:57:32Z .. 2026-12-08T20:14:21Z; operator topics: 2 (not printed)
+  operator #1 topic: 0 message(s) in the run-01 window
+  operator #2 topic: 0 message(s) in the run-01 window
+$ [ 2 -ge 1 ] && [ 0 = 0 ] && echo 'operator topics: 2 read, 0 with messages in the run-01 window'
+operator topics: 2 read, 0 with messages in the run-01 window
+(exit 0)
+
+fresh-clone done 2026-12-08T20:21:23Z: 0 check(s) failed -> fails=0
