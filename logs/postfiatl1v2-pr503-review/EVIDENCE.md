@@ -23,6 +23,8 @@ and ending with `fails=0` (L449). All installs and tests ran in throwaway `node:
 | `edge.test.js` | the four pre-declared edge cases; expected results are in its header (printed at L254-L265) |
 | `fresh-clone.sh` | anonymous fresh clone of this repo at a pin, `sha256sum -c`, offline changed-file re-derivation, full rerun |
 | `01-review-run.log` | the recorded run (redacted: home dir shown as `~`) |
+| `02-fresh-clone.log` | `fresh-clone.sh 3ad0ceb...` from an anonymous clone, fails=0 |
+| `review-post.sh`, `04-review-body.md`, `04-review-post.log` | step 5: PR re-check, the posted COMMENT review body, API response, anonymous twin, final live state |
 
 ## Card clause -> evidence
 
@@ -38,8 +40,8 @@ and ending with `fails=0` (L449). All installs and tests ran in throwaway `node:
 | rerun the wallet-web suite after the merge | main alone 354/354 L202, L226; merged tree 355/376 L204, PR file 1/22 L229; L251 |
 | protocol field cross-check with line citations | L286-L423 (table below) |
 | four pre-declared edge cases | L252-L285 (table below) |
-| fresh public clone, fails=0 | `02-fresh-clone.log` (next commit) |
-| COMMENT review, API twin, final live state, merged/head-change statement | added after the review is posted (next commits) |
+| fresh public clone, fails=0 | `02-fresh-clone.log` at pin `3ad0ceb`: L7 pin, `sha256sum -c` all OK, L41 changed-file list identical, L493-L495 rerun fails=0 with the same 23 CHECK and 13 EDGE lines, L504 fails=0 |
+| COMMENT review, API twin, final live state, merged/head-change statement | `04-review-post.log`: review [6233775268](https://github.com/postfiatorg/postfiatl1v2/pull/503#pullrequestreview-6233775268) COMMENTED at head (L7-L8), anonymous twin http 200 with body sha256 == `04-review-body.md` (L10-L12), PR open / not merged / head unchanged before and after (L2-L3, L13-L14), live containers unchanged (L16-L23) |
 
 ## RED / GREEN
 
@@ -107,3 +109,9 @@ RestartCount 0 (L447-L448). Both were only read (`docker inspect`, `pft-integrit
   reproduce in the fresh clone; the runner checks the pin is still an ancestor of live main (L46).
 - The merged-tree suite resolves the `tx-builder.js` conflict as main's version: a hand port of the PR onto main's new
   root-profile path is the author's design decision, not a reviewer's.
+
+## Statement on merge / head change
+
+PR #503 was open and not merged, with head `1a111d32e8c09ca38cde4e401cb705cd32246a65`, at the start of the recorded run
+(`01` L51-L52), right before posting and right after posting the review (`04` L2-L3, L13-L14). It did not merge or change
+head during this review.
