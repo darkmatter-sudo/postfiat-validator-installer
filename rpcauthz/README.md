@@ -86,6 +86,11 @@ containers (there, change the compose file). Because the network is now `HostCon
 re-create tools (`pft-seccomp`, `pft-apparmor`, `pft-coredump`, `pft-confine`) keep it. `pft-egress` is bound to the
 old network, so it is re-applied right after the fix. `plan` is read-only.
 
+After the fix, restart every collector that resolved the container's bridge IP at start: `pft-valwatch@<name>`
+(`sudo pft-valwatch endpoint --container <name>` prints the new address; the running stream kept dialling the old
+one, so `pft_valwatch_reconnects` climbed until the restart). Check `sudo pft-valwatch endpoint` and
+`pft_valwatch_up == 1` afterwards.
+
 ## Evidence
 
 See `logs/` and `EVIDENCE.md` (added with the recorded runs).
