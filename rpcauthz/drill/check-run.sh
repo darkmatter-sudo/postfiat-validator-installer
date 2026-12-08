@@ -32,7 +32,7 @@ echo "pft-rpcauthz recorded run $RUN ($LABEL) - $(date -u +%FT%TZ) - repo HEAD $
 git fetch -q origin; [ "$(git rev-parse origin/main)" = "$SHA" ] || { echo "HEAD is not pushed - stopping"; exit 3; }
 
 echo; echo "== 0. run copies + offline tests"
-x "R 'rm -rf ~/$RD && mkdir -p ~/$RD' && tar -cf - rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy | R \"tar -C ~/$RD -xf -\" ; sha256sum rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy/expected.yaml | cut -c1-64; R 'cd ~/$RD && sha256sum rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy/expected.yaml | cut -c1-64'"
+x "R 'rm -rf ~/$RD && mkdir -p ~/$RD' && tar -cf - rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy | ssh -o LogLevel=ERROR -o BatchMode=yes relay \"tar -C ~/$RD -xf -\" ; sha256sum rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy/expected.yaml | cut -c1-64; R 'cd ~/$RD && sha256sum rpcauthz/pft-rpcauthz.sh rpcauthz/pft_rpcauthz.py rpcauthz/policy/expected.yaml | cut -c1-64'"
 check "sentry run copy = HEAD bytes (3 files)" "$([ "$(sort <<<"$XOUT" | uniq -c | awk '$1 == 2' | wc -l)" = 3 ] && echo 0 || echo 1)"
 x "bash rpcauthz/tests/run-tests.sh 2>&1 | tail -3"
 check "offline tests (shellcheck + ruff + pytest) pass" "$XRC"
@@ -42,16 +42,20 @@ check "validator HEALTHY, sentry full" "$(grep -q 'RESULT: HEALTHY' <<<"$XOUT" &
 echo; echo "== 1. validator: $LABEL"
 x "sudo -n rpcauthz/pft-rpcauthz.sh check --other-exec 'sudo -u $ME ssh -o LogLevel=ERROR relay' --self-addr $SELF"
 VRC=$XRC
-check "validator: complete run (exit 0 or 1, not 2)" "$([ "$VRC" -le 1 ] && echo 0 || echo 1)"
+complete() { # RC: the checker's own RESULT line exists and reports the same exit, and that exit is 0 or 1
+  [ "$1" -le 1 ] && grep -qE "^RESULT probes=60 findings=[0-9]+ errors=0 -> exit $1\$" <<<"$XOUT" && echo 0 || echo 1
+}
+check "validator: complete run (RESULT line, 60 probes, 0 errors, exit 0 or 1)" "$(complete "$VRC")"
 x "sudo -n rpcauthz/pft-rpcauthz.sh check --other-exec 'sudo -u $ME ssh -o LogLevel=ERROR relay' --self-addr $SELF --json | jq -c '{findings: (.findings | length), errors: (.errors | length), probes, vantages: ([.results[].vantage] | unique)}'"
 
 echo; echo "== 2. sentry: $LABEL"
 x "R 'sudo -n ~/$RD/rpcauthz/pft-rpcauthz.sh endpoints --container postfiatd-sentry'"
 EPS="$XOUT"
+check "sentry endpoints discovered" "$(grep -qE '^([0-9]+:(http|https|ws|wss) ?)+$' <<<"$EPS" && echo 0 || echo 1)"
 x "rpcauthz/pft-rpcauthz.sh probe-other --target $PEER --endpoints '$EPS' > ~/.cache/rpcauthz-other-$RUN.jsonl; wc -l < ~/.cache/rpcauthz-other-$RUN.jsonl; scp -q -o BatchMode=yes ~/.cache/rpcauthz-other-$RUN.jsonl relay:$RD/other.jsonl"
 x "R 'sudo -n ~/$RD/rpcauthz/pft-rpcauthz.sh check --container postfiatd-sentry --other-results ~/$RD/other.jsonl'"
 SRC=$XRC
-check "sentry: complete run (exit 0 or 1, not 2)" "$([ "$SRC" -le 1 ] && echo 0 || echo 1)"
+check "sentry: complete run (RESULT line, 60 probes, 0 errors, exit 0 or 1)" "$(complete "$SRC")"
 
 if [ "$NC" = 1 ]; then
   echo; echo "== 3. negative control (planted admin = 0.0.0.0, throwaway standalone container)"
