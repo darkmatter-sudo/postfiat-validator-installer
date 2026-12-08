@@ -1,0 +1,261 @@
+budget projection-fix install - 2026-12-08T08:59:30Z - repo HEAD 34335684f95534ebfade67072e7f1ae4fbbd166b (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum budget/budget.py budget/pft-budget.sh budget/install.sh budget/drill/fix-install-run.sh | cut -c1-64; sudo -n sha256sum /usr/local/lib/pft-budget/budget.py | cut -c1-64; R 'sha256sum /usr/local/lib/pft-budget/budget.py | cut -c1-64'
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7
+  33c74cc450d392b2912ddbaf4683dd8b4563ee41fe406d57742f7f34b7ec9583
+  31a1d93667f221d107c16ea260dfe6480567af77c043fd7c549abcef5a1c3efb
+  5cddce2e57a6aa58fc5cb3be0db5ee3b87221afcbee1b4081f3e5638a935a8cc
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7
+  (exit 0)
+CHECK ok   RESUME: installed helper on both hosts = HEAD (installed by run 17)
+$ git diff --stat f540d49 34335684f95534ebfade67072e7f1ae4fbbd166b -- budget/systemd budget/pft-budget.sh alerts/budget.rules.yml | tail -1; git diff -U0 f540d49 34335684f95534ebfade67072e7f1ae4fbbd166b -- fleet/manifest.tsv | grep -E '^[+-]budget[[:space:]]'; git diff --name-only f540d49 34335684f95534ebfade67072e7f1ae4fbbd166b -- budget | grep -vE '^budget/(logs|tests|drill)/' 
+  budget/README.md
+  budget/budget.py
+  budget/install.sh
+  budget/pft-budget.env.example
+  (exit 0)
+CHECK ok   since the installed commit f540d49 only: budget/README.md budget/budget.py budget/install.sh budget/pft-budget.env.example (no unit/script/rule/manifest change)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 320 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ srv_state
+  full
+  full
+  (exit 0)
+CHECK ok   both nodes full or proposing
+$ node_ids
+  c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+  9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+  (exit 0)
+CHECK ok   both node containers inspected
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ other_alerts; curl -s http://<redacted-ip>:9093/api/v2/silences | jq -r '.[] | select(.status.state == "active") | "silence \(.createdBy) \(.endsAt)"'
+  PFTUpstreamFeedQuiet firing - active
+  PFTUpstreamFeedQuiet firing - active
+  PFTVulnRebootOwed pending - none
+  silence budget-projfix 2026-12-08T09:34:08.000Z
+  (exit 0)
+CHECK ok   alert queries answered
+CHECK ok   RESUME: run 17's rollout silence (budget-projfix) still active
+CHECK ok   nothing but the watchdog, the known alerts and the defect (PFTBudgetCapReached pft-imagescan.service); no other active silence
+
+== 1. BEFORE: pft-imagescan.service on both hosts (old helper f540d49)
+$ sudo -n pft-budget report | grep -E '^(host|validator) .*pft-imagescan.service |^RESULT'; R 'sudo -n pft-budget report' | grep -E '^(host|sentry) .*pft-imagescan.service |^RESULT'
+  validator  pft-imagescan.service                            4    478MiB    510MiB    608MiB    768MiB    1.50x         -         -     105s    0 WARN
+  RESULT: 6 OK, 2 WARN, 0 FAIL, 61 UNCAPPED
+  sentry     pft-imagescan.service                            6    506MiB    523MiB    622MiB    768MiB    1.47x         -         -      56s    0 WARN
+  RESULT: 3 OK, 2 WARN, 0 FAIL, 29 UNCAPPED
+  (exit 2)
+$ sudo -n pft-budget report --json | jq -c '.units[] | select(.unit == "pft-imagescan.service") | {host, invocations, verdict, proj30, proj90, slope_per_day, target, reasons}'; R 'sudo -n pft-budget report --json' | jq -c '.units[] | select(.unit == "pft-imagescan.service") | {host, invocations, verdict, proj30, proj90, slope_per_day, target, reasons}'
+  {"host":"validator","invocations":4,"verdict":"WARN","proj30":null,"proj90":null,"slope_per_day":null,"target":1073741824,"reasons":["headroom 1.51x < 2x (peak 510MiB)","insufficient history: 4 run(s) < PROJ_MIN_RUNS 10: no projection"]}
+  {"host":"sentry","invocations":6,"verdict":"WARN","proj30":null,"proj90":null,"slope_per_day":null,"target":1140850688,"reasons":["headroom 1.47x < 2x (peak 523MiB)","insufficient history: 6 run(s) < PROJ_MIN_RUNS 10: no projection"]}
+  (exit 2)
+$ echo 'pft_budget_verdict{unit="pft-imagescan.service"} (0 OK, 1 WARN, 2 FAIL):'; pq 'pft_budget_verdict{unit="pft-imagescan.service"}'; echo 'pft_budget_projected_30d_bytes{unit="pft-imagescan.service"}:'; pq 'pft_budget_projected_30d_bytes{unit="pft-imagescan.service"}'; echo 'ALERTS{alertname="PFTBudgetCapReached",unit="pft-imagescan.service"}:'; pq 'ALERTS{alertname="PFTBudgetCapReached",unit="pft-imagescan.service"}'
+  pft_budget_verdict{unit="pft-imagescan.service"} (0 OK, 1 WARN, 2 FAIL):
+  sentry  1
+  validator  1
+  pft_budget_projected_30d_bytes{unit="pft-imagescan.service"}:
+  ALERTS{alertname="PFTBudgetCapReached",unit="pft-imagescan.service"}:
+  (exit 0)
+RESUME: the BEFORE rows of the old helper are in run 17 (logs/17); these rows are already the fixed helper's
+
+== 2. rollout silence (fleet/aptrust/jobwatch/keyescrow/integrity see a rewritten file + a restarted service; not the watchdog)
+CHECK ok   Alertmanager silence created until 2026-12-08T09:40:37Z (not the watchdog)
+real /etc/pft-maint/ntfy.env present before: 0
+$ { [ $HAD = 0 ] || sudo -n cp -p $NE $BK; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' "$TT" | sudo -n tee $NE >/dev/null && sudo -n chmod 600 $NE && sudo -n stat -c '%a %U' $NE
+  600 root
+  (exit 0)
+CHECK ok   throwaway target installed
+$ sudo -n pft-maint start --ttl 30m --reason 'task_bd94f653 budget projection fix'
+  window started: id m1796720438-330867 until 2026-12-08T09:30:38Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window after 20s
+
+== 3. install.sh on both hosts
+$ sudo -n bash budget/install.sh --host validator
+  2026-12-08T09:01:07Z installed /usr/local/bin/pft-budget (sha256 33c74cc450d392b2912ddbaf4683dd8b4563ee41fe406d57742f7f34b7ec9583)
+  2026-12-08T09:01:07Z installed /usr/local/lib/pft-budget/budget.py (sha256 b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7)
+  2026-12-08T09:01:09Z sampler started; waiting for its first heartbeat
+  sampler: ok, last scan 1s ago; data 24M in /var/lib/pft-budget
+  2026-12-08T09:01:09Z first collection (through the sandboxed unit):
+  pft_budget_up{host="validator"} 1
+  pft_budget_sampler_heartbeat_timestamp_seconds{host="validator"} 1796720471
+  pft_budget_report_timestamp_seconds{host="validator"} 1796720469
+  2026-12-08T09:01:13Z enabled pft-budget-collect.timer (every 5 minutes at :20)
+  (exit 0)
+CHECK ok   validator: install.sh --host validator exit 0
+$ git archive --format=tar 34335684f95534ebfade67072e7f1ae4fbbd166b budget | R 'd=$(mktemp -d -p ~/.cache bd94-install.XXXXXX) && tar -x -C "$d" && sudo -n bash "$d/budget/install.sh" --host sentry; rc=$?; rm -rf "$d"; exit $rc'
+  2026-12-08T09:01:16Z installed /usr/local/bin/pft-budget (sha256 33c74cc450d392b2912ddbaf4683dd8b4563ee41fe406d57742f7f34b7ec9583)
+  2026-12-08T09:01:16Z installed /usr/local/lib/pft-budget/budget.py (sha256 b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7)
+  2026-12-08T09:01:17Z sampler started; waiting for its first heartbeat
+  sampler: ok, last scan 1s ago; data 24M in /var/lib/pft-budget
+  2026-12-08T09:01:17Z first collection (through the sandboxed unit):
+  pft_budget_up{host="sentry"} 1
+  pft_budget_sampler_heartbeat_timestamp_seconds{host="sentry"} 1796720481
+  pft_budget_report_timestamp_seconds{host="sentry"} 1796720478
+  2026-12-08T09:01:22Z enabled pft-budget-collect.timer (every 5 minutes at :20)
+  (exit 0)
+CHECK ok   sentry: install.sh --host sentry (git archive of budget/ at 3433568) exit 0
+$ sha256sum budget/budget.py budget/pft-budget.sh | cut -c1-64; sudo -n sha256sum /usr/local/lib/pft-budget/budget.py /usr/local/bin/pft-budget | cut -c1-64; R 'sha256sum /usr/local/lib/pft-budget/budget.py /usr/local/bin/pft-budget | cut -c1-64'
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7
+  33c74cc450d392b2912ddbaf4683dd8b4563ee41fe406d57742f7f34b7ec9583
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7
+  33c74cc450d392b2912ddbaf4683dd8b4563ee41fe406d57742f7f34b7ec9583
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7
+  33c74cc450d392b2912ddbaf4683dd8b4563ee41fe406d57742f7f34b7ec9583
+  (exit 0)
+CHECK ok   installed helper + script = HEAD bytes on both hosts
+$ sudo -n pft-integrity verify | grep -E '^[[:space:]]*\[(WARN|FAIL)\]|RESULT'; R 'sudo -n pft-integrity verify' | grep -E '^[[:space:]]*\[(WARN|FAIL)\]|RESULT'
+    [WARN] bin:pft-budget                               changed  mtime
+    [WARN] unit:pft-budget-collect.service              changed  mtime
+    [WARN] unit:pft-budget-collect.timer                changed  mtime
+    [WARN] unit:pft-budget-sampler.service              changed  mtime
+  RESULT: WARN - 316 unchanged, 4 warn, 0 fail -> exit 1
+    [WARN] bin:pft-budget                               changed  mtime
+    [WARN] unit:pft-budget-collect.service              changed  mtime
+    [WARN] unit:pft-budget-collect.timer                changed  mtime
+    [WARN] unit:pft-budget-sampler.service              changed  mtime
+  RESULT: WARN - 181 unchanged, 4 warn, 0 fail -> exit 1
+  (exit 1)
+CHECK ok   integrity before accept: changed items are pft-budget files only (nothing of postfiatd or any other path)
+$ sudo -n pft-integrity accept --reason 'task_bd94f653: pft-budget 3433568 (PROJ_MIN_RUNS + Theil-Sen) via install.sh' | tail -2; R "sudo -n pft-integrity accept --reason 'task_bd94f653: pft-budget 3433568 (PROJ_MIN_RUNS + Theil-Sen) via install.sh'" | tail -2
+  pft-integrity accept - 2026-12-08T09:02:28Z: re-baselined 320 items by <user>
+  manifest sha256: 64d2b902696229b15f3754260fa0939ef39e90cb4fa30d78cbdd799edafc8b59 -> 8ea7bf82cea319528f7e5f0cd4345d5abac7c986d5dad55aa6f79df52c425f95 (logged to accept.log)
+  pft-integrity accept - 2026-12-08T09:02:40Z: re-baselined 185 items by root
+  manifest sha256: aeb5ed15ce655e782cd3bf0a473146a5e69fb03ba065ef01f4eec721331f5644 -> a3fb0c618f662aebb6a244b8b1b0f023a34e82ff2cae66a517c1ecce74d6346b (logged to accept.log)
+  (exit 0)
+CHECK ok   pft-integrity accept on both hosts
+
+== 4. restart the samplers (load the shipped helper), collect on both hosts, pull the sentry
+$ sudo -n systemctl restart pft-budget-sampler.service && R 'sudo -n systemctl restart pft-budget-sampler.service' && sleep 5 && systemctl is-active pft-budget-sampler.service && R 'systemctl is-active pft-budget-sampler.service'
+  active
+  active
+  (exit 0)
+CHECK ok   both samplers restarted and active
+$ sudo -n systemctl start pft-budget-collect.service && R 'sudo -n systemctl start pft-budget-collect.service' && sudo -n systemctl start pft-budget-pull@sentry.service && echo collected
+  collected
+  (exit 0)
+CHECK ok   collect on both hosts + pull exit 0
+
+== 5. AFTER: pft-imagescan.service on both hosts (helper 3433568)
+$ sudo -n pft-budget report | grep -E '^(host|validator) .*pft-imagescan.service |^RESULT'; R 'sudo -n pft-budget report' | grep -E '^(host|sentry) .*pft-imagescan.service |^RESULT'
+  validator  pft-imagescan.service                            4    478MiB    510MiB    608MiB    768MiB    1.50x         -         -     105s    0 WARN
+  RESULT: 6 OK, 2 WARN, 0 FAIL, 61 UNCAPPED
+  sentry     pft-imagescan.service                            6    506MiB    523MiB    622MiB    768MiB    1.47x         -         -      56s    0 WARN
+  RESULT: 3 OK, 2 WARN, 0 FAIL, 29 UNCAPPED
+  (exit 2)
+$ sudo -n pft-budget report --json | jq -c '.units[] | select(.unit == "pft-imagescan.service") | {host, invocations, verdict, proj30, proj90, slope_per_day, target, reasons}'; R 'sudo -n pft-budget report --json' | jq -c '.units[] | select(.unit == "pft-imagescan.service") | {host, invocations, verdict, proj30, proj90, slope_per_day, target, reasons}'
+  {"host":"validator","invocations":4,"verdict":"WARN","proj30":null,"proj90":null,"slope_per_day":null,"target":1073741824,"reasons":["headroom 1.51x < 2x (peak 510MiB)","insufficient history: 4 run(s) < PROJ_MIN_RUNS 10: no projection"]}
+  {"host":"sentry","invocations":6,"verdict":"WARN","proj30":null,"proj90":null,"slope_per_day":null,"target":1140850688,"reasons":["headroom 1.47x < 2x (peak 523MiB)","insufficient history: 6 run(s) < PROJ_MIN_RUNS 10: no projection"]}
+  (exit 2)
+$ echo 'pft_budget_verdict{unit="pft-imagescan.service"} (0 OK, 1 WARN, 2 FAIL):'; pq 'pft_budget_verdict{unit="pft-imagescan.service"}'; echo 'pft_budget_projected_30d_bytes{unit="pft-imagescan.service"}:'; pq 'pft_budget_projected_30d_bytes{unit="pft-imagescan.service"}'; echo 'ALERTS{alertname="PFTBudgetCapReached",unit="pft-imagescan.service"}:'; pq 'ALERTS{alertname="PFTBudgetCapReached",unit="pft-imagescan.service"}'
+  pft_budget_verdict{unit="pft-imagescan.service"} (0 OK, 1 WARN, 2 FAIL):
+  sentry  1
+  validator  1
+  pft_budget_projected_30d_bytes{unit="pft-imagescan.service"}:
+  ALERTS{alertname="PFTBudgetCapReached",unit="pft-imagescan.service"}:
+  (exit 0)
+CHECK ok   AFTER: pft-imagescan.service on both hosts: no FAIL, no projection, insufficient-history reason
+$ grep -h "^pft_budget_verdict{.*unit=\"pft-imagescan.service\"" /var/lib/pft-exporter/textfile/pft_budget_validator.prom /var/lib/pft-exporter/textfile/pft_budget_sentry.prom; grep -h "^pft_budget_projected_30d_bytes{.*unit=\"pft-imagescan.service\"" /var/lib/pft-exporter/textfile/pft_budget_validator.prom /var/lib/pft-exporter/textfile/pft_budget_sentry.prom | grep -c .
+  pft_budget_verdict{host="validator",unit="pft-imagescan.service"} 1
+  pft_budget_verdict{host="sentry",unit="pft-imagescan.service"} 1
+  0
+  (exit 1)
+CHECK ok   textfiles: pft-imagescan.service verdict 1 (WARN) on both hosts, no 30-day projection series
+$ for i in $(seq 0 15 300); do v=$(pq 'pft_budget_verdict{unit="pft-imagescan.service"}' | awk '{print $NF}' | paste -sd ' '); p=$(pq 'pft_budget_projected_30d_bytes{unit="pft-imagescan.service"}' | grep -c .); a=$(pq 'ALERTS{alertname="PFTBudgetCapReached",unit="pft-imagescan.service"}' | grep -c .); echo "+${i}s: verdicts $v projections $p alerts $a"; [ "$v|$p|$a" = '1 1|0|0' ] && break; sleep 15; done
+  +0s: verdicts 1 1 projections 0 alerts 0
+  (exit 0)
+CHECK ok   Prometheus: pft-imagescan.service verdict 1 on both hosts, no projection series, PFTBudgetCapReached{unit=pft-imagescan.service} inactive
+$ pq 'ALERTS{alertname="PFTBudgetCapReached"}' | grep -c .; other_alerts | grep -c '^PFTBudget'
+  0
+  0
+  (exit 1)
+CHECK ok   no PFTBudgetCapReached series at all, no PFTBudget alert pending/firing
+$ sleep 60; systemctl show -p NRestarts -p ActiveState pft-budget-sampler.service; R 'systemctl show -p NRestarts -p ActiveState pft-budget-sampler.service'
+  NRestarts=0
+  ActiveState=active
+  NRestarts=0
+  ActiveState=active
+  (exit 0)
+CHECK ok   both samplers still active 60 s after the restart, NRestarts=0
+$ R 'sudo -n systemctl start pft-rulecheck.service' && sudo -n systemctl start pft-rulecheck.service pft-rulecheck-pull.service && for i in $(seq 0 15 300); do n=$(curl -s http://<redacted-ip>:9090/api/v1/query --data-urlencode 'query=pft_rulecheck_rule_dead{rule=~"PFTBudget.*"} == 1' | jq '.data.result | length'); a=$(other_alerts | grep -c '^PFTRuleDead'); echo "+${i}s: dead $n alert $a"; [ "$n$a" = 00 ] && break; sleep 15; done
+  +0s: dead 0 alert 0
+  (exit 0)
+CHECK ok   rulecheck: no PFTBudget rule dead/partial, PFTRuleDead inactive
+
+== 6. integrity, skew, timers, nodes untouched
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 320 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 185 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ sudo -n pft-fleet skew | grep -E ' budget '
+  sentry     budget      CURRENT    
+  validator  budget      CURRENT    
+  (exit 0)
+CHECK ok   pft-fleet skew: budget CURRENT on both hosts
+$ systemctl is-active pft-budget-collect.timer pft-budget-pull@sentry.timer; R 'systemctl is-active pft-budget-collect.timer'; systemctl is-failed pft-budget-sampler.service pft-budget-collect.service; R 'systemctl is-failed pft-budget-sampler.service pft-budget-collect.service'
+  active
+  active
+  active
+  active
+  inactive
+  active
+  inactive
+  (exit 1)
+CHECK ok   timers active, nothing failed
+$ node_ids
+  c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-03T00:10:46.403186101Z 0
+  9a27e9fa973aaa8cd9c7a49ed31fbbd9560b0cdc09399ab1586d4dfb44fef15b 2026-12-02T23:55:50.164145377Z 0
+  (exit 0)
+CHECK ok   postfiatd + postfiatd-sentry: same container id, StartedAt and RestartCount as before (no restart, no re-create)
+
+== 7. end window, restore, read back
+$ sudo -n pft-maint end
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before: pft-maint falls back to the real monitor target again)
+CHECK ok   pft-maint target back to its pre-run state
+$ sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node="validator"}' /var/lib/pft-exporter/textfile/pft_keyescrow.prom
+  pft_keyescrow_drift_items{node="validator"} 0
+  (exit 0)
+CHECK ok   pft-keyescrow re-run: validator drift_items 0
+$ sleep 5; curl -s --max-time 15 "https://ntfy.sh/$TT/json?poll=1&since=1796720370" | jq -r '.title'
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+CHECK ok   the [MAINT] start and end messages reached the throwaway topic
+$ for i in $(seq 0 15 300); do n=$(other_alerts | grep -vE "$KNOWN_RE" | grep -c .); echo "+${i}s: $n"; [ "$n" = 0 ] && break; sleep 15; done; other_alerts
+  +0s: 1
+  +15s: 1
+  +30s: 0
+  PFTUpstreamFeedQuiet firing - active
+  PFTUpstreamFeedQuiet firing - active
+  PFTVulnRebootOwed pending - none
+  (exit 0)
+CHECK ok   nothing but the watchdog and KNOWN_RE alerts pending/firing at the end
+$ curl -s --max-time 10 -X DELETE http://<redacted-ip>:9093/api/v2/silence/d1357a7c-ce47-4329-bcc1-cfcdecf714d1 -o /dev/null -w '%{http_code}\n'; curl -s http://<redacted-ip>:9093/api/v2/silences | jq '[.[] | select(.status.state == "active")] | length'
+  200
+  1
+  (exit 0)
+$ curl -s --max-time 10 -X DELETE http://<redacted-ip>:9093/api/v2/silence/7dd24bf3-24e5-424f-9c2f-0bb15f747a73 -o /dev/null -w '%{http_code}\n'; curl -s http://<redacted-ip>:9093/api/v2/silences | jq '[.[] | select(.status.state == "active")] | length'
+  200
+  0
+  (exit 0)
+CHECK ok   rollout silence(s) expired, 0 active silences
+$ srv_state
+  full
+  full
+  (exit 0)
+CHECK ok   both nodes full or proposing at the end
+operator topic read-back waits 90 s
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 1 message(s)
+CHECK FAIL operator topics received nothing during the run (2 topic(s), 1 with messages)
+
+fix-install-run done 2026-12-08T09:07:39Z: 1 check(s) failed -> FAIL
