@@ -46,6 +46,7 @@ DEFAULTS = {
     "KEEP": "5",
     "WINDOW_DAYS": "30",
     "MIN_RUNS": "3",
+    "PROJ_MIN_RUNS": "10",
     "PROJ_MIN_SPAN_DAYS": "3",
     "WARN_HEADROOM": "2.0",
     "FAIL_FRACTION": "0.9",
@@ -97,6 +98,7 @@ def load_conf(path):
         "KEEP",
         "WINDOW_DAYS",
         "MIN_RUNS",
+        "PROJ_MIN_RUNS",
         "MIN_CAP_MIB",
         "STALE_SEC",
         "INV_CHECK_SEC",
@@ -490,16 +492,24 @@ def pct(values, q):
     return v[lo] + (v[hi] - v[lo]) * (k - lo)
 
 
+FIT_MAX_POINTS = 200  # Theil-Sen is O(n^2) pairs: thin long histories (a 1-min unit has ~43k runs in 30 d)
+
+
 def fit(points):
-    """Least-squares (slope per day, intercept) of (t, y); slope 0 when there is no time spread."""
-    n = len(points)
-    mt = sum(t for t, _ in points) / n
-    my = sum(y for _, y in points) / n
-    var = sum((t - mt) ** 2 for t, _ in points)
-    if var == 0:
-        return 0.0, my, mt
-    slope = sum((t - mt) * (y - my) for t, y in points) / var
-    return slope * 86400, my, mt
+    """Theil-Sen slope per day of (t, y): the median of all pairwise slopes, so one outlier run cannot tilt the line
+    the way it tilts a least-squares fit; 0 when there is no time spread. Above FIT_MAX_POINTS the fit uses that
+    many runs spread evenly over the time-ordered history (first and last kept), bounding memory and time."""
+    pts = sorted(points)
+    if len(pts) > FIT_MAX_POINTS:
+        step = (len(pts) - 1) / (FIT_MAX_POINTS - 1)
+        pts = [pts[round(i * step)] for i in range(FIT_MAX_POINTS)]
+    slopes = [(y2 - y1) / (t2 - t1) for i, (t1, y1) in enumerate(pts) for t2, y2 in pts[i + 1 :] if t2 != t1]
+    return pct(slopes, 0.5) * 86400 if slopes else 0.0
+
+
+def theil_sen_level(points, slope_per_day, t_now):
+    """Median of the points moved along the slope to t_now (the Theil-Sen intercept, evaluated at t_now)."""
+    return pct([y + slope_per_day * (t_now - t) / 86400 for t, y in points], 0.5)
 
 
 def ceil_mib(x, step):
@@ -538,11 +548,12 @@ def unit_report(unit, recs, conf, t_now):
     }
     span_days = (max(r["t_last"] for r in recs) - min(r["t_last"] for r in recs)) / 86400
     u["span_days"] = round(span_days, 3)
-    # a slope fitted over minutes says nothing about 30 days: project only from runs that span PROJ_MIN_SPAN_DAYS
-    if len(recs) >= conf["MIN_RUNS"] and span_days >= conf["PROJ_MIN_SPAN_DAYS"]:
-        slope, my, mt = fit([(r["t_last"], r["peak_unrecl_bytes"]) for r in recs])
-        slope = max(0.0, slope)  # shrinking peaks never lower the projection below what was measured
-        base = my + slope * (t_now - mt) / 86400
+    # a slope fitted over minutes says nothing about 30 days: project only from runs that span PROJ_MIN_SPAN_DAYS;
+    # and a slope through a handful of runs is noise (4 daily scans, one small, projected 2.4 GiB): PROJ_MIN_RUNS
+    if proj_runs_ok(len(recs), conf) and span_days >= conf["PROJ_MIN_SPAN_DAYS"]:
+        points = [(r["t_last"], r["peak_unrecl_bytes"]) for r in recs]
+        slope = max(0.0, fit(points))  # shrinking peaks never lower the projection below what was measured
+        base = theil_sen_level(points, slope, t_now)
         u["slope_per_day"] = int(slope)
         u["proj30"] = int(max(max_peak, base + slope * 30))
         u["proj90"] = int(max(max_peak, base + slope * 90))
@@ -565,6 +576,10 @@ def unit_report(unit, recs, conf, t_now):
         verdict = "FAIL"
     if len(recs) < conf["MIN_RUNS"]:
         u["reasons"].append(f"only {len(recs)} run(s) < MIN_RUNS {conf['MIN_RUNS']}: no projection")
+    elif not proj_runs_ok(len(recs), conf):
+        u["reasons"].append(
+            f"insufficient history: {len(recs)} run(s) < PROJ_MIN_RUNS {conf['PROJ_MIN_RUNS']}: no projection"
+        )
     elif span_days < conf["PROJ_MIN_SPAN_DAYS"]:
         u["reasons"].append(
             f"runs span {span_days:.2f} d < PROJ_MIN_SPAN_DAYS {conf['PROJ_MIN_SPAN_DAYS']:g}: no projection"
@@ -575,9 +590,14 @@ def unit_report(unit, recs, conf, t_now):
     return u
 
 
+def proj_runs_ok(runs, conf):
+    return runs >= max(conf["MIN_RUNS"], conf["PROJ_MIN_RUNS"])
+
+
 def target_cap(u, conf):
     need = u["peak_unrecl_max"] * conf["TARGET_HEADROOM"]
-    if u["proj90"] is not None:
+    # plan-sizing gate: a projection only sizes a cap when it rests on PROJ_MIN_RUNS runs
+    if u["proj90"] is not None and proj_runs_ok(u["invocations"], conf):
         need = max(need, u["proj90"] * conf["PROJ_MARGIN"])
     return max(conf["MIN_CAP_MIB"] * MIB, ceil_mib(need, conf["MIN_CAP_MIB"]))
 

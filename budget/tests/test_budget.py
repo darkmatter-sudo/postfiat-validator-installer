@@ -446,7 +446,7 @@ class TestReport(Base):
         return units[0]
 
     def test_ok_with_flat_peaks(self):
-        u = self.one([rec("pft-a.service", T0 + i * DAY, 100 * MIB) for i in range(4)])
+        u = self.one([rec("pft-a.service", T0 + i * DAY, 100 * MIB) for i in range(12)], t_now=T0 + 11 * DAY)
         self.assertEqual(u["verdict"], "OK")
         self.assertEqual(u["headroom"], 5.12)
         self.assertEqual((u["proj30"], u["proj90"]), (100 * MIB, 100 * MIB))
@@ -512,49 +512,48 @@ class TestReport(Base):
         recs = [rec("pft-a.service", T0 + i * DAY, 40 * MIB, cap=None) for i in range(3)]
         u = self.one(recs)
         self.assertEqual(u["verdict"], "UNCAPPED")
-        self.assertEqual(u["target"], 128 * MIB)  # max(2 x 40 = 80, 1.25 x proj90 40 = 50) -> 128 (64 MiB steps)
+        self.assertIsNone(u["proj90"])  # 3 runs < PROJ_MIN_RUNS
+        self.assertEqual(u["target"], 128 * MIB)  # 2 x 40 = 80 MiB -> 128 (64 MiB steps)
 
     def test_uncapped_with_oom_is_fail(self):
         u = self.one([rec("pft-a.service", T0 + i * DAY, 40 * MIB, cap=None, oom=i == 2) for i in range(3)])
         self.assertEqual(u["verdict"], "FAIL")
 
     def test_linear_projection_hand_computed(self):
-        # 100, 130, 160 MiB on days 0, 3, 6, report on day 6: slope 10 MiB/day, 30 d -> 460, 90 d -> 1060 MiB
-        recs = [rec("pft-a.service", T0 + 3 * i * DAY, (100 + 30 * i) * MIB, cap=2048 * MIB) for i in range(3)]
-        u = self.one(recs, t_now=T0 + 6 * DAY)
+        # 12 runs, 100 + 10 i MiB on days 0..11, report on day 11: slope 10 MiB/day, 30 d -> 510, 90 d -> 1110 MiB
+        recs = [rec("pft-a.service", T0 + i * DAY, (100 + 10 * i) * MIB, cap=2048 * MIB) for i in range(12)]
+        u = self.one(recs, t_now=T0 + 11 * DAY)
         self.assertEqual(u["slope_per_day"], 10 * MIB)
-        self.assertEqual(u["proj30"], 460 * MIB)
-        self.assertEqual(u["proj90"], 1060 * MIB)
+        self.assertEqual(u["proj30"], 510 * MIB)
+        self.assertEqual(u["proj90"], 1110 * MIB)
         self.assertEqual(u["verdict"], "OK")
-        self.assertEqual(u["target"], 1344 * MIB)  # 1.25 x 1060 = 1325 MiB beats 2 x 160 MiB; 64 MiB steps
+        self.assertEqual(u["target"], 1408 * MIB)  # 1.25 x 1110 = 1387.5 MiB beats 2 x 210 MiB; 64 MiB steps
 
     def test_projection_30d_over_cap_fails(self):
-        recs = [rec("pft-a.service", T0 + 3 * i * DAY, (100 + 30 * i) * MIB, cap=400 * MIB) for i in range(3)]
-        u = self.one(recs, t_now=T0 + 6 * DAY)
+        recs = [rec("pft-a.service", T0 + i * DAY, (100 + 10 * i) * MIB, cap=500 * MIB) for i in range(12)]
+        u = self.one(recs, t_now=T0 + 11 * DAY)
         self.assertEqual(u["verdict"], "FAIL")
-        self.assertTrue(any("30-day projection 460MiB >= cap 400MiB" in r for r in u["reasons"]))
+        self.assertTrue(any("30-day projection 510MiB >= cap 500MiB" in r for r in u["reasons"]))
 
     def test_projection_90d_over_cap_warns(self):
-        recs = [rec("pft-a.service", T0 + 3 * i * DAY, (100 + 30 * i) * MIB, cap=1000 * MIB) for i in range(3)]
-        u = self.one(recs, t_now=T0 + 6 * DAY)
+        recs = [rec("pft-a.service", T0 + i * DAY, (100 + 10 * i) * MIB, cap=1000 * MIB) for i in range(12)]
+        u = self.one(recs, t_now=T0 + 11 * DAY)
         self.assertEqual(u["verdict"], "WARN")
-        self.assertTrue(any("90-day projection" in r for r in u["reasons"]))
+        self.assertTrue(any("90-day projection 1110MiB >= cap 1000MiB" in r for r in u["reasons"]))
 
     def test_shrinking_peaks_do_not_project_down(self):
-        recs = [rec("pft-a.service", T0 + 3 * i * DAY, (300 - 50 * i) * MIB) for i in range(3)]
-        u = self.one(recs, t_now=T0 + 6 * DAY)
+        recs = [rec("pft-a.service", T0 + i * DAY, (300 - 10 * i) * MIB) for i in range(12)]
+        u = self.one(recs, t_now=T0 + 11 * DAY)
         self.assertEqual(u["slope_per_day"], 0)
         self.assertEqual(u["proj30"], 300 * MIB)
 
     def test_short_span_no_projection(self):
-        # the live install case: 5 runs within 12 minutes, 0.2 -> 7 MiB; a fitted slope would project ~23 GiB
-        recs = [
-            rec("pft-a.service", T0 + i * 180, p * MIB // 10, cap=128 * MIB) for i, p in enumerate((2, 2, 16, 10, 70))
-        ]
+        # the live install case: runs within minutes; a fitted slope would project many GiB
+        recs = [rec("pft-a.service", T0 + i * 60, (2 + 6 * i) * MIB // 10, cap=128 * MIB) for i in range(12)]
         u = self.one(recs, t_now=T0 + 720)
         self.assertEqual((u["proj30"], u["proj90"], u["verdict"]), (None, None, "OK"))
         self.assertIn("runs span 0.01 d < PROJ_MIN_SPAN_DAYS 3: no projection", u["reasons"][-1])
-        recs = [rec("pft-a.service", T0 + i * DAY * 1.5, (100 + 10 * i) * MIB, cap=2048 * MIB) for i in range(3)]
+        recs = [rec("pft-a.service", T0 + i * DAY * 3 / 11, (100 + 10 * i) * MIB, cap=2048 * MIB) for i in range(12)]
         self.assertIsNotNone(self.one(recs, t_now=T0 + 3 * DAY)["proj30"])  # exactly 3 days: projected
 
     def test_too_few_runs_no_projection(self):
@@ -562,6 +561,79 @@ class TestReport(Base):
         u = self.one([rec("pft-a.service", T0, 100 * MIB), rec("pft-a.service", T0 + 4 * DAY, 100 * MIB)], T0 + 4 * DAY)
         self.assertIsNone(u["proj30"])
         self.assertIn("only 2 run(s) < MIN_RUNS 3", u["reasons"][-1])
+
+    def fixture(self, name):
+        with open(os.path.join(HERE, "fixtures", name)) as f:
+            return [json.loads(line) for line in f]
+
+    def test_real_imagescan_four_runs_no_false_fail(self):
+        # 2026-12-08 live regression: 4 daily pft-imagescan runs (285-510 MiB, cap 768M) projected 2382 MiB in
+        # 30 d -> FAIL + PFTBudgetCapReached, and `plan` proposed a 7.4 GiB cap; too few runs to project at all
+        recs = self.fixture("imagescan-validator-4runs.jsonl")
+        t_now = max(r["t_last"] for r in recs) + 3600
+        u = self.one(recs, t_now=t_now)
+        self.assertEqual((u["invocations"], u["proj30"], u["proj90"], u["slope_per_day"]), (4, None, None, None))
+        self.assertEqual(u["verdict"], "WARN")  # 768 / 510 MiB = 1.50x headroom < 2x, but no FAIL
+        self.assertFalse(any("projection" in r and ">= cap" in r for r in u["reasons"]))
+        self.assertIn("insufficient history: 4 run(s) < PROJ_MIN_RUNS 10: no projection", u["reasons"])
+        self.assertEqual(u["target"], 1024 * MIB)  # 2 x 510 MiB, not 1.25 x a projection
+        plan = budget.build_plan(self.rep(recs, t_now), self.conf)
+        self.assertEqual([(p["action"], p["to"], p["proj90"]) for p in plan], [("raise", 1024 * MIB, None)])
+
+    def test_real_imagescan_sentry_six_runs_no_false_fail(self):
+        # same day on the sentry: 6 runs incl. one 36 MiB outlier, 30-day projection 860 MiB >= 768M -> FAIL
+        recs = self.fixture("imagescan-sentry-6runs.jsonl")
+        t_now = max(r["t_last"] for r in recs) + 3600
+        u = self.one(recs, t_now=t_now)
+        self.assertEqual((u["invocations"], u["proj30"], u["verdict"]), (6, None, "WARN"))
+        self.assertIn("insufficient history: 6 run(s) < PROJ_MIN_RUNS 10: no projection", u["reasons"])
+        self.assertEqual(u["target"], 1088 * MIB)  # 2 x 523 MiB = 1046 MiB -> 64 MiB steps
+
+    def test_twelve_run_growing_projects(self):
+        # 12 daily runs growing 20 MiB/day around a noisy line (+-3 MiB): Theil-Sen recovers ~20 MiB/day
+        noise = (0, 3, -3, 2, -2, 1, -1, 3, -3, 0, 2, -2)
+        recs = [rec("pft-a.service", T0 + i * DAY, (200 + 20 * i + noise[i]) * MIB, cap=768 * MIB) for i in range(12)]
+        u = self.one(recs, t_now=T0 + 11 * DAY)
+        self.assertTrue(19 * MIB <= u["slope_per_day"] <= 21 * MIB, u["slope_per_day"] / MIB)
+        self.assertTrue(1000 * MIB <= u["proj30"] <= 1060 * MIB, u["proj30"] / MIB)  # ~420 + 30 x 20 MiB
+        self.assertEqual(u["verdict"], "FAIL")  # a real trend still fails before the cap is hit
+        self.assertTrue(any(r.startswith("30-day projection") for r in u["reasons"]))
+
+    def test_flat_with_outlier_stays_flat(self):
+        # 12 daily runs at 500 MiB with one 36 MiB run on day 1 (the sentry's real short scan): least squares tilts
+        # to ~+14.6 MiB/day and projects ~980 MiB >= 768M (FAIL); the median of pairwise slopes stays 0
+        recs = [rec("pft-a.service", T0 + i * DAY, (36 if i == 1 else 500) * MIB, cap=768 * MIB) for i in range(12)]
+        u = self.one(recs, t_now=T0 + 11 * DAY)
+        self.assertEqual((u["slope_per_day"], u["proj30"], u["proj90"]), (0, 500 * MIB, 500 * MIB))
+        self.assertEqual(u["verdict"], "WARN")  # 768 / 500 = 1.54x headroom only
+        self.assertFalse(any("projection" in r for r in u["reasons"]))
+
+    def test_proj_min_runs_conf(self):
+        os.environ["PFT_BUD_PROJ_MIN_RUNS"] = "4"
+        try:
+            self.conf = budget.load_conf("/nonexistent")
+            recs = [rec("pft-a.service", T0 + i * DAY, 100 * MIB) for i in range(4)]
+            self.assertEqual(self.one(recs, t_now=T0 + 3 * DAY)["proj30"], 100 * MIB)
+            for bad in ("0", "2.5", "x"):
+                os.environ["PFT_BUD_PROJ_MIN_RUNS"] = bad
+                with self.assertRaises(budget.ConfError):
+                    budget.load_conf("/nonexistent")
+        finally:
+            os.environ.pop("PFT_BUD_PROJ_MIN_RUNS")
+        self.assertEqual(budget.load_conf("/nonexistent")["PROJ_MIN_RUNS"], 10)
+
+    def test_plan_sizing_gate(self):
+        u = {"peak_unrecl_max": 100 * MIB, "proj90": 4096 * MIB, "invocations": 9}
+        self.assertEqual(budget.target_cap(u, self.conf), 256 * MIB)  # 2 x 100 MiB; the projection is ignored
+        u["invocations"] = 10
+        self.assertEqual(budget.target_cap(u, self.conf), 5120 * MIB)  # 1.25 x 4096 MiB
+
+    def test_fit_theil_sen(self):
+        self.assertEqual(budget.fit([(T0, 5), (T0, 9)]), 0.0)  # no time spread
+        line = [(T0 + i * DAY, 7 * i) for i in range(1000)]  # above FIT_MAX_POINTS: thinned, still exact
+        self.assertAlmostEqual(budget.fit(line), 7.0)
+        spike = [(T0 + i * DAY, 1000 if i == 5 else i) for i in range(12)]
+        self.assertAlmostEqual(budget.fit(spike), 1.0)
 
     def test_window_and_p50(self):
         recs = [rec("pft-a.service", T0 - 40 * DAY, 400 * MIB)]  # outside 30 d: ignored

@@ -50,9 +50,18 @@ sudo pft-budget report [--json]        # exit 0 all OK/UNCAPPED, 2 some WARN, 1 
 ```
 
 Per unit over the last `WINDOW_DAYS` (30): runs, p50/max unreclaimable peak, max total peak, cap, headroom
-(cap / max peak), 30/90-day projection (least-squares slope of the per-run peaks, clamped at >= 0, never below the
-measured max; only with >= `MIN_RUNS` runs spanning >= `PROJ_MIN_SPAN_DAYS` (3) days: the first live
-install fitted 5 runs over 12 minutes and projected a 7 MiB unit to 23 GiB), longest runtime, OOM-killed runs.
+(cap / max peak), 30/90-day projection, longest runtime, OOM-killed runs.
+
+The projection is a Theil-Sen line through the per-run peaks: the slope is the median of all pairwise slopes
+(clamped at >= 0; histories longer than 200 runs are thinned evenly first), the level is the median of the peaks moved
+along that slope to now, and the result is never below the measured max. It is computed only with
+>= `PROJ_MIN_RUNS` (10) runs spanning >= `PROJ_MIN_SPAN_DAYS` (3) days; below that the unit's reasons say
+`insufficient history: N run(s) < PROJ_MIN_RUNS 10: no projection` and no `pft_budget_projected_*` series is exported.
+Both gates come from live false alarms: the first install fitted 5 runs over 12 minutes and projected a 7 MiB unit to
+23 GiB; on 2026-12-08 a least-squares fit through 4 daily `pft-imagescan` runs on the validator (285-510 MiB)
+projected ~2.4 GiB in 30 days against a 768M cap (sentry: 6 runs incl. one 36 MiB scan, ~860 MiB), raised
+`PFTBudgetCapReached` on both hosts and made `plan` propose a 7.4 GiB cap.
+One outlier run cannot tilt a Theil-Sen slope that way (test `test_flat_with_outlier_stays_flat`).
 
 | verdict | when |
 |---|---|
@@ -62,6 +71,8 @@ install fitted 5 runs over 12 minutes and projected a 7 MiB unit to 23 GiB), lon
 | OK | everything else |
 
 The recommended / planned cap is `max(2 × peak, 1.25 × 90-day projection, 64 MiB)`, rounded up to 64 MiB steps.
+The projection term counts only when the unit has `PROJ_MIN_RUNS` runs (plan-sizing gate), so a short history is
+sized from its measured peak alone.
 
 After a fix changes a unit's memory profile, its old peaks keep the verdict (and `PFTBudgetCapReached`) up for the
 whole window. `HISTORY_FROM=unit.service=EPOCH ...` in the conf leaves that unit's records that ended before EPOCH out
