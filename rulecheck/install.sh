@@ -95,6 +95,13 @@ log "first check (through the sandboxed unit; exit 1 = findings is a success for
 systemctl start pft-rulecheck.service || { journalctl -u pft-rulecheck.service -n 20 --no-pager; exit 1; }
 grep -qx "pft_rulecheck_up{host=\"$label\"} 1" "$TEXTDIR/pft_rulecheck_$label.prom" \
   || { echo "first run did not give up 1" >&2; journalctl -u pft-rulecheck.service -n 20 --no-pager; exit 1; }
-journalctl -u pft-rulecheck.service -n 200 --no-pager -o cat --since "-2min" | grep -E '^(RESULT|ERROR)' | tail -2
+# The RESULT line is informational. journald can index the unit's last lines after `systemctl start` returns (rebuild
+# dev run 2026-12-09: 244 output lines, grep found none and pipefail ended the install with rc 1), so poll briefly.
+res=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  res="$(journalctl -u pft-rulecheck.service -n 400 --no-pager -o cat --since "-2min" | grep -E '^(RESULT|ERROR)' | tail -2 || true)"
+  [ -n "$res" ] && break; sleep 1
+done
+echo "${res:-RESULT line not in the journal after 10 s (the textfile has up 1; see journalctl -u pft-rulecheck.service)}"
 systemctl enable --now pft-rulecheck.timer
 log "pft-rulecheck.timer enabled: $(systemctl show -p NextElapseUSecRealtime --value pft-rulecheck.timer)"

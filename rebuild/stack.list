@@ -54,18 +54,18 @@
 240 rulecheck     exporter        bash rulecheck/install.sh --host-label validator
 250 divergence    exporter        rb-manifest divergence
 260 egress        cluster,maint   pft-maint start --ttl 30m --reason rebuild-egress --no-sentry && { bash egress/pft-egress.sh apply --yes --container postfiatd; rc=$?; pft-maint end --reason rebuild-egress; exit $rc; }
-265 egresswait    egress          for i in $(seq 1 90); do systemctl is-active -q pft-egress-deadman@postfiatd || break; sleep 10; done; journalctl -u pft-egress-deadman@postfiatd --no-pager -o cat | tail -4; ls /var/lib/pft-egress/; jq -e -r .deadman_passed_at /var/lib/pft-egress/postfiatd.json
+265 egresswait    egress          for i in $(seq 1 90); do systemctl is-active -q pft-egress-deadman@postfiatd || break; echo "egresswait $i: dead-man active"; sleep 10; done; journalctl -u pft-egress-deadman@postfiatd --no-pager -o cat | tail -4; ls /var/lib/pft-egress/; jq -e -r .deadman_passed_at /var/lib/pft-egress/postfiatd.json
 270 sysctl        base            rb-manifest sysctl
 280 audittrail    base            rb-manifest audittrail
 290 logship       base            rb-manifest logship
-291 acctpolicy    base            bash acctpolicy/install.sh && pft-acctpolicy apply --yes
+291 acctpolicy    base            bash acctpolicy/install.sh && SELFTEST_USER=ubuntu pft-acctpolicy apply --yes
 292 alertstats    exporter        bash alertstats/install.sh
 293 aptrust       exporter        bash aptrust/install.sh --host validator
 294 backupwatch   backup,keyescrow  bash backupwatch/install.sh --role archive --host validator
 295 budget        exporter        bash budget/install.sh --host validator
 296 coredump      base            rb-manifest coredump
 297 dockerdisk    exporter        bash dockerdisk/install.sh --host validator
-298 fwaudit       exporter        bash fwaudit/install.sh --role validator
+298 fwaudit       exporter        printf 'sentry=192.0.2.1/32\n' | install -m 600 -o root -g root /dev/stdin /etc/pft-fwaudit.peers && bash fwaudit/install.sh --role validator
 299 histarchive   exporter        bash histarchive/install.sh --role archive --host validator
 300 patch         base            bash patch/install.sh
 301 imagescan     exporter        bash imagescan/install.sh --host validator
@@ -75,12 +75,12 @@
 305 memtrend      exporter        bash memtrend/install.sh
 306 peertls       exporter        bash peertls/install.sh --role validator --container postfiatd
 307 peerwatch     exporter        bash peerwatch/install.sh --container postfiatd
-308 resolvers     maint           rb-manifest resolvers && pft-maint start --ttl 30m --reason rebuild-resolvers --no-sentry && { pft-resolvers apply --yes; rc=$?; pft-maint end --reason rebuild-resolvers; exit $rc; }
-309 dnsaudit      resolvers,exporter  rb-manifest dnsaudit && printf 'HOST_LABEL=validator\n' | install -m 600 /dev/stdin /etc/pft-dnsaudit.env
+308 dnsaudit      exporter        rb-manifest dnsaudit && printf 'HOST_LABEL=validator\n' | install -m 600 /dev/stdin /etc/pft-dnsaudit.env
+309 resolvers     maint,dnsaudit  rb-manifest resolvers && pft-maint start --ttl 30m --reason rebuild-resolvers --no-sentry && { pft-resolvers apply --yes; rc=$?; pft-maint end --reason rebuild-resolvers; exit $rc; }
 310 alertpath     exporter        rb-manifest alertpath
 311 rollbackgc    exporter        bash rollbackgc/install.sh --host validator
 312 roundwatch    exporter        bash roundwatch/install.sh --container postfiatd
-313 schedaudit    exporter        bash schedaudit/install.sh --host validator
+313 schedaudit    exporter        bash schedaudit/install.sh --host validator --reason "rebuild sandbox: first install"
 314 selfheal      exporter        bash selfheal/install.sh --container postfiatd
 315 upstreamwatch exporter        bash upstreamwatch/install.sh --host validator --container postfiatd && bash upstreamwatch/install.sh --digest
 316 valwatch      exporter        bash valwatch/install.sh --container postfiatd && bash valwatch/install.sh --digest
