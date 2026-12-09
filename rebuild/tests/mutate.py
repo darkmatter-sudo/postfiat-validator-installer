@@ -23,7 +23,11 @@ FILES = ("rebuild_lib.py", "stack.list", "pft-rebuild-drill.sh")
 L, S, D = FILES
 HELPERS = ("bin/rb-limit", "bin/rb-manifest", "bin/rb-fleet-conf", "bin/rb-restore")
 BL, BM, BF = HELPERS[:3]
-PROFILES = ("apparmor/profile/pft-postfiatd", "seccomp/profile/pft-postfiatd.json")
+PROFILES = (
+    "apparmor/profile/pft-postfiatd",
+    "seccomp/profile/pft-postfiatd.json",
+    "resolvers/pft-resolvers.sh",
+)
 
 MUTANTS = [
     # stack.list parsing / ordering
@@ -353,7 +357,7 @@ def copy_module(base):
         os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
         shutil.copy2(os.path.join(RB, f), os.path.join(d, f))
     # the drill's `limits` compares the live profiles with the committed ones at $HERE/.. (log 23: the control failed
-    # without them), so the copy gets its neighbours too
+    # without them) and RB_DNS reads resolvers/pft-resolvers.sh (dev 04: same), so the copy gets its neighbours too
     for f in PROFILES:
         os.makedirs(os.path.dirname(os.path.join(base, f)), exist_ok=True)
         shutil.copy2(os.path.join(os.path.dirname(RB), f), os.path.join(base, f))
