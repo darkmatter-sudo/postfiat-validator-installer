@@ -9,8 +9,20 @@ unit-enabled:pft-*-pull*          *   cross-host pull from the sentry (needs a s
 file:/etc/systemd/system/pft-*-pull*  *   cross-host pull from the sentry (needs a second host; sandbox must not reach the live sentry)
 file:/usr/local/*/pft-*-pull      *   cross-host pull from the sentry (needs a second host; sandbox must not reach the live sentry)
 bin:pft-*-pull                    *   cross-host pull from the sentry (needs a second host; sandbox must not reach the live sentry)
+dropin:pft-*.service.d/pull.conf  *   validator pull drop-in (PFT_*_PULL=1: the same run copies the sentry's textfile over ssh; cross-host)
+sched:/usr/local/sbin/pft-*-pull  *   cross-host pull from the sentry (needs a second host; sandbox must not reach the live sentry)
+unit:pft-authwatch-digest.*       *   installed only by authwatch/install.sh --pull (L75-L85), which needs PULL_SSH to the sentry (cross-host)
+unit-enabled:pft-authwatch-digest.*  *   installed only by authwatch/install.sh --pull (L75-L85), which needs PULL_SSH to the sentry (cross-host)
+file:/etc/systemd/system/pft-authwatch-digest.*  *   installed only by authwatch/install.sh --pull (L75-L85), which needs PULL_SSH to the sentry (cross-host)
 # --- live-only items that are not part of this repo's stack ---
 bin:pft-agent                     *   the operator's own agent runner (/usr/local/bin/pft-agent), installed outside this repo
+sched:/etc/cron.d/pft-agent       *   schedule of the operator's own agent runner, installed outside this repo
+sched:/opt/pft-agent/run.sh       *   the operator's own agent runner, installed outside this repo
+sched:/etc/cron.d/staticroute     *   the cloud provider image's @reboot eth0 route fix-up; the LXD ubuntu:22.04 image has no such file
+sched:/etc/cron.hourly/free       *   the cloud provider image's hourly script (body commented out); the LXD ubuntu:22.04 image has none
+sched:/etc/cron.hourly/fstrim     *   the cloud provider image's hourly script (body commented out); the LXD ubuntu:22.04 image has none
+sched:/etc/cron.d                 listing   the listing differs by exactly the live-only cron.d files above (pft-agent, staticroute)
+sched:/etc/cron.hourly            listing   the listing differs by exactly the provider's hourly scripts above (free, fstrim)
 unit:pft-ledger-stats.service     *   collector of the separate pft-ledger-stats repo (data analysis), not this repo's stack
 unit:pft-txmix-collect.service    *   collector of the separate pft-ledger-stats repo (data analysis), not this repo's stack
 unit:pft-validators-record.service  *   collector of the separate pft-ledger-stats repo (data analysis), not this repo's stack
@@ -20,6 +32,7 @@ image:local:python:3.12-slim      *   unused image left by earlier test work on 
 image:local:pft-exporter:latest   *   unused image of the exporter's optional Dockerfile; the live exporter runs as the systemd unit
 # --- cross-host: add-ons whose apply needs the sentry as a peer (sandbox is one host, must not reach the live sentry) ---
 unit:pft-logship-*                *   logship apply pairs two hosts (mutual TLS keys + the peer's journal-remote); needs the sentry
+sched:/usr/local/sbin/pft-logship  *   timers of logship apply, which pairs two hosts (mutual TLS keys + the peer's journal-remote); needs the sentry
 dropin:pft-logship-*              *   unitguard drop-in of a logship unit, and logship apply needs the sentry (no unit to guard)
 fw:ufw                            *   the only extra live rule is logship's 19532/tcp ALLOW from the sentry's address (logship apply, cross-host)
 unit:pft-keyescrow-escrow.*       *   install.sh --escrow-host runs a real escrow to the peer (age recipient + PEER_SSH of the sentry)
