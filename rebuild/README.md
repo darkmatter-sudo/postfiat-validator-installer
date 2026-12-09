@@ -47,7 +47,7 @@ Commands run as root in the sandbox with cwd = the checkout and `rebuild/bin` on
   (REF = the pinned commit), before `fleet/install.sh`.
 - `rb-limit LIMIT CMD`: a step that cannot fully work in an LXD system container. CMD's failure becomes
   `SANDBOX_LIMIT LIMIT: reason` (exit 0) only if we are in an lxc container AND the output has LIMIT's exact error
-  signature; any other failure keeps its exit code. Three limits:
+  signature; any other failure keeps its exit code. Four limits:
   - `kernel-log` (kernwatch): a system container has no kernel log, and a sandboxed unit sees the host's boot id.
   - `apparmor-nested` (`aaapply`): under `pft-postfiatd` the node never syncs inside the sandbox. The HOST audit log
     holds the denials, in the sandbox's own AppArmor namespace (`root//lxd-pftrb-sbx_...`): `file_mmap` of
@@ -59,6 +59,12 @@ Commands run as root in the sandbox with cwd = the checkout and `rebuild/bin` on
   - `kernel-audit` (`scapply`): an LXD container has no kernel audit log, so pft-seccomp's denial gate fails closed
     (`apply: gate FAIL - audit log unreadable`) **and** must have rolled back (`rollback RESULT: PASS - postfiatd back
     under seccomp default`).
+  - `kmod-container` (`kmod`): the sandbox shares the host kernel, whose modules are loaded, but the container has no
+    `/lib/modules` tree, so after the write `pft-kmod apply`'s verify reports every module of the required closure as
+    `loaded but modprobe cannot resolve it`. Signature: a `VERIFY FAILED: required:[...]` line with only such items (no
+    `deny:`/`node:` item) **and** the tool's own `restored /etc/modprobe.d/60-pft-kmod.conf (sha256 absent, before-apply
+    absent)`. Section 5b then requires the sha256 the sandbox wrote to equal the live `/etc/modprobe.d/60-pft-kmod.conf`
+    and the live `pft-kmod audit` to PASS.
 
   A limit on a hardening step is accepted only if the **live host** shows that the same committed profile works
   there (drill section 5b, `limits --dir RUN_DIR` re-checks a run): the live profile file has the committed bytes
@@ -90,6 +96,43 @@ Commands run as root in the sandbox with cwd = the checkout and `rebuild/bin` on
 The offline test checks that every add-on in `fleet/manifest.tsv` has a step, so a new add-on cannot be
 forgotten here.
 
+### The 24 add-ons added after `80e2ea9`
+
+At `80e2ea9` the check above failed: 24 of the 56 add-ons in `fleet/manifest.tsv` had no step. Each now has its own
+step; none is excepted as a whole. Their cross-host or live-only items (pull units/drop-ins, digest units installed only
+with `--pull`, operator/provider cron files) are item exceptions in [`exceptions.list`](exceptions.list), and units that
+need a second host end FAILED in the sandbox only with a matching [`unithealth.list`](unithealth.list) signature.
+Counts are run 37's diff items attributed to the add-on (`addon:` state, its `fleet/manifest.tsv` destinations, names
+containing `pft-<addon>`), from [`logs/40-peraddon.log`](logs/40-peraddon.log); every non-REPRODUCED item is excepted.
+
+| Add-on | `stack.list` line (ORDER) | Step | Run 37 REPRODUCED | excepted | open |
+|---|---|---|---|---|---|
+| acctpolicy | [L77](stack.list#L77) (291) | own `install.sh`, then `apply` (sandbox self-test user `ubuntu`) | 3 | 0 | 0 |
+| alertstats | [L78](stack.list#L78) (292) | own `install.sh` | 10 | 0 | 0 |
+| aptrust | [L79](stack.list#L79) (293) | own `install.sh --host validator` | 9 | 8 | 0 |
+| backupwatch | [L80](stack.list#L80) (294) | state + textfile dirs, `rb-manifest`, one collect (archive role needs `PEER_SSH`) | 24 | 0 | 0 |
+| budget | [L81](stack.list#L81) (295) | own `install.sh` | 12 | 7 | 0 |
+| coredump | [L82](stack.list#L82) (296) | `rb-manifest` (README installs by hand) | 3 | 0 | 0 |
+| dnsaudit | [L94](stack.list#L94) (308) | `rb-manifest` + env file (before resolvers) | 9 | 1 | 0 |
+| dockerdisk | [L83](stack.list#L83) (297) | own `install.sh` | 9 | 7 | 0 |
+| fwaudit | [L84](stack.list#L84) (298) | sandbox peers file (192.0.2.1/32, TEST-NET), own `install.sh` | 11 | 7 | 0 |
+| histarchive | [L85](stack.list#L85) (299) | system user, `rb-manifest`, follower role | 14 | 0 | 0 |
+| imagescan | [L87](stack.list#L87) (301) | own `install.sh` | 12 | 7 | 0 |
+| internals | [L88](stack.list#L88) (302) | own `install.sh --container postfiatd` | 9 | 7 | 0 |
+| jobwatch | [L89](stack.list#L89) (303) | own `install.sh` | 9 | 7 | 0 |
+| kmod | [L90](stack.list#L90) (304) | own `install.sh`, `apply` in a pft-maint window under `rb-limit kmod-container` | 9 | 1 | 0 |
+| memtrend | [L91](stack.list#L91) (305) | own `install.sh` | 9 | 0 | 0 |
+| peertls | [L92](stack.list#L92) (306) | own `install.sh --role validator` | 13 | 7 | 0 |
+| peerwatch | [L93](stack.list#L93) (307) | own `install.sh` | 9 | 7 | 0 |
+| resolvers | [L95](stack.list#L95) (309) | `rb-manifest`, `apply` in a pft-maint window | 3 | 0 | 0 |
+| rollbackgc | [L97](stack.list#L97) (311) | own `install.sh` | 9 | 7 | 0 |
+| roundwatch | [L98](stack.list#L98) (312) | own `install.sh` | 7 | 7 | 0 |
+| schedaudit | [L99](stack.list#L99) (313) | own `install.sh --reason` | 9 | 7 | 0 |
+| selfheal | [L100](stack.list#L100) (314) | own `install.sh` | 9 | 7 | 0 |
+| upstreamwatch | [L101](stack.list#L101) (315) | own `install.sh` + `--digest` | 15 | 7 | 0 |
+| valwatch | [L102](stack.list#L102) (316) | own `install.sh` + `--digest` | 18 | 7 | 0 |
+| **24** | | | **244** | **108** | **0** |
+
 ## Isolation (preflight, exit 4 on any refusal)
 
 | Refused | Why |
@@ -105,7 +148,8 @@ forgotten here.
 On the host the drill adds only: LVM loop pool `pftrb` (thin LV, ext4; btrfs breaks nested overlayfs, run 02) (`RB_DISK`, default 25GiB)
 with two custom volumes on it for the sandbox's `/var/lib/docker` (4GiB) and `/var/lib/containerd` (16GiB) (`RB_VOLS`:
 the LVM rootfs is an *idmapped* mount and overlayfs cannot stack on idmapped lower dirs on 5.15, probe 08), bridge `pftrb0`
-(10.209.77.1/24), and two iptables chains scoped to that bridge: `PFT-REBUILD` (FORWARD: tcp 80/443/2559/51235 out,
+(10.209.77.1/24), and two iptables chains scoped to that bridge: `PFT-REBUILD` (FORWARD: tcp 80/443/2559/51235 out, udp/tcp 53 only to the 4 `RESOLVERS` of
+`../resolvers/pft-resolvers.sh`,
 replies in, LOG `pft-rebuild-drop:` + DROP for the rest) and `PFT-REBUILD-IN` (INPUT: DHCP and DNS to LXD's
 dnsmasq, everything else dropped, so the sandbox cannot reach the host's sshd or the live node's admin ports;
 the run checks both). The chains sit outside `DOCKER-USER` and UFW's rule set, so `pft-integrity`'s firewall
@@ -138,6 +182,8 @@ Recorded runs on the validator host (Ubuntu 22.04.5, 4 CPU / 8 GB, LXD 5.0); raw
 | 31 | `3396c60` | FAIL (1 check: operator ntfy topics), **all steps rc 0**, diff rc 0 (open 0) | `logs/31-run-all-steps-pass-apparmor-drift-page.log`. Manifest re-collect now PASS (`accept`), egresswait/egressfix/rebaseline2 rc 0, aaapply/scapply ended as their `SANDBOX_LIMIT` again (section 5b confirmed on the live host). SUMMARY: REPRODUCED=279 MISSING=91 EXTRA=0 DIFFERENT=61 excepted=152 open=0. TIME_TO_FULL 63 s, teardown CLEAN, live full + integrity PASS. The FAIL is real: the operator topic got 1 message at 02:39:09Z, `[FIRING] PFTAppArmorDrift` (validator). Cause: aaapply's sandbox DENIED records (namespace `root//lxd-pftrb-sbx_...`) are written to the HOST audit.log, and the live hourly `pft-apparmor audit` counted them (144 records from runs 21-31, live container 0). Fixed in `pft-apparmor` itself (commit `e536f3e`, see `../apparmor/README.md`, installed on both hosts, alert resolved 03:14Z); the drill now also checks `live pft-apparmor audit PASS` in section 8. Checks at that commit: `logs/32-checks.log` (shellcheck + ruff clean, 146 PASS). |
 | 33 | `be690b5` | stopped by me at step 1 | Started 03:21:16Z; my own operator notification (explaining the run-31 alert) was sent ~1 min later, inside its operator-topic window, so it could not pass. Unit stopped, `teardown --yes` CLEAN: `logs/33-run-stopped-teardown.log`. Restarted as run 35. |
 | 35 | `be690b5` | **PASS** (exit 0), diff rc 0, **open 0** | `logs/35-run-pass.log`. All 45 steps rc 0 (kernwatch/aaapply/scapply as their documented `SANDBOX_LIMIT`, each after its rollback PASS; section 5b confirmed on the live host), 46 CHECK ok, 0 CHECK FAIL. SUMMARY: REPRODUCED=279 MISSING=91 EXTRA=0 DIFFERENT=61 excepted=152 open=0 (every MISSING/DIFFERENT item carries an `exceptions.list` reason). TIME_TO_FULL 53 s (cap 3600 s). Teardown CLEAN (host snapshot identical). Live host before and after: server_state full, pft-integrity PASS 171; new section-8 check `live pft-apparmor audit PASS` (0 live DENIED, 168 sandbox records not counted); **0 operator ntfy messages**. Checks at this commit: `logs/32-checks.log` (shellcheck + ruff clean, 146 PASS); mutants `logs/36-mutants.log` (MUTANTS: 81 run: CAUGHT=81 -> PASS, 0 orphans; clean tree at `be690b5`). |
+| 24-add-on round: dev 01-04, runs 05-12 (raw logs not published) | `94995b5`..`023ec99` | FAIL / stopped, each fixed before run 37 | Reproduced on `80e2ea9`: test `stack.list (repo): every fleet add-on has a step` FAIL, 24 add-ons listed (`logs/41-fresh-clone.log`). Dev 01: 9 install steps failed, open 74 -> `rulecheck/install.sh` polls the journal for its RESULT line, acctpolicy self-test user, fwaudit sandbox peers file, dnsaudit before resolvers, `rb-limit kmod-container`, sandbox DNS only to the 4 resolvers, backupwatch/histarchive through `rb-manifest`, item exceptions. Dev 02: resolvers verify `1 unexpected` -> sandbox `eth0` gets the live DNS shape; monimages step. Dev 03: open 2 (digest pulls left both images untagged) -> `docker tag`. Dev 04 mutants: control failed (mutant copy lacked `../resolvers/pft-resolvers.sh`) -> `mutate.py` copies it. Runs 05/06: the operator-topic check counted messages not caused by the run (an unrelated node alert, a scheduled daily digest); run 07 refused (not root); run 08: seccomp apply gate saw pft-histarchive inactive. Run 09 passed every check, but the sandbox pft-histarchive follower crash-looped (217/USER: `rb-manifest` copies units without the installer's useradd) -> user created in the step and drill section 5c (unit health). Run 10: 5c FAIL, pft-backupwatch 226/NAMESPACE (state dir never created) -> dirs created in the step, 5c grades by two samples 120 s apart, one-host failures only through `unithealth.list` signatures (`023ec99`). Run 11 (`023ec99`): stopped by me for how I had launched it (not the code); teardown CLEAN. Run 12 (`023ec99`): STEP 35 `docker pull` DNS timeout while 2 of the host's 4 upstream resolvers timed out in the same minute; no code change. |
+| 37 | `023ec99` | **PASS** (exit 0), diff rc 0, **open 0** | `logs/37-run-pass.log` (14:11:36Z-15:15:14Z UTC, unit exit 0). All 70 steps rc 0 (kernwatch/kmod/aaapply/scapply as their documented `SANDBOX_LIMIT`, 4 lines; section 5b confirmed each on the live host, incl. kmod's written sha256 = live file and live `pft-kmod audit` PASS), 50 CHECK ok, 0 CHECK FAIL. Section 5c: `UNITHEALTH: PASS (191 services, 0 bad, 5 excepted)`. SUMMARY: REPRODUCED=560 MISSING=167 EXTRA=0 DIFFERENT=113 excepted=280 open=0; the 24 new add-ons: 244 REPRODUCED, 108 excepted, 0 open (`logs/40-peraddon.log`). TIME_TO_FULL 59 s (cap 3600 s). Teardown CLEAN (host snapshot identical). Live host before and after: server_state full, pft-integrity PASS (322 unchanged), live pft-apparmor audit PASS; **0 operator ntfy messages**. The live postfiatd was not modified or restarted. Checks at this commit: `logs/39-checks.log` (shellcheck + ruff clean, 186 PASS); mutants `logs/38-mutants.log` (MUTANTS: 95 run: CAUGHT=95 -> PASS, orphan processes 0; clean tree at `023ec99`). |
 
 ## Limits
 

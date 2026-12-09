@@ -1,0 +1,67 @@
+== per-add-on diff counts, recorded run 37 (run dir 20261209T141135Z, commit 023ec9955912a4e7a5bf27b4d24847eb5cc0e886) 2026-12-09T15:42:01Z
+$ sudo cat /var/lib/pft-rebuild/20261209T141135Z/diff.json > diff13.json; git show 80e2ea9:rebuild/stack.list > stack-80e2ea9.list; git show 023ec9955912a4e7a5bf27b4d24847eb5cc0e886:fleet/manifest.tsv > manifest-pin.tsv; git show 023ec9955912a4e7a5bf27b4d24847eb5cc0e886:rebuild/stack.list > stack-pin.list
+$ sha256sum diff13.json manifest-pin.tsv stack-80e2ea9.list stack-pin.list peraddon.py
+da955db1e867e52c432da1aec9114fff151db8f27b53e2759a6467e7096024c9  diff13.json
+89645db8d82fc518d6397ab6d7b0e316ae28d48e607da31a93d6baf18945f838  manifest-pin.tsv
+374ab8aae7768c9bf4f054b4217b7f2293d8f90dd0d90362c75b28cc14a4551d  stack-80e2ea9.list
+3550909c73d0cf25c91cbd3552b76ed3716494a3054d1427de816e212c8dd650  stack-pin.list
+7fa171ecaef90b42fc06d985690ce4adc1810d9c752caf1d284519a7864505b4  peraddon.py
+$ jq -c .summary diff13.json
+{"DIFFERENT":113,"EXTRA":0,"MISSING":167,"REPRODUCED":560,"excepted":280,"open":0}
+$ cat -n peraddon.py
+     1	"""Per-add-on diff counts for the 24 add-ons added to stack.list (read-only).
+     2	usage: python3 -I peraddon.py DIFF_JSON FLEET_MANIFEST OLD_STACK NEW_STACK
+     3	An item belongs to add-on A if its key is addon:A, its path is a fleet/manifest.tsv destination of A,
+     4	or its name contains pft-A followed by end, '-', '.', '@' or '/'."""
+     5	import json, re, sys
+     6	diff = json.load(open(sys.argv[1]))
+     7	man = [l.split() for l in open(sys.argv[2]) if l.strip() and not l.startswith("#")]
+     8	def names(p): return {l.split()[1] for l in open(p) if l.strip() and not l.startswith("#")}
+     9	new = sorted({m[0] for m in man} - names(sys.argv[3]))
+    10	assert new and set(new) <= names(sys.argv[4]), "an add-on has no step"
+    11	dst = {}
+    12	for m in man: dst.setdefault(m[0], set()).add(m[2])
+    13	print(f"{'addon':14} {'REPRODUCED':>10} {'MISSING':>7} {'DIFFERENT':>9} {'EXTRA':>5} {'excepted':>8} {'open':>4}")
+    14	tot = [0] * 6
+    15	for a in new:
+    16	    rx = re.compile(r"pft-" + re.escape(a) + r"(?:$|[-.@/])")
+    17	    c = dict.fromkeys(["REPRODUCED", "MISSING", "DIFFERENT", "EXTRA"], 0); exc = opn = 0
+    18	    for it in diff["items"]:
+    19	        k = it["key"]; kind, _, rest = k.partition(":")
+    20	        if k == "addon:" + a or rest in dst[a] or rx.search(rest):
+    21	            c[it["class"]] += 1
+    22	            if it["class"] != "REPRODUCED":
+    23	                if it["exception"]: exc += 1
+    24	                else: opn += 1
+    25	    row = [c["REPRODUCED"], c["MISSING"], c["DIFFERENT"], c["EXTRA"], exc, opn]
+    26	    tot = [x + y for x, y in zip(tot, row)]
+    27	    print(f"{a:14} {row[0]:>10} {row[1]:>7} {row[2]:>9} {row[3]:>5} {row[4]:>8} {row[5]:>4}")
+    28	print(f"{'TOTAL(' + str(len(new)) + ')':14} {tot[0]:>10} {tot[1]:>7} {tot[2]:>9} {tot[3]:>5} {tot[4]:>8} {tot[5]:>4}")
+$ python3 -I peraddon.py diff13.json manifest-pin.tsv stack-80e2ea9.list stack-pin.list
+addon          REPRODUCED MISSING DIFFERENT EXTRA excepted open
+acctpolicy              3       0         0     0        0    0
+alertstats             10       0         0     0        0    0
+aptrust                 9       5         3     0        8    0
+backupwatch            24       0         0     0        0    0
+budget                 12       4         3     0        7    0
+coredump                3       0         0     0        0    0
+dnsaudit                9       1         0     0        1    0
+dockerdisk              9       4         3     0        7    0
+fwaudit                11       4         3     0        7    0
+histarchive            14       0         0     0        0    0
+imagescan              12       4         3     0        7    0
+internals               9       4         3     0        7    0
+jobwatch                9       4         3     0        7    0
+kmod                    9       1         0     0        1    0
+memtrend                9       0         0     0        0    0
+peertls                13       4         3     0        7    0
+peerwatch               9       4         3     0        7    0
+resolvers               3       0         0     0        0    0
+rollbackgc              9       4         3     0        7    0
+roundwatch              7       4         3     0        7    0
+schedaudit              9       4         3     0        7    0
+selfheal                9       4         3     0        7    0
+upstreamwatch          15       4         3     0        7    0
+valwatch               18       4         3     0        7    0
+TOTAL(24)             244      63        45     0      108    0
+(rc 0)
