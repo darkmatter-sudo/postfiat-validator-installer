@@ -27,6 +27,7 @@ PROFILES = (
     "apparmor/profile/pft-postfiatd",
     "seccomp/profile/pft-postfiatd.json",
     "resolvers/pft-resolvers.sh",
+    "histarchive/systemd/pft-histarchive.service",
 )
 
 MUTANTS = [
@@ -327,6 +328,29 @@ MUTANTS = [
         "30  exporter      base            rb-manifest exporter",
         "95  exporter      base            rb-manifest exporter",
     ),
+    (
+        "S06",
+        S,
+        (
+            "{ id -u pft-histarchive >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent"
+            " --shell /usr/sbin/nologin pft-histarchive; } && "
+        ),
+        "",
+    ),
+    (
+        "S07",
+        S,
+        ' && [ "$(systemctl show -p NRestarts --value pft-histarchive.service)" = 0 ]',
+        "",
+    ),
+    # drill section 5c (run 09)
+    (
+        "T18",
+        D,
+        'if [ "$n" = state ] || [ "$n" -gt "$MAX_RESTARTS" ]; then',
+        'if [ "$n" -gt "$MAX_RESTARTS" ]; then',
+    ),
+    ("T19", D, "--state=failed,auto-restart", "--state=failed"),
 ]
 
 
@@ -357,7 +381,8 @@ def copy_module(base):
         os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
         shutil.copy2(os.path.join(RB, f), os.path.join(d, f))
     # the drill's `limits` compares the live profiles with the committed ones at $HERE/.. (log 23: the control failed
-    # without them) and RB_DNS reads resolvers/pft-resolvers.sh (dev 04: same), so the copy gets its neighbours too
+    # without them) and RB_DNS reads resolvers/pft-resolvers.sh (dev 04: same), so the copy gets its neighbours too;
+    # the rb-manifest User= test reads histarchive's unit (109c0af: control failed without it)
     for f in PROFILES:
         os.makedirs(os.path.dirname(os.path.join(base, f)), exist_ok=True)
         shutil.copy2(os.path.join(os.path.dirname(RB), f), os.path.join(base, f))
