@@ -1,0 +1,109 @@
+== fresh public clone 2026-12-09T15:44:44Z (scratch dir under ~/.cache, removed at the end)
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git pvi
+(rc 0)
+$ git log -1 --format=%H origin/task-ce91-rebuild-stack
+6b15e9a2c21e93217d493498f223566ddca52c57
+(rc 0)
+== 1. reproduce at 80e2ea9 (expect exactly 1 FAIL: the 24 add-ons without a step)
+$ git checkout -q 80e2ea9
+(rc 0)
+$ python3 -u rebuild/tests/test_rebuild.py | grep -E '^(FAIL|RESULT)'
+FAIL stack.list (repo): every fleet add-on has a step -- ['acctpolicy', 'alertstats', 'aptrust', 'backupwatch', 'budget', 'coredump', 'dnsaudit', 'dockerdisk', 'fwaudit', 'histarchive', 'imagescan', 'internals', 'jobwatch', 'kmod', 'memtrend', 'peertls', 'peerwatch', 'resolvers', 'rollbackgc', 'roundwatch', 'schedaudit', 'selfheal', 'upstreamwatch', 'valwatch']
+RESULT: FAIL (146 checks, 1 failed)
+(rc 1)
+== 2. the pin
+$ git checkout -q 023ec9955912a4e7a5bf27b4d24847eb5cc0e886
+(rc 0)
+$ git rev-parse HEAD
+023ec9955912a4e7a5bf27b4d24847eb5cc0e886
+(rc 0)
+$ git status --porcelain
+(rc 0)
+$ sha256sum rebuild/stack.list rebuild/exceptions.list rebuild/unithealth.list rebuild/rebuild_lib.py rebuild/pft-rebuild-drill.sh rebuild/bin/rb-limit rebuild/bin/rb-manifest rebuild/tests/test_rebuild.py rebuild/tests/mutate.py rulecheck/install.sh fleet/manifest.tsv
+3550909c73d0cf25c91cbd3552b76ed3716494a3054d1427de816e212c8dd650  rebuild/stack.list
+0ee313b37c1c59c17def74ee196133ced89d101b88ad4578ea07534233894075  rebuild/exceptions.list
+40e3c0add5b4d63d5b13c2a6c04b48c6f3163793c0b90d3a68441d6c40052c59  rebuild/unithealth.list
+c7c9b65a25be26a8e1ed0a8e247e8e2c107fdaa42593f5a75751881b037c0609  rebuild/rebuild_lib.py
+632a1c13ef2b2afcb949256d823a45f9bef619339a3d48079b2ef1f7f76ee16b  rebuild/pft-rebuild-drill.sh
+6f9901900fda58ce3a29b833101dcf78e3d8cd109f8a65fd97a6127c48c15a70  rebuild/bin/rb-limit
+294326f3102e61d4a76db9f2255388af39ef82e1723c6aabab09b3db58386bd4  rebuild/bin/rb-manifest
+78d21bcaab0ce38f044b39a27859e3b37121e6cc1238f8a883be99fddb4a1b1f  rebuild/tests/test_rebuild.py
+0e45763359afa0c540c3b73c8fae1056355de938dde9bb3b953a4ba122717add  rebuild/tests/mutate.py
+3dd2faed119f57904a9f01ac5b3d2bdeee17d4f165ad779c953748d118262dc9  rulecheck/install.sh
+89645db8d82fc518d6397ab6d7b0e316ae28d48e607da31a93d6baf18945f838  fleet/manifest.tsv
+(rc 0)
+$ python3 -u rebuild/tests/test_rebuild.py | grep -E '^(FAIL|RESULT)|every fleet add-on'
+PASS stack.list (repo): every fleet add-on has a step
+RESULT: PASS (186 checks, 0 failed)
+(rc 0)
+$ shellcheck rebuild/pft-rebuild-drill.sh rebuild/bin/rb-fleet-conf rebuild/bin/rb-limit rebuild/bin/rb-manifest rebuild/bin/rb-restore rebuild/drill/backup-sync-run.sh rebuild/drill/fleet-sync-run.sh rulecheck/install.sh
+(rc 0)
+$ ruff check rebuild/
+All checks passed!
+(rc 0)
+$ python3 -I -c 'import collections,re,sys; m={l.split()[0] for l in open("fleet/manifest.tsv") if l.strip() and not l.startswith("#")}; o={l.split()[1] for l in sys.stdin if l.strip() and not l.startswith("#")}; print(len(m), len(m-o))' < <(git show 80e2ea9:rebuild/stack.list)
+56 24
+(rc 0)
+$ grep -nE '^[0-9]+ +(acctpolicy|alertstats|aptrust|backupwatch|budget|coredump|dnsaudit|dockerdisk|fwaudit|histarchive|imagescan|internals|jobwatch|kmod|memtrend|peertls|peerwatch|resolvers|rollbackgc|roundwatch|schedaudit|selfheal|upstreamwatch|valwatch) ' rebuild/stack.list | cut -c1-60
+77:291 acctpolicy    base            bash acctpolicy/install
+78:292 alertstats    exporter        bash alertstats/install
+79:293 aptrust       exporter        bash aptrust/install.sh
+80:294 backupwatch   backup          install -d -m 755 /var/
+81:295 budget        exporter        bash budget/install.sh 
+82:296 coredump      base            rb-manifest coredump
+83:297 dockerdisk    exporter        bash dockerdisk/install
+84:298 fwaudit       exporter        printf 'sentry=192.0.2.
+85:299 histarchive   exporter        { id -u pft-histarchive
+87:301 imagescan     exporter        bash imagescan/install.
+88:302 internals     exporter        bash internals/install.
+89:303 jobwatch      exporter        bash jobwatch/install.s
+90:304 kmod          exporter,maint  bash kmod/install.sh --
+91:305 memtrend      exporter        bash memtrend/install.s
+92:306 peertls       exporter        bash peertls/install.sh
+93:307 peerwatch     exporter        bash peerwatch/install.
+94:308 dnsaudit      exporter        rb-manifest dnsaudit &&
+95:309 resolvers     maint,dnsaudit  rb-manifest resolvers &
+97:311 rollbackgc    exporter        bash rollbackgc/install
+98:312 roundwatch    exporter        bash roundwatch/install
+99:313 schedaudit    exporter        bash schedaudit/install
+100:314 selfheal      exporter        bash selfheal/install.
+101:315 upstreamwatch exporter        bash upstreamwatch/ins
+102:316 valwatch      exporter        bash valwatch/install.
+(rc 0)
+== 3. the publication commit changes only logs + README on top of the pin
+$ git checkout -q 6b15e9a2c21e93217d493498f223566ddca52c57
+(rc 0)
+$ git log -1 --format='%H parent=%P %s'
+6b15e9a2c21e93217d493498f223566ddca52c57 parent=023ec9955912a4e7a5bf27b4d24847eb5cc0e886 rebuild: publish recorded run 37 (PASS, open 0, 0 operator messages), mutants 38, checks 39, per-add-on counts 40; README: 24-add-on mapping, kmod-container limit, sandbox DNS rule
+(rc 0)
+$ git diff --name-status 023ec9955912a4e7a5bf27b4d24847eb5cc0e886 6b15e9a2c21e93217d493498f223566ddca52c57
+M	rebuild/README.md
+A	rebuild/logs/37-run-pass.log
+A	rebuild/logs/38-mutants.log
+A	rebuild/logs/39-checks.log
+A	rebuild/logs/40-peraddon.log
+(rc 0)
+$ git diff --name-status 023ec9955912a4e7a5bf27b4d24847eb5cc0e886 6b15e9a2c21e93217d493498f223566ddca52c57 | grep -vcE '\srebuild/(logs/[0-9]+-[a-z0-9-]+\.log|README\.md)$'
+0
+(rc 1)
+$ sha256sum rebuild/logs/37-run-pass.log rebuild/logs/38-mutants.log rebuild/logs/39-checks.log rebuild/logs/40-peraddon.log
+7cd40cb20d185f233d9c2fa566b75b9c17ad42aa98bfbbb3b00328880e219af1  rebuild/logs/37-run-pass.log
+1b25b1c979904950d4b1b7a2ad666b542ae8ab0eb5d5225adb811dbca1d23041  rebuild/logs/38-mutants.log
+4acd720f094ffc58d884425dbe8f032bf323478de489137e93d62753f8f479ed  rebuild/logs/39-checks.log
+3d0be96471e47a4ed38fb9f88929ffd1d2b8b78f268e8503197863627fdd42ae  rebuild/logs/40-peraddon.log
+(rc 0)
+$ grep -nE '^SUMMARY|^TIME_TO_FULL|UNITHEALTH|TEARDOWN|operator ntfy|^RESULT' rebuild/logs/37-run-pass.log
+22:CHECK ok   operator ntfy topics found (2, not printed)
+123:TIME_TO_FULL 59 s (restore step start -> server_state full, cap 3600 s)
+151:  UNITHEALTH: PASS (191 services, 0 bad, 5 excepted)
+437:SUMMARY: REPRODUCED=560 MISSING=167 EXTRA=0 DIFFERENT=113 excepted=280 open=0
+459:  TEARDOWN: CLEAN (0 leftovers)
+469:CHECK ok   operator ntfy topics: 0 messages since run start
+472:RESULT: PASS (diff rc 0)
+(rc 0)
+$ grep -nE 'MUTANTS|orphan|CONTROL' rebuild/logs/38-mutants.log
+3:CONTROL rc=0 RESULT: PASS (186 checks, 0 failed)
+99:orphan processes: 0
+100:MUTANTS: 95 run: CAUGHT=95 -> PASS
+(rc 0)
+fails=0
