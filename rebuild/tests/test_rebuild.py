@@ -1392,6 +1392,62 @@ check(
     _s3[-400:],
 )
 
+# run 09: rb-manifest skips install.sh, so a unit's User= must be created by the step itself, before rb-manifest
+# enables --now the unit
+_users = []
+for st in real:
+    if (
+        not st["cmd"].startswith(("rb-manifest ", "{ id -u "))
+        or "rb-manifest " not in st["cmd"]
+    ):
+        continue
+    _addon = st["cmd"].split("rb-manifest ", 1)[1].split()[0]
+    for root, _d, files in os.walk(os.path.join(REPOD, _addon)):
+        for f in files:
+            if not f.endswith(".service"):
+                continue
+            with open(os.path.join(root, f), encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("User=") and line.strip() != "User=root":
+                        _users.append((st["step"], line.strip()[5:], st["cmd"]))
+check(
+    "stack.list (repo): every rb-manifest step creates its units' User= before rb-manifest starts them (run 09)",
+    _users
+    and all(
+        f"useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin {u};"
+        in c.split("rb-manifest ", 1)[0]
+        for _s, u, c in _users
+    ),
+    [(s, u) for s, u, _c in _users],
+)
+check(
+    "stack.list (repo): histarchive requires the follower active with 0 restarts after rb-manifest (run 09)",
+    idx("histarchive") >= 0
+    and real[idx("histarchive")]["cmd"].endswith(
+        "systemctl is-active pft-histarchive.service"
+        ' && [ "$(systemctl show -p NRestarts --value pft-histarchive.service)" = 0 ]'
+    ),
+    real[idx("histarchive")]["cmd"][-120:] if idx("histarchive") >= 0 else "missing",
+)
+_s5c = _drill[
+    _drill.find('echo "== 5c. sandbox unit health"') : _drill.find(
+        'echo "== 6. diff sandbox vs live"'
+    )
+]
+check(
+    "drill: section 5c fails on a failed/auto-restart unit or a service restarted > MAX_RESTARTS (default 10) times,"
+    " reads Id per show block (NRestarts prints first) and keeps the failing units' journals",
+    _drill.find('cmd_limits "$W"') < _drill.find("== 5c.") < _drill.find("== 6. diff")
+    and "--state=failed,auto-restart" in _s5c
+    and "-p NRestarts" in _s5c
+    and "awk -v RS=" in _s5c
+    and '[ "$n" = state ] || [ "$n" -gt "$MAX_RESTARTS" ]' in _s5c
+    and 'sx journalctl -u "$u"' in _s5c
+    and '[ -z "$bad" ]; check "sandbox: no failed or auto-restarting unit' in _s5c
+    and 'MAX_RESTARTS="${RB_MAX_RESTARTS:-10}"' in _drill,
+    _s5c[-300:],
+)
+
 rc, _, _ = run("nope")
 check("cli: unknown subcommand -> exit 3", rc == 3)
 

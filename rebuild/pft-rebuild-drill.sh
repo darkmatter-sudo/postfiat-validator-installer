@@ -28,6 +28,7 @@
 #      NTFY (https://ntfy.sh) RB_TOPIC_ENVS (env files holding the operator's ntfy topics; read, never printed)
 #      RB_STACK (rebuild/stack.list; another file = a dev probe, printed in the run header)
 #      RB_AUDIT_LOGS (/var/log/audit/audit.log*: host audit files for the apparmor-nested check)
+#      RB_MAX_RESTARTS (10: section 5c fails a sandbox service restarted more often; failed/auto-restart always fail)
 #      RB_AA_LIVE (/etc/apparmor.d/pft-postfiatd) RB_SC_LIVE (/etc/pft-seccomp/pft-postfiatd.json): live profiles
 set -uo pipefail
 export TZ=UTC LC_ALL=C
@@ -40,6 +41,7 @@ REPO_URL="${RB_REPO_URL:-https://github.com/darkmatter-sudo/postfiat-validator-i
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/postfiat}"; CONTAINER="${CONTAINER:-postfiatd}"; NTFY="${NTFY:-https://ntfy.sh}"
 TOPIC_ENVS="${RB_TOPIC_ENVS:-/etc/pft-integrity.env /etc/pft-maint/ntfy.env /etc/pft-watchdog/ntfy.env /etc/postfiat-monitor.env /opt/pft-agent/config.env}"
 CHAIN=PFT-REBUILD; CHAIN_IN=PFT-REBUILD-IN; LIVE_PORTS="2559 5005 51235"
+MAX_RESTARTS="${RB_MAX_RESTARTS:-10}" # section 5c: more restarts than this = a crash loop (run 09: 195)
 AUDIT_LOGS="${RB_AUDIT_LOGS:-/var/log/audit/audit.log*}"
 AA_LIVE="${RB_AA_LIVE:-/etc/apparmor.d/pft-postfiatd}"; SC_LIVE="${RB_SC_LIVE:-/etc/pft-seccomp/pft-postfiatd.json}"
 KM_LIVE="${RB_KM_LIVE:-/etc/modprobe.d/60-pft-kmod.conf}"; KMOD="${RB_KMOD:-pft-kmod}"
@@ -357,6 +359,26 @@ cmd_run() {
   echo "sandbox server_state now: $(sbx_state)"
   echo; echo "== 5b. sandbox limits vs the live host"
   cmd_limits "$W"
+
+  echo; echo "== 5c. sandbox unit health"
+  # Run 09: pft-histarchive crash-looped (217/USER, NRestarts 195) all through a PASS run, and run 08's scapply gate
+  # sampled it between restarts. A failed or auto-restarting unit, or a service with more than MAX_RESTARTS restarts,
+  # fails the run. Units that follow the container (logship-dockerlog@, roundwatch@) restart once per node re-create
+  # (restore, aaapply, scapply and their rollbacks), so lower counts are printed, not failed. Journals of failing units
+  # are kept in the run dir because teardown deletes the sandbox's (run 08).
+  # shellcheck disable=SC2016 # expanded by the sandbox shell
+  sx bash -c 'systemctl list-units --all --plain --no-legend --state=failed,auto-restart | awk "{print \$1 \" state\"}";
+    systemctl list-units --all --plain --no-legend --type=service | awk "{print \$1}" | xargs -r systemctl show -p Id -p NRestarts \
+    | awk -v RS= "{ n = 0; for (i = 1; i <= NF; i++) { split(\$i, a, \"=\"); if (a[1] == \"Id\") id = a[2]; if (a[1] == \"NRestarts\") n = a[2] }
+      if (n > 0) print id, n }"' > "$W/sandbox-units.txt" 2>&1
+  local u n bad=""
+  while read -r u n; do
+    [ -n "$u" ] || continue
+    if [ "$n" = state ] || [ "$n" -gt "$MAX_RESTARTS" ]; then
+      bad+="$u($n) "; sx journalctl -u "$u" -n 60 --no-pager --utc > "$W/steps/unit-$u.journal" 2>&1
+    else echo "  restarted (<= $MAX_RESTARTS): $u $n"; fi
+  done < <(sort -u "$W/sandbox-units.txt")
+  [ -z "$bad" ]; check "sandbox: no failed or auto-restarting unit, none restarted > $MAX_RESTARTS times${bad:+: $bad}" "$?"
 
   echo; echo "== 6. diff sandbox vs live"
   # Re-collect the sandbox manifest from its final state: the last accept can predate later steps, and run 28's

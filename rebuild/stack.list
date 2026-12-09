@@ -14,6 +14,9 @@
 # backupwatch and histarchive: `install.sh --role archive` refuses without PEER_SSH (the sentry holds the encrypted
 # replicas; dev run 2026-12-09, steps 294/299 rc 3), so the sandbox gets their files + timers through rb-manifest and
 # exceptions.list names the peer-only parts (env with PEER_SSH, replica state).
+# Run 09: rb-manifest skips install.sh, so the follower's system user pft-histarchive was never created and the
+# follower crash-looped (217/USER, 195 restarts) through a PASS run; step 299 now does install.sh's user + dir part
+# first and requires the follower active with 0 restarts after 30 s (drill section 5c checks every unit).
 # aaapply/scapply apply the committed AppArmor + seccomp profiles. In the sandbox both roll back by design
 # (rb-limit apparmor-nested / kernel-audit, runs 21/22); the drill then proves on the LIVE host that the same profile
 # bytes are enforced there (pft-rebuild-drill.sh cmd_limits). Every re-create drops pft-egress's DOCKER-USER jump until
@@ -76,7 +79,7 @@
 296 coredump      base            rb-manifest coredump
 297 dockerdisk    exporter        bash dockerdisk/install.sh --host validator
 298 fwaudit       exporter        printf 'sentry=192.0.2.1/32\n' | install -m 600 -o root -g root /dev/stdin /etc/pft-fwaudit.peers && bash fwaudit/install.sh --role validator
-299 histarchive   exporter        rb-manifest histarchive
+299 histarchive   exporter        { id -u pft-histarchive >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin pft-histarchive; } && install -d -m 755 -o pft-histarchive -g pft-histarchive /var/lib/pft-histarchive/archive && install -d -m 700 /var/lib/pft-histarchive/outbox && rb-manifest histarchive && sleep 30 && systemctl is-active pft-histarchive.service && [ "$(systemctl show -p NRestarts --value pft-histarchive.service)" = 0 ]
 300 patch         base            bash patch/install.sh
 301 imagescan     exporter        bash imagescan/install.sh --host validator
 302 internals     exporter        bash internals/install.sh --container postfiatd
