@@ -78,7 +78,9 @@ host_snapshot() {
   "$LXC" network list --format csv 2>/dev/null | awk -F, '$3 == "YES" {print "network " $1}'
   "$LXC" storage list --format csv 2>/dev/null | cut -d, -f1 | sed 's/^/pool /'
   "$LXC" image list --format csv -c f 2>/dev/null | sed 's/^/image /'
-  "$IPT" -S 2>/dev/null | sed 's/^/ipt filter /'
+  # fail2ban (sshban/) adds and expires per-address bans on its own while a run lasts (dev 02: one ban = a false
+  # leftover, and a public address in the log): rules inside f2b-* chains are skipped, the jumps into them are not.
+  "$IPT" -S 2>/dev/null | grep -v '^-A f2b-' | sed 's/^/ipt filter /'
   "$IPT" -t nat -S 2>/dev/null | sed 's/^/ipt nat /'
   nft list tables 2>/dev/null | sed 's/^/nft /'
   ip -o link show 2>/dev/null | awk -F': ' '{print "link " $2}' | sed 's/@.*//' | grep -v '^link veth'
@@ -311,6 +313,17 @@ cmd_run() {
   for i in $(seq 1 60); do sx getent hosts github.com >/dev/null 2>&1 && { ok=0; break; }; sleep 3; done
   check "sandbox DNS + IPv4 up" "$ok" "$((i * 3)) s"
   sx cloud-init status --wait >/dev/null 2>&1; check "cloud-init finished" "$?"
+  # The live host has static netplan nameservers (cleared by resolvers' [Network] DNS= drop-in); the LXD image takes
+  # DNS from DHCP, which DNS= does not clear (dev 02: resolvers verify "1 unexpected" -> rollback). Give the sandbox
+  # the live shape: DHCP DNS off, the bridge's dnsmasq as the per-link static nameserver.
+  "$LXC" exec "$SBX" -- bash -c "printf '%s\n' 'network:' '  version: 2' '  ethernets:' '    eth0:' \
+    '      dhcp4-overrides: {use-dns: false}' '      nameservers: {addresses: [${SUBNET%/*}]}' > /etc/netplan/60-pft-rebuild-dns.yaml \
+    && chmod 600 /etc/netplan/60-pft-rebuild-dns.yaml && netplan apply" </dev/null >/dev/null 2>&1 \
+    && { ok=1; for i in $(seq 1 10); do
+      [ "$("$LXC" exec "$SBX" -- resolvectl dns eth0 </dev/null 2>/dev/null | sed -E 's/^[^:]*:[[:space:]]*//')" = "${SUBNET%/*}" ] \
+        && { ok=0; break; }; sleep 2; done; [ "$ok" = 0 ]; } \
+    && sx getent hosts github.com >/dev/null 2>&1
+  check "sandbox eth0: static nameserver ${SUBNET%/*}, DHCP DNS off (live netplan shape)" "$?"
   sx bash -c 'curl -s -m 5 -o /dev/null http://'"${SUBNET%/*}"':5005 || exit 0; exit 1' ; check "sandbox cannot reach host admin port 5005 via the bridge" "$?"
   sx bash -c 'timeout 5 bash -c "</dev/tcp/'"${SUBNET%/*}"'/22" 2>/dev/null && exit 1 || exit 0'; check "sandbox cannot reach host sshd via the bridge" "$?"
 

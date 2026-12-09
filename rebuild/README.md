@@ -68,6 +68,16 @@ Commands run as root in the sandbox with cwd = the checkout and `rebuild/bin` on
 - `egressfix`: every container re-create drops pft-egress's `DOCKER-USER` jump until the 5-min
   `pft-egress-reapply@postfiatd` timer runs (run 22 dumps 7 rules before, 6 after), so this step runs that unit and
   requires the `-j PFT-EGRESS` jump before the diff reads the firewall.
+- `monimages`: the live Prometheus/Alertmanager run the images `monupgrade` applied (digests in
+  [`../monupgrade/logs/09-run09.log`](../monupgrade/logs/09-run09.log)), while `alerts/run-stack.sh` keeps its
+  v3.5.0/v0.28.1 defaults. After every rule-installing step, `run-stack.sh up` with `PROM_IMAGE`/`AM_IMAGE` set to the
+  same two digest-pinned refs re-runs its promtool/amtool checks on them and re-creates both containers (dev run 02 had
+  both images as open MISSING items). `pft-monupgrade apply` itself is not used: its gate needs delivery to a real
+  `NTFY_TEST_URL` topic, and the sandbox's ntfy is a blackhole.
+- `resolvers` and the sandbox network: the live host has static netplan nameservers, which pft-resolvers'
+  `[Network] DNS=` drop-in clears; the LXD image takes DNS from DHCP, which it does not (dev run 02: verify
+  `1 unexpected` -> rollback). Drill section 3 therefore gives the sandbox's `eth0` the live shape (DHCP DNS off, the
+  bridge's dnsmasq as a static per-link nameserver) and checks it before any step runs.
 - everything else: the add-on's own `install.sh` with the arguments the live host used. Prerequisites an add-on's
   README asks for by hand (the `age` package for keyescrow, an agent account for privesc: sandbox-only `rbagent`)
   are part of the step.

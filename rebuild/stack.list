@@ -25,6 +25,11 @@
 # moved to *.rolled-back, reapply timer disabled; reapply is a no-op without state). egresswait now waits for the
 # dead-man to end and requires its PASS mark before any step that stops or re-creates the node; egressfix lists
 # the state dir.
+# monimages: the live monitoring stack runs the images monupgrade applied (monupgrade/logs/09-run09.log, same two
+# digests), while alerts/run-stack.sh still defaults to v3.5.0/v0.28.1 (other add-ons' promtool checks use those tags).
+# After every rule-installing step, `run-stack.sh up` re-runs its promtool/amtool checks on the pinned targets and
+# re-creates both containers on them (rebuild dev 02: both images were open MISSING items). pft-monupgrade apply
+# itself is not used: its gate needs alert delivery to a real NTFY_TEST_URL topic, which the sandbox blackholes.
 # unitguard runs after `firstrun`: a unit's ReadWritePaths dirs (/var/backups/postfiat, /var/lib/pft-integrity) only exist
 # after its first run, and a drop-in naming a missing dir fails with 226/NAMESPACE (run 11). Its drop-ins are then
 # accepted into the sandbox's integrity baseline, as on the live host.
@@ -87,6 +92,7 @@
 314 selfheal      exporter        bash selfheal/install.sh --container postfiatd
 315 upstreamwatch exporter        bash upstreamwatch/install.sh --host validator --container postfiatd && bash upstreamwatch/install.sh --digest
 316 valwatch      exporter        bash valwatch/install.sh --container postfiatd && bash valwatch/install.sh --digest
+318 monimages     alerts,alertpath,valwatch,upstreamwatch  PROM_IMAGE=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 AM_IMAGE=prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c bash alerts/run-stack.sh up
 320 watchdog      base            rb-manifest watchdog
 330 fleet         base            rb-fleet-conf && bash fleet/install.sh
 332 baseline      integrity       pft-integrity baseline

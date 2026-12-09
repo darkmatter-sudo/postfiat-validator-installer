@@ -1304,6 +1304,79 @@ check(
     _p.stdout,
 )
 
+# ---------- dev 02 fixes ----------
+# host_snapshot: rules inside fail2ban chains (its own bans) are not drill leftovers; the jumps into them are compared
+SNAP = dict(
+    FULL,
+    chains={
+        "f2b-sshd": ["-s 192.0.2.7/32 -j REJECT", "-j RETURN"],
+        "INPUT": ["-j f2b-sshd"],
+    },
+)
+_sp = tmpf("snap-state.json", json.dumps(SNAP))
+_fn = _drill[
+    _drill.find("host_snapshot() {") : _drill.find(
+        "\n}\n", _drill.find("host_snapshot() {")
+    )
+    + 3
+]
+_p = subprocess.run(
+    ["bash", "-c", _fn + "\nhost_snapshot"],
+    capture_output=True,
+    text=True,
+    timeout=30,
+    check=False,
+    stdin=subprocess.DEVNULL,
+    env=dict(
+        os.environ,
+        LXC=os.path.join(TMP, "lxc"),
+        IPT=os.path.join(TMP, "iptables"),
+        RB_STUB_STATE=_sp,
+        RB_STUB_CALLS=tmpf("snap-calls.txt", ""),
+    ),
+)
+_ipt = [ln for ln in _p.stdout.splitlines() if ln.startswith("ipt filter ")]
+check(
+    "drill: host_snapshot drops the rules inside fail2ban chains, keeps the INPUT jump into them (dev 02)",
+    "ipt filter -A INPUT -j f2b-sshd" in _ipt
+    and "ipt filter -A f2b-sshd -j RETURN" not in _ipt
+    and not any("192.0.2.7" in ln for ln in _ipt)
+    and len(_ipt) == 1,
+    _ipt,
+)
+# monimages: the live images monupgrade applied, digest-pinned, after every rule-installing step
+with open(
+    os.path.join(REPO, "monupgrade", "logs", "09-run09.log"), encoding="utf-8"
+) as fh:
+    _run09 = fh.read()
+_mi = real[idx("monimages")] if idx("monimages") >= 0 else {"cmd": "", "after": []}
+_refs = [
+    w.split("=", 1)[1]
+    for w in _mi["cmd"].split()
+    if w.startswith(("PROM_IMAGE=", "AM_IMAGE="))
+]
+check(
+    "stack.list (repo): monimages re-runs run-stack.sh up on two digest-pinned refs whose digests are in monupgrade"
+    " run 09, after every step that installs rules and before baseline",
+    len(_refs) == 2
+    and all("@sha256:" in r and r.split("@sha256:")[1] in _run09 for r in _refs)
+    and _mi["cmd"].endswith("bash alerts/run-stack.sh up")
+    and all(
+        idx(n) < idx("monimages") < idx("baseline")
+        for n in ("alerts", "alertpath", "valwatch", "upstreamwatch")
+    ),
+    _mi,
+)
+_s3 = _drill[_drill.find('echo "== 3. start + network"') : _drill.find('echo "== 4.')]
+check(
+    "drill: section 3 gives the sandbox the live DNS shape (DHCP DNS off, static nameserver) and checks it (dev 02)",
+    "dhcp4-overrides: {use-dns: false}" in _s3
+    and "netplan apply" in _s3
+    and '[ "$ok" = 0 ]' in _s3.split("netplan apply", 1)[1]
+    and 'check "sandbox eth0: static nameserver' in _s3,
+    _s3[-400:],
+)
+
 rc, _, _ = run("nope")
 check("cli: unknown subcommand -> exit 3", rc == 3)
 
