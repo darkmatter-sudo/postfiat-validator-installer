@@ -13,6 +13,11 @@ Subcommands (all read-only; print to stdout, exit 0 ok / 1 finding / 3 usage or 
   aa-nested AUDIT_LOG --sandbox NAME --profile P --since EPOCH
                                             host AppArmor DENIED records for P: sandbox namespace vs live; exit 0
                                             only if the sandbox has >= 1 and the live node 0 (SANDBOX_LIMIT check)
+  suspects SAMPLE...                        services that are failed, auto-restarting or restarted (journals to keep)
+  unithealth SAMPLE1 SAMPLE2 --exceptions F --journals DIR --max-restarts N [--follower GLOB ...]
+                                            grade two `systemctl show` samples a settle interval apart; exit 1 if
+                                            any unit is failed without an exception signature in its last run,
+                                            restarted during the interval, or (non-follower) restarted > N times
 """
 
 import base64
@@ -366,6 +371,114 @@ def aa_nested(audit_text, sandbox, profile, since):
     return out
 
 
+# ---------- sandbox unit health (drill section 5c) ----------
+def parse_units(text):
+    """`systemctl show -p Id -p ActiveState -p SubState -p NRestarts` output (blank-line separated blocks, NRestarts
+    prints BEFORE Id) -> {unit: {"active", "sub", "restarts"}}."""
+    out = {}
+    for block in re.split(r"\n\s*\n", text):
+        kv = dict(ln.split("=", 1) for ln in block.splitlines() if "=" in ln)
+        if not kv.get("Id"):
+            continue
+        try:
+            n = int(kv.get("NRestarts", "0") or 0)
+        except ValueError:
+            raise InputError(f"unit {kv['Id']}: NRestarts not an integer")
+        out[kv["Id"]] = {
+            "active": kv.get("ActiveState", ""),
+            "sub": kv.get("SubState", ""),
+            "restarts": n,
+        }
+    return out
+
+
+def parse_health_exceptions(text):
+    """unithealth.list: UNIT_GLOB | SIGNATURE_ERE | REASON  -> [(glob, compiled re, reason)]"""
+    out = []
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in line.split(" | ")]
+        if len(parts) != 3 or not all(parts):
+            raise InputError(
+                f"unithealth line {n}: need UNIT_GLOB | SIGNATURE_ERE | REASON"
+            )
+        try:
+            out.append((parts[0], re.compile(parts[1]), parts[2]))
+        except re.error as e:
+            raise InputError(f"unithealth line {n}: bad signature: {e}")
+    return out
+
+
+_START = re.compile(r"systemd\[1\]: Start(ing|ed) ")
+
+
+def last_run(journal):
+    """Journal lines of the unit's last start (from its last 'Starting'/'Started' line on)."""
+    lines = journal.splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if _START.search(lines[i]):
+            return lines[i:]
+    return lines
+
+
+def unit_health(first, second, journals, exceptions, max_restarts, followers):
+    """Grade the sandbox's services at the end of the install steps. FIRST/SECOND: parse_units() samples taken a
+    settle interval apart; JOURNALS: {unit: journal text}. A unit fails if it is failed or auto-restarting (unless
+    an exception's signature is in its LAST run: a known one-host limit, never a crash loop), if its restart count
+    grew during the settle interval (crash loop now), or if a non-follower restarted more than MAX_RESTARTS times.
+    FOLLOWERS (globs: units that follow the node container) restart once per re-create, so their total is printed.
+    -> list of (unit, verdict, detail); verdict in bad / excepted / restarted."""
+    rows = []
+    for u in sorted(set(first) | set(second)):
+        a, b = first.get(u), second.get(u)
+        cur = b or a
+        follower = any(fnmatch.fnmatchcase(u, g) for g in followers)
+        if cur["active"] == "failed" or cur["sub"] == "auto-restart":
+            state = f"{cur['active']}/{cur['sub']}"
+            run = "\n".join(last_run(journals.get(u, "")))
+            why = next(
+                (
+                    f"{r} [signature: {rx.pattern}]"
+                    for g, rx, r in exceptions
+                    if fnmatch.fnmatchcase(u, g) and rx.search(run)
+                ),
+                None,
+            )
+            if why:
+                rows.append((u, "excepted", f"{state}: {why}"))
+            else:
+                rows.append(
+                    (
+                        u,
+                        "bad",
+                        f"{state} (no unithealth.list signature in its last run)",
+                    )
+                )
+            continue
+        if a and b and b["restarts"] > a["restarts"]:
+            rows.append(
+                (
+                    u,
+                    "bad",
+                    f"restarted {b['restarts'] - a['restarts']}x during the settle interval",
+                )
+            )
+        elif cur["restarts"] > max_restarts and not follower:
+            rows.append((u, "bad", f"{cur['restarts']} restarts > {max_restarts}"))
+        elif cur["restarts"] > 0:
+            kind = "container follower, " if follower else ""
+            rows.append(
+                (
+                    u,
+                    "restarted",
+                    f"{kind}{cur['restarts']} restarts, none during the settle interval",
+                )
+            )
+    return rows
+
+
 # ---------- CLI ----------
 def _read(p):
     with open(p, encoding="utf-8") as f:
@@ -465,6 +578,45 @@ def main(argv):
                 f"AA_NESTED: {'CONFIRMED' if ok else 'NOT CONFIRMED'} (sandbox namespace {r['sandbox']}, live {r['live']} DENIED for {pr})"
             )
             return 0 if ok else 1
+        if cmd == "unithealth":
+            ef, args = _opt(args, "--exceptions")
+            jd, args = _opt(args, "--journals")
+            mx, args = _opt(args, "--max-restarts")
+            fol, args = _opt(args, "--follower", multi=True)
+            if len(args) != 2 or not (ef and jd and mx):
+                raise InputError(
+                    "unithealth SAMPLE1 SAMPLE2 --exceptions F --journals DIR --max-restarts N [--follower GLOB]..."
+                )
+            first, second = parse_units(_read(args[0])), parse_units(_read(args[1]))
+            jr = {}
+            for u in set(first) | set(second):
+                p = os.path.join(jd, f"unit-{u}.journal")
+                if os.path.exists(p):
+                    jr[u] = _read(p)
+            rows = unit_health(
+                first, second, jr, parse_health_exceptions(_read(ef)), int(mx), fol
+            )
+            for u, v, d in rows:
+                print(f"{v:<10} {u}: {d}")
+            bad = sum(v == "bad" for _u, v, _d in rows)
+            exc = sum(v == "excepted" for _u, v, _d in rows)
+            print(
+                f"UNITHEALTH: {'FAIL' if bad else 'PASS'} ({len(second)} services, {bad} bad, {exc} excepted)"
+            )
+            return 1 if bad else 0
+        if cmd == "suspects" and args:
+            sus = set()
+            for f in args:
+                for u, s in parse_units(_read(f)).items():
+                    if (
+                        s["active"] == "failed"
+                        or s["sub"] == "auto-restart"
+                        or s["restarts"] > 0
+                    ):
+                        sus.add(u)
+            for u in sorted(sus):
+                print(u)
+            return 0
         if cmd == "teardown" and len(args) == 2:
             left = leftovers(_read(args[0]), _read(args[1]))
             for x in left:

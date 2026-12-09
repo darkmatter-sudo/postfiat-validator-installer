@@ -143,6 +143,12 @@ Recorded runs on the validator host (Ubuntu 22.04.5, 4 CPU / 8 GB, LXD 5.0); raw
 
 - The sandbox is one host. Cross-host parts (relay pulls, heartbeats, the sentry itself) cannot be rebuilt there;
   each such live item is listed in [`exceptions.list`](exceptions.list) with its reason.
+- Services that need such a peer or a per-pair secret (the watchdog/alertpath HMAC keys, backupwatch's PEER_SSH and
+  age recipient) and kernwatch (no kernel log in a container) end FAILED in the sandbox. Drill section 5c (sandbox
+  unit health) accepts them only through [`unithealth.list`](unithealth.list), which also has to match the error
+  line of the unit's last run. Every other failed or auto-restarting service fails the run. So does any service
+  that restarts during the 120 s settle interval, and any service other than the container followers (roundwatch@,
+  logship-dockerlog@) that restarted more than 10 times.
 - An LXD container shares the host kernel: kernel/sysctl/mount add-ons install but act on a namespaced view.
 - The AppArmor and seccomp profiles are installed but cannot be **enforced** in the sandbox (`apparmor-nested`,
   `kernel-audit` above), so the drill proves those two steps only up to a clean rollback, plus the live-host check

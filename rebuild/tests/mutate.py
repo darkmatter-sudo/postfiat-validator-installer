@@ -23,6 +23,7 @@ FILES = ("rebuild_lib.py", "stack.list", "pft-rebuild-drill.sh")
 L, S, D = FILES
 HELPERS = ("bin/rb-limit", "bin/rb-manifest", "bin/rb-fleet-conf", "bin/rb-restore")
 BL, BM, BF = HELPERS[:3]
+UH = "unithealth.list"  # read by the drill (section 5c) and by the repo tests (run 10)
 PROFILES = (
     "apparmor/profile/pft-postfiatd",
     "seccomp/profile/pft-postfiatd.json",
@@ -343,14 +344,54 @@ MUTANTS = [
         ' && [ "$(systemctl show -p NRestarts --value pft-histarchive.service)" = 0 ]',
         "",
     ),
-    # drill section 5c (run 09)
+    # drill section 5c + unithealth grader (runs 09, 10)
     (
         "T18",
         D,
-        'if [ "$n" = state ] || [ "$n" -gt "$MAX_RESTARTS" ]; then',
-        'if [ "$n" -gt "$MAX_RESTARTS" ]; then',
+        'none > $MAX_RESTARTS restarts" "${PIPESTATUS[0]}"',
+        'none > $MAX_RESTARTS restarts" 0',
     ),
-    ("T19", D, "--state=failed,auto-restart", "--state=failed"),
+    (
+        "T19",
+        D,
+        "-p Id -p ActiveState -p SubState -p NRestarts",
+        "-p Id -p NRestarts",
+    ),
+    ("T20", D, 'sleep "$SETTLE"', "true"),
+    ("T21", D, "--follower 'pft-logship-dockerlog@*'", ""),
+    (
+        "U01",
+        L,
+        'if cur["active"] == "failed" or cur["sub"] == "auto-restart":',
+        'if cur["active"] == "failed":',
+    ),
+    ("U02", L, 'if a and b and b["restarts"] > a["restarts"]:', "if False:"),
+    (
+        "U03",
+        L,
+        'elif cur["restarts"] > max_restarts and not follower:',
+        'elif cur["restarts"] > max_restarts:',
+    ),
+    (
+        "U04",
+        L,
+        "if fnmatch.fnmatchcase(u, g) and rx.search(run)",
+        'if fnmatch.fnmatchcase(u, g) and rx.search(journals.get(u, ""))',
+    ),
+    ("U05", L, "return lines[i:]", "return lines"),
+    ("U06", L, "if len(parts) != 3 or not all(parts):", "if False:"),
+    (
+        "U07",
+        UH,
+        "pft-kernwatch.service | No such boot ID in journal",
+        "pft-kernwatch.service | .",
+    ),
+    (
+        "S08",
+        S,
+        " && install -d -m 700 /var/lib/pft-backupwatch && rb-manifest backupwatch",
+        " && rb-manifest backupwatch",
+    ),
 ]
 
 
@@ -377,7 +418,7 @@ def run_suite(rbdir, timeout):
 def copy_module(base):
     d = os.path.join(base, "rebuild")
     os.makedirs(d)
-    for f in FILES + HELPERS:  # the helper tests run bin/* from RB_DIR too
+    for f in FILES + HELPERS + (UH,):  # the helper tests run bin/* from RB_DIR too
         os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
         shutil.copy2(os.path.join(RB, f), os.path.join(d, f))
     # the drill's `limits` compares the live profiles with the committed ones at $HERE/.. (log 23: the control failed

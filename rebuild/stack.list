@@ -17,6 +17,9 @@
 # Run 09: rb-manifest skips install.sh, so the follower's system user pft-histarchive was never created and the
 # follower crash-looped (217/USER, 195 restarts) through a PASS run; step 299 now does install.sh's user + dir part
 # first and requires the follower active with 0 restarts after 30 s (drill section 5c checks every unit).
+# Run 10: section 5c found pft-backupwatch(-replicate) failed at NAMESPACE: their ReadWritePaths=/var/lib/pft-backupwatch
+# did not exist (install.sh L80-L81 creates it; rb-manifest does not). Step 294 now creates both dirs first and requires
+# one collect run to succeed. The peer-only units (pull, replicate) fail with their documented reason: unithealth.list.
 # aaapply/scapply apply the committed AppArmor + seccomp profiles. In the sandbox both roll back by design
 # (rb-limit apparmor-nested / kernel-audit, runs 21/22); the drill then proves on the LIVE host that the same profile
 # bytes are enforced there (pft-rebuild-drill.sh cmd_limits). Every re-create drops pft-egress's DOCKER-USER jump until
@@ -74,7 +77,7 @@
 291 acctpolicy    base            bash acctpolicy/install.sh && SELFTEST_USER=ubuntu pft-acctpolicy apply --yes
 292 alertstats    exporter        bash alertstats/install.sh
 293 aptrust       exporter        bash aptrust/install.sh --host validator
-294 backupwatch   backup          rb-manifest backupwatch
+294 backupwatch   backup          install -d -m 755 /var/lib/pft-exporter/textfile && install -d -m 700 /var/lib/pft-backupwatch && rb-manifest backupwatch && systemctl start pft-backupwatch.service
 295 budget        exporter        bash budget/install.sh --host validator
 296 coredump      base            rb-manifest coredump
 297 dockerdisk    exporter        bash dockerdisk/install.sh --host validator

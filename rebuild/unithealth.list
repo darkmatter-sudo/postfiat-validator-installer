@@ -1,0 +1,15 @@
+# rebuild/unithealth.list: services that legitimately end FAILED in the one-host sandbox (drill section 5c).
+# UNIT_GLOB | SIGNATURE_ERE | REASON   (fields split on " | "; read by rebuild_lib.py unithealth)
+# An exception applies only if SIGNATURE is in the unit's LAST run in its journal (from its last Starting line), so
+# the same unit failing for any other reason still fails the run. A restart count that grows during the settle
+# interval is never excepted.
+# --- per-pair secrets shared with the sentry: generated at install and copied to the sentry, never in this repo or
+#     the secret-free pft-backup archive the sandbox restores; a real rebuild re-pairs with the sentry ---
+pft-heartbeat.service | missing key file /etc/pft-watchdog/hmac\.key | watchdog heartbeat HMAC key is copied to the watchdog host, the sentry (watchdog/install.sh L8); not in the repo or the secret-free backup, and the sandbox has no sentry
+pft-alertpath-push.service | missing key file /etc/pft-alertpath/hmac\.key | alertpath push HMAC key is paired with the sentry (alertpath/install.sh L11); not in the repo or the secret-free backup, and the sandbox has no sentry
+# --- cross-host: the sentry holds the encrypted backup replicas and serves its textfile (backupwatch/install.sh
+#     L91-L100 copies PEER_SSH and the peer's age recipient from keyescrow's pairing) ---
+pft-backupwatch-pull.service | pft-backupwatch: PEER_SSH is not set | backupwatch pull of the sentry's textfile needs PEER_SSH to a second host
+pft-backupwatch-replicate.service | pft-backupwatch: REPLICA_RECIPIENT must be the peer's age1 | backupwatch replicate encrypts to the sentry's age recipient and needs PEER_SSH (second host)
+# --- LXD system container (same signature as rebuild/bin/rb-limit kernel-log, step 140) ---
+pft-kernwatch.service | No such boot ID in journal | a system container has no kernel log of its own (SANDBOX_LIMIT kernel-log, step 140)

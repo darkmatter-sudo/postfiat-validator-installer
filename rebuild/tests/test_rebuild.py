@@ -1435,17 +1435,232 @@ _s5c = _drill[
     )
 ]
 check(
-    "drill: section 5c fails on a failed/auto-restart unit or a service restarted > MAX_RESTARTS (default 10) times,"
-    " reads Id per show block (NRestarts prints first) and keeps the failing units' journals",
+    "drill: section 5c samples every service twice SETTLE s apart (Id/ActiveState/SubState/NRestarts), keeps the"
+    " suspects' journals and fails on unithealth's exit code (run 10)",
     _drill.find('cmd_limits "$W"') < _drill.find("== 5c.") < _drill.find("== 6. diff")
-    and "--state=failed,auto-restart" in _s5c
-    and "-p NRestarts" in _s5c
-    and "awk -v RS=" in _s5c
-    and '[ "$n" = state ] || [ "$n" -gt "$MAX_RESTARTS" ]' in _s5c
-    and 'sx journalctl -u "$u"' in _s5c
-    and '[ -z "$bad" ]; check "sandbox: no failed or auto-restarting unit' in _s5c
-    and 'MAX_RESTARTS="${RB_MAX_RESTARTS:-10}"' in _drill,
+    and "-p Id -p ActiveState -p SubState -p NRestarts" in _s5c
+    and _s5c.find('> "$W/units-1.txt"')
+    < _s5c.find('sleep "$SETTLE"')
+    < _s5c.find('> "$W/units-2.txt"')
+    and 'python3 "$LIB" suspects "$W/units-1.txt" "$W/units-2.txt"' in _s5c
+    and 'sx journalctl -u "$u" -n 60 --no-pager --utc > "$W/steps/unit-$u.journal"'
+    in _s5c
+    and '--exceptions "$HERE/unithealth.list"' in _s5c
+    and '--max-restarts "$MAX_RESTARTS"' in _s5c
+    and "--follower 'pft-roundwatch@*'" in _s5c
+    and "--follower 'pft-logship-dockerlog@*'" in _s5c
+    and 'check "sandbox unit health: no unexcepted failed unit' in _s5c
+    and '"${PIPESTATUS[0]}"' in _s5c
+    and 'MAX_RESTARTS="${RB_MAX_RESTARTS:-10}"' in _drill
+    and 'SETTLE="${RB_SETTLE:-120}"' in _drill,
     _s5c[-300:],
+)
+
+
+# unithealth grader (run 10): behaviour on synthetic samples, each control must flip the verdict
+def _blk(u, active="active", sub="running", n=0):
+    # NRestarts first, as systemctl show prints it (run 09 lesson)
+    return f"NRestarts={n}\nId={u}\nActiveState={active}\nSubState={sub}\n"
+
+
+def _samples(*blocks):
+    return "\n".join(blocks)
+
+
+_uh_exc = rl.parse_health_exceptions(
+    "# c\npft-x.service | missing key file /etc/x/hmac\\.key | x key is paired with the sentry\n"
+)
+_jr_ok = {
+    "pft-x.service": "Dec 09 12:00:00 h systemd[1]: Starting x...\nDec 09 12:00:00 h pft-x[1]: missing key file "
+    "/etc/x/hmac.key\nDec 09 12:00:00 h systemd[1]: pft-x.service: Failed with result 'exit-code'.\n"
+}
+_jr_old = {
+    "pft-x.service": "Dec 09 11:00:00 h systemd[1]: Starting x...\nDec 09 11:00:00 h pft-x[1]: missing key file "
+    "/etc/x/hmac.key\nDec 09 12:00:00 h systemd[1]: Starting x...\nDec 09 12:00:00 h pft-x[2]: Failed at step "
+    "NAMESPACE\n"
+}
+
+
+def _uh(first, second, jr, mx=10, fol=("pft-roundwatch@*",)):
+    return {
+        u: (v, d)
+        for u, v, d in rl.unit_health(
+            rl.parse_units(first), rl.parse_units(second), jr, _uh_exc, mx, fol
+        )
+    }
+
+
+_f = _samples(_blk("pft-x.service", "failed", "failed"), _blk("ssh.service"))
+r = _uh(_f, _f, _jr_ok)
+check(
+    "unithealth: failed unit with its listed signature in the last run -> excepted (reason printed)",
+    r.get("pft-x.service", ("",))[0] == "excepted"
+    and "paired with the sentry" in r["pft-x.service"][1],
+    r,
+)
+r = _uh(_f, _f, _jr_old)
+check(
+    "unithealth: control - signature only in an EARLIER run (last run failed otherwise) -> bad",
+    r.get("pft-x.service", ("",))[0] == "bad",
+    r,
+)
+r = _uh(_f, _f, {})
+check(
+    "unithealth: control - failed unit without a journal -> bad",
+    r.get("pft-x.service", ("",))[0] == "bad",
+    r,
+)
+_f2 = _samples(_blk("pft-y.service", "failed", "failed"))
+r = _uh(_f2, _f2, {"pft-y.service": _jr_ok["pft-x.service"]})
+check(
+    "unithealth: control - same signature on an unlisted unit -> bad",
+    r.get("pft-y.service", ("",))[0] == "bad",
+    r,
+)
+_ar = _samples(_blk("pft-z.service", "activating", "auto-restart", 3))
+r = _uh(_ar, _ar, {})
+check(
+    "unithealth: auto-restart substate -> bad even with a low restart count",
+    r.get("pft-z.service", ("",))[0] == "bad",
+    r,
+)
+_r1 = _samples(_blk("pft-roundwatch@postfiatd.service", n=57))
+_r2 = _samples(_blk("pft-roundwatch@postfiatd.service", n=58))
+r = _uh(_r1, _r1, {})
+check(
+    "unithealth: container follower with 57 restarts, none while settled -> restarted (not bad)",
+    r.get("pft-roundwatch@postfiatd.service", ("",))[0] == "restarted",
+    r,
+)
+r = _uh(_r1, _r2, {})
+check(
+    "unithealth: control - follower restarted during the settle interval -> bad",
+    r.get("pft-roundwatch@postfiatd.service", ("",))[0] == "bad"
+    and "during the settle interval" in r["pft-roundwatch@postfiatd.service"][1],
+    r,
+)
+_h = _samples(_blk("pft-histarchive.service", n=11))
+r = _uh(_h, _h, {})
+check(
+    "unithealth: control - non-follower with 11 > 10 restarts (none while settled) -> bad",
+    r.get("pft-histarchive.service", ("",))[0] == "bad",
+    r,
+)
+_h10 = _samples(_blk("pft-histarchive.service", n=10))
+r = _uh(_h10, _h10, {})
+check(
+    "unithealth: non-follower at exactly 10 restarts -> restarted (boundary)",
+    r.get("pft-histarchive.service", ("",))[0] == "restarted",
+    r,
+)
+check(
+    "unithealth: healthy unit with 0 restarts is not listed",
+    "ssh.service" not in _uh(_f, _f, _jr_ok),
+)
+check(
+    "unithealth: parse_units reads Id per block although NRestarts prints first",
+    rl.parse_units(_samples(_blk("a.service", n=4), _blk("b.service", n=0)))
+    == {
+        "a.service": {"active": "active", "sub": "running", "restarts": 4},
+        "b.service": {"active": "active", "sub": "running", "restarts": 0},
+    },
+)
+e = raises(rl.parse_health_exceptions, "pft-x.service | only two\n")
+check("unithealth.list: a line without 3 fields refused", e and "UNIT_GLOB" in e, e)
+e = raises(rl.parse_health_exceptions, "pft-x.service | ( | reason\n")
+check("unithealth.list: a bad signature regex refused", e and "bad signature" in e, e)
+
+# CLI end to end, exit codes
+_d = tempfile.mkdtemp(prefix="rbuh-")
+atexit.register(shutil.rmtree, _d, True)
+with open(os.path.join(_d, "unit-pft-x.service.journal"), "w", encoding="utf-8") as fh:
+    fh.write(_jr_ok["pft-x.service"])
+_ex = tmpf(
+    "uh.list",
+    "pft-x.service | missing key file /etc/x/hmac\\.key | x key is paired with the sentry\n",
+)
+_s1 = tmpf("uh1.txt", _f)
+_args = [
+    "--exceptions",
+    _ex,
+    "--journals",
+    _d,
+    "--max-restarts",
+    "10",
+    "--follower",
+    "pft-roundwatch@*",
+]
+rc, out, _ = run("unithealth", _s1, _s1, *_args)
+check(
+    "cli: unithealth exit 0 with one excepted unit, prints the verdict + UNITHEALTH line",
+    rc == 0
+    and "excepted   pft-x.service" in out
+    and "UNITHEALTH: PASS (2 services, 0 bad, 1 excepted)" in out,
+    out,
+)
+_s3 = tmpf(
+    "uh3.txt",
+    _samples(
+        _blk("pft-x.service", "failed", "failed"), _blk("pft-histarchive.service", n=11)
+    ),
+)
+rc, out, _ = run("unithealth", _s3, _s3, *_args)
+check(
+    "cli: control - unithealth exit 1 when one unit is bad",
+    rc == 1
+    and "bad        pft-histarchive.service: 11 restarts > 10" in out
+    and "UNITHEALTH: FAIL" in out,
+    out,
+)
+rc, out, _ = run("suspects", _s1, _s3)
+check(
+    "cli: suspects lists failed/restarted units of both samples, not healthy ones",
+    rc == 0 and out.split() == ["pft-histarchive.service", "pft-x.service"],
+    out,
+)
+
+# the repo's unithealth.list: parses, names exactly run 10's one-host units, no signature of a crash-loop class
+_uhl = rl.parse_health_exceptions(rl._read(os.path.join(RB, "unithealth.list")))
+check(
+    "unithealth.list (repo): parses; exactly the 5 one-host units of run 10 (heartbeat, alertpath-push,"
+    " backupwatch-pull/-replicate, kernwatch)",
+    sorted(g for g, _r, _w in _uhl)
+    == sorted(
+        [
+            "pft-heartbeat.service",
+            "pft-alertpath-push.service",
+            "pft-backupwatch-pull.service",
+            "pft-backupwatch-replicate.service",
+            "pft-kernwatch.service",
+        ]
+    ),
+    [g for g, _r, _w in _uhl],
+)
+check(
+    "unithealth.list (repo): no signature for the run 09/10 crash causes (217/USER, NAMESPACE)",
+    not any(
+        rx.search(t)
+        for _g, rx, _w in _uhl
+        for t in (
+            "status=217/USER",
+            "Failed at step NAMESPACE",
+            "status=226/NAMESPACE",
+            "Failed to determine user credentials",
+        )
+    ),
+)
+_rbl = rl._read(os.path.join(RB, "bin", "rb-limit"))
+check(
+    "unithealth.list (repo): kernwatch signature is part of rb-limit kernel-log's signature",
+    any(g == "pft-kernwatch.service" and rx.pattern in _rbl for g, rx, _w in _uhl),
+)
+check(
+    "stack.list (repo): backupwatch creates its state + textfile dirs before rb-manifest and runs one collect (run 10)",
+    idx("backupwatch") >= 0
+    and real[idx("backupwatch")]["cmd"]
+    == "install -d -m 755 /var/lib/pft-exporter/textfile && install -d -m 700 /var/lib/pft-backupwatch"
+    " && rb-manifest backupwatch && systemctl start pft-backupwatch.service",
+    real[idx("backupwatch")]["cmd"] if idx("backupwatch") >= 0 else "missing",
 )
 
 rc, _, _ = run("nope")
