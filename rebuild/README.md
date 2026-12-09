@@ -73,7 +73,9 @@ Commands run as root in the sandbox with cwd = the checkout and `rebuild/bin` on
   v3.5.0/v0.28.1 defaults. After every rule-installing step, `run-stack.sh up` with `PROM_IMAGE`/`AM_IMAGE` set to the
   same two digest-pinned refs re-runs its promtool/amtool checks on them and re-creates both containers (dev run 02 had
   both images as open MISSING items). `pft-monupgrade apply` itself is not used: its gate needs delivery to a real
-  `NTFY_TEST_URL` topic, and the sandbox's ntfy is a blackhole.
+  `NTFY_TEST_URL` topic, and the sandbox's ntfy is a blackhole. A digest pull leaves the image untagged (`monupgrade` README step 3),
+  so the step then runs `docker tag REPO@DIGEST REPO:TAG` for both refs, as `monupgrade` did on live (dev run 03 had
+  the two tags as its only open items).
 - `resolvers` and the sandbox network: the live host has static netplan nameservers, which pft-resolvers'
   `[Network] DNS=` drop-in clears; the LXD image takes DNS from DHCP, which it does not (dev run 02: verify
   `1 unexpected` -> rollback). Drill section 3 therefore gives the sandbox's `eth0` the live shape (DHCP DNS off, the

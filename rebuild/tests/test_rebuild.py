@@ -1360,12 +1360,27 @@ check(
     " run 09, after every step that installs rules and before baseline",
     len(_refs) == 2
     and all("@sha256:" in r and r.split("@sha256:")[1] in _run09 for r in _refs)
-    and _mi["cmd"].endswith("bash alerts/run-stack.sh up")
+    and "bash alerts/run-stack.sh up && docker tag " in _mi["cmd"]
     and all(
         idx(n) < idx("monimages") < idx("baseline")
         for n in ("alerts", "alertpath", "valwatch", "upstreamwatch")
     ),
     _mi,
+)
+# a digest pull leaves the image untagged: monimages tags each pinned digest with its own tag (dev 03)
+_tags = [
+    (_mi["cmd"].split()[i + 2], _mi["cmd"].split()[i + 3])
+    for i, w in enumerate(_mi["cmd"].split())
+    if w == "docker" and _mi["cmd"].split()[i + 1] == "tag"
+]
+check(
+    "stack.list (repo): monimages tags both digest pulls REPO@DIGEST -> REPO:TAG after run-stack.sh up (dev 03)",
+    len(_tags) == 2
+    and sorted(
+        f"{d.split('@')[0]}:{t.split(':')[1]}@{d.split('@')[1]}" for d, t in _tags
+    )
+    == sorted(_refs),
+    _tags,
 )
 _s3 = _drill[_drill.find('echo "== 3. start + network"') : _drill.find('echo "== 4.')]
 check(

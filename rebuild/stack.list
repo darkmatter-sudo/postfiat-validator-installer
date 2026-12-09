@@ -30,6 +30,8 @@
 # After every rule-installing step, `run-stack.sh up` re-runs its promtool/amtool checks on the pinned targets and
 # re-creates both containers on them (rebuild dev 02: both images were open MISSING items). pft-monupgrade apply
 # itself is not used: its gate needs alert delivery to a real NTFY_TEST_URL topic, which the sandbox blackholes.
+# A digest pull leaves the image untagged (monupgrade README step 3 / tag-failed), so the step then tags both refs
+# REPO@DIGEST -> REPO:TAG like monupgrade did on live (rebuild dev 03: both tags were the 2 open MISSING items).
 # unitguard runs after `firstrun`: a unit's ReadWritePaths dirs (/var/backups/postfiat, /var/lib/pft-integrity) only exist
 # after its first run, and a drop-in naming a missing dir fails with 226/NAMESPACE (run 11). Its drop-ins are then
 # accepted into the sandbox's integrity baseline, as on the live host.
@@ -92,7 +94,7 @@
 314 selfheal      exporter        bash selfheal/install.sh --container postfiatd
 315 upstreamwatch exporter        bash upstreamwatch/install.sh --host validator --container postfiatd && bash upstreamwatch/install.sh --digest
 316 valwatch      exporter        bash valwatch/install.sh --container postfiatd && bash valwatch/install.sh --digest
-318 monimages     alerts,alertpath,valwatch,upstreamwatch  PROM_IMAGE=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 AM_IMAGE=prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c bash alerts/run-stack.sh up
+318 monimages     alerts,alertpath,valwatch,upstreamwatch  PROM_IMAGE=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 AM_IMAGE=prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c bash alerts/run-stack.sh up && docker tag prom/prometheus@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 prom/prometheus:v3.16.0 && docker tag prom/alertmanager@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c prom/alertmanager:v0.35.0
 320 watchdog      base            rb-manifest watchdog
 330 fleet         base            rb-fleet-conf && bash fleet/install.sh
 332 baseline      integrity       pft-integrity baseline
