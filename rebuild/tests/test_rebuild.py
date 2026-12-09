@@ -9,8 +9,10 @@ Prints one PASS/FAIL line per check and 'RESULT: PASS|FAIL (n checks)'.
 import atexit
 import base64
 import copy
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -891,6 +893,11 @@ SC_FAIL = "2026-11-05T21:43:41Z apply: gate FAIL - audit log unreadable"
 SC_RB = (
     "2026-11-05T21:44:46Z rollback RESULT: PASS - postfiatd back under seccomp default"
 )
+KM_FAIL = (
+    "2026-12-09T01:15:50Z VERIFY FAILED: required:[aesni_intel: loaded but modprobe cannot resolve it;"
+    "zstd_compress: loaded but modprobe cannot resolve it;] -> restoring"
+)
+KM_RB = "2026-12-09T01:15:50Z restored /etc/modprobe.d/60-pft-kmod.conf (sha256 absent, before-apply absent)"
 hard_cases = (
     ("apparmor-nested", "fail + rollback PASS -> limit", [AA_FAIL, AA_RB], 0, True),
     ("apparmor-nested", "fail, rollback not PASS -> rc", [AA_FAIL], 1, False),
@@ -921,6 +928,56 @@ hard_cases = (
         "kernel-audit",
         "apparmor rollback line does not count",
         [SC_FAIL, AA_RB],
+        1,
+        False,
+    ),
+    (
+        "kmod-container",
+        "unresolvable required closure + restore -> limit",
+        [KM_FAIL, KM_RB],
+        0,
+        True,
+    ),
+    ("kmod-container", "fail, no restore line -> rc", [KM_FAIL], 1, False),
+    (
+        "kmod-container",
+        "a deny module not enforced is never the limit",
+        [KM_FAIL.replace("FAILED: required", "FAILED: deny:cramfs required"), KM_RB],
+        1,
+        False,
+    ),
+    (
+        "kmod-container",
+        "node unhealthy after the write is never the limit",
+        [
+            KM_FAIL.replace("] -> restoring", "] node:[running/none/0] -> restoring"),
+            KM_RB,
+        ],
+        1,
+        False,
+    ),
+    (
+        "kmod-container",
+        "a required module that IS blocked (other reason) is never the limit",
+        [
+            KM_FAIL.replace(
+                "zstd_compress: loaded but modprobe cannot resolve it",
+                "zstd_compress: install /bin/false",
+            ),
+            KM_RB,
+        ],
+        1,
+        False,
+    ),
+    (
+        "kmod-container",
+        "restore of a file that existed does not count",
+        [
+            KM_FAIL,
+            KM_RB.replace(
+                "sha256 absent, before-apply absent", "sha256 ab12, before-apply ab12"
+            ),
+        ],
         1,
         False,
     ),
@@ -1056,6 +1113,7 @@ check("cli aa-nested: missing options -> exit 3", rc == 3)
 REPOD = os.path.dirname(RB)
 LIM_AA = "SANDBOX_LIMIT apparmor-nested: nested AppArmor namespace (step rc 1)"
 LIM_SC = "SANDBOX_LIMIT kernel-audit: no kernel audit log (step rc 1)"
+LIM_KM = "SANDBOX_LIMIT kmod-container: host modules unresolvable (step rc 1)"
 tmpf(
     "rbdocker",
     '#!/bin/sh\ncase "$3" in *AppArmorProfile*) echo "${RB_STUB_AA:-pft-postfiatd}" ;; *SecurityOpt*) echo "${RB_STUB_SECOPT:-[\\"seccomp={}\\"]}" ;; esac\n',
@@ -1064,6 +1122,11 @@ os.chmod(os.path.join(TMP, "rbdocker"), 0o755)
 same_aa = os.path.join(REPOD, "apparmor/profile/pft-postfiatd")
 same_sc = os.path.join(REPOD, "seccomp/profile/pft-postfiatd.json")
 other = tmpf("other-profile", "not the committed profile\n")
+km_live = tmpf("60-pft-kmod.conf", "install cramfs /bin/false\n")
+KM_SHA = hashlib.sha256(b"install cramfs /bin/false\n").hexdigest()
+tmpf("rbkmod", '#!/bin/sh\nexit "${RB_STUB_KMOD_RC:-0}"\n')
+os.chmod(os.path.join(TMP, "rbkmod"), 0o755)
+KM_STEP = f"x\n2026-12-09T01:15:45Z wrote /etc/modprobe.d/60-pft-kmod.conf (sha256 {KM_SHA}); backup: none\n{LIM_KM}\n"
 
 
 def limits_case(steps, extra_env=None):
@@ -1084,6 +1147,8 @@ def limits_case(steps, extra_env=None):
         RB_AUDIT_LOGS=af,
         RB_AA_LIVE=same_aa,
         RB_SC_LIVE=same_sc,
+        RB_KM_LIVE=km_live,
+        RB_KMOD=os.path.join(TMP, "rbkmod"),
     )
     env.update(extra_env or {})
     p = subprocess.run(
@@ -1114,6 +1179,38 @@ check(
     rc == 0 and "1 SANDBOX_LIMIT" in out,
     (rc, out),
 )
+rc, out = limits_case({"304-kmod": KM_STEP})
+check(
+    "drill limits: kmod-container with the live bytes + live audit PASS -> exit 0",
+    rc == 0 and "CHECK FAIL" not in out and "1 SANDBOX_LIMIT" in out and KM_SHA in out,
+    (rc, out),
+)
+for name, steps, env, frag in (
+    (
+        "written bytes differ from the live file",
+        {"304-kmod": KM_STEP.replace(KM_SHA, "0" * 64)},
+        {},
+        "kmod-container: sandbox wrote",
+    ),
+    (
+        "no 'wrote' line in the step log",
+        {"304-kmod": f"{LIM_KM}\n"},
+        {},
+        "kmod-container: sandbox wrote",
+    ),
+    (
+        "live audit not PASS",
+        {"304-kmod": KM_STEP},
+        {"RB_STUB_KMOD_RC": "1"},
+        "kmod-container: live",
+    ),
+):
+    rc, out = limits_case(steps, env)
+    check(
+        f"drill limits: kmod-container, {name} -> exit 2",
+        rc == 2 and "CHECK FAIL" in out and frag in out.split("CHECK FAIL", 1)[1],
+        (rc, out),
+    )
 rc, out = limits_case({"010-base": "ok\n"})
 check(
     "drill limits: no limit lines -> exit 0",
@@ -1161,6 +1258,50 @@ check(
     "drill limits: unknown limit name -> exit 2",
     rc == 2 and "known limit name" in out,
     (rc, out),
+)
+
+# ---------- sandbox DNS: only the validating resolvers pft-resolvers apply verifies (dev run 2026-12-09) ----------
+with open(os.path.join(REPO, "resolvers", "pft-resolvers.sh"), encoding="utf-8") as fh:
+    _rs = re.findall(r'^RESOLVERS="([0-9. ]+)"', fh.read(), re.MULTILINE)
+_ips = _rs[0].split() if _rs else []
+check(
+    "drill fw: RB_DNS source (resolvers/pft-resolvers.sh RESOLVERS) parses to 4 IPv4 addresses",
+    len(_ips) == 4 and all(re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", x) for x in _ips),
+    _ips,
+)
+_fw = _drill[
+    _drill.find("fw_setup() {") : _drill.find("\n}\n", _drill.find("fw_setup() {"))
+]
+_fwd53 = [ln.strip() for ln in _fw.splitlines() if '"$CHAIN"' in ln and "53" in ln]
+check(
+    "drill fw: FORWARD port 53 only to each RB_DNS resolver /32 (udp + tcp), no open port-53 rule",
+    "for r in $RB_DNS; do" in _fw
+    and _fwd53
+    == [
+        '"$IPT" -A "$CHAIN" -i "$NET" ! -o "$NET" -d "$r/32" -p udp --dport 53 -j ACCEPT',
+        '"$IPT" -A "$CHAIN" -i "$NET" ! -o "$NET" -d "$r/32" -p tcp --dport 53 -j ACCEPT',
+    ]
+    and _fw.find("for r in $RB_DNS") < _fw.find("--log-prefix"),
+    _fwd53,
+)
+_p = subprocess.run(
+    [
+        "bash",
+        "-c",
+        'HERE="$1"; eval "$(grep "^RB_DNS=" "$2")"; echo "$RB_DNS"',
+        "_",
+        RB,
+        SCRIPT,
+    ],
+    capture_output=True,
+    text=True,
+    check=False,
+    timeout=10,
+)
+check(
+    "drill fw: the script's RB_DNS line yields the same 4 resolvers",
+    _p.stdout.split() == _ips,
+    _p.stdout,
 )
 
 rc, _, _ = run("nope")

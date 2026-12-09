@@ -14,6 +14,11 @@
 #               log (denials only in the sandbox namespace, none on the live node under the same profile bytes).
 #   kernel-audit  pft-seccomp apply: an LXD system container has no kernel audit log, so the denial gate fails
 #               closed ("audit log unreadable", runs 21/22). Needs the tool's own rollback PASS line.
+#   kmod-container  pft-kmod apply: the sandbox shares the HOST kernel, whose modules are loaded but whose
+#               /lib/modules tree is not in the container, so after the write modprobe cannot resolve ANY module of the
+#               required closure (dev run 2026-12-09). Only a verify that failed on that alone (no deny:/node: item) and
+#               the tool's own restore of the absent file count; the drill then checks the written bytes against the live
+#               file and runs the live audit.
 set -uo pipefail
 limit="${1:?usage: rb-limit LIMIT CMD...}"; shift; need=""
 [ $# -gt 0 ] || { echo "usage: rb-limit LIMIT CMD..." >&2; exit 3; }
@@ -26,6 +31,9 @@ case "$limit" in
   kernel-audit) sig='apply: gate FAIL - audit log unreadable'
     need='rollback RESULT: PASS - postfiatd back under seccomp default'
     reason="LXD system container: no kernel audit log, the seccomp denial gate fails closed" ;;
+  kmod-container) sig='VERIFY FAILED: required:\[([A-Za-z0-9_-]+: loaded but modprobe cannot resolve it;)+\] -> restoring$'
+    need='restored /etc/modprobe.d/60-pft-kmod.conf (sha256 absent, before-apply absent)'
+    reason="LXD system container: host kernel modules are loaded but its /lib/modules is absent, modprobe cannot resolve them" ;;
   *) echo "rb-limit: unknown limit $limit" >&2; exit 3 ;;
 esac
 out="$(mktemp)"; trap 'rm -f "$out"' EXIT

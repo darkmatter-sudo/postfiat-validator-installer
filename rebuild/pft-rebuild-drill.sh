@@ -42,6 +42,8 @@ TOPIC_ENVS="${RB_TOPIC_ENVS:-/etc/pft-integrity.env /etc/pft-maint/ntfy.env /etc
 CHAIN=PFT-REBUILD; CHAIN_IN=PFT-REBUILD-IN; LIVE_PORTS="2559 5005 51235"
 AUDIT_LOGS="${RB_AUDIT_LOGS:-/var/log/audit/audit.log*}"
 AA_LIVE="${RB_AA_LIVE:-/etc/apparmor.d/pft-postfiatd}"; SC_LIVE="${RB_SC_LIVE:-/etc/pft-seccomp/pft-postfiatd.json}"
+KM_LIVE="${RB_KM_LIVE:-/etc/modprobe.d/60-pft-kmod.conf}"; KMOD="${RB_KMOD:-pft-kmod}"
+RB_DNS="$(sed -nE 's/^RESOLVERS="([0-9. ]+)".*/\1/p' "$HERE/../resolvers/pft-resolvers.sh")"
 LXC="${RB_LXC:-lxc}"; IPT="${RB_IPT:-iptables}"; NFT="${RB_NFT:-nft}"; DOCKER="${RB_DOCKER:-docker}"
 
 usage() { sed -n '2,/^set -uo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 3; }
@@ -129,6 +131,12 @@ fw_setup() {
   "$IPT" -N "$CHAIN" && "$IPT" -N "$CHAIN_IN" || return 1
   "$IPT" -A "$CHAIN" -o "$NET" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
   "$IPT" -A "$CHAIN" -i "$NET" ! -o "$NET" -p tcp -m multiport --dports 80,443,2559,51235 -j ACCEPT
+  # plain DNS to the validating resolvers pft-resolvers apply verifies against (resolvers/pft-resolvers.sh RESOLVERS),
+  # nothing else on port 53 (dev run 2026-12-09: every resolver TIMEOUT, apply rolled back)
+  local r; for r in $RB_DNS; do
+    "$IPT" -A "$CHAIN" -i "$NET" ! -o "$NET" -d "$r/32" -p udp --dport 53 -j ACCEPT
+    "$IPT" -A "$CHAIN" -i "$NET" ! -o "$NET" -d "$r/32" -p tcp --dport 53 -j ACCEPT
+  done
   "$IPT" -A "$CHAIN" -i "$NET" -m limit --limit 6/min -j LOG --log-prefix "pft-rebuild-drop: "
   "$IPT" -A "$CHAIN" -j DROP
   "$IPT" -A "$CHAIN_IN" -p udp --dport 67 -j ACCEPT
@@ -202,7 +210,7 @@ cmd_preflight() { # host-side, read-only
 # works there: the live node runs it from the same bytes, and (apparmor-nested) every DENIED record for it in the
 # step's time span is in the sandbox's own AppArmor namespace on the HOST audit log, none on the live node.
 cmd_limits() { # RUN_DIR (steps/NNN-step.log + NNN-step.start)
-  local d="$1" f st line n=0 since lim
+  local d="$1" f st line n=0 since lim wsha
   for f in "$d"/steps/*.log; do
     [ -f "$f" ] || continue
     st="$(basename "$f" .log)"
@@ -224,6 +232,12 @@ cmd_limits() { # RUN_DIR (steps/NNN-step.log + NNN-step.start)
           cmp -s "$SC_LIVE" "$HERE/../seccomp/profile/pft-postfiatd.json"; check "kernel-audit: live $SC_LIVE = committed profile bytes" "$?"
           "$DOCKER" inspect -f '{{json .HostConfig.SecurityOpt}}' "$CONTAINER" 2>/dev/null | grep -q '"seccomp={'
           check "kernel-audit: live $CONTAINER runs a custom seccomp profile" "$?" ;;
+        kmod-container)
+          # the step's own "wrote <conf> (sha256 X)" line: the sandbox rendered the same bytes the live host enforces
+          wsha="$(sed -nE 's/.* wrote [^ ]*60-pft-kmod\.conf \(sha256 ([0-9a-f]{64})\).*/\1/p' "$f" | tail -1)"
+          [ -n "$wsha" ] && [ "$wsha" = "$(sha256sum < "$KM_LIVE" 2>/dev/null | cut -d' ' -f1)" ]
+          check "kmod-container: sandbox wrote the live $KM_LIVE bytes (sha256 ${wsha:-none})" "$?"
+          "$KMOD" audit >/dev/null 2>&1 </dev/null; check "kmod-container: live $KMOD audit PASS" "$?" ;;
         kernel-log) : ;; # nothing to prove on the live host: the timer state is a documented exception
         *) check "known limit name in: $line" 1 ;;
       esac
