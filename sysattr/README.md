@@ -51,7 +51,7 @@ Exit codes: 0 report written, 2 error, 3 usage.
 ```bash
 python3 -I -B sysattr/tests/test_sysattr.py     # 12 fixture tests on synthetic /proc + cgroup frames
 bash sysattr/tests/mutate.sh                     # 7 mutants; each must be caught by its named guard test
-shellcheck sysattr/pft-sysattr.sh sysattr/tests/mutate.sh sysattr/drill/record-window.sh
+shellcheck sysattr/pft-sysattr.sh sysattr/tests/*.sh sysattr/drill/*.sh sysattr/fix/*.sh
 ```
 
 The fixtures include a synthetic-hog ranking control (a kernel-heavy process must rank above a decoy with
@@ -60,3 +60,33 @@ caught by `user_system_split_exact`.
 
 `drill/record-window.sh ROLE LABEL` records one window for evidence: UTC header, commit, sha256 of the tool,
 node state and peers before and after, the table, the JSON and the metrics, redacted (IPv4, home paths).
+
+## Fix: drop the docker-proxy hop on the sentry (`fix/pft-sentry-upstream.sh`)
+
+The sentry (see `sentry/`) takes inbound peers on nginx stream `:2559`, which forwarded to `127.0.0.1:2560`,
+a port Docker publishes through the userland `docker-proxy`. Every inbound peer byte was copied through two
+userspace proxies. `pft-sentry-upstream.sh apply` points nginx straight at the container's bridge address and
+keeps the docker-proxy path as nginx `backup` upstream:
+
+```
+upstream pft_sentry_peer {
+    server <container bridge ip>:2559 max_fails=1 fail_timeout=30s;
+    server 127.0.0.1:2560 backup;
+}
+```
+
+Only the nginx stream file changes (backed up once to `/var/lib/pft-sysattr/backup/`); the node, its
+container, Docker and the firewall are not touched. `apply` validates with `nginx -t` and reloads; on any
+failure it puts the previous file back. `rollback` restores the backup byte-identical (sha256 compared) and
+reloads. `check` exits 1 when the container's address no longer matches (e.g. after a re-create) - peers
+still connect through the backup path meanwhile; re-run `apply`. A reload keeps established peer
+connections on the old workers; restart nginx inside a maintenance window to move them at once.
+
+```bash
+sudo sysattr/fix/pft-sentry-upstream.sh render     # print the file it would write
+sudo sysattr/fix/pft-sentry-upstream.sh apply
+sudo sysattr/fix/pft-sentry-upstream.sh check      # 0 ok, 1 drift, 4 not applied
+sudo sysattr/fix/pft-sentry-upstream.sh rollback
+bash sysattr/tests/test-sentry-upstream.sh         # 15 stub tests (docker/nginx/systemctl stubbed)
+bash sysattr/tests/failover-nginx.sh               # real nginx: direct used, direct down -> backup, stale ip -> backup
+```
