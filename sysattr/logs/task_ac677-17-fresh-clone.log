@@ -1,0 +1,115 @@
+OS: Ubuntu 22.04.5 LTS | 2026-12-11T19:46:43Z | sysattr fresh-clone verification at c0224dab9993fc336a4834ad6f96a5ef3fcba5dd | shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1
+(work dir: a new mktemp dir under ~/.cache, mode 755; /tmp is noexec on this host)
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q 'https://github.com/darkmatter-sudo/postfiat-validator-installer.git' repo
+(exit 0)
+$ git checkout -q c0224dab9993fc336a4834ad6f96a5ef3fcba5dd && git rev-parse HEAD && git rev-parse origin/main
+c0224dab9993fc336a4834ad6f96a5ef3fcba5dd
+c0224dab9993fc336a4834ad6f96a5ef3fcba5dd
+(exit 0)
+$ git merge-base --is-ancestor c0224dab9993fc336a4834ad6f96a5ef3fcba5dd origin/main && echo 'pin is on origin/main'
+pin is on origin/main
+(exit 0)
+$ test "$(git status --short | wc -l)" = 0 && echo 'clean tree'
+clean tree
+(exit 0)
+
+== 1. analyzer at the pin = the copies hashed in each recorded window header
+$ sha256sum sysattr/pft-sysattr.sh sysattr/sysattr.py sysattr/fix/pft-sentry-upstream.sh
+53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  sysattr/pft-sysattr.sh
+dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr/sysattr.py
+307c8b3565c94e0526b78f3818864d2bb81088ed23cdcf8b1fce5905e9f7fab6  sysattr/fix/pft-sentry-upstream.sh
+(exit 0)
+$ grep -nE '^# sha256 53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  pft-sysattr.sh$' '~/work/runlogs/task_ac677-02-before-validator.log' | sed 's#^#task_ac677-02-before-validator.log:#'
+task_ac677-02-before-validator.log:3:# sha256 53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  pft-sysattr.sh
+(exit 0)
+$ grep -nE '^# sha256 53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  pft-sysattr.sh$' '~/work/runlogs/task_ac677-02-before-sentry.log' | sed 's#^#task_ac677-02-before-sentry.log:#'
+task_ac677-02-before-sentry.log:3:# sha256 53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  pft-sysattr.sh
+(exit 0)
+$ grep -nE '^# sha256 53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  pft-sysattr.sh$' '~/work/runlogs/task_ac677-15-after-validator.log' | sed 's#^#task_ac677-15-after-validator.log:#'
+task_ac677-15-after-validator.log:3:# sha256 53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  pft-sysattr.sh
+(exit 0)
+$ grep -nE '^# sha256 53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  pft-sysattr.sh$' '~/work/runlogs/task_ac677-15-after-sentry.log' | sed 's#^#task_ac677-15-after-sentry.log:#'
+task_ac677-15-after-sentry.log:3:# sha256 53b22214b3fd099edf3079c5efc23824729a0b09192976a8abb0ed34d75abefa  pft-sysattr.sh
+(exit 0)
+$ grep -nE '^# sha256 dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr.py$' '~/work/runlogs/task_ac677-02-before-validator.log' | sed 's#^#task_ac677-02-before-validator.log:#'
+task_ac677-02-before-validator.log:4:# sha256 dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr.py
+(exit 0)
+$ grep -nE '^# sha256 dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr.py$' '~/work/runlogs/task_ac677-02-before-sentry.log' | sed 's#^#task_ac677-02-before-sentry.log:#'
+task_ac677-02-before-sentry.log:4:# sha256 dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr.py
+(exit 0)
+$ grep -nE '^# sha256 dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr.py$' '~/work/runlogs/task_ac677-15-after-validator.log' | sed 's#^#task_ac677-15-after-validator.log:#'
+task_ac677-15-after-validator.log:4:# sha256 dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr.py
+(exit 0)
+$ grep -nE '^# sha256 dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr.py$' '~/work/runlogs/task_ac677-15-after-sentry.log' | sed 's#^#task_ac677-15-after-sentry.log:#'
+task_ac677-15-after-sentry.log:4:# sha256 dc727a271ba44f155710b2920dcd302fff7ce066f08852156a5048a253b7b1b9  sysattr.py
+(exit 0)
+
+== 2. offline suite from the clone
+$ shellcheck sysattr/pft-sysattr.sh sysattr/tests/*.sh sysattr/drill/*.sh sysattr/fix/*.sh && echo 'shellcheck: OK'
+shellcheck: OK
+(exit 0)
+$ ruff check sysattr/sysattr.py sysattr/tests/test_sysattr.py && ruff format --check sysattr/sysattr.py sysattr/tests/test_sysattr.py
+All checks passed!
+2 files already formatted
+(exit 0)
+$ TMPDIR=~/.cache/tmp.a3X46cO2Pr python3 -I -B sysattr/tests/test_sysattr.py </dev/null 2>&1 | tail -n 14
+ok hog_ranks_first_control
+ok self_pid_not_ranked
+ok user_system_split_exact
+ok host_rates_psi_softirq
+ok focus_docker_proxy_vs_postfiatd
+ok pid_reuse_is_a_new_process
+ok exited_units_remainder
+ok comm_with_spaces_and_parens
+ok unit_names
+ok proc_connector_fork_thread_exec
+ok textfile_format
+ok wrapper_replay_and_usage
+RESULT 12/12 passed
+(exit 0)
+$ TMPDIR=~/.cache/tmp.a3X46cO2Pr bash sysattr/tests/mutate.sh </dev/null 2>&1 | tail -n 10
+control: unmutated copy RESULT 12/12 passed
+M1 CAUGHT - user/system split swapped (utime <-> stime fields) :: 8 failing; guard: FAIL user_system_split_exact: split: hog user_s: got 8.0, want 0.1
+M2 CAUGHT - processes ranked by user time instead of system time :: 3 failing; guard: FAIL hog_ranks_first_control: ranking: got ['busy', 'hog', 'ksoftirqd/0']
+M3 CAUGHT - usage of units that exited inside an interval dropped :: 1 failing; guard: FAIL exited_units_remainder: exited remainder system: got 0.0, want 2.0
+M4 CAUGHT - thread clones counted as process forks :: 1 failing; guard: FAIL proc_connector_fork_thread_exec: (1, 2, 1)
+M5 CAUGHT - processes keyed by PID only (PID reuse = same process) :: 1 failing; guard: FAIL pid_reuse_is_a_new_process: reused pid system_s: got -4.7, want 0.3
+M6 CAUGHT - kernel time without softirq (vmstat sy mismatch) :: 2 failing; guard: FAIL host_rates_psi_softirq: kernel seconds: got 11.0, want 12.0
+M7 CAUGHT - the analyzer's own PID ranked as a contributor :: 1 failing; guard: FAIL self_pid_not_ranked: ranking with pid 100 excluded: got ['hog', 'ksoftirqd/0', 'busy']
+RESULT mutants=7 caught=7 bad=0
+(exit 0)
+$ TMPDIR=~/.cache/tmp.a3X46cO2Pr bash sysattr/tests/test-sentry-upstream.sh </dev/null 2>&1 | tail -n 18
+ok render_direct_plus_backup
+ok check_not_applied
+ok apply_backup_test_reload
+ok apply_no_temp_left
+ok check_ok
+ok check_drift
+ok reapply_keeps_first_backup
+ok nginx_reject_restores_previous
+ok two_networks_refused
+ok container_missing_refused
+ok rollback_byte_identical
+ok check_after_rollback
+ok stale_backup_refused
+ok root_required
+ok usage_rc3
+RESULT 15/15 passed
+(exit 0)
+
+== 3. live, read-only
+$ git archive c0224dab9993fc336a4834ad6f96a5ef3fcba5dd sysattr/fix | RI 'mkdir -m 700 ~/pft-sysattr-fc-1450684c && tar -x -C ~/pft-sysattr-fc-1450684c' && R 'sudo -n bash ~/pft-sysattr-fc-1450684c/sysattr/fix/pft-sentry-upstream.sh check'
+OK upstream=<redacted-ip>:2559 container=postfiatd-sentry backup=<redacted-ip>:2560
+(exit 0)
+$ R 'sudo -n docker exec postfiatd-sentry curl -s --max-time 10 http://localhost:5005/ -X POST -H "Content-Type: application/json" -d "{\"method\":\"server_info\",\"params\":[{}]}"' | jq -r '.result.info | "sentry server_state=\(.server_state) peers=\(.peers)"' | tee ~/.cache/tmp.a3X46cO2Pr/s; grep -q 'server_state=full' ~/.cache/tmp.a3X46cO2Pr/s
+sentry server_state=full peers=18
+(exit 0)
+$ curl -s -m 10 -d '{"method":"server_info"}' http://<redacted-ip>:5005 | jq -r '.result.info | "validator server_state=\(.server_state) peers=\(.peers)"' | tee ~/.cache/tmp.a3X46cO2Pr/v; grep -q 'server_state=full' ~/.cache/tmp.a3X46cO2Pr/v
+validator server_state=full peers=17
+(exit 0)
+$ { sudo -n pft-integrity verify | tail -n 1; R 'sudo -n pft-integrity verify | tail -n 1'; } | tee ~/.cache/tmp.a3X46cO2Pr/i; [ "$(grep -c 'RESULT: PASS' ~/.cache/tmp.a3X46cO2Pr/i)" = 2 ]
+RESULT: PASS - 323 unchanged, 0 warn, 0 fail -> exit 0
+RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+(exit 0)
+
+fresh-clone done 2026-12-11T19:47:42Z: 0 check(s) failed -> fails=0

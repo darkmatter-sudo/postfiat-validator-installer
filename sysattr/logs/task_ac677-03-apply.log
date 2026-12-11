@@ -1,0 +1,183 @@
+sysattr sentry-upstream apply - 2026-12-11T10:40:51Z - Ubuntu 22.04.5 LTS - repo HEAD 4c8412c2084d3b8462ae5e90102523226d520dcd (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum sysattr/fix/pft-sentry-upstream.sh sysattr/drill/apply-run.sh sysattr/tests/test-sentry-upstream.sh sysattr/tests/failover-nginx.sh
+  307c8b3565c94e0526b78f3818864d2bb81088ed23cdcf8b1fce5905e9f7fab6  sysattr/fix/pft-sentry-upstream.sh
+  7eb98979faf965e92cc1040543464f593bb7fb8fc343fcb03ceb3fd34423dc65  sysattr/drill/apply-run.sh
+  e2776cad41444595b1bbba025d48c2034981f5da4cef2dde61059e0830a0c5df  sysattr/tests/test-sentry-upstream.sh
+  c8a720b64bcca87b3161c6c86152cfc6a85df4f978162c185fc87bcd7222d492  sysattr/tests/failover-nginx.sh
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 323 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ node_validator; node_sentry
+  validator server_state=full peers=15
+  sentry server_state=full peers=21
+  (exit 0)
+CHECK ok   both nodes full (sentry peers before: 21)
+$ fixed_link
+  1
+  fixed_link_up postfiatd->sentry 1
+  fixed_link_up postfiatd-sentry->validator 1
+  (exit 0)
+CHECK ok   validator-sentry link up (sentry socket + both fixed_link_up = 1)
+$ R 'ss -Hltn "( sport = :2559 )" | wc -l; sudo -n nginx -t 2>&1 | tail -1'
+  1
+  nginx: configuration file /etc/nginx/nginx.conf test is successful
+  (exit 0)
+CHECK ok   nginx listens on 2559 and its config tests ok
+$ git archive 4c8412c2084d3b8462ae5e90102523226d520dcd sysattr | RI 'rm -rf ~/pft-sysattr-4c8412c && mkdir -m 700 ~/pft-sysattr-4c8412c && tar -x -C ~/pft-sysattr-4c8412c' && R 'sudo -n bash ~/pft-sysattr-4c8412c/sysattr/fix/pft-sentry-upstream.sh check'
+  NOT_APPLIED conf=/etc/nginx/streams.d/postfiat-sentry.conf
+  (exit 4)
+CHECK ok   fix not applied yet (check exit 4)
+$ R 'sudo -n sha256sum /etc/nginx/streams.d/postfiat-sentry.conf; sudo -n ls -la /var/lib/pft-sysattr/backup 2>&1'
+  a629712753b1aed6d49fff0ffab13e3aee9385e356cdd31c5b4821de825bd453  /etc/nginx/streams.d/postfiat-sentry.conf
+  ls: cannot access '/var/lib/pft-sysattr/backup': No such file or directory
+  (exit 2)
+$ paths
+  nginx_direct_to_container 0
+  nginx_via_docker_proxy 11
+  docker_proxy_to_container 11
+  docker_proxy_cpu_ticks 1322963
+  (exit 0)
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ curl -s http://<redacted-ip>:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'; curl -s http://<redacted-ip>:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.state)"' | sort | uniq -c
+  0
+        1 PFTAlertPipelineWatchdog firing
+        2 PFTImagescanFixableHighCritical firing
+        1 PFTVulnHighCriticalPersistent pending
+        1 PFTVulnRebootOwed pending
+  (exit 0)
+known pending/firing before the run (accepted by the preflight): PFTImagescanFixableHighCritical PFTVulnHighCriticalPersistent PFTVulnRebootOwed
+CHECK ok   no active silence; only the watchdog (+ KNOWN_PENDING) pending/firing
+
+== 1. silence: peer/state alerts an nginx restart can raise (both hosts; not the watchdog)
+CHECK ok   Alertmanager silence created until 2026-12-11T11:31:52Z
+
+== 2. pft-maint window, [MAINT] messages to a throwaway topic
+real /etc/pft-maint/ntfy.env present before: 0
+$ { [ $HAD = 0 ] || sudo -n cp -p $NE $BK; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' "$TT" | sudo -n tee $NE >/dev/null && sudo -n chmod 600 $NE && sudo -n stat -c '%a %U' $NE
+  600 root
+  (exit 0)
+CHECK ok   throwaway target installed
+$ sudo -n pft-maint start --ttl 45m --reason 'task_ac677 sentry nginx upstream apply'
+  window started: id m1796985712-2706585 until 2026-12-11T11:26:52Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window after 30s
+
+== 3. apply
+$ R 'sudo -n bash ~/pft-sysattr-4c8412c/sysattr/fix/pft-sentry-upstream.sh render | sed -n 1,12p'
+  # managed by postfiat-validator-installer/sysattr/fix/pft-sentry-upstream.sh
+  # direct upstream = container bridge address (no docker-proxy hop); backup = the docker-proxy path
+  upstream pft_sentry_peer {
+      server <redacted-ip>:2559 max_fails=1 fail_timeout=30s;
+      server <redacted-ip>:2560 backup;
+  }
+  server {
+      listen 2559;
+      proxy_pass pft_sentry_peer;
+      proxy_connect_timeout 3s;
+      proxy_timeout 1h;
+  }
+  (exit 0)
+$ R 'sudo -n bash ~/pft-sysattr-4c8412c/sysattr/fix/pft-sentry-upstream.sh apply' && R 'sudo -n bash ~/pft-sysattr-4c8412c/sysattr/fix/pft-sentry-upstream.sh check'
+  backup /var/lib/pft-sysattr/backup/postfiat-sentry.conf.orig sha256=a629712753b1aed6d49fff0ffab13e3aee9385e356cdd31c5b4821de825bd453
+  nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+  nginx: configuration file /etc/nginx/nginx.conf test is successful
+  APPLIED upstream=<redacted-ip>:2559 backup=<redacted-ip>:2560 sha256=e3fe1741a53601880d12d99c6a64d6485a79587af2d9f73abd67a0282b0beb61
+  OK upstream=<redacted-ip>:2559 container=postfiatd-sentry backup=<redacted-ip>:2560
+  (exit 0)
+CHECK ok   apply exit 0 and check OK
+
+== 4. restart nginx inside the window (moves established peers to the direct path), wait for recovery
+$ R 'sudo -n systemctl restart nginx && systemctl is-active nginx'
+  active
+  (exit 0)
+CHECK ok   nginx restarted and active
+$ recover
+  after 915s: sentry server_state=full peers=12; link up: 1 fixed_link_up postfiatd->sentry 1 fixed_link_up postfiatd-sentry->validator 1 
+  (exit 0)
+CHECK FAIL sentry full with peers >= 21 and the validator's fixed link back
+
+== 5. path proof (sentry): established nginx upstream connections, docker-proxy CPU over 60 s
+$ paths; sleep 60; paths
+  nginx_direct_to_container 2
+  nginx_via_docker_proxy 0
+  docker_proxy_to_container 0
+  docker_proxy_cpu_ticks 1323423
+  nginx_direct_to_container 2
+  nginx_via_docker_proxy 0
+  docker_proxy_to_container 0
+  docker_proxy_cpu_ticks 1323423
+  (exit 0)
+before the change: nginx_direct_to_container 0 nginx_via_docker_proxy 11 docker_proxy_to_container 11 docker_proxy_cpu_ticks 1322963 
+docker-proxy CPU over 60 s: 0 ticks
+CHECK ok   nginx -> container direct connections present (direct=2)
+
+== 6. integrity: accept the intended change on the sentry, verify both
+$ R 'sudo -n pft-integrity verify | grep -E "WARN|FAIL|RESULT" | head -8'
+  RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ R 'sudo -n pft-integrity accept --reason "task_ac677: sysattr sentry-upstream apply (nginx stream file + backup dir) 4c8412c" | tail -2'
+  pft-integrity accept - 2026-12-11T11:01:44Z: re-baselined 191 items by root
+  manifest sha256: b04ecc47c0906a9163cbc0e36dca81619485295a9d15ee22f7be87091a698ad8 -> 555f124af052b51b6c035df56bdf1d9c49df11bbc83f02c80e990ae858df6c92 (logged to accept.log)
+  (exit 0)
+CHECK ok   sentry integrity accept exit 0
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 323 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts after accept
+
+== 7. health
+$ node_validator; node_sentry; fixed_link
+  validator server_state=full peers=16
+  sentry server_state=full peers=12
+  1
+  fixed_link_up postfiatd->sentry 1
+  fixed_link_up postfiatd-sentry->validator 1
+  (exit 0)
+CHECK FAIL both nodes full, sentry peers >= 21
+$ R 'sudo -n pft-fwaudit audit --role sentry' 2>&1 | grep '^RESULT'
+  RESULT: PASS
+  (exit 0)
+CHECK ok   pft-fwaudit audit (sentry) PASS
+$ bash peerexpose/pft-peerexpose.sh audit --role sentry --url https://<redacted-ip>:2559 | tail -6
+    crawl.overlay.peer_version     restricted n=0    ok        
+    crawl.counts                   restricted n=0    ok        
+    crawl.unl.publisher_lists      disclosed  n=1    ok        
+    vl.list                        disclosed  n=1    ok        served for 1/1 publisher key(s)
+    health.details                 restricted n=0    ok        http 200, empty info
+  RESULT: 0 violation(s), 0 error(s)
+  (exit 0)
+CHECK ok   pft-peerexpose audit --role sentry over the public address: no violation
+$ sudo -n postfiat-health | tail -1
+  RESULT: HEALTHY
+  (exit 0)
+CHECK ok   postfiat-health (validator) HEALTHY
+
+== 8. restore and read back
+$ sudo -n pft-maint end
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before: pft-maint falls back to the real target again)
+$ sleep 20; curl -s http://<redacted-ip>:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.labels.host // "") \(.state)"' | sort | uniq -c
+        1 PFTAlertPipelineWatchdog  firing
+        1 PFTImagescanFixableHighCritical sentry firing
+        1 PFTImagescanFixableHighCritical validator firing
+        1 PFTKeyEscrowStale  pending
+        1 PFTVulnHighCriticalPersistent validator pending
+        1 PFTVulnRebootOwed validator pending
+  (exit 0)
+silence 9ecdefc3-f200-448b-a5eb-98b91f4b8bf4 left to run out at 2026-12-11T11:31:52Z (an alert of this run is still pending/firing)
+$ curl -s --max-time 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1796985651' | jq -r '.title // .message' | head -5
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+throwaway topic messages: 2
+CHECK ok   operator ntfy topics: 0 messages since the run started (messages=0)
+
+RESULT mode=apply fails=2 head=4c8412c2084d3b8462ae5e90102523226d520dcd end=2026-12-11T11:03:31Z

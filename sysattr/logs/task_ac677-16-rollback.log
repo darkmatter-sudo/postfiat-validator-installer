@@ -1,0 +1,186 @@
+sysattr sentry-upstream rollback - 2026-12-11T19:40:53Z - Ubuntu 22.04.5 LTS - repo HEAD c0224dab9993fc336a4834ad6f96a5ef3fcba5dd (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum sysattr/fix/pft-sentry-upstream.sh sysattr/drill/apply-run.sh sysattr/tests/test-sentry-upstream.sh sysattr/tests/failover-nginx.sh
+  307c8b3565c94e0526b78f3818864d2bb81088ed23cdcf8b1fce5905e9f7fab6  sysattr/fix/pft-sentry-upstream.sh
+  7eb98979faf965e92cc1040543464f593bb7fb8fc343fcb03ceb3fd34423dc65  sysattr/drill/apply-run.sh
+  e2776cad41444595b1bbba025d48c2034981f5da4cef2dde61059e0830a0c5df  sysattr/tests/test-sentry-upstream.sh
+  c8a720b64bcca87b3161c6c86152cfc6a85df4f978162c185fc87bcd7222d492  sysattr/tests/failover-nginx.sh
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 323 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ node_validator; node_sentry
+  validator server_state=full peers=17
+  sentry server_state=full peers=18
+  (exit 0)
+CHECK ok   both nodes full (sentry peers before: 18)
+$ fixed_link
+  1
+  fixed_link_up postfiatd->sentry 1
+  fixed_link_up postfiatd-sentry->validator 1
+  (exit 0)
+CHECK ok   validator-sentry link up (sentry socket + both fixed_link_up = 1)
+$ R 'ss -Hltn "( sport = :2559 )" | wc -l; sudo -n nginx -t 2>&1 | tail -1'
+  1
+  nginx: configuration file /etc/nginx/nginx.conf test is successful
+  (exit 0)
+CHECK ok   nginx listens on 2559 and its config tests ok
+$ git archive c0224dab9993fc336a4834ad6f96a5ef3fcba5dd sysattr | RI 'rm -rf ~/pft-sysattr-c0224da && mkdir -m 700 ~/pft-sysattr-c0224da && tar -x -C ~/pft-sysattr-c0224da' && R 'sudo -n bash ~/pft-sysattr-c0224da/sysattr/fix/pft-sentry-upstream.sh check'
+  OK upstream=<redacted-ip>:2559 container=postfiatd-sentry backup=<redacted-ip>:2560
+  (exit 0)
+CHECK ok   fix applied and current (check exit 0)
+$ R 'sudo -n sha256sum /etc/nginx/streams.d/postfiat-sentry.conf; sudo -n ls -la /var/lib/pft-sysattr/backup 2>&1'
+  e3fe1741a53601880d12d99c6a64d6485a79587af2d9f73abd67a0282b0beb61  /etc/nginx/streams.d/postfiat-sentry.conf
+  total 12
+  drwxr-xr-x 2 root root 4096 Dec 11 11:42 .
+  drwxr-xr-x 3 root root 4096 Dec 11 11:42 ..
+  -rw-r--r-- 1 root root  176 Oct 21 06:19 postfiat-sentry.conf.orig
+  (exit 0)
+$ paths
+  nginx_direct_to_container 8
+  nginx_via_docker_proxy 0
+  docker_proxy_to_container 0
+  docker_proxy_cpu_ticks 1323485
+  (exit 0)
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ curl -s http://<redacted-ip>:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'; curl -s http://<redacted-ip>:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.state)"' | sort | uniq -c
+  0
+        1 PFTAlertPipelineWatchdog firing
+        2 PFTImagescanFixableHighCritical firing
+        2 PFTUpstreamFeedLagging firing
+        1 PFTVulnHighCriticalPersistent pending
+        1 PFTVulnRebootOwed pending
+  (exit 0)
+known pending/firing before the run (accepted by the preflight): PFTImagescanFixableHighCritical PFTUpstreamFeedLagging PFTValwatchValidatorLate PFTVulnHighCriticalPersistent PFTVulnRebootOwed
+CHECK ok   no active silence; only the watchdog (+ KNOWN_PENDING) pending/firing
+
+== 1. silence: peer/state alerts an nginx restart can raise (both hosts; not the watchdog)
+CHECK ok   Alertmanager silence created until 2026-12-11T20:31:38Z
+
+== 2. pft-maint window, [MAINT] messages to a throwaway topic
+real /etc/pft-maint/ntfy.env present before: 0
+$ { [ $HAD = 0 ] || sudo -n cp -p $NE $BK; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' "$TT" | sudo -n tee $NE >/dev/null && sudo -n chmod 600 $NE && sudo -n stat -c '%a %U' $NE
+  600 root
+  (exit 0)
+CHECK ok   throwaway target installed
+$ sudo -n pft-maint start --ttl 45m --reason 'task_ac677 sentry nginx upstream rollback'
+  window started: id m1797018098-3764755 until 2026-12-11T20:26:38Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window after 10s
+
+== 3-4. rollback drill: rollback -> NOT_APPLIED -> re-apply -> OK (reloads only)
+$ R 'sudo -n sha256sum /etc/nginx/streams.d/postfiat-sentry.conf /var/lib/pft-sysattr/backup/postfiat-sentry.conf.orig'
+  e3fe1741a53601880d12d99c6a64d6485a79587af2d9f73abd67a0282b0beb61  /etc/nginx/streams.d/postfiat-sentry.conf
+  a629712753b1aed6d49fff0ffab13e3aee9385e356cdd31c5b4821de825bd453  /var/lib/pft-sysattr/backup/postfiat-sentry.conf.orig
+  (exit 0)
+$ R 'sudo -n bash ~/pft-sysattr-c0224da/sysattr/fix/pft-sentry-upstream.sh rollback'; R 'sudo -n bash ~/pft-sysattr-c0224da/sysattr/fix/pft-sentry-upstream.sh check'
+  nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+  nginx: configuration file /etc/nginx/nginx.conf test is successful
+  ROLLED_BACK conf=/etc/nginx/streams.d/postfiat-sentry.conf sha256=a629712753b1aed6d49fff0ffab13e3aee9385e356cdd31c5b4821de825bd453 (= backup)
+  NOT_APPLIED conf=/etc/nginx/streams.d/postfiat-sentry.conf
+  (exit 4)
+CHECK ok   rollback exit 0, file = backup byte-identical, check NOT_APPLIED
+$ R 'sudo -n grep -n proxy_pass /etc/nginx/streams.d/postfiat-sentry.conf; sudo -n sha256sum /etc/nginx/streams.d/postfiat-sentry.conf'
+  4:    proxy_pass <redacted-ip>:2560;
+  a629712753b1aed6d49fff0ffab13e3aee9385e356cdd31c5b4821de825bd453  /etc/nginx/streams.d/postfiat-sentry.conf
+  (exit 0)
+CHECK ok   the original docker-proxy target is back
+$ recover
+  after 0s: sentry server_state=full peers=18; link up: 1 fixed_link_up postfiatd->sentry 1 fixed_link_up postfiatd-sentry->validator 1 
+  (exit 0)
+CHECK ok   after rollback: sentry full with peers >= 18, fixed link up
+$ R 'sudo -n bash ~/pft-sysattr-c0224da/sysattr/fix/pft-sentry-upstream.sh apply' && R 'sudo -n bash ~/pft-sysattr-c0224da/sysattr/fix/pft-sentry-upstream.sh check'
+  nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+  nginx: configuration file /etc/nginx/nginx.conf test is successful
+  APPLIED upstream=<redacted-ip>:2559 backup=<redacted-ip>:2560 sha256=e3fe1741a53601880d12d99c6a64d6485a79587af2d9f73abd67a0282b0beb61
+  OK upstream=<redacted-ip>:2559 container=postfiatd-sentry backup=<redacted-ip>:2560
+  (exit 0)
+CHECK ok   re-apply exit 0 and check OK
+
+== 5. path proof (sentry): established nginx upstream connections, docker-proxy CPU over 60 s
+$ paths; sleep 60; paths
+  nginx_direct_to_container 8
+  nginx_via_docker_proxy 0
+  docker_proxy_to_container 0
+  docker_proxy_cpu_ticks 1323485
+  nginx_direct_to_container 8
+  nginx_via_docker_proxy 0
+  docker_proxy_to_container 0
+  docker_proxy_cpu_ticks 1323485
+  (exit 0)
+before the change: nginx_direct_to_container 8 nginx_via_docker_proxy 0 docker_proxy_to_container 0 docker_proxy_cpu_ticks 1323485 
+docker-proxy CPU over 60 s: 0 ticks
+CHECK ok   nginx -> container direct connections present (direct=8)
+
+== 6. integrity: accept the intended change on the sentry, verify both
+$ R 'sudo -n pft-integrity verify | grep -E "WARN|FAIL|RESULT" | head -8'
+  RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ R 'sudo -n pft-integrity accept --reason "task_ac677: sysattr sentry-upstream rollback (nginx stream file + backup dir) c0224da" | tail -2'
+  pft-integrity accept - 2026-12-11T19:43:29Z: re-baselined 191 items by root
+  manifest sha256: 555f124af052b51b6c035df56bdf1d9c49df11bbc83f02c80e990ae858df6c92 -> 7cc53b5294b784624c0086e7577b5e61e351faf27f3daed0b5407017b93f3e46 (logged to accept.log)
+  (exit 0)
+CHECK ok   sentry integrity accept exit 0
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 323 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts after accept
+
+== 7. health
+$ node_validator; node_sentry; fixed_link
+  validator server_state=full peers=17
+  sentry server_state=full peers=18
+  1
+  fixed_link_up postfiatd->sentry 1
+  fixed_link_up postfiatd-sentry->validator 1
+  (exit 0)
+CHECK ok   both nodes full, sentry peers >= 18
+$ R 'sudo -n pft-fwaudit audit --role sentry' 2>&1 | grep '^RESULT'
+  RESULT: PASS
+  (exit 0)
+CHECK ok   pft-fwaudit audit (sentry) PASS
+$ bash peerexpose/pft-peerexpose.sh audit --role sentry --url https://<redacted-ip>:2559 | tail -6
+    crawl.overlay.peer_version     restricted n=0    ok        
+    crawl.counts                   restricted n=0    ok        
+    crawl.unl.publisher_lists      disclosed  n=1    ok        
+    vl.list                        disclosed  n=1    ok        served for 1/1 publisher key(s)
+    health.details                 restricted n=0    ok        http 200, empty info
+  RESULT: 0 violation(s), 0 error(s)
+  (exit 0)
+CHECK ok   pft-peerexpose audit --role sentry over the public address: no violation
+$ sudo -n postfiat-health | tail -1
+  RESULT: HEALTHY
+  (exit 0)
+CHECK ok   postfiat-health (validator) HEALTHY
+
+== 8. restore and read back
+$ sudo -n pft-maint end
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before: pft-maint falls back to the real target again)
+$ sleep 20; curl -s http://<redacted-ip>:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.labels.host // "") \(.state)"' | sort | uniq -c
+        1 PFTAlertPipelineWatchdog  firing
+        1 PFTImagescanFixableHighCritical sentry firing
+        1 PFTImagescanFixableHighCritical validator firing
+        1 PFTUpstreamFeedLagging sentry firing
+        1 PFTUpstreamFeedLagging validator firing
+        1 PFTVulnHighCriticalPersistent validator pending
+        1 PFTVulnRebootOwed validator pending
+  (exit 0)
+$ curl -s -X DELETE http://<redacted-ip>:9093/api/v2/silence/34746add-4400-4e32-8bfc-0ce373529f43 -o /dev/null -w '%{http_code}'
+  200
+  (exit 0)
+CHECK ok   silence expired (only the watchdog / known alerts left)
+$ curl -s --max-time 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1797018053' | jq -r '.title // .message' | head -5
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+throwaway topic messages: 2
+CHECK ok   operator ntfy topics: 0 messages since the run started (messages=0)
+
+RESULT mode=rollback fails=0 head=c0224dab9993fc336a4834ad6f96a5ef3fcba5dd end=2026-12-11T19:45:13Z

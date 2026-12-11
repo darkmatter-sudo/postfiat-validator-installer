@@ -90,3 +90,31 @@ sudo sysattr/fix/pft-sentry-upstream.sh rollback
 bash sysattr/tests/test-sentry-upstream.sh         # 15 stub tests (docker/nginx/systemctl stubbed)
 bash sysattr/tests/failover-nginx.sh               # real nginx: direct used, direct down -> backup, stale ip -> backup
 ```
+
+## Recorded result (task_ac677, 2026-12-11)
+
+Same tool (sha256 `53b22214…` / `dc727a27…`, identical in every window header), 30-min windows, 5 s interval,
+both hosts at the same time. BEFORE = `logs/task_ac677-02-before-*.log` (10:10:33-10:40:36Z, fix not applied),
+AFTER = `logs/task_ac677-15-after-*.log` (19:09:26-19:39:28Z, fix applied). Line 9 is the `HOST` line,
+lines 11-13 are `TOP1..3`, line 107 is `FOCUS docker-proxy`.
+
+| host | metric | BEFORE | AFTER | delta |
+|---|---|---|---|---|
+| sentry | sys_pct | 25.43 | 20.35 | -5.08 pp |
+| sentry | psi_cpu_some_pct | 25.63 | 17.52 | -8.11 pp |
+| sentry | kernel_s (30 min) | 1584.70 | 1323.51 | -261.19 s |
+| sentry | docker-proxy system_s | 201.16 (TOP2) | 0.00 | -201.16 s |
+| sentry | nginx system_s | 181.43 (TOP3) | 144.04 (TOP2) | -37.39 s |
+| sentry | postfiatd system_s | 454.82 (TOP1) | 436.25 (TOP1) | -18.57 s |
+| sentry | peers (header, before/after window) | 21 / 21 | 18 / 18 | -3 |
+| validator (not changed) | sys_pct | 11.49 | 13.29 | +1.80 pp |
+| validator (not changed) | psi_cpu_some_pct | 7.99 | 9.95 | +1.96 pp |
+
+The docker-proxy hop accounts for 201 of the 261 kernel seconds the sentry saved. The sentry had 3 fewer
+peers in the AFTER window (NET_RX 1174.6/s -> 740.0/s), so part of the nginx/postfiatd reduction is load,
+not the fix. Peers dropped from 21 to 12 when the apply run (`logs/task_ac677-03-apply.log`, fails=2: both
+FAIL lines are the peers >= 21 gate, L104 and L144) restarted nginx, and came back to 18 only; 18 is the
+sentry's normal level (7-day average 18.3 from `pft_statewatch_peers`, >= 21 only 35% of the time, max_peers
+21). The rollback drill (`logs/task_ac677-16-rollback.log`, fails=0) uses reloads only: rollback ->
+NOT_APPLIED -> re-apply -> OK, peers 18 -> 18, fwaudit / peerexpose / postfiat-health pass, 0 operator
+messages. `logs/task_ac677-17-fresh-clone.log` is the anonymous-clone transcript (`drill/fresh-clone.sh`).
