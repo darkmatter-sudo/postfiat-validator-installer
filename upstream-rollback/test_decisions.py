@@ -118,12 +118,19 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     b = blocks(argv[1])
-    root = pathlib.Path(argv[2])
+    # absolute: the blocks cd into POSTFIATD_DIR, and a relative PATH entry would then miss the shim
+    root = pathlib.Path(argv[2]).resolve()
     root.mkdir(parents=True, exist_ok=True)
     shimdir = root / "shim"
     shimdir.mkdir()
     (shimdir / "docker").write_text(SHIM)
     (shimdir / "docker").chmod(0o755)
+    # self-check before any case: from inside a case dir, after cd "$POSTFIATD_DIR", docker must be the shim
+    probe = Case(root, shimdir, "selfcheck").run('cd "$POSTFIATD_DIR" && command -v docker && docker compose pull')
+    if probe.splitlines()[:1] != [str(shimdir / "docker")] or (root / "selfcheck" / "calls.log").read_text() != "compose pull\n":
+        print(f"ERROR docker shim not used: {probe!r}")
+        return 2
+    print("docker shim self-check: after cd, docker resolves to the shim and pull is only recorded")
     for name, body in b.items():
         print(f"block {name}: {len(body.splitlines())} lines sha256 {hashlib.sha256(body.encode()).hexdigest()}")
     fails = 0
