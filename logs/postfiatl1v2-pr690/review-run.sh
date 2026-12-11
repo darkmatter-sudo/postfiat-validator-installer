@@ -188,13 +188,13 @@ run_node head "$HE" pr690_probe --test-threads 1 --nocapture > "$WORK/probe-node
 cat "$WORK/probe-node-head.txt"; echo "# exit=$rc"
 check "probe head: exit 0, 2 passed" eval '[ $rc = 0 ] && grep -q "^test result: ok\. 2 passed; 0 failed" "$WORK/probe-node-head.txt"'
 check "probe head: 14 root edge lines (7 counts x order/cancel) + 10 ML-DSA-65 lines" \
-  eval '[ "$(grep -c "^PROBE ok   root/ML-DSA-87 " "$WORK/probe-node-head.txt")" = 14 ] && [ "$(grep -c "^PROBE ok   non-root/ML-DSA-65 " "$WORK/probe-node-head.txt")" = 10 ]'
+  eval '[ "$(grep -o "PROBE ok   root/ML-DSA-87 " "$WORK/probe-node-head.txt" | wc -l)" = 14 ] && [ "$(grep -o "PROBE ok   non-root/ML-DSA-65 " "$WORK/probe-node-head.txt" | wc -l)" = 10 ]'
 check "probe head: inputs 65 refused for order and cancel with disk bytes unchanged" \
   eval '[ "$(grep -c "root/ML-DSA-87 .* inputs=65 refused validator_signer_message_invalid .* disk bytes unchanged" "$WORK/probe-node-head.txt")" = 2 ]'
 run_node red "$RE" pr690_probe --test-threads 1 --nocapture > "$WORK/probe-node-red.txt" 2>&1; rc=$?
 cat "$WORK/probe-node-red.txt"; echo "# exit=$rc (expected 101)"
 check "probe RED: root edges fail at 17 inputs (old cap 16), ML-DSA-65 cap unchanged" \
-  eval '[ $rc = 101 ] && grep -q "PROBE FAIL root/ML-DSA-87 order inputs=17" "$WORK/probe-node-red.txt" && grep -q "^test .*pr690_probe_non_root_profile_keeps_owned_transfer_cap ... ok" "$WORK/probe-node-red.txt"'
+  eval '[ $rc = 101 ] && grep -q "PROBE FAIL root/ML-DSA-87 order inputs=17" "$WORK/probe-node-red.txt" && [ "$(grep -o "PROBE ok   non-root/ML-DSA-65 " "$WORK/probe-node-red.txt" | wc -l)" = 10 ] && grep -q "^test result: FAILED. 1 passed; 1 failed" "$WORK/probe-node-red.txt" && [ "$(grep -c "^    validator_signer_guard::tests::pr690_probe::pr690_probe_root_profile_input_edges$" "$WORK/probe-node-red.txt")" = 1 ]'
 echo "### 5b wallet recovery confirmation at activation h-1/h/h+1 and status() fail-closed"
 web head node --test src/lib/pr690-probe.test.js > "$WORK/probe-web-head.txt" 2>&1; rc=$?
 grep -E '^ *(ok|not ok) |PROBE|^# (tests|pass|fail) ' "$WORK/probe-web-head.txt"; echo "# exit=$rc"
