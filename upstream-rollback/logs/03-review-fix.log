@@ -1,0 +1,213 @@
+upstream-rollback log 03 - PR #67 review fix: offline decision tests - 2026-12-11T22:22:58Z
+$ GIT_TERMINAL_PROMPT=0 git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer tools && git -C tools checkout -q 868a21debbaaac62768286a7fafbd49542ed1d0a && git -C tools rev-parse HEAD
+868a21debbaaac62768286a7fafbd49542ed1d0a
+# exit=0
+$ GIT_TERMINAL_PROMPT=0 git clone -q https://github.com/darkmatter-sudo/postfiatorg.github.io guide && git -C guide checkout -q 7da2b79ebaede799fe8db39c85546ca2996e20fd && git -C guide rev-parse HEAD
+7da2b79ebaede799fe8db39c85546ca2996e20fd
+# exit=0
+$ git -C guide log --format='%H %ad %s' 99a341201863ce31aaf259943ef810011605d415..7da2b79ebaede799fe8db39c85546ca2996e20fd
+7da2b79ebaede799fe8db39c85546ca2996e20fd Fri Dec 11 22:19:24 2026 +0000 Validator guide: split return-to-rolling by who created the override; check the image before pull/up
+cfd638132dfc84a79d12c8410fb59a1ab8e27823 Fri Nov 27 19:35:57 2026 +0000 Validator guide: name both causes of an incomplete pre-upgrade record
+51ced19fe0cf34cd6b23d34751c5e6f7b84acbc1 Fri Nov 27 19:11:53 2026 +0000 Validator guide: rollback block never overwrites an existing override
+345439e8f9609384417e5d48278f4434f2a1e2ef Fri Nov 27 18:40:26 2026 +0000 Validator guide: record pre-upgrade image digest, add digest-pinned rollback
+# exit=0
+$ git -C guide diff --stat cfd638132dfc84a79d12c8410fb59a1ab8e27823 7da2b79ebaede799fe8db39c85546ca2996e20fd
+ content/validator-setup.md        | 39 +++++++++++++++++++++++++++++----------
+ static/agents/validator-setup.md  | 39 +++++++++++++++++++++++++++++----------
+ static/agents/validator-setup.txt | 39 +++++++++++++++++++++++++++++----------
+ 3 files changed, 87 insertions(+), 30 deletions(-)
+# exit=0
+$ git -C guide diff cfd638132dfc84a79d12c8410fb59a1ab8e27823 7da2b79ebaede799fe8db39c85546ca2996e20fd -- content/validator-setup.md
+diff --git a/content/validator-setup.md b/content/validator-setup.md
+index 73979cb..f090691 100644
+--- a/content/validator-setup.md
++++ b/content/validator-setup.md
+@@ -603,7 +603,7 @@ ls pre-upgrade-*.txt
+ REC=pre-upgrade-YYYYMMDDTHHMMSSZ.txt
+ REPO_DIGEST=$(sed -n 's/^repo_digest=//p' "$REC")
+ if [ -e docker-compose.override.yml ]; then
+-  echo "docker-compose.override.yml exists: not changed, add the image line by hand"
++  echo "docker-compose.override.yml exists: left unchanged, see below"
+ elif [ -z "$REPO_DIGEST" ]; then
+   echo "no repo_digest in $REC: nothing changed"
+ else
+@@ -611,13 +611,19 @@ else
+   docker compose config | grep 'image:'
+   docker compose up -d
+ fi
+-docker inspect postfiatd --format '{{.Image}}'
+-sed -n 's/^image_id=//p' "$REC"
++RUN_ID=$(docker inspect postfiatd --format '{{.Image}}')
++REC_ID=$(sed -n 's/^image_id=//p' "$REC")
++printf 'running:  %s\nrecorded: %s\n' "$RUN_ID" "$REC_ID"
++[ -n "$RUN_ID" ] && [ "$RUN_ID" = "$REC_ID" ] && echo "running the recorded image"
+ ```
+ 
+-`docker compose config` must show the `@sha256:` digest from the record, and the last two lines must print the same image ID. Then run the `server_info` check above: `server_state` should return to `full` (or `proposing`) and `build_version` should show the old release.
++`docker compose config` must show the `@sha256:` digest from the record, and the last line must print `running the recorded image` (both IDs nonempty and equal). Then run the `server_info` check above: `server_state` should return to `full` (or `proposing`) and `build_version` should show the old release.
+ 
+-If an override file already exists, it holds your own settings, so the block leaves it and the node unchanged and the last two lines differ. Add `image: <repo_digest from the record>` to the `postfiatd` service in that file by hand, then run `docker compose up -d` and compare the two image IDs again.
++If an override file already exists, it holds your own settings, so the block leaves the file and the node alone. Seeing that file says nothing about which image runs: on a rerun after a successful rollback the two IDs can already match. Check the effective image with `docker compose config | grep 'image:'` and the `running:`/`recorded:` lines (both must be nonempty) before deciding whether to edit. Only if they differ:
++
++1. Save the original file first: `cp docker-compose.override.yml docker-compose.override.yml.before-rollback`. If the `postfiatd` service in it already has an `image:` line, that copy keeps its value.
++2. Set `image: <repo_digest from the record>` for the `postfiatd` service in `docker-compose.override.yml`, replacing an existing `image:` line there rather than adding a second one.
++3. Run `docker compose up -d`, then the last four lines of the block above again.
+ 
+ While the override pins the image, `docker compose pull` leaves the node on the recorded image, the same silent behavior as a pinned version tag. Keep the pin only until the fixed release is announced.
+ 
+@@ -625,17 +631,30 @@ The old image normally stays on the host after an upgrade, so the rollback needs
+ 
+ ### Returning to the Rolling Tag
+ 
+-When the fixed release is announced, record the running image as at the start of this section, so this upgrade can be undone too. Then remove the override this procedure created and upgrade as usual. If you added the `image:` line to your own override file instead, delete only that line rather than the file.
++When the fixed release is announced, record the running image as at the start of this section, so this upgrade can be undone too. Then undo the pin the way it was made.
++
++Only if this procedure created the entire file (the block above wrote it, there was no override before):
+ 
+ ```bash
+ cd "$POSTFIATD_DIR"
+ rm docker-compose.override.yml
+-docker compose config | grep 'image:'
+-docker compose pull
+-docker compose up -d
+ ```
+ 
+-`docker compose config` must show the `-light-latest` image again. Finish with the `server_info` check above.
++If you edited your own override file instead, put back the copy saved before editing: `mv docker-compose.override.yml.before-rollback docker-compose.override.yml`. Do not just delete the pin line: if the service had its own `image:` line before, deleting the pin does not bring that value back.
++
++Then, in both cases, check the effective `postfiatd` image and upgrade only if it is the rolling tag again:
++
++```bash
++cd "$POSTFIATD_DIR"
++IMG=$(docker compose config --format json | python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["postfiatd"].get("image", ""))' 2>/dev/null)
++echo "postfiatd image: $IMG"
++case "$IMG" in
++  *-light-latest) docker compose pull && docker compose up -d ;;
++  *) echo "not the -light-latest tag: nothing pulled or restarted; fix the override first" ;;
++esac
++```
++
++The image must end in `-light-latest`. Otherwise the block stops before `pull` and `up`. If your own override sets another `image:` on purpose, that is your setting, so decide yourself before upgrading. Finish with the `server_info` check above.
+ 
+ ## Endpoint Visibility and Your Diversity Score
+ 
+# exit=0
+== section 10 byte-identical in the 3 copies
+$ i=0; for f in content/validator-setup.md static/agents/validator-setup.md static/agents/validator-setup.txt; do i=$((i+1)); python3 -c 'import sys; t=open(sys.argv[1]).read(); a=t.index("## 10. Upgrade"); print(t[a:t.index("\n## ", a+5)+1], end="")' guide/$f > sec$i.txt; echo "sec$i.txt <- $f"; done; sha256sum sec1.txt sec2.txt sec3.txt; cmp sec1.txt sec2.txt && cmp sec1.txt sec3.txt
+sec1.txt <- content/validator-setup.md
+sec2.txt <- static/agents/validator-setup.md
+sec3.txt <- static/agents/validator-setup.txt
+5ea782bab62806ba4a3f3615569311c7ea215b98e8e6457ebe1824d654ddbe64  sec1.txt
+5ea782bab62806ba4a3f3615569311c7ea215b98e8e6457ebe1824d654ddbe64  sec2.txt
+5ea782bab62806ba4a3f3615569311c7ea215b98e8e6457ebe1824d654ddbe64  sec3.txt
+# exit=0
+== shellcheck of every bash block in section 10
+$ python3 -c 'import re,sys; s=open("sec1.txt").read(); [open(f"blk{i:02}.sh","w").write(b) for i,b in enumerate(re.findall(r"(?ms)^```bash\n(.*?)^```\n", s),1)]' && ls blk*.sh && shellcheck -s bash -e SC2164 blk*.sh
+blk01.sh
+blk02.sh
+blk03.sh
+blk04.sh
+blk05.sh
+blk06.sh
+blk07.sh
+blk08.sh
+# exit=0
+$ ruff check tools/upstream-rollback/test_decisions.py
+All checks passed!
+# exit=0
+== RED: guide at cfd638132dfc84a79d12c8410fb59a1ab8e27823 (single unconditional remove+pull block, no image check)
+$ git -C guide show cfd638132dfc84a79d12c8410fb59a1ab8e27823:content/validator-setup.md > old.md && python3 -I tools/upstream-rollback/test_decisions.py old.md red
+block check: marker '*-light-latest)' in 0 bash blocks (want 1)
+# exit=1
+$ sed -n '/^### Returning to the Rolling Tag/,/^## /p' old.md
+### Returning to the Rolling Tag
+
+When the fixed release is announced, record the running image as at the start of this section, so this upgrade can be undone too. Then remove the override this procedure created and upgrade as usual. If you added the `image:` line to your own override file instead, delete only that line rather than the file.
+
+```bash
+cd "$POSTFIATD_DIR"
+rm docker-compose.override.yml
+docker compose config | grep 'image:'
+docker compose pull
+docker compose up -d
+```
+
+`docker compose config` must show the `-light-latest` image again. Finish with the `server_info` check above.
+
+## Endpoint Visibility and Your Diversity Score
+# exit=0
+== GREEN: guide at 7da2b79ebaede799fe8db39c85546ca2996e20fd
+$ python3 -I tools/upstream-rollback/test_decisions.py guide/content/validator-setup.md green
+docker shim self-check: after cd, docker resolves to the shim and pull is only recorded
+block rollback: 17 lines sha256 88917ea66acd8d47a97e704a96fcfd3bdca1d958cf12739288a9d0b4abd13802
+block remove: 2 lines sha256 016bb413c48b40bdae85ea2486f2fa378d254037145ba14fde0d545a65ff4bec
+block check: 7 lines sha256 1bc094aa8dfac649c267467c2abc7482d045511e658966b60351f101b34f14fb
+== R1 rollback, no override: pin written, up, IDs match
+pre-upgrade-20261201T000000Z.txt
+    image: agtipft/postfiatd@sha256:abababababababababababababababababababababababababababababababab
+running:  sha256:1111111111111111111111111111111111111111111111111111111111111111
+recorded: sha256:1111111111111111111111111111111111111111111111111111111111111111
+running the recorded image
+  ok   override = the 3-line digest pin
+  ok   calls ['compose', 'up'] == compose up
+  ok   config shows the digest; IDs match
+== R2 rollback, own override (restart + environment): left alone, no up, IDs differ
+pre-upgrade-20261201T000000Z.txt
+docker-compose.override.yml exists: left unchanged, see below
+running:  sha256:2222222222222222222222222222222222222222222222222222222222222222
+recorded: sha256:1111111111111111111111111111111111111111111111111111111111111111
+  ok   override bytes unchanged (642f9dc98c55)
+  ok   no pull/up
+  ok   says left unchanged; no match
+== R3 rerun after a successful rollback: override exists, IDs already match -> nothing to edit
+pre-upgrade-20261201T000000Z.txt
+docker-compose.override.yml exists: left unchanged, see below
+running:  sha256:1111111111111111111111111111111111111111111111111111111111111111
+recorded: sha256:1111111111111111111111111111111111111111111111111111111111111111
+running the recorded image
+  ok   file unchanged, no pull/up
+  ok   IDs match on the rerun
+== R4 control: both IDs empty never count as a match
+pre-upgrade-20261201T000000Z.txt
+docker-compose.override.yml exists: left unchanged, see below
+running:  
+recorded:
+  ok   no match line for two empty IDs
+== R5 record without repo_digest, no override: nothing changed
+pre-upgrade-20261201T000000Z.txt
+no repo_digest in pre-upgrade-20261201T000000Z.txt: nothing changed
+running:  sha256:2222222222222222222222222222222222222222222222222222222222222222
+recorded: sha256:1111111111111111111111111111111111111111111111111111111111111111
+  ok   no override written, no pull/up
+  ok   says nothing changed
+== T1 return, override created by this procedure: remove block, then check -> pull + up
+postfiatd image: agtipft/postfiatd:devnet-light-latest
+  ok   override removed
+  ok   calls ['compose', 'pull', 'compose', 'up'] == pull, up
+  ok   effective image is the rolling tag
+== T2 return, own override (restart + environment): manual steps 1-2, then restore the saved copy and check
+  ok   pinned, one image: line
+postfiatd image: agtipft/postfiatd:devnet-light-latest
+  ok   restored override == original bytes
+  ok   calls ['compose', 'pull', 'compose', 'up'] == pull, up
+== T3 return, own override with its own image: line: manual steps 1-2, then restore the saved copy and check
+  ok   pinned, one image: line
+postfiatd image: agtipft/postfiatd:testnet-light-1.0.4
+not the -light-latest tag: nothing pulled or restarted; fix the override first
+  ok   restored override == original bytes
+  ok   own non-rolling image: no pull/up
+  ok   stops and names the image
+== T4 control (review): own image: line replaced by the pin, then only the pin line deleted
+  ok   deleting the pin line does not restore the original (the copy is needed)
+== T5 control: pin left in place -> check stops before pull/up
+postfiatd image: agtipft/postfiatd@sha256:abababababababababababababababababababababababababababababababab
+not the -light-latest tag: nothing pulled or restarted; fix the override first
+  ok   no pull/up, says why
+== T6 self-review: override that does not render (bad YAML) -> check stops before pull/up
+postfiatd image: 
+not the -light-latest tag: nothing pulled or restarted; fix the override first
+yaml: line 2: did not find expected ',' or ']'
+  ok   no pull/up when the image cannot be read
+RESULT: PASS - 0 failed check(s)
+# exit=0
+RESULT log 03 green exit=0

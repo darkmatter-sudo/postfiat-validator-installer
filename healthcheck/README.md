@@ -71,3 +71,18 @@ ignores `/etc/default/postfiat-healthcheck`; the guide runs it through the servi
 `4746f94`) passed but showed the uninstall left systemd's `Persistent=` stamp file, so the PR gained commit `7685c56`
 and the harness checks stamps; one re-run counted the run-once invocation as a timer run (1 s journal cut-off, fixed in
 `9e11641`). All logs above are from the final head.
+
+## Review fix (2026-12-11)
+
+@citadelculture reviewed `7685c56` with synthetic replies: a null `complete_ledgers` crashed the script with no
+RESULT line; a missing `complete_ledgers` with `MIN_LEDGERS=0` gave RESULT OK; the short UNKNOWN form needed to be
+told apart from a four-check run, and the docs needed to point to the journal for the verdict. PR #61 head
+`8c33cbac57b1d2e50af7af47bfd965b129d620d4` fixes all three (well-formed check separate from the minimum; a non-object
+`validated_ledger` is an age FAIL; `RESULT UNKNOWN (no health checks ran)`; doc lines for both). `tests/test_healthcheck.py`
+gained 13 cases and 5 mutants (tools commit `b1b88d19bbd96d3bee5d886b447b7910c46b7836`).
+
+| Log | What | Result lines |
+| --- | --- | --- |
+| `logs/04-guide-static.log` | anonymous clones; diff 7685c56..8c33cba; check-guide on main 8da236f..8c33cba | 100 diff touches exactly the 3 copies; 160-167 8 parts identical; 170-173 shellcheck; 178 systemd-analyze; 180-182 0 failed, exit 0 |
+| `logs/05-tests.log` | RED: the 55 cases against the script at 7685c56; GREEN: 55 cases + 27 mutants at 8c33cba | 375-376 RED `35 passed, 20 failed` (9 old UNKNOWN cases without the new marker + 11 new edge cases); 682 `55 passed, 0 failed`; 711 `27/27 killed`; 712-714 PASS, exit 0 |
+| `logs/06-sentry-live.log` | the new script installed on the sentry, one 5-minute timer run | install sha256 `af7bfdea...` = log 05 line 18; timer run 22:20:00Z: 4 CHECK OK, RESULT OK, `Result=success`, no failed unit |

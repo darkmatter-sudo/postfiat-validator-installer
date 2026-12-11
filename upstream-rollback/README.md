@@ -97,3 +97,30 @@ Both runs use the kit at `0f9291e77f089341ef3611f9d0d68b7ff5a5e5b6` and the PR b
 History: seven earlier runs (unpublished) found and fixed harness bugs before these two: a missing `cd` in a
 block, a transient re-arm timer that `pft-schedaudit` reported, a throwaway container name that host tools picked
 up, and a silence drain that read Alertmanager instead of Prometheus pending alerts.
+
+## Review fix (2026-12-11)
+
+@citadelculture reviewed `cfd6381`: the only copyable return-to-rolling block removed the override unconditionally,
+so an operator who had edited their own override could lose settings (deleting a pin that replaced an existing
+`image:` line does not restore it), and the rollback retry text implied the IDs differ whenever an override exists.
+PR #67 head `7da2b79ebaede799fe8db39c85546ca2996e20fd` saves the original file before a manual edit, prints both IDs
+and `running the recorded image` only when both are nonempty and equal, puts the file removal in its own block
+labelled "Only if this procedure created the entire file", restores an own override from the saved copy, and runs
+`pull`/`up` only when the effective `postfiatd` image ends in `-light-latest`.
+
+`test_decisions.py GUIDE WORKDIR` (offline, no daemon objects): cuts the rollback, remove and check blocks out of the
+guide by a marker line each, runs them unchanged with bash and a `docker` shim (renders with the real `docker compose
+config`, records `pull`/`up`, answers `docker inspect postfiatd` with the case's ID), after a self-check that the shim
+is used from inside the case directory. 11 scenarios, 24 checks: R1-R5 rollback (R4 control: two empty IDs never
+match), T1-T6 return (T4 control: deleting only the pin line does not restore the original; T5 control: pin left in
+place stops before pull). The kit commit `639f1d3` message says "13 cases + 2 controls"; the counts above are the
+correct ones, taken from the log.
+
+| log | run |
+|---|---|
+| `logs/03-review-fix.log` | anonymous clones (kit `868a21debbaaac62768286a7fafbd49542ed1d0a`, guide `7da2b79...`): 95-103 section 10 sha256 `5ea782ba...` in all 3 copies, cmp exit 0; 104-114 shellcheck of all 8 bash blocks; 118-121 RED at cfd6381 (no check block, exit 1) and 122-137 its old return block; 141 shim self-check; 145-211 GREEN 24 ok, `RESULT: PASS`, 212-213 exit 0 |
+
+History: one earlier recording (unpublished) passed a relative WORKDIR, so after the blocks' `cd` the shim was not on
+PATH and the real Docker CLI ran: it pulled nothing and created no image, network or container (checked right after).
+Fixed in `868a21d` (absolute WORKDIR + shim self-check). A second recording compared only 2 of the 3 copies (two
+copies share a basename); the recorder was fixed before the published run.

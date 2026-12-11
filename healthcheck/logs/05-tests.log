@@ -1,0 +1,714 @@
+healthcheck log 05 - fault injection red/green + mutants (PR #61 review fix) - 2026-12-11T22:14:31Z
+tools HEAD b1b88d19bbd96d3bee5d886b447b7910c46b7836 | guide HEAD 8c33cbac57b1d2e50af7af47bfd965b129d620d4 | old head 7685c56a7dfa2c2ff52d80ac8f2f513645d3414d | Python 3.10.12 | sh = /usr/bin/dash
+$ ruff check tools/healthcheck && shellcheck -s sh out/copy1/postfiat-healthcheck
+All checks passed!
+# exit=0
+$ mkdir old && chmod 755 old && git -C guide show 7685c56a7dfa2c2ff52d80ac8f2f513645d3414d:content/validator-setup.md > old/guide && python3 -I tools/healthcheck/extract_healthcheck.py old/guide old
+section.txt 162 lines
+install.sh 113 lines
+visibility.sh 4 lines
+alert.conf 3 lines
+uninstall.sh 7 lines
+postfiat-healthcheck 81 lines
+postfiat-healthcheck.service 11 lines
+postfiat-healthcheck.timer 9 lines
+# exit=0
+$ sha256sum old/postfiat-healthcheck out/copy1/postfiat-healthcheck
+1c8d414f1be05373cac25c2d5073d70a90a65edd0dad75123604638dcae34eb6  old/postfiat-healthcheck
+af7bfdea35cd4fe5b0ea533e9c3c0b13681c16c4fc7c97c3f0c8eb6c686af889  out/copy1/postfiat-healthcheck
+# exit=0
+== RED: new cases against the script at 7685c56a7dfa2c2ff52d80ac8f2f513645d3414d (failures expected)
+$ python3 -I tools/healthcheck/tests/test_healthcheck.py old
+docker shim self-check: PATH resolves docker to the shim, unknown container -> Docker-style error
+script old/postfiat-healthcheck | mock RPC 127.0.0.1:<port> | 55 cases
+PASS case healthy full: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case healthy proposing: rc=0
+     | CHECK state OK proposing (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case healthy validating, two ranges: rc=0
+     | CHECK state OK validating (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 5-10,100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case state syncing: rc=1
+     | CHECK state FAIL syncing (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case state connected: rc=1
+     | CHECK state FAIL connected (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case state missing: rc=1
+     | CHECK state FAIL None (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case ledger age 120 s: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 120 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case ledger age 60 s (boundary): rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 60 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case ledger age 61 s: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 61 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case no validated ledger: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case validated ledger null: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case age not a number: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case peers 2: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers FAIL 2 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case peers 3 (boundary): rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 3 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case peers missing: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers FAIL None (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case peers is a bool: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers FAIL True (min 1)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case complete_ledgers empty: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL empty (newest range 0, min 64)
+     | RESULT FAIL 1
+PASS case complete_ledgers malformed: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 100-1000x (newest range 0, min 64)
+     | RESULT FAIL 1
+PASS case complete_ledgers missing: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL  (newest range 0, min 64)
+     | RESULT FAIL 1
+PASS case newest range short: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 1-10000,20000-20009 (newest range 10, min 64)
+     | RESULT FAIL 1
+PASS case newest range 64 (boundary): rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 937-1000 (newest range 64, min 64)
+     | RESULT OK
+PASS case newest range 63: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 938-1000 (newest range 63, min 64)
+     | RESULT FAIL 1
+PASS case single ledger: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 1000 (newest range 1, min 64)
+     | RESULT FAIL 1
+PASS case everything wrong: rc=1
+     | CHECK state FAIL disconnected (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers FAIL 0 (min 3)
+     | CHECK complete_ledgers FAIL empty (newest range 0, min 64)
+     | RESULT FAIL 4
+FAIL case unknown: RPC down: rc=2
+     | CHECK rpc UNKNOWN server_info via docker exec postfiatd failed
+     | RESULT UNKNOWN
+     ! verdicts ['rpc UNKNOWN'] != ['rpc UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+FAIL case unknown: container not running: rc=2
+     | CHECK rpc UNKNOWN server_info via docker exec nosuch failed
+     | RESULT UNKNOWN
+     ! verdicts ['rpc UNKNOWN'] != ['rpc UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+     stderr: Error response from daemon: No such container: nosuch
+FAIL case unknown: not JSON: rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN
+     ! verdicts ['rpc UNKNOWN'] != ['rpc UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+FAIL case unknown: empty reply: rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN
+     ! verdicts ['rpc UNKNOWN'] != ['rpc UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+FAIL case unknown: RPC error: rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN
+     ! verdicts ['rpc UNKNOWN'] != ['rpc UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+FAIL case unknown: info not an object: rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN
+     ! verdicts ['rpc UNKNOWN'] != ['rpc UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+FAIL case unknown: RPC slower than RPC_TIMEOUT: rc=2
+     | CHECK rpc UNKNOWN server_info via docker exec postfiatd failed
+     | RESULT UNKNOWN
+     ! verdicts ['rpc UNKNOWN'] != ['rpc UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+PASS case override MIN_PEERS=30: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers FAIL 20 (min 30)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case override MIN_PEERS=0, 0 peers: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 0 (min 0)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case override MAX_LEDGER_AGE=1: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 2 s (max 1)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case override MAX_LEDGER_AGE=300, age 120: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 120 s (max 300)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case override OK_STATES=proposing, full: rc=1
+     | CHECK state FAIL full (want one of: proposing)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case override OK_STATES=proposing, proposing: rc=0
+     | CHECK state OK proposing (want one of: proposing)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case override MIN_LEDGERS=2000: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 100-1000 (newest range 901, min 2000)
+     | RESULT FAIL 1
+PASS case override CONTAINER=postfiatd-sentry: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+FAIL case invalid MIN_PEERS=abc: rc=2
+     | CHECK config UNKNOWN MIN_PEERS='abc' is not a whole number
+     | RESULT UNKNOWN
+     ! verdicts ['config UNKNOWN'] != ['config UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+FAIL case invalid MAX_LEDGER_AGE=-1: rc=2
+     | CHECK config UNKNOWN MAX_LEDGER_AGE='-1' is not a whole number
+     | RESULT UNKNOWN
+     ! verdicts ['config UNKNOWN'] != ['config UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+PASS case empty MIN_LEDGERS falls back to the default 64: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 938-1000 (newest range 63, min 64)
+     | RESULT FAIL 1
+FAIL case complete_ledgers null: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     ! verdicts ['state OK', 'validated_ledger_age OK', 'peers OK'] != ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers FAIL', 'RESULT FAIL 1']
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 55, in <module>
+     stderr:   File "/usr/lib/python3.10/re.py", line 195, in fullmatch
+     stderr:     return _compile(pattern, flags).fullmatch(string)
+     stderr: TypeError: expected string or bytes-like object
+     ! output lacks /CHECK complete_ledgers FAIL None \(newest range 0, min 64, not well formed\)/
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 55, in <module>
+     stderr:   File "/usr/lib/python3.10/re.py", line 195, in fullmatch
+     stderr:     return _compile(pattern, flags).fullmatch(string)
+     stderr: TypeError: expected string or bytes-like object
+FAIL case complete_ledgers a number: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     ! verdicts ['state OK', 'validated_ledger_age OK', 'peers OK'] != ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers FAIL', 'RESULT FAIL 1']
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 55, in <module>
+     stderr:   File "/usr/lib/python3.10/re.py", line 195, in fullmatch
+     stderr:     return _compile(pattern, flags).fullmatch(string)
+     stderr: TypeError: expected string or bytes-like object
+FAIL case complete_ledgers a list: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     ! verdicts ['state OK', 'validated_ledger_age OK', 'peers OK'] != ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers FAIL', 'RESULT FAIL 1']
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 55, in <module>
+     stderr:   File "/usr/lib/python3.10/re.py", line 195, in fullmatch
+     stderr:     return _compile(pattern, flags).fullmatch(string)
+     stderr: TypeError: expected string or bytes-like object
+FAIL case MIN_LEDGERS=0, complete_ledgers missing: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK  (newest range 0, min 0)
+     | RESULT OK
+     ! rc 0 != 1
+     ! verdicts ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers OK', 'RESULT OK'] != ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers FAIL', 'RESULT FAIL 1']
+     ! output lacks /not well formed/
+FAIL case MIN_LEDGERS=0, complete_ledgers null: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     ! verdicts ['state OK', 'validated_ledger_age OK', 'peers OK'] != ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers FAIL', 'RESULT FAIL 1']
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 55, in <module>
+     stderr:   File "/usr/lib/python3.10/re.py", line 195, in fullmatch
+     stderr:     return _compile(pattern, flags).fullmatch(string)
+     stderr: TypeError: expected string or bytes-like object
+FAIL case MIN_LEDGERS=0, complete_ledgers empty: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK empty (newest range 0, min 0)
+     | RESULT OK
+     ! rc 0 != 1
+     ! verdicts ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers OK', 'RESULT OK'] != ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers FAIL', 'RESULT FAIL 1']
+FAIL case MIN_LEDGERS=0, complete_ledgers '': rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK  (newest range 0, min 0)
+     | RESULT OK
+     ! rc 0 != 1
+     ! verdicts ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers OK', 'RESULT OK'] != ['state OK', 'validated_ledger_age OK', 'peers OK', 'complete_ledgers FAIL', 'RESULT FAIL 1']
+PASS case MIN_LEDGERS=0, single ledger: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 1000 (newest range 1, min 0)
+     | RESULT OK
+FAIL case validated_ledger a string: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     ! verdicts ['state OK'] != ['state OK', 'validated_ledger_age FAIL', 'peers OK', 'complete_ledgers OK', 'RESULT FAIL 1']
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 44, in <module>
+     stderr: AttributeError: 'str' object has no attribute 'get'
+FAIL case validated_ledger a list: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     ! verdicts ['state OK'] != ['state OK', 'validated_ledger_age FAIL', 'peers OK', 'complete_ledgers OK', 'RESULT FAIL 1']
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 44, in <module>
+     stderr: AttributeError: 'list' object has no attribute 'get'
+FAIL case everything null: rc=1
+     | CHECK state FAIL None (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers FAIL None (min 3)
+     ! verdicts ['state FAIL', 'validated_ledger_age FAIL', 'peers FAIL'] != ['state FAIL', 'validated_ledger_age FAIL', 'peers FAIL', 'complete_ledgers FAIL', 'RESULT FAIL 4']
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 55, in <module>
+     stderr:   File "/usr/lib/python3.10/re.py", line 195, in fullmatch
+     stderr:     return _compile(pattern, flags).fullmatch(string)
+     stderr: TypeError: expected string or bytes-like object
+     ! output lacks /RESULT FAIL 4/
+     stderr: Traceback (most recent call last):
+     stderr:   File "<string>", line 55, in <module>
+     stderr:   File "/usr/lib/python3.10/re.py", line 195, in fullmatch
+     stderr:     return _compile(pattern, flags).fullmatch(string)
+     stderr: TypeError: expected string or bytes-like object
+PASS case age 61 + newest range 63 (review): rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 61 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 938-1000 (newest range 63, min 64)
+     | RESULT FAIL 2
+FAIL case unknown: result.info missing (short form): rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN
+     ! verdicts ['rpc UNKNOWN'] != ['rpc UNKNOWN', 'RESULT UNKNOWN (no health checks ran)']
+     ! output lacks /\A(CHECK rpc UNKNOWN [^\n]*\nRESULT UNKNOWN \(no health checks ran\)\n)\Z/
+cases: 35 passed, 20 failed
+RESULT: FAIL - 20 case(s) failed, 0 mutant(s) survived
+# exit=1
+== GREEN: all cases + mutants against the script at 8c33cbac57b1d2e50af7af47bfd965b129d620d4
+$ python3 -I tools/healthcheck/tests/test_healthcheck.py out/copy1 --mutants
+docker shim self-check: PATH resolves docker to the shim, unknown container -> Docker-style error
+script out/copy1/postfiat-healthcheck | mock RPC 127.0.0.1:<port> | 55 cases
+PASS case healthy full: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case healthy proposing: rc=0
+     | CHECK state OK proposing (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case healthy validating, two ranges: rc=0
+     | CHECK state OK validating (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 5-10,100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case state syncing: rc=1
+     | CHECK state FAIL syncing (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case state connected: rc=1
+     | CHECK state FAIL connected (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case state missing: rc=1
+     | CHECK state FAIL None (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case ledger age 120 s: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 120 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case ledger age 60 s (boundary): rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 60 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case ledger age 61 s: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 61 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case no validated ledger: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case validated ledger null: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case age not a number: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case peers 2: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers FAIL 2 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case peers 3 (boundary): rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 3 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case peers missing: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers FAIL None (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case peers is a bool: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers FAIL True (min 1)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case complete_ledgers empty: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL empty (newest range 0, min 64, not well formed)
+     | RESULT FAIL 1
+PASS case complete_ledgers malformed: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 100-1000x (newest range 0, min 64, not well formed)
+     | RESULT FAIL 1
+PASS case complete_ledgers missing: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL None (newest range 0, min 64, not well formed)
+     | RESULT FAIL 1
+PASS case newest range short: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 1-10000,20000-20009 (newest range 10, min 64)
+     | RESULT FAIL 1
+PASS case newest range 64 (boundary): rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 937-1000 (newest range 64, min 64)
+     | RESULT OK
+PASS case newest range 63: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 938-1000 (newest range 63, min 64)
+     | RESULT FAIL 1
+PASS case single ledger: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 1000 (newest range 1, min 64)
+     | RESULT FAIL 1
+PASS case everything wrong: rc=1
+     | CHECK state FAIL disconnected (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers FAIL 0 (min 3)
+     | CHECK complete_ledgers FAIL empty (newest range 0, min 64, not well formed)
+     | RESULT FAIL 4
+PASS case unknown: RPC down: rc=2
+     | CHECK rpc UNKNOWN server_info via docker exec postfiatd failed
+     | RESULT UNKNOWN (no health checks ran)
+PASS case unknown: container not running: rc=2
+     | CHECK rpc UNKNOWN server_info via docker exec nosuch failed
+     | RESULT UNKNOWN (no health checks ran)
+PASS case unknown: not JSON: rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN (no health checks ran)
+PASS case unknown: empty reply: rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN (no health checks ran)
+PASS case unknown: RPC error: rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN (no health checks ran)
+PASS case unknown: info not an object: rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN (no health checks ran)
+PASS case unknown: RPC slower than RPC_TIMEOUT: rc=2
+     | CHECK rpc UNKNOWN server_info via docker exec postfiatd failed
+     | RESULT UNKNOWN (no health checks ran)
+PASS case override MIN_PEERS=30: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers FAIL 20 (min 30)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case override MIN_PEERS=0, 0 peers: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 0 (min 0)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case override MAX_LEDGER_AGE=1: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 2 s (max 1)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case override MAX_LEDGER_AGE=300, age 120: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 120 s (max 300)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case override OK_STATES=proposing, full: rc=1
+     | CHECK state FAIL full (want one of: proposing)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case override OK_STATES=proposing, proposing: rc=0
+     | CHECK state OK proposing (want one of: proposing)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case override MIN_LEDGERS=2000: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 100-1000 (newest range 901, min 2000)
+     | RESULT FAIL 1
+PASS case override CONTAINER=postfiatd-sentry: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT OK
+PASS case invalid MIN_PEERS=abc: rc=2
+     | CHECK config UNKNOWN MIN_PEERS='abc' is not a whole number
+     | RESULT UNKNOWN (no health checks ran)
+PASS case invalid MAX_LEDGER_AGE=-1: rc=2
+     | CHECK config UNKNOWN MAX_LEDGER_AGE='-1' is not a whole number
+     | RESULT UNKNOWN (no health checks ran)
+PASS case empty MIN_LEDGERS falls back to the default 64: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 938-1000 (newest range 63, min 64)
+     | RESULT FAIL 1
+PASS case complete_ledgers null: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL None (newest range 0, min 64, not well formed)
+     | RESULT FAIL 1
+PASS case complete_ledgers a number: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 1000 (newest range 0, min 64, not well formed)
+     | RESULT FAIL 1
+PASS case complete_ledgers a list: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL ['100-1000'] (newest range 0, min 64, not well formed)
+     | RESULT FAIL 1
+PASS case MIN_LEDGERS=0, complete_ledgers missing: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL None (newest range 0, min 0, not well formed)
+     | RESULT FAIL 1
+PASS case MIN_LEDGERS=0, complete_ledgers null: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL None (newest range 0, min 0, not well formed)
+     | RESULT FAIL 1
+PASS case MIN_LEDGERS=0, complete_ledgers empty: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL empty (newest range 0, min 0, not well formed)
+     | RESULT FAIL 1
+PASS case MIN_LEDGERS=0, complete_ledgers '': rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL  (newest range 0, min 0, not well formed)
+     | RESULT FAIL 1
+PASS case MIN_LEDGERS=0, single ledger: rc=0
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age OK 2 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 1000 (newest range 1, min 0)
+     | RESULT OK
+PASS case validated_ledger a string: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case validated_ledger a list: rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers OK 100-1000 (newest range 901, min 64)
+     | RESULT FAIL 1
+PASS case everything null: rc=1
+     | CHECK state FAIL None (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL None s (max 60)
+     | CHECK peers FAIL None (min 3)
+     | CHECK complete_ledgers FAIL None (newest range 0, min 64, not well formed)
+     | RESULT FAIL 4
+PASS case age 61 + newest range 63 (review): rc=1
+     | CHECK state OK full (want one of: full proposing validating)
+     | CHECK validated_ledger_age FAIL 61 s (max 60)
+     | CHECK peers OK 20 (min 3)
+     | CHECK complete_ledgers FAIL 938-1000 (newest range 63, min 64)
+     | RESULT FAIL 2
+PASS case unknown: result.info missing (short form): rc=2
+     | CHECK rpc UNKNOWN reply has no result.info
+     | RESULT UNKNOWN (no health checks ran)
+cases: 55 passed, 0 failed
+== mutants (27)
+KILLED   mutant  1 age <= limit -> <  (by case: ledger age 60 s (boundary))
+KILLED   mutant  2 peers >= limit -> >  (by case: peers 3 (boundary))
+KILLED   mutant  3 span >= limit -> >  (by case: newest range 64 (boundary))
+KILLED   mutant  4 range span without +1  (by case: healthy validating, two ranges)
+KILLED   mutant  5 oldest range instead of newest  (by case: healthy validating, two ranges)
+KILLED   mutant  6 rpc failure exit 2 -> 1  (by case: unknown: RPC down)
+KILLED   mutant  7 FAIL exits 0  (by case: state syncing)
+KILLED   mutant  8 UNKNOWN exits 1  (by case: unknown: not JSON)
+KILLED   mutant  9 failures not counted  (by case: state syncing)
+KILLED   mutant 10 state check always true  (by case: state syncing)
+KILLED   mutant 11 age type check dropped  (by case: no validated ledger)
+KILLED   mutant 12 negative thresholds accepted  (by case: invalid MAX_LEDGER_AGE=-1)
+KILLED   mutant 13 default MIN_PEERS 3 -> 0  (by case: peers 2)
+KILLED   mutant 14 default MAX_LEDGER_AGE 60 -> 600  (by case: ledger age 120 s)
+KILLED   mutant 15 default MIN_LEDGERS 64 -> 1  (by case: healthy validating, two ranges)
+KILLED   mutant 16 default OK_STATES without full  (by case: healthy full)
+KILLED   mutant 17 bools accepted as numbers  (by case: peers is a bool)
+KILLED   mutant 18 no RPC timeout  (by case: unknown: RPC slower than RPC_TIMEOUT)
+KILLED   mutant 19 info type guard dropped  (by case: unknown: info not an object)
+KILLED   mutant 20 complete_ledgers prefix match  (by case: complete_ledgers malformed)
+KILLED   mutant 21 wrong container default  (by case: healthy full)
+KILLED   mutant 22 container ignored  (by case: unknown: container not running)
+KILLED   mutant 23 well-formed check dropped  (by case: MIN_LEDGERS=0, complete_ledgers missing)
+KILLED   mutant 24 complete_ledgers type guard dropped  (by case: complete_ledgers missing)
+KILLED   mutant 25 validated_ledger type guard dropped  (by case: validated_ledger a string)
+KILLED   mutant 26 short UNKNOWN form unmarked (python)  (by case: unknown: not JSON)
+KILLED   mutant 27 short UNKNOWN form unmarked (shell)  (by case: unknown: RPC down)
+mutants: 27/27 killed, 0 survived
+RESULT: PASS - 0 case(s) failed, 0 mutant(s) survived
+# exit=0
+RESULT log 05 green exit=0
