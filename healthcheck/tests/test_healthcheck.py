@@ -78,6 +78,7 @@ def info(**kw):
 
 
 DROP = object()
+UNK = ["rpc UNKNOWN", "RESULT UNKNOWN (no health checks ran)"]
 OK4 = ["state OK", "validated_ledger_age OK", "peers OK", "complete_ledgers OK", "RESULT OK"]
 
 
@@ -118,16 +119,16 @@ CASES = [
     ("single ledger", info(complete_ledgers="1000"), {}, 1, verdicts(["complete_ledgers"]), r"newest range 1,"),
     ("everything wrong", info(server_state="disconnected", validated_ledger=DROP, peers=0, complete_ledgers="empty"),
      {}, 1, verdicts(["state", "validated_ledger_age", "peers", "complete_ledgers"]), r"RESULT FAIL 4"),
-    ("unknown: RPC down", "<closed>", {}, 2, ["rpc UNKNOWN", "RESULT UNKNOWN"], None),
-    ("unknown: container not running", info(), {"CONTAINER": "nosuch"}, 2, ["rpc UNKNOWN", "RESULT UNKNOWN"],
+    ("unknown: RPC down", "<closed>", {}, 2, UNK, None),
+    ("unknown: container not running", info(), {"CONTAINER": "nosuch"}, 2, UNK,
      r"docker exec nosuch failed"),
-    ("unknown: not JSON", "<html>bad gateway</html>", {}, 2, ["rpc UNKNOWN", "RESULT UNKNOWN"], None),
-    ("unknown: empty reply", "", {}, 2, ["rpc UNKNOWN", "RESULT UNKNOWN"], None),
+    ("unknown: not JSON", "<html>bad gateway</html>", {}, 2, UNK, None),
+    ("unknown: empty reply", "", {}, 2, UNK, None),
     ("unknown: RPC error", json.dumps({"result": {"status": "error", "error": "noPermission"}}), {}, 2,
-     ["rpc UNKNOWN", "RESULT UNKNOWN"], None),
-    ("unknown: info not an object", json.dumps({"result": {"info": []}}), {}, 2, ["rpc UNKNOWN", "RESULT UNKNOWN"],
+     UNK, None),
+    ("unknown: info not an object", json.dumps({"result": {"info": []}}), {}, 2, UNK,
      None),
-    ("unknown: RPC slower than RPC_TIMEOUT", "<slow>", {"RPC_TIMEOUT": "1"}, 2, ["rpc UNKNOWN", "RESULT UNKNOWN"],
+    ("unknown: RPC slower than RPC_TIMEOUT", "<slow>", {"RPC_TIMEOUT": "1"}, 2, UNK,
      None),
     ("override MIN_PEERS=30", info(), {"MIN_PEERS": "30"}, 1, verdicts(["peers"]), r"20 \(min 30\)"),
     ("override MIN_PEERS=0, 0 peers", info(peers=0), {"MIN_PEERS": "0"}, 0, OK4, None),
@@ -141,14 +142,41 @@ CASES = [
     ("override MIN_LEDGERS=2000", info(), {"MIN_LEDGERS": "2000"}, 1, verdicts(["complete_ledgers"]), None),
     ("override CONTAINER=postfiatd-sentry", info(), {"CONTAINER": "postfiatd-sentry",
                                                      "SHIM_CONTAINER": "postfiatd-sentry"}, 0, OK4, None),
-    ("invalid MIN_PEERS=abc", info(), {"MIN_PEERS": "abc"}, 2, ["config UNKNOWN", "RESULT UNKNOWN"],
+    ("invalid MIN_PEERS=abc", info(), {"MIN_PEERS": "abc"}, 2, ["config UNKNOWN", "RESULT UNKNOWN (no health checks ran)"],
      r"MIN_PEERS='abc'"),
-    ("invalid MAX_LEDGER_AGE=-1", info(), {"MAX_LEDGER_AGE": "-1"}, 2, ["config UNKNOWN", "RESULT UNKNOWN"], None),
+    ("invalid MAX_LEDGER_AGE=-1", info(), {"MAX_LEDGER_AGE": "-1"}, 2, ["config UNKNOWN", "RESULT UNKNOWN (no health checks ran)"], None),
     ("invalid MIN_LEDGERS empty", info(), {"MIN_LEDGERS": ""}, 1, verdicts(["complete_ledgers"]), None),
 ]
 # MIN_LEDGERS="" is not invalid: ${MIN_LEDGERS:-64} treats empty as unset, so the default 64 applies
 CASES[-1] = ("empty MIN_LEDGERS falls back to the default 64", info(complete_ledgers="938-1000"),
              {"MIN_LEDGERS": ""}, 1, verdicts(["complete_ledgers"]), r"min 64\)")
+
+# review of 7685c56 (citadelculture) and self-review: incomplete or oddly typed replies always end in a RESULT line,
+# and a malformed complete_ledgers fails even when MIN_LEDGERS=0 turns the minimum off
+CASES += [
+    ("complete_ledgers null", info(complete_ledgers=None), {}, 1, verdicts(["complete_ledgers"]),
+     r"CHECK complete_ledgers FAIL None \(newest range 0, min 64, not well formed\)"),
+    ("complete_ledgers a number", info(complete_ledgers=1000), {}, 1, verdicts(["complete_ledgers"]), None),
+    ("complete_ledgers a list", info(complete_ledgers=["100-1000"]), {}, 1, verdicts(["complete_ledgers"]), None),
+    ("MIN_LEDGERS=0, complete_ledgers missing", info(complete_ledgers=DROP), {"MIN_LEDGERS": "0"}, 1,
+     verdicts(["complete_ledgers"]), r"not well formed"),
+    ("MIN_LEDGERS=0, complete_ledgers null", info(complete_ledgers=None), {"MIN_LEDGERS": "0"}, 1,
+     verdicts(["complete_ledgers"]), None),
+    ("MIN_LEDGERS=0, complete_ledgers empty", info(complete_ledgers="empty"), {"MIN_LEDGERS": "0"}, 1,
+     verdicts(["complete_ledgers"]), None),
+    ("MIN_LEDGERS=0, complete_ledgers ''", info(complete_ledgers=""), {"MIN_LEDGERS": "0"}, 1,
+     verdicts(["complete_ledgers"]), None),
+    ("MIN_LEDGERS=0, single ledger", info(complete_ledgers="1000"), {"MIN_LEDGERS": "0"}, 0, OK4,
+     r"newest range 1, min 0\)"),
+    ("validated_ledger a string", info(validated_ledger="x"), {}, 1, verdicts(["validated_ledger_age"]), None),
+    ("validated_ledger a list", info(validated_ledger=[1]), {}, 1, verdicts(["validated_ledger_age"]), None),
+    ("everything null", info(server_state=None, validated_ledger=None, peers=None, complete_ledgers=None), {}, 1,
+     verdicts(["state", "validated_ledger_age", "peers", "complete_ledgers"]), r"RESULT FAIL 4"),
+    ("age 61 + newest range 63 (review)", info(validated_ledger={"age": 61}, complete_ledgers="938-1000"), {}, 1,
+     verdicts(["validated_ledger_age", "complete_ledgers"]), r"RESULT FAIL 2"),
+    ("unknown: result.info missing (short form)", json.dumps({"result": {"status": "success"}}), {}, 2, UNK,
+     r"\A(CHECK rpc UNKNOWN [^\n]*\nRESULT UNKNOWN \(no health checks ran\)\n)\Z"),
+]
 
 MUTANTS = [
     ("age <= limit -> <", "age <= limit", "age < limit"),
@@ -156,9 +184,9 @@ MUTANTS = [
     ("span >= limit -> >", "span >= limit", "span > limit"),
     ("range span without +1", "int(last or first) - int(first) + 1", "int(last or first) - int(first)"),
     ("oldest range instead of newest", 'ledgers.split(",")[-1]', 'ledgers.split(",")[0]'),
-    ("rpc failure exit 2 -> 1", '  echo "RESULT UNKNOWN"\n  exit 2', '  echo "RESULT UNKNOWN"\n  exit 1'),
+    ("rpc failure exit 2 -> 1", 'ran)"\n  exit 2', 'ran)"\n  exit 1'),
     ("FAIL exits 0", "sys.exit(1 if fails else 0)", "sys.exit(0)"),
-    ("UNKNOWN exits 1", '    print("RESULT UNKNOWN")\n    sys.exit(2)', '    print("RESULT UNKNOWN")\n    sys.exit(1)'),
+    ("UNKNOWN exits 1", 'ran)")\n    sys.exit(2)', 'ran)")\n    sys.exit(1)'),
     ("failures not counted", "fails += 0 if ok else 1", "fails += 0"),
     ("state check always true", "state in ok_states,", "True,"),
     ("age type check dropped", "whole(age) and age <= limit", "age <= limit"),
@@ -173,6 +201,14 @@ MUTANTS = [
     ("complete_ledgers prefix match", 're.fullmatch(r"[0-9]+(-', 're.match(r"[0-9]+(-'),
     ("wrong container default", 'CONTAINER="${CONTAINER:-postfiatd}"', 'CONTAINER="${CONTAINER:-postfiat}"'),
     ("container ignored", 'docker exec "$CONTAINER" curl', "docker exec postfiatd curl"),
+    ("well-formed check dropped", "bool(well) and span >= limit", "span >= limit"),
+    ("complete_ledgers type guard dropped", "isinstance(ledgers, str) and re.fullmatch", "re.fullmatch"),
+    ("validated_ledger type guard dropped", 'vl.get("age") if isinstance(vl, dict) else None',
+     '(vl or {}).get("age")'),
+    ("short UNKNOWN form unmarked (python)", '    print("RESULT UNKNOWN (no health checks ran)")',
+     '    print("RESULT UNKNOWN")'),
+    ("short UNKNOWN form unmarked (shell)", '  echo "RESULT UNKNOWN (no health checks ran)"',
+     '  echo "RESULT UNKNOWN"'),
 ]
 
 
@@ -187,7 +223,7 @@ def run_case(script, shimdir, port, case):
     e.update(env)
     p = subprocess.run(["sh", script], check=False, env=e, capture_output=True, text=True, timeout=30)
     got = [" ".join(m.group(1, 2)) if m.group(1) else m.group(0)
-           for m in re.finditer(r"^CHECK (\S+) (OK|FAIL|UNKNOWN)\b.*$|^RESULT \S+(?: \d+)?$", p.stdout, re.MULTILINE)]
+           for m in re.finditer(r"^CHECK (\S+) (OK|FAIL|UNKNOWN)\b.*$|^RESULT (?:OK|FAIL \d+|UNKNOWN \(no health checks ran\))$", p.stdout, re.MULTILINE)]
     problems = []
     if p.returncode != rc_want:
         problems.append(f"rc {p.returncode} != {rc_want}")
