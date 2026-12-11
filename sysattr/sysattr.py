@@ -243,8 +243,10 @@ def read_frame(proc, cgroot, names):
 class Acc:
     """Accumulates deltas between consecutive frames."""
 
-    def __init__(self, names):
+    def __init__(self, names, skip_pids=()):
         self.names = names
+        # the analyzer's own PID: its cost is reported once as SELF, never ranked as a contributor
+        self.skip_pids = frozenset(skip_pids)
         self.first = self.last = None
         self.proc = {}  # (comm, unit) -> [user ticks, system ticks]
         self.cg = {}  # unit -> [user us, system us]
@@ -262,6 +264,8 @@ class Acc:
             return
         prev = self.last
         for key, p in fr["procs"].items():
+            if key[0] in self.skip_pids:
+                continue
             old = prev["procs"].get(key)
             du, ds = (
                 (p["ut"] - old["ut"], p["st"] - old["st"])
@@ -412,7 +416,11 @@ class Acc:
             "units": units[:top],
             "spawns": spawns,
             "focus": focus,
-            "self": {"user_s": self_ticks[0] / CLK, "system_s": self_ticks[1] / CLK},
+            "self": {
+                "user_s": self_ticks[0] / CLK,
+                "system_s": self_ticks[1] / CLK,
+                "excluded_pids": sorted(self.skip_pids),
+            },
         }
 
 
@@ -466,7 +474,8 @@ def table(r):
         f"FOCUS docker_proxy_vs_postfiatd_system_pct={f['docker_proxy_vs_postfiatd_system_pct']:.2f}"
     )
     out.append(
-        f"SELF sysattr system_s={r['self']['system_s']:.2f} user_s={r['self']['user_s']:.2f}"
+        f"SELF sysattr system_s={r['self']['system_s']:.2f} user_s={r['self']['user_s']:.2f} "
+        f"(not ranked; excluded_pids={len(r['self']['excluded_pids'])})"
     )
     return "\n".join(out) + "\n"
 
@@ -570,7 +579,7 @@ def write_atomic(path, text):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sysattr.py")
     ap.add_argument("--duration", type=float, default=1800)
-    ap.add_argument("--interval", type=float, default=2)
+    ap.add_argument("--interval", type=float, default=5)
     ap.add_argument("--label", default="run")
     ap.add_argument("--proc", default="/proc")
     ap.add_argument("--cgroup", default="/sys/fs/cgroup")
@@ -581,6 +590,13 @@ def main(argv=None):
     ap.add_argument("--json", help="write the JSON report here")
     ap.add_argument("--textfile", help="write pft_sysattr_* metrics here (atomic)")
     ap.add_argument("--top", type=int, default=15)
+    ap.add_argument(
+        "--exclude-pid",
+        type=int,
+        action="append",
+        default=[],
+        help="leave this PID out of the rankings (live runs always exclude their own PID)",
+    )
     a = ap.parse_args(argv)
     if a.interval <= 0 or a.duration < a.interval:
         ap.error("need 0 < interval <= duration")
@@ -590,7 +606,10 @@ def main(argv=None):
             w = line.split()
             if len(w) == 2:
                 names[w[0]] = w[1]
-    acc = Acc(names)
+    skip = set(a.exclude_pid)
+    if not a.replay:
+        skip.add(os.getpid())
+    acc = Acc(names, skip)
     if a.replay:
         for d in sorted(x for x in os.listdir(a.replay) if x.startswith("frame-")):
             acc.add(

@@ -52,6 +52,8 @@ mutant M5 pid_reuse_is_a_new_process "processes keyed by PID only (PID reuse = s
   'procs[(int(d), start)]' 'procs[(int(d), 0)]'
 mutant M6 host_rates_psi_softirq "kernel time without softirq (vmstat sy mismatch)" \
   'host_sys = cpu["system"] + cpu["irq"] + cpu["softirq"]' 'host_sys = cpu["system"] + cpu["irq"]'
+mutant M7 self_pid_not_ranked "the analyzer's own PID ranked as a contributor" \
+  'if key[0] in self.skip_pids:' 'if key[0] in self.skip_pids and False:'
 
 echo "RESULT mutants=$TOTAL caught=$CAUGHT bad=$BAD"
 [ "$BAD" -eq 0 ] && [ "$CAUGHT" -eq "$TOTAL" ]

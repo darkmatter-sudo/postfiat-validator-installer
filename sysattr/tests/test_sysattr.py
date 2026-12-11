@@ -7,6 +7,7 @@ RESULT line; exit 0 only when every test passed.
 """
 
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -176,6 +177,32 @@ def hog_ranks_first_control(tmp):
         "control fixture lost its user-heavy decoy"
     )
     near(hog["system_share_pct"], 100.0 * 8.0 / 12.0, "hog share of kernel time")
+
+
+@test
+def self_pid_not_ranked(tmp):
+    """The analyzer's own PID never appears as a contributor (run 01: python3 ranked TOP2 on itself)."""
+    frames, out = os.path.join(tmp, "frames"), os.path.join(tmp, "r.json")
+    hog_fixture(frames)
+    with open(os.devnull, "w") as null:
+        old, sys.stdout = sys.stdout, null
+        try:
+            rc = sa.main(["--replay", frames, "--exclude-pid", "100", "--json", out])
+        finally:
+            sys.stdout = old
+    assert rc == 0, f"rc {rc}"
+    with open(out) as f:
+        r = json.load(f)
+    top = [t["comm"] for t in r["top_system"]]
+    assert top == ["ksoftirqd/0", "busy"], f"ranking with pid 100 excluded: got {top}"
+    assert all(p["comm"] != "hog" for p in r["processes"]), (
+        "excluded pid still in processes"
+    )
+    assert r["self"]["excluded_pids"] == [100], (
+        f"excluded_pids {r['self']['excluded_pids']}"
+    )
+    # control: the same frames without the exclusion rank the hog first
+    assert replay(frames)["top_system"][0]["comm"] == "hog", "control lost"
 
 
 @test

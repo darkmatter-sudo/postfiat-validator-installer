@@ -5,7 +5,7 @@ sentry host. A host can show high `sy` in `vmstat` and CPU pressure (PSI) while 
 user time; this tool says where the kernel time goes, over a fixed window, with numbers you can compare
 before and after a change.
 
-It measures, over `--duration` seconds (default 1800) sampled every `--interval` seconds (default 2):
+It measures, over `--duration` seconds (default 1800) sampled every `--interval` seconds (default 5):
 
 | What | Source |
 |---|---|
@@ -17,7 +17,7 @@ It measures, over `--duration` seconds (default 1800) sampled every `--interval`
 | user and system seconds per unit, plus the usage of units that exited inside the window | cgroup v2 `cpu.stat`; the exited remainder is `system.slice` minus its live children |
 | every fork per parent (unit/command), every thread clone per process, every exec per unit/command | proc events connector (netlink, as root). Without root it falls back to polling and says so (`source=poll`, coverage %) |
 | docker-proxy vs postfiatd system time and their share of host kernel time | the process table |
-| its own CPU cost | `SELF` line |
+| its own CPU cost (the analyzer and its wrapper are left out of every ranking) | `SELF` line |
 
 Docker scopes are shown as `docker:<container name>`. The only files written are the optional `--json`
 report and `--textfile` metrics (`pft_sysattr_*`, written atomically).
@@ -49,8 +49,8 @@ Exit codes: 0 report written, 2 error, 3 usage.
 ## Tests
 
 ```bash
-python3 -I -B sysattr/tests/test_sysattr.py     # 11 fixture tests on synthetic /proc + cgroup frames
-bash sysattr/tests/mutate.sh                     # 6 mutants; each must be caught by its named guard test
+python3 -I -B sysattr/tests/test_sysattr.py     # 12 fixture tests on synthetic /proc + cgroup frames
+bash sysattr/tests/mutate.sh                     # 7 mutants; each must be caught by its named guard test
 shellcheck sysattr/pft-sysattr.sh sysattr/tests/mutate.sh sysattr/drill/record-window.sh
 ```
 

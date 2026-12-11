@@ -6,7 +6,7 @@
 # Env: RPC_CONTAINER (postfiatd on the validator, postfiatd-sentry on the sentry)  COMMIT (shown in the header)
 set -uo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-ROLE="${1:?role}"; LABEL="${2:?label}"; DUR="${3:-1800}"; IVL="${4:-2}"
+ROLE="${1:?role}"; LABEL="${2:?label}"; DUR="${3:-1800}"; IVL="${4:-5}"
 case "$ROLE" in validator) C="${RPC_CONTAINER:-postfiatd}" ;; sentry) C="${RPC_CONTAINER:-postfiatd-sentry}" ;; *) echo "role?" >&2; exit 3 ;; esac
 red() { sed -E 's/\b([0-9]{1,3}\.){3}[0-9]{1,3}\b/<redacted-ip>/g; s#/home/[^/ ]+#~#g'; }
 node() {
