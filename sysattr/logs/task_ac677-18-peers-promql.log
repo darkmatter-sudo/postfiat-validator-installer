@@ -1,0 +1,70 @@
+# recorded 2026-12-11T20:09:21Z prometheus=http://127.0.0.1:9090 (validator; sentry series pulled from the sentry textfile)
+
+$ curl -s http://127.0.0.1:9090/api/v1/query_range --data-urlencode 'query=pft_statewatch_peers{container="postfiatd-sentry"}' --data-urlencode start=2026-12-11T10:10:33Z --data-urlencode end=2026-12-11T10:40:36Z --data-urlencode step=15s
+# status=success series=1 points=121 sha256=38534fa58624c4fe13d1d172ec7d377982edc96e8d693fffa7a67fc1400aa4da file=before02-window.json
+# min=21 max=21 avg=21
+# run-length (first_ts_utc .. last_ts_utc value n_points):
+2026-12-11T10:10:33Z .. 2026-12-11T10:40:33Z peers=21 n=121
+
+$ curl -s http://127.0.0.1:9090/api/v1/query_range --data-urlencode 'query=pft_statewatch_peers{container="postfiatd-sentry"}' --data-urlencode start=2026-12-11T19:09:27Z --data-urlencode end=2026-12-11T19:39:28Z --data-urlencode step=15s
+# status=success series=1 points=121 sha256=fcf17c4751606e75b17828fb1e0578f8759e05653193306470c7f265f1c5ef00 file=after15-window.json
+# min=18 max=18 avg=18
+# run-length (first_ts_utc .. last_ts_utc value n_points):
+2026-12-11T19:09:27Z .. 2026-12-11T19:39:27Z peers=18 n=121
+
+$ curl -s http://127.0.0.1:9090/api/v1/query_range --data-urlencode 'query=pft_statewatch_peers{container="postfiatd-sentry"}' --data-urlencode start=2026-12-11T09:00:00Z --data-urlencode end=2026-12-11T20:00:00Z --data-urlencode step=60s
+# status=success series=1 points=661 sha256=49717f5a623bfd80bd9607dbc7a3d233fbdfa37ded13e2cf4b062170415140ff file=day-context-0900-2000.json
+# min=10 max=21 avg=16.31
+# run-length (first_ts_utc .. last_ts_utc value n_points):
+2026-12-11T09:00:00Z .. 2026-12-11T10:44:00Z peers=21 n=105
+2026-12-11T10:45:00Z .. 2026-12-11T10:45:00Z peers=10 n=1
+2026-12-11T10:46:00Z .. 2026-12-11T10:46:00Z peers=11 n=1
+2026-12-11T10:47:00Z .. 2026-12-11T12:56:00Z peers=12 n=130
+2026-12-11T12:57:00Z .. 2026-12-11T15:34:00Z peers=14 n=158
+2026-12-11T15:35:00Z .. 2026-12-11T15:35:00Z peers=15 n=1
+2026-12-11T15:36:00Z .. 2026-12-11T20:00:00Z peers=18 n=265
+
+# 7-day baseline evaluated at the decision point 2026-12-11T19:09:00Z (window 2026-12-04T19:09:00Z .. 2026-12-11T19:09:00Z)
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count_over_time(pft_statewatch_peers{container="postfiatd-sentry"}[7d])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"40312"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=avg_over_time(pft_statewatch_peers{container="postfiatd-sentry"}[7d])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"18.29976185751141"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=min_over_time(pft_statewatch_peers{container="postfiatd-sentry"}[7d])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"10"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=max_over_time(pft_statewatch_peers{container="postfiatd-sentry"}[7d])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"22"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=quantile_over_time(0.5, pft_statewatch_peers{container="postfiatd-sentry"}[7d])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"18"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=avg_over_time((pft_statewatch_peers{container="postfiatd-sentry"} >= bool 21)[7d:])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"0.3482833895614209"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=avg_over_time((pft_statewatch_peers{container="postfiatd-sentry"} >= bool 18)[7d:])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"0.6128200039690415"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count_over_time((pft_statewatch_peers{container="postfiatd-sentry"} >= 21)[7d:])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"14040"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count_over_time((pft_statewatch_peers{container="postfiatd-sentry"} == 22)[7d:])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"11872"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count_over_time((pft_statewatch_peers{container="postfiatd-sentry"})[7d:])' --data-urlencode time=2026-12-11T19:09:00Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T19:09:00Z","value":"40312"}]}
+
+# same 7-day queries evaluated now, for comparison
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=avg_over_time(pft_statewatch_peers{container="postfiatd-sentry"}[7d])' --data-urlencode time=2026-12-11T20:09:23Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T20:09:23Z","value":"18.275749156578687"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=avg_over_time((pft_statewatch_peers{container="postfiatd-sentry"} >= bool 21)[7d:])' --data-urlencode time=2026-12-11T20:09:23Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T20:09:23Z","value":"0.3423050208374678"}]}
+
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=max_over_time(pft_statewatch_peers{container="postfiatd-sentry"}[7d])' --data-urlencode time=2026-12-11T20:09:23Z
+{"status":"success","result":[{"container":"postfiatd-sentry","ts":"2026-12-11T20:09:23Z","value":"22"}]}
+
+# done rc=0
