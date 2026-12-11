@@ -11,7 +11,7 @@ webhook→ntfy bridge in Docker with **every listener on 127.0.0.1** (no ports a
 | `gen_tests.py` | Hand-written input series + eval times per alert; copies annotations from the rules file |
 | `prometheus.yml` / `alertmanager.yml` | Configs used by `run-stack.sh` (15s scrape/eval, inhibit rules, webhook with `send_resolved`; severity critical/warning routed explicitly to receiver `page`, checked by [`../alertcov`](../alertcov/README.md)) |
 | `ntfy_bridge.py` | Alertmanager webhook receiver: logs every firing/resolved alert, forwards to ntfy if `NTFY_URL` is set, one message per state change |
-| `test_ntfy_bridge.py` / `mutate_bridge.py` | Offline tests for the bridge (incl. a real-HTTP replay of the 2026-11-06 incident) and 11 mutants that must all be CAUGHT |
+| `test_ntfy_bridge.py` / `mutate_bridge.py` | Offline tests for the bridge (incl. a real-HTTP replay of the 2026-11-06 incident) and 15 mutants that must all be CAUGHT |
 | `run-stack.sh` | `up` / `down` / `status` / `check` (shellcheck-clean) |
 | `drill.sh` | Live drill: stops postfiatd, records pending → firing → resolved via both APIs, always restarts the node (trap) |
 
@@ -179,10 +179,16 @@ messages. Since then the bridge:
 - folds the transitions of one webhook into **one message per alertname and status**: `[FIRING] PFTJobFailed x27`, with
   the first 8 distinct summaries in the body and `... and N more`. Priority: `high` if any of them is critical,
   `low` for resolved.
+- sends a **RESOLVED only for an alert whose FIRING it sent**. A resolved-only webhook (the alert cleared before it
+  was forwarded, or the bridge restarted while it was firing) is logged, never pushed, so the phone never sees a
+  RESOLVED for an alert it never saw.
+- with `PAGE_ONLY=1`, forwards only alerts labelled `page="yes"` and logs the rest as
+  `skip: not a page alert: N of M alert(s)`. Default off; it is a second guard behind an Alertmanager route that sends
+  only `page="yes"` alerts to the bridge.
 
 Limits: the memory is in the process, so after a bridge restart an alert that is still firing is sent once more.
 There are no reminders for long-running alerts (by design: one message per state change). Tests:
-`python3 -m unittest test_ntfy_bridge` and `python3 mutate_bridge.py`; live proof in
+`python3 -B -m unittest test_ntfy_bridge` and `python3 -B mutate_bridge.py`; live proof in
 [`../jobwatch/logs/18-dedup-drill.log`](../jobwatch/logs/18-dedup-drill.log).
 
 ## Tests

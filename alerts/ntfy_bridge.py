@@ -11,6 +11,11 @@ transitions (firing -> resolved, resolved -> firing, first sight). Transitions o
 webhook are folded into ONE message ("[FIRING] PFTJobFailed x27"), so a burst of series cannot fan out into a
 burst of phone notifications. The memory lives in the process: after a bridge restart an alert that is still
 firing is sent once more.
+
+A RESOLVED is forwarded only for an alert whose FIRING this bridge sent: a resolved-only webhook (an alert that
+cleared before it was forwarded, or any alert after a bridge restart) is logged, never pushed.
+With PAGE_ONLY=1 only alerts labelled page="yes" are forwarded; the rest are logged as "skip: not a page alert"
+(defence in depth behind the Alertmanager page route).
 """
 
 import json
@@ -22,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ADDR = os.environ.get("BRIDGE_ADDR", "127.0.0.1")
 PORT = int(os.environ.get("BRIDGE_PORT", "9095"))
+PAGE_ONLY = os.environ.get("PAGE_ONLY", "") == "1"
 MAX_LINES = 8  # summaries listed in a folded message
 FORGET_S = 24 * 3600  # resolved fingerprints are forgotten after this long
 
@@ -74,9 +80,15 @@ class Dedup:
             prev = self.sent.get(fp, (None, 0))[0]
             if prev == st:
                 continue
+            if st == "resolved" and prev != "firing":
+                continue  # never pushed as firing: a RESOLVED would be noise
             self.sent[fp] = (st, now)
             out.append(a)
         return out
+
+
+def is_page(alert):
+    return alert.get("labels", {}).get("page") == "yes"
 
 
 def messages(alerts):
@@ -142,10 +154,18 @@ class H(BaseHTTPRequestHandler):
                     a.get("endsAt"),
                 )
             )
+        if PAGE_ONLY:
+            pages = [a for a in alerts if is_page(a)]
+            if len(pages) < len(alerts):
+                log(
+                    f"skip: not a page alert: {len(alerts) - len(pages)} of {len(alerts)} alert(s), not forwarded"
+                )
+            alerts = pages
         new = DEDUP.changed(alerts)
         if len(new) < len(alerts):
             log(
-                f"dedup: {len(alerts) - len(new)} of {len(alerts)} alert(s) unchanged since last send, not forwarded"
+                f"dedup: {len(alerts) - len(new)} of {len(alerts)} alert(s) unchanged since last send"
+                " or resolved without a sent firing, not forwarded"
             )
         if NTFY_URL:
             for title, body, prio in messages(new):

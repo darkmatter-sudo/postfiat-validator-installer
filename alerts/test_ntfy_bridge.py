@@ -15,12 +15,21 @@ import ntfy_bridge as nb
 
 
 def alert(
-    fp, status="firing", name="PFTJobFailed", host="sentry", sev="warning", summary=None
+    fp,
+    status="firing",
+    name="PFTJobFailed",
+    host="sentry",
+    sev="warning",
+    summary=None,
+    page=None,
 ):
+    labels = {"alertname": name, "host": host, "severity": sev}
+    if page is not None:
+        labels["page"] = page
     return {
         "status": status,
         "fingerprint": fp,
-        "labels": {"alertname": name, "host": host, "severity": sev},
+        "labels": labels,
         "annotations": {
             "summary": summary or f"{host}: job {fp} failed (1 run(s) in a row)"
         },
@@ -65,6 +74,20 @@ class DedupTest(unittest.TestCase):
         self.assertNotIn("f1", self.d.sent)
         self.assertIn("f2", self.d.sent)
         self.assertEqual(self.d.changed([alert("f2")]), [])
+
+    def test_resolved_without_sent_firing_not_forwarded(self):
+        # resolved-only webhook (cleared before it was forwarded, or first sight after a bridge restart)
+        r = alert("f1", "resolved")
+        self.assertEqual(self.d.changed([r]), [])
+        self.assertEqual(self.d.changed([r]), [])
+        # a later firing is still a state change and its resolve is sent
+        self.assertEqual(len(self.d.changed([alert("f1")])), 1)
+        self.assertEqual(self.d.changed([r]), [r])
+
+    def test_resolved_mixed_webhook_only_sent_firings_resolve(self):
+        self.d.changed([alert("f1")])
+        out = self.d.changed([alert("f1", "resolved"), alert("f2", "resolved")])
+        self.assertEqual(out, [alert("f1", "resolved")])
 
     def test_no_fingerprint_uses_labels(self):
         a = alert("x")
@@ -141,13 +164,13 @@ class EndToEndTest(unittest.TestCase):
         self.bridge = HTTPServer(("127.0.0.1", 0), nb.H)
         for s in (self.sink, self.bridge):
             threading.Thread(target=s.serve_forever, daemon=True).start()
-        self.old = (nb.NTFY_URL, nb.DEDUP, nb.log)
+        self.old = (nb.NTFY_URL, nb.DEDUP, nb.log, nb.PAGE_ONLY)
         nb.NTFY_URL = f"http://127.0.0.1:{self.sink.server_address[1]}/test"
         nb.DEDUP = nb.Dedup()
         nb.log = lambda m: None
 
     def tearDown(self):
-        nb.NTFY_URL, nb.DEDUP, nb.log = self.old
+        nb.NTFY_URL, nb.DEDUP, nb.log, nb.PAGE_ONLY = self.old
         for s in (self.sink, self.bridge):
             s.shutdown()
             s.server_close()
@@ -169,6 +192,37 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual(
             [t for t, _ in Sink.got],
             ["[FIRING] PFTJobFailed x27", "[RESOLVED] PFTJobFailed x27"],
+        )
+
+    def test_resolved_only_webhook_not_pushed(self):
+        self.post([alert("f1", "resolved")])
+        self.assertEqual(Sink.got, [])
+
+    def test_page_only_forwards_page_alerts(self):
+        nb.PAGE_ONLY = True
+        self.post(
+            [
+                alert("p1", name="PFTNodeNotFull", sev="critical", page="yes"),
+                alert("d1"),
+                alert("d2", page="no"),
+            ]
+        )
+        self.post(
+            [
+                alert("p1", "resolved", name="PFTNodeNotFull", page="yes"),
+                alert("d1", "resolved"),
+            ]
+        )
+        self.assertEqual(
+            [t for t, _ in Sink.got],
+            ["[FIRING] PFTNodeNotFull", "[RESOLVED] PFTNodeNotFull"],
+        )
+
+    def test_page_only_off_forwards_everything(self):
+        nb.PAGE_ONLY = False
+        self.post([alert("d1"), alert("p1", name="PFTNodeNotFull", page="yes")])
+        self.assertEqual(
+            [t for t, _ in Sink.got], ["[FIRING] PFTJobFailed", "[FIRING] PFTNodeNotFull"]
         )
 
     def test_bad_json_400(self):

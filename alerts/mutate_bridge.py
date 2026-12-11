@@ -65,6 +65,25 @@ MUTANTS = [
         "messages(new)",
         "messages(alerts)",
     ),
+    (
+        "B12",
+        "resolved forwarded without a sent firing",
+        '            if st == "resolved" and prev != "firing":\n                continue',
+        '            if False:\n                continue',
+    ),
+    ("B13", "PAGE_ONLY ignored", "        if PAGE_ONLY:\n", "        if False:\n"),
+    (
+        "B14",
+        "page filter keeps everything",
+        '    return alert.get("labels", {}).get("page") == "yes"',
+        "    return True",
+    ),
+    (
+        "B15",
+        "page filter on any page label",
+        '.get("page") == "yes"',
+        '.get("page") is not None',
+    ),
 ]
 
 
@@ -76,7 +95,7 @@ def main():
         for f in FILES:
             shutil.copy(os.path.join(HERE, f), d)
         ctl = subprocess.run(
-            [sys.executable, "-m", "unittest", "test_ntfy_bridge"],
+            [sys.executable, "-B", "-m", "unittest", "test_ntfy_bridge"],
             cwd=d,
             capture_output=True,
             text=True,
@@ -94,7 +113,7 @@ def main():
             with open(os.path.join(d, "ntfy_bridge.py"), "w") as f:
                 f.write(src.replace(old, new))
             r = subprocess.run(
-                [sys.executable, "-m", "unittest", "test_ntfy_bridge"],
+                [sys.executable, "-B", "-m", "unittest", "test_ntfy_bridge"],
                 cwd=d,
                 capture_output=True,
                 text=True,
