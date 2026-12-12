@@ -140,8 +140,8 @@ x "sudo -n docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^po
 PRE_PS="$(sed -E 's/Up [^ ]+ [a-z]+$//' <<<"$XOUT")"
 x "sudo -n pft-maint status | head -1; sudo -n pft-maint lock list; R 'sudo -n pft-maint status | head -1'"
 check "no maintenance window on either host, no lock" "$(ok "$([ "$(grep -c '^no maintenance window' <<<"$XOUT")" = 2 ] && grep -q '^no data-collection locks' <<<"$XOUT" && echo 0)")"
-x "others"
-check "nothing active that could page (watchdog, digest-only and pre-silenced alerts excepted)" "$(ok "$([ -z "$XOUT" ] && echo 0)")"
+x "curl -s -m 10 $PROM/api/v1/alerts | jq -r '.data.alerts[] | select(.state == \"firing\") | .labels.alertname' | sort -u | grep -Fxf <(grep -v '^#' quiet-alerts/page-set.txt) | sed 's/^/page-set alert firing: /'"
+check "no page-set alert firing (its first push after the reload would be a real page)" "$(ok "$([ -z "$XOUT" ] && echo 0)")"
 x "curl -s -m 10 $AM/api/v2/silences | jq -r '.[] | select(.status.state == \"active\") | \"\(.id[0:8]) until \(.endsAt) \(.comment)\"'"
 x "curl -s -m 10 $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\(.state) \(.labels.alertname) \(.labels.host // .labels.instance // \"-\") notify=\(.labels.notify // \"-\") page=\(.labels.page // \"-\")\"' | sort"
 { for f in /etc/postfiat-monitor.env /etc/pft-integrity.env; do sudo -n sed -n 's/^NTFY_TOPIC=//p' "$f" 2>/dev/null; done
