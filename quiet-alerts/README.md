@@ -10,8 +10,8 @@ Work in progress on branch `quiet-alerts` (not yet on main, not yet deployed):
 | Step | What | State |
 |---|---|---|
 | 1 | Prometheus rules: `page="yes"` label + holds/thresholds on the page set, new sentry rules, promtool firing + quiet cases | done (`logs/02-promtool.log`) |
-| 2 | Alertmanager: default route -> digest, `page="yes"` -> bridge, inhibits for duplicate pages, amtool assertions; bridge drops non-page and resolved-without-firing (bridge part done in fc73868) | in progress |
-| 3 | `pft-digest`: one timer, one daily message, replaces the three per-add-on digest timers; alertcov intent/routing | to do |
+| 2 | Alertmanager: `page="yes"` -> bridge, everything else -> digest (silent), inhibits for duplicate pages; alertcov intent + amtool assertions; bridge drops non-page and resolved-without-firing (`PAGE_ONLY=1` default in run-stack.sh) | done (`logs/03`-`06`) |
+| 3 | `pft-digest`: one timer, one daily message, replaces the three per-add-on digest timers | to do |
 | 4 | Two-host rollout in a maintenance window, drill on a throwaway topic | to do |
 | 5 | Docs, fresh-clone offline tests | to do |
 
@@ -37,11 +37,34 @@ match it exactly.
 Every other alert keeps its rule unchanged and will reach only the digest once step 2 routes the default to it.
 Integrity FAIL is pushed by `pft-integrity --notify` itself (not a Prometheus rule).
 
+## Routing (step 2)
+
+`alerts/alertmanager.yml`: `PFTAlertPipelineWatchdog` -> `alertpath` (loopback sink); `page="yes"` -> `page` (the
+bridge; group_wait 0s, repeat 24h, send_resolved); `notify="digest"` and every `severity` critical/warning/info ->
+`digest` (no integrations); anything else -> `fallback` (no integrations; alertcov C4 flags any alert that lands
+there). The bridge itself also refuses non-page alerts (`PAGE_ONLY=1`) and a RESOLVED whose FIRING it never sent.
+
+New inhibits (one outage = one page):
+- `PFTNodeRPCDown|PFTNodeNotFull|PFTValidatedLedgerStalled` (validator exporter) inhibit `PFTNodeNotFullAny{container="postfiatd"}`;
+- `PFTDiskSpaceCritical` inhibits `PFTHostDiskAbove90{host="validator"}`.
+
 ## Tests
 
 ```
 bash quiet-alerts/tests/run-promtool.sh            # check + test every rules file, page-set assertion, RED vs main
+bash quiet-alerts/tests/test-am-inhibit.sh         # throwaway Alertmanager: inhibit cases (AM_CFG=FILE for RED)
+(cd alerts && python3 -B -m unittest -v test_ntfy_bridge && python3 -B mutate_bridge.py)   # bridge + 15 mutants
+bash alertcov/record.sh LABEL --full               # every alert's firing labels routed by real amtool vs intent.tsv
 ```
+
+| Log | What |
+|---|---|
+| `logs/01-promtool-grader-bug.log` | first step-1 run, RED stage broken (see below) |
+| `logs/02-promtool.log` | step 1: 43 rules + 43 tests files PASS, page set = page-set.txt, RED 7/7 + control |
+| `logs/03-am-inhibit.log` | step 2: inhibit cases PASS on this config |
+| `logs/04-am-inhibit-red.log` | the same cases against main's alertmanager.yml: the two new inhibits FAIL there |
+| `logs/05-bridge.log` | bridge 15 unit tests OK, 15/15 mutants caught |
+| `logs/06-alertcov.log` | alertcov --full: C1-C5 open 0, real-amtool routing, pytest, ruff, shellcheck |
 
 RED: the seven changed tests files are run against the rules at `94ec991` (main before this work) and must fail with
 named failing evals; an unchanged tests file (budget) must pass there as a control. `logs/01-promtool-grader-bug.log`

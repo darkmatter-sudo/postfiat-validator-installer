@@ -1,0 +1,19 @@
+alertmanager inhibit test - 2026-12-12T02:28:17Z - HEAD 0742f343cb80da78ed2b14f28b004b3801839329
+image: prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
+config: alerts/alertmanager.yml
+
+case 1: validator not full (exporter rule) + statewatch NotFullAny for both containers
+
+case 2: validator disk critical (exporter rule) + dockerdisk HostDiskAbove90 for both hosts
+  ok   PFTNodeNotFull{instance=node:9877}: active
+  ok   PFTNodeNotFullAny{container=postfiatd}: inhibited
+  ok   PFTNodeNotFullAny{container=postfiatd-sentry}: active
+  ok   PFTDiskSpaceCritical{instance=node:9877}: active
+  ok   PFTHostDiskAbove90{host=validator}: inhibited
+  ok   PFTHostDiskAbove90{host=sentry}: active
+
+case 3 (control, fresh Alertmanager): NotFullAny for the validator container with no exporter alert is NOT inhibited
+  ok   PFTNodeNotFullAny{container=postfiatd}: active
+  ok   PFTHostDiskAbove90{host=validator}: active
+
+RESULT: PASS (exit 0)

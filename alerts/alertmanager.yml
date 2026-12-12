@@ -1,34 +1,39 @@
-# Alertmanager config used by run-stack.sh. Every notification (firing and resolved) goes to the
-# loopback ntfy bridge (receiver page for severity critical/warning, the root receiver bridge as a fallback),
-# which logs it and forwards to ntfy only if NTFY_URL is set, except the always-firing
-# PFTAlertPipelineWatchdog (../alertpath), which goes only to the loopback alertpath sink, and alerts labelled
-# notify="digest" (../authwatch brute-force burst; ../valwatch other validators missing/late), which are never paged.
+# Alertmanager config used by run-stack.sh. Quiet-alerts policy (operator 2026-12-12, ../quiet-alerts): ONLY alerts
+# labelled page="yes" reach the loopback ntfy bridge (and so the operator's phone); every other alert is kept in
+# Alertmanager/Prometheus only and summarised once a day by pft-digest. The always-firing PFTAlertPipelineWatchdog
+# (../alertpath) goes only to the loopback alertpath sink.
 route:
-  receiver: bridge
+  # fallback only: an alert that arrives here matched no explicit route (missing/unknown severity). It never pushes;
+  # ../alertcov checks with amtool that every alert lands on its intended receiver, never this one.
+  receiver: fallback
   group_by: ["alertname", "instance"]
-  group_wait: 10s
-  group_interval: 1m
-  repeat_interval: 4h
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 24h
   routes:
     # alertpath/: the always-firing pipeline watchdog goes ONLY to the loopback alertpath sink (never to the
-    # bridge / operator topic). continue: false stops it from reaching the default receiver.
+    # bridge / operator topic). continue: false stops it from reaching any other receiver.
     - matchers: ['alertname="PFTAlertPipelineWatchdog"']
       receiver: alertpath
       continue: false
       group_wait: 0s
       group_interval: 30s
       repeat_interval: 1m
-    # authwatch/: routine SSH brute force (PFTAuthFailedBurst, label notify="digest") is never paged; it stays
-    # visible in Prometheus/Alertmanager and pft-authwatch-digest.timer sends at most one summary a day.
-    # valwatch/: PFTValwatchValidatorLow/Late (another UNL validator missing or late) carry the same label.
+    # The page set (../quiet-alerts/page-set.txt): node down/not full > 30 min, disk > 90 %, exporter down > 1 h,
+    # security-critical. The rule's for: already did the waiting, so no extra group_wait; one reminder a day at most.
+    - matchers: ['page="yes"']
+      receiver: page
+      continue: false
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 24h
+    # Everything else is digest-only: kept in Alertmanager, counted by pft-digest, never pushed. notify="digest"
+    # (operator rule 2026-11-19) stays as an explicit label for the alerts that were digest-only before.
     - matchers: ['notify="digest"']
       receiver: digest
       continue: false
-    # Paging alerts (severity critical/warning, not digest-only) reach the bridge through this explicit route, so
-    # the root receiver above is only a fallback: an alert that arrives there has a missing or unknown severity
-    # label. ../alertcov checks with amtool that every alert lands on its intended receiver, never the fallback.
-    - matchers: ['severity=~"critical|warning"']
-      receiver: page
+    - matchers: ['severity=~"critical|warning|info"']
+      receiver: digest
       continue: false
 inhibit_rules:
   # When the RPC is down, every node-level alert is a symptom of that; page once.
@@ -38,18 +43,23 @@ inhibit_rules:
   - source_matchers: ['alertname="PFTDiskSpaceCritical"']
     target_matchers: ['alertname="PFTDiskSpaceLow"']
     equal: ["instance"]
+  # PFTNodeNotFullAny (statewatch) also covers the validator's own container "postfiatd": while the exporter-based
+  # validator page fires, do not page the same outage twice. The sentry (container postfiatd-sentry) is unaffected.
+  - source_matchers: ['alertname=~"PFTNodeRPCDown|PFTNodeNotFull|PFTValidatedLedgerStalled"']
+    target_matchers: ['alertname="PFTNodeNotFullAny"', 'container="postfiatd"']
+  # PFTHostDiskAbove90 (dockerdisk) also covers the validator host; PFTDiskSpaceCritical already pages for it.
+  - source_matchers: ['alertname="PFTDiskSpaceCritical"']
+    target_matchers: ['alertname="PFTHostDiskAbove90"', 'host="validator"']
 receivers:
-  - name: bridge
-    webhook_configs:
-      - url: http://127.0.0.1:9095/alert
-        send_resolved: true
-  # same webhook as bridge: paging alerts matched by the severity route
+  # the only receiver that pushes: the loopback bridge, which forwards to ntfy (PAGE_ONLY=1: page="yes" only, and
+  # never a RESOLVED for an alert whose FIRING it did not send). send_resolved: every alert here was pushed firing.
   - name: page
     webhook_configs:
       - url: http://127.0.0.1:9095/alert
         send_resolved: true
-  # no integrations: alerts routed here are kept in Alertmanager only (see the notify="digest" route)
+  # no integrations: alerts routed here stay in Alertmanager only; pft-digest reports them once a day
   - name: digest
+  - name: fallback
   - name: alertpath
     webhook_configs:
       - url: http://127.0.0.1:9096/watchdog

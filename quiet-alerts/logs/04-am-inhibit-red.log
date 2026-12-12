@@ -1,0 +1,20 @@
+=== RED: same cases against main 94ec991f alerts/alertmanager.yml
+alertmanager inhibit test - 2026-12-12T02:28:31Z - HEAD 0742f343cb80da78ed2b14f28b004b3801839329
+image: prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
+config: <tmp>/alertmanager.base.yml
+
+case 1: validator not full (exporter rule) + statewatch NotFullAny for both containers
+
+case 2: validator disk critical (exporter rule) + dockerdisk HostDiskAbove90 for both hosts
+  ok   PFTNodeNotFull{instance=node:9877}: active
+  FAIL PFTNodeNotFullAny{container=postfiatd}: expected inhibited, got 'active'
+  ok   PFTNodeNotFullAny{container=postfiatd-sentry}: active
+  ok   PFTDiskSpaceCritical{instance=node:9877}: active
+  FAIL PFTHostDiskAbove90{host=validator}: expected inhibited, got 'active'
+  ok   PFTHostDiskAbove90{host=sentry}: active
+
+case 3 (control, fresh Alertmanager): NotFullAny for the validator container with no exporter alert is NOT inhibited
+  ok   PFTNodeNotFullAny{container=postfiatd}: active
+  ok   PFTHostDiskAbove90{host=validator}: active
+
+RESULT: FAIL (exit 1)

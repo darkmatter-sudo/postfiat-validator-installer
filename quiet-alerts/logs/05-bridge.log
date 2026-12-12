@@ -1,0 +1,42 @@
+bridge unit + mutation tests - 2026-12-12T02:28:50Z - HEAD 0742f343cb80da78ed2b14f28b004b3801839329 (+ uncommitted step-2 changes, bridge files unchanged since fc73868)
+$ python3 -B -m unittest -v test_ntfy_bridge
+test_each_transition_sent_once (test_ntfy_bridge.DedupTest) ... ok
+test_first_sight_then_repeats_suppressed (test_ntfy_bridge.DedupTest) ... ok
+test_no_fingerprint_uses_labels (test_ntfy_bridge.DedupTest) ... ok
+test_resolved_forgotten_after_a_day_firing_kept (test_ntfy_bridge.DedupTest) ... ok
+test_resolved_mixed_webhook_only_sent_firings_resolve (test_ntfy_bridge.DedupTest) ... ok
+test_resolved_without_sent_firing_not_forwarded (test_ntfy_bridge.DedupTest) ... ok
+test_bad_json_400 (test_ntfy_bridge.EndToEndTest) ... ok
+test_incident_replay (test_ntfy_bridge.EndToEndTest) ... ok
+test_page_only_forwards_page_alerts (test_ntfy_bridge.EndToEndTest) ... ok
+test_page_only_off_forwards_everything (test_ntfy_bridge.EndToEndTest) ... ok
+test_resolved_only_webhook_not_pushed (test_ntfy_bridge.EndToEndTest) ... ok
+test_burst_folds_into_one_message (test_ntfy_bridge.MessagesTest) ... ok
+test_identical_summaries_listed_once (test_ntfy_bridge.MessagesTest) ... ok
+test_single_alert_keeps_old_format (test_ntfy_bridge.MessagesTest) ... ok
+test_split_by_status_and_name_critical_high (test_ntfy_bridge.MessagesTest) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 3.088s
+
+OK
+(exit 0)
+$ python3 -B mutate_bridge.py
+control (unmutated): PASS
+B01 CAUGHT   dedup off: repeats forwarded
+B02 CAUGHT   dedup keyed on status only
+B03 CAUGHT   transition not remembered
+B04 CAUGHT   no folding: key per alert
+B05 CAUGHT   folded title without count
+B06 CAUGHT   body not capped
+B07 CAUGHT   resolved not low priority
+B08 CAUGHT   critical not high
+B09 CAUGHT   forgetting drops firing alerts too
+B10 CAUGHT   duplicate summaries listed twice
+B11 CAUGHT   forward the whole webhook, not the changes
+B12 CAUGHT   resolved forwarded without a sent firing
+B13 CAUGHT   PAGE_ONLY ignored
+B14 CAUGHT   page filter keeps everything
+B15 CAUGHT   page filter on any page label
+RESULT: 15/15 CAUGHT -> PASS
+(exit 0)

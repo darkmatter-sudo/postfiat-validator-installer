@@ -22,16 +22,18 @@ import check_alertcov as ac  # noqa: E402
 INTENT = os.path.join(ALERTCOV, "intent.tsv")
 
 AM = """route:
-  receiver: bridge
+  receiver: fallback
   routes:
     - matchers: ['pipeline="alertpath"']
       receiver: alertpath
+    - matchers: ['page="yes"']
+      receiver: page
     - matchers: ['notify="digest"']
       receiver: digest
-    - matchers: ['severity=~"critical|warning"']
-      receiver: page
+    - matchers: ['severity=~"critical|warning|info"']
+      receiver: digest
 receivers:
-  - name: bridge
+  - name: fallback
   - name: page
   - name: digest
   - name: alertpath
@@ -47,14 +49,14 @@ RULES = """groups:
         annotations: {summary: "s", description: "d"}
       - alert: InstantAlert
         expr: y > 1
-        labels: {severity: critical}
+        labels: {severity: critical, page: "yes"}
         annotations: {summary: "s", description: "d"}
 """
 
 
 def make_tests_doc():
     fire_h = [{"exp_labels": {"severity": "warning"}}]
-    fire_i = [{"exp_labels": {"severity": "critical"}}]
+    fire_i = [{"exp_labels": {"severity": "critical", "page": "yes"}}]
     return {
         "rule_files": ["demo.rules.yml"],
         "evaluation_interval": "1m",
@@ -94,12 +96,12 @@ def fake_router(intent_override=None):
                 out.append(intent_override[s["alertname"]])
             elif s.get("pipeline") == "alertpath":
                 out.append("alertpath")
-            elif s.get("notify") == "digest":
-                out.append("digest")
-            elif s.get("severity") in ("critical", "warning"):
+            elif s.get("page") == "yes":
                 out.append("page")
+            elif s.get("notify") == "digest" or s.get("severity") in ("critical", "warning", "info"):
+                out.append("digest")
             else:
-                out.append("bridge")
+                out.append("fallback")
         return out
 
     return route
@@ -189,8 +191,9 @@ def test_c4_route_to_root_receiver(repo):
 
 def test_c4_no_intent_for_unknown_severity(tmp_path):
     doc = make_tests_doc()
-    doc["tests"][2]["alert_rule_test"][0]["exp_alerts"] = [{"exp_labels": {"severity": "info"}}]
-    _, found = run(write_repo(tmp_path, rules=RULES.replace("severity: critical", "severity: info"), tests=doc))
+    doc["tests"][2]["alert_rule_test"][0]["exp_alerts"] = [{"exp_labels": {"severity": "notice"}}]
+    rules = RULES.replace('severity: critical, page: "yes"', "severity: notice")
+    _, found = run(write_repo(tmp_path, rules=rules, tests=doc))
     assert found == {("C4", "InstantAlert")}
 
 
@@ -198,9 +201,10 @@ def test_c4_expr_label_from_tests_is_routed(tmp_path):
     """A label the expr adds (seen only in exp_labels) must reach its own intended receiver."""
     doc = make_tests_doc()
     doc["tests"][2]["alert_rule_test"][0]["exp_alerts"] = [{"exp_labels": {"severity": "critical", "notify": "digest"}}]
-    res, found = run(write_repo(tmp_path, tests=doc))
+    rules = RULES.replace(', page: "yes"', "")  # no static page label: the routing intent comes from notify only
+    res, found = run(write_repo(tmp_path, rules=rules, tests=doc))
     assert found == set()
-    res, found = run(write_repo(tmp_path, tests=doc), router=fake_router({"InstantAlert": "page"}))
+    res, found = run(write_repo(tmp_path, rules=rules, tests=doc), router=fake_router({"InstantAlert": "page"}))
     assert found == {("C4", "InstantAlert")}
     assert "notify=digest" in [f for f in res.findings if f.check == "C4"][0].detail
 
@@ -371,13 +375,18 @@ def test_amtool_routes_repo_config():
         {"alertname": "PFTAlertPipelineWatchdog", "severity": "none", "pipeline": "alertpath"},
         {"alertname": "C"},
         {"alertname": "D", "severity": "info", "note": 'it\'s "quoted" \\ {{ $labels.x }}'},
+        {"alertname": "E", "severity": "critical", "page": "yes"},
+        {"alertname": "F", "severity": "warning", "page": "no"},
     ]
+    # quiet-alerts policy: only page="yes" reaches the pushing receiver; no severity at all -> the silent fallback
     assert ac.amtool_routes(REPO, "alerts/alertmanager.yml", sets) == [
-        "page",
+        "digest",
         "digest",
         "alertpath",
-        "bridge",
-        "bridge",
+        "fallback",
+        "digest",
+        "page",
+        "digest",
     ]
 
 
@@ -388,3 +397,7 @@ def test_amtool_end_to_end_synthetic(repo, tmp_path):
     broken = write_repo(tmp_path / "b", am=AM.replace("critical|warning", "critical"))
     res = ac.audit(broken, INTENT, None)
     assert {(f.check, f.subject) for f in res.findings} == {("C4", "HeldAlert")}
+    # risk R3 of the quiet-alerts plan: a typo in the page route must not silently stop paging
+    nopage = write_repo(tmp_path / "c", am=AM.replace('page="yes"', 'page="ye"'))
+    res = ac.audit(nopage, INTENT, None)
+    assert {(f.check, f.subject) for f in res.findings} == {("C4", "InstantAlert")}

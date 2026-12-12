@@ -90,7 +90,7 @@ start_bridge() {
   fi
   log "starting pft-alert-bridge (ntfy: $ntfy_state)"
   "${DOCKER[@]}" run -d --name pft-alert-bridge --restart unless-stopped --network host --read-only \
-    --security-opt no-new-privileges --cap-drop ALL "${ntfy_args[@]}" \
+    --security-opt no-new-privileges --cap-drop ALL "${ntfy_args[@]}" -e PAGE_ONLY="${PAGE_ONLY:-1}" \
     -v "$HERE/ntfy_bridge.py:/app/ntfy_bridge.py:ro" "$PY_IMAGE" python3 -u /app/ntfy_bridge.py >/dev/null
 }
 
