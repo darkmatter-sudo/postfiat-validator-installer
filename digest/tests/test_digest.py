@@ -1,0 +1,412 @@
+"""pft-digest edge cases, run through the CLI against a stub Prometheus + stub ntfy and stub add-on digests.
+
+  python3 -B -m unittest -v digest/tests/test_digest.py      (from the repo root; TMPDIR must allow exec)
+DIGEST_SCRIPT overrides the script under test (used by mutate.py).
+"""
+
+import http.server
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.parse
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.environ.get("DIGEST_SCRIPT") or os.path.join(os.path.dirname(HERE), "pft_digest.py")
+DAY1 = 1765522800  # 2025-12-12T07:00:00Z
+DAY1_S = "2025-12-12"
+DAY2 = DAY1 + 86400
+
+
+def vec(*samples):
+    return {
+        "status": "success",
+        "data": {"resultType": "vector", "result": [{"metric": m, "value": [DAY1, str(v)]} for m, v in samples]},
+    }
+
+
+def labels(name, host, page=None):
+    m = {"alertname": name, "host": host, "alertstate": "firing"}
+    if page:
+        m["page"] = page
+    return m
+
+
+class Stub(http.server.BaseHTTPRequestHandler):
+    """GET /api/v1/query -> answer chosen by query shape; POST /<topic> -> recorded ntfy message."""
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        st = self.server.st
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("query", [""])[0]
+        st["queries"].append(q)
+        if "offset 1m" in q:
+            kind = "starts"
+        elif q.startswith("count by"):
+            kind = "now"
+        else:
+            kind = "minutes"
+        ans = st["prom"].get(kind, vec())
+        code, raw = ans if isinstance(ans, tuple) else (200, json.dumps(ans).encode())
+        self.send_response(code)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_POST(self):
+        st = self.server.st
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        st["posts"].append({"path": self.path, "headers": dict(self.headers), "body": body})
+        self.send_response(st["ntfy_code"])
+        self.end_headers()
+
+
+class DigestTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="pft-digest-test-")
+        os.chmod(self.tmp, 0o755)
+        self.st = {"queries": [], "posts": [], "prom": {}, "ntfy_code": 200}
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stub)
+        self.srv.st = self.st
+        self.thr = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.thr.start()
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        self.envf = os.path.join(self.tmp, "ntfy.env")
+        with open(self.envf, "w") as fh:
+            fh.write(f'# test\nNTFY_SERVER="{self.url}"\nNTFY_TOPIC=test-topic\nNTFY_TOKEN=\n')
+        self.outbox = os.path.join(self.tmp, "outbox")
+        self.state = os.path.join(self.tmp, "state")
+        self.argv_log = os.path.join(self.tmp, "argv")
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        subprocess.run(["rm", "-rf", self.tmp], check=True)
+
+    def sub(self, name, script):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w") as fh:
+            fh.write(f'#!/bin/bash\necho "$0 $*" >> {self.argv_log}\n{script}\n')
+        os.chmod(path, 0o755)
+        return path
+
+    def run_cli(self, *args, outbox=True, subs="", now=DAY1, **extra):
+        e = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "PROM_URL": self.url,
+            "NTFY_ENV": self.envf,
+            "STATE_DIR": self.state,
+            "SUBDIGESTS": subs,
+            "DIGEST_NOW": str(now),
+        }
+        if outbox:
+            e["NTFY_OUTBOX"] = self.outbox
+        e.update(extra)
+        return subprocess.run(
+            [sys.executable, "-I", "-B", SCRIPT, *args],
+            check=False,
+            capture_output=True,
+            text=True,
+            env=e,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+        )
+
+    def sent(self):
+        if not os.path.exists(self.outbox):
+            return []
+        with open(self.outbox) as fh:
+            return [json.loads(ln) for ln in fh]
+
+    def stamp(self):
+        try:
+            with open(os.path.join(self.state, "digest-last")) as fh:
+                return fh.read().strip()
+        except FileNotFoundError:
+            return None
+
+    def mixed(self):
+        self.st["prom"] = {
+            "minutes": vec(
+                (labels("PFTJobFailed", "validator"), 120),
+                (labels("PFTDiskWillFillIn24h", "validator"), 95),
+                (labels("PFTNodeNotFull", "validator", "yes"), 40),
+            ),
+            "starts": vec(
+                (labels("PFTJobFailed", "validator"), 3),
+                (labels("PFTDiskWillFillIn24h", "validator"), 2),
+                (labels("PFTNodeNotFull", "validator", "yes"), 1),
+            ),
+            "now": vec((labels("PFTDiskWillFillIn24h", "validator"), 1)),
+        }
+
+    # --- content -----------------------------------------------------------------------------------------------
+    def test_dry_run_sections_order_and_no_side_effects(self):
+        self.mixed()
+        p = self.run_cli("send", "--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        out = p.stdout.splitlines()
+        self.assertEqual(out[0], f"Daily digest {DAY1_S}")
+        self.assertEqual(
+            out[1:],
+            [
+                "Digest-only alerts, last 24 h (episodes, minutes firing):",
+                "PFTJobFailed on validator: 3x, 120 min",
+                "PFTDiskWillFillIn24h on validator: 2x, 95 min, firing now",
+                "Paged alerts, last 24 h (already pushed):",
+                "PFTNodeNotFull on validator: 1x, 40 min",
+            ],
+        )
+        self.assertEqual(self.sent(), [])
+        self.assertIsNone(self.stamp())
+        self.assertEqual(self.st["posts"], [])
+
+    def test_queries_exclude_heartbeat_and_use_24h(self):
+        self.run_cli("send", "--dry-run")
+        self.assertEqual(len(self.st["queries"]), 3)
+        for q in self.st["queries"]:
+            self.assertIn('alertname!="PFTAlertPipelineWatchdog"', q)
+            self.assertIn('alertstate="firing"', q)
+        self.assertEqual(sum("[24h:1m]" in q for q in self.st["queries"]), 2)
+
+    def test_alert_firing_all_window_counts_one_episode(self):
+        self.st["prom"] = {
+            "minutes": vec((labels("PFTImagescanFixableHighCritical", "sentry"), 1440)),
+            "now": vec((labels("PFTImagescanFixableHighCritical", "sentry"), 1)),
+        }
+        p = self.run_cli("send", "--dry-run")
+        self.assertIn("PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now", p.stdout)
+
+    def test_host_falls_back_to_instance_then_dash(self):
+        self.st["prom"] = {"minutes": vec(({"alertname": "A", "instance": "i:9"}, 1), ({"alertname": "B"}, 2))}
+        p = self.run_cli("send", "--dry-run")
+        self.assertIn("A on i:9: 1x, 1 min", p.stdout)
+        self.assertIn("B on -: 1x, 2 min", p.stdout)
+
+    def test_nothing_to_report_still_one_line(self):
+        p = self.run_cli("send")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        msgs = self.sent()
+        self.assertEqual(len(msgs), 1)
+        self.assertEqual(
+            msgs[0]["body"], "Nothing to report: no alert fired in the last 24 h and no add-on digest has content."
+        )
+        self.assertEqual(msgs[0]["priority"], "low")
+
+    # --- once per UTC day ---------------------------------------------------------------------------------------
+    def test_once_per_day_force_and_rollover(self):
+        self.mixed()
+        self.assertEqual(self.run_cli("send").returncode, 0)
+        self.assertEqual(self.stamp(), DAY1_S)
+        p = self.run_cli("send", now=DAY1 + 3600)
+        self.assertEqual(p.returncode, 0)
+        self.assertIn(f"digest: already sent for {DAY1_S}", p.stdout)
+        self.assertEqual(len(self.sent()), 1)
+        self.assertEqual(self.run_cli("send", "--force").returncode, 0)
+        self.assertEqual(len(self.sent()), 2)
+        self.assertEqual(self.run_cli("send", now=DAY2).returncode, 0)
+        self.assertEqual(len(self.sent()), 3)
+        self.assertEqual(self.stamp(), "2025-12-13")
+
+    def test_utc_day_boundary(self):
+        # 23:59:59Z on DAY1 is still DAY1 whatever the local zone
+        p = self.run_cli("send", "--dry-run", now=DAY1 + 17 * 3600 - 1, TZ="Asia/Tokyo")
+        self.assertTrue(p.stdout.startswith(f"Daily digest {DAY1_S}\n"), p.stdout)
+
+    # --- Prometheus failures ------------------------------------------------------------------------------------
+    def check_unavailable(self, why):
+        p = self.run_cli("send")
+        self.assertEqual(p.returncode, 1, why)
+        msgs = self.sent()
+        self.assertEqual(len(msgs), 1, why)
+        self.assertTrue(msgs[0]["body"].startswith("Alert history: UNAVAILABLE (Prometheus "), msgs[0]["body"])
+        self.assertNotIn("Nothing to report", msgs[0]["body"])
+        self.assertEqual(self.stamp(), DAY1_S, why)
+
+    def test_prometheus_down(self):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        closed = f"http://127.0.0.1:{s.getsockname()[1]}"
+        s.close()
+        p = self.run_cli("send", "--dry-run", PROM_URL=closed)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("Alert history: UNAVAILABLE (Prometheus query failed", p.stdout)
+
+    def test_prometheus_not_json(self):
+        self.st["prom"] = {"minutes": (200, b"<html>")}
+        self.check_unavailable("not json")
+
+    def test_prometheus_empty_body(self):
+        self.st["prom"] = {"minutes": (200, b"")}
+        self.check_unavailable("empty")
+
+    def test_prometheus_error_status(self):
+        self.st["prom"] = {"starts": {"status": "error", "error": "bad"}}
+        self.check_unavailable("status error")
+
+    def test_prometheus_error_status_with_data(self):
+        # a vector under a non-success status must not be trusted
+        bad = vec((labels("PFTJobFailed", "validator"), 5))
+        bad["status"] = "error"
+        self.st["prom"] = {"minutes": bad}
+        self.check_unavailable("status error with data")
+
+    def test_prometheus_data_not_an_object(self):
+        self.st["prom"] = {"now": {"status": "success", "data": ["x"]}}
+        self.check_unavailable("data list")
+
+    def test_prometheus_nan_or_negative_value(self):
+        for v in ("NaN", "+Inf", "-1"):
+            with self.subTest(v=v):
+                self.tearDown()
+                self.setUp()
+                self.st["prom"] = {
+                    "minutes": {
+                        "status": "success",
+                        "data": {"resultType": "vector", "result": [{"metric": {"alertname": "A"}, "value": [0, v]}]},
+                    }
+                }
+                self.check_unavailable(f"value {v}")
+
+    def test_prometheus_http_500(self):
+        self.st["prom"] = {"now": (500, b"{}")}
+        self.check_unavailable("http 500")
+
+    def test_prometheus_matrix_or_bad_sample(self):
+        self.st["prom"] = {"minutes": {"status": "success", "data": {"resultType": "matrix", "result": []}}}
+        self.check_unavailable("matrix")
+
+    def test_prometheus_malformed_sample(self):
+        self.st["prom"] = {
+            "minutes": {"status": "success", "data": {"resultType": "vector", "result": [{"metric": {}}]}}
+        }
+        self.check_unavailable("malformed sample")
+
+    # --- add-on digests -----------------------------------------------------------------------------------------
+    def test_sub_digests(self):
+        a = self.sub("pft-authwatch", 'echo "digest: no PFTAuthFailedBurst in the last 24 h, nothing to send"')
+        v = self.sub("pft-valwatch", 'printf "Other validators digest X\\nLow nHB111...aaaaa at validator: 3 min\\n"')
+        u = self.sub("pft-upstreamwatch", 'echo "digest: already sent for 2025-12-12"')
+        p = self.run_cli("send", "--dry-run", subs=f"{a} {v} {u}")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(
+            p.stdout.splitlines()[1:],
+            [
+                "[Other validators digest X]",
+                "Low nHB111...aaaaa at validator: 3 min",
+                "pft-upstreamwatch: its own digest was already sent today",
+            ],
+        )
+        with open(self.argv_log) as fh:
+            calls = [ln.split(" ", 1)[1] for ln in fh.read().splitlines()]
+        self.assertEqual(calls, ["digest --dry-run"] * 3)
+
+    def test_sub_digest_failure_missing_and_timeout(self):
+        bad = self.sub("pft-valwatch", "echo partial; exit 3")
+        slow = self.sub("pft-upstreamwatch", "sleep 30 & wait")
+        t0 = time.monotonic()
+        p = self.run_cli("send", subs=f"{self.tmp}/pft-authwatch-missing {bad} {slow}", SUB_TIMEOUT="1")
+        # the whole process group is killed: the backgrounded sleep 30 must not hold the pipe open
+        self.assertLess(time.monotonic() - t0, 15)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        body = self.sent()[0]["body"].splitlines()
+        self.assertEqual(
+            body,
+            [
+                "pft-authwatch-missing: not installed",
+                "pft-valwatch: UNAVAILABLE (exit 3)",
+                "pft-upstreamwatch: UNAVAILABLE (timed out after 1 s)",
+            ],
+        )
+        self.assertEqual(self.stamp(), DAY1_S)
+
+    def test_missing_sub_digest_alone_is_ok(self):
+        p = self.run_cli("send", subs=f"{self.tmp}/nope")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(self.sent()[0]["body"], "nope: not installed")
+
+    # --- size cap -----------------------------------------------------------------------------------------------
+    def test_cap(self):
+        rows = [(labels(f"PFTAlert{i:03d}", "validator"), 1000 - i) for i in range(200)]
+        self.st["prom"] = {"minutes": vec(*rows)}
+        p = self.run_cli("send", MAX_BYTES="1000")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        body = self.sent()[0]["body"]
+        self.assertLessEqual(len(body.encode()), 1000)
+        lines = body.splitlines()
+        self.assertRegex(lines[-1], r"^\.\.\. \d+ more line\(s\) cut \(limit 1000 bytes\)$")
+        cut = int(lines[-1].split()[1])
+        self.assertEqual(len(lines) - 1 + cut, 201)  # header + 200 rows
+        self.assertEqual(lines[1], "PFTAlert000 on validator: 1x, 1000 min")
+
+    def test_no_cap_marker_when_it_fits(self):
+        self.mixed()
+        self.run_cli("send", MAX_BYTES="3800")
+        self.assertNotIn("cut (limit", self.sent()[0]["body"])
+
+    # --- ntfy config and delivery -------------------------------------------------------------------------------
+    def test_env_not_owned_refused(self):
+        self.mixed()
+        p = self.run_cli("send", NTFY_ENV="/etc/passwd")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("is not owned by uid", p.stderr)
+        self.assertEqual(self.sent(), [])
+        self.assertIsNone(self.stamp())
+        self.assertEqual(self.st["queries"], [])
+
+    def test_env_missing_or_incomplete(self):
+        p = self.run_cli("send", NTFY_ENV=os.path.join(self.tmp, "absent.env"))
+        self.assertEqual((p.returncode, "not found" in p.stderr), (2, True))
+        with open(self.envf, "w") as fh:
+            fh.write(f"NTFY_SERVER={self.url}\nNTFY_TOPIC=\n")
+        p = self.run_cli("send")
+        self.assertEqual((p.returncode, "NTFY_SERVER/NTFY_TOPIC not set" in p.stderr), (2, True))
+        self.assertEqual(self.sent(), [])
+        self.assertIsNone(self.stamp())
+
+    def test_dry_run_needs_no_env(self):
+        p = self.run_cli("send", "--dry-run", NTFY_ENV="/etc/passwd")
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_real_post_headers_and_token(self):
+        self.mixed()
+        with open(self.envf, "w") as fh:
+            fh.write(f"NTFY_SERVER='{self.url}/'\nNTFY_TOPIC=\"test-topic\"\nNTFY_TOKEN=tk_dummy\n")
+        p = self.run_cli("send", outbox=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(len(self.st["posts"]), 1)
+        post = self.st["posts"][0]
+        self.assertEqual(post["path"], "/test-topic")
+        self.assertEqual(post["headers"]["Title"], f"Daily digest {DAY1_S}")
+        self.assertEqual(post["headers"]["Priority"], "low")
+        self.assertEqual(post["headers"]["Authorization"], "Bearer tk_dummy")
+        self.assertIn("PFTJobFailed on validator: 3x, 120 min", post["body"])
+        self.assertEqual(self.stamp(), DAY1_S)
+
+    def test_no_token_no_auth_header(self):
+        self.run_cli("send", outbox=False)
+        self.assertNotIn("Authorization", self.st["posts"][0]["headers"])
+
+    def test_ntfy_failure_no_stamp(self):
+        self.st["ntfy_code"] = 500
+        p = self.run_cli("send", outbox=False)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("ntfy send failed", p.stderr)
+        self.assertIsNone(self.stamp())
+
+    def test_bad_args_and_settings(self):
+        self.assertEqual(self.run_cli("send", "--bogus").returncode, 2)
+        self.assertEqual(self.run_cli("nope").returncode, 2)
+        self.assertEqual(self.run_cli("send", "--dry-run", MAX_BYTES="x").returncode, 2)
+        self.assertEqual(self.run_cli("send", "--dry-run", SUB_TIMEOUT="x").returncode, 2)
+        self.assertEqual(self.sent(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

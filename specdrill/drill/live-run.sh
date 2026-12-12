@@ -259,12 +259,13 @@ while read -r t; do
   # PFTBudgetCapReached, run 13); every other title is a drill leak
   # the daily other-validators digest (pft-valwatch-digest.timer, 07:05 UTC, operator rule 2026-11-19) is a scheduled
   # operator message: exact title "Other validators digest YYYY-MM-DD" at priority 2, counted apart
+  # (quiet-alerts: pft-digest.timer 07:00 UTC replaces it with "Daily digest YYYY-MM-DD", also priority 2)
   ag=0; nat=0; dg=0; n=0
   while IFS=$'\t' read -r ti w1 pr; do
     [ -n "$ti" ] || continue
     an="$(sed -nE 's/^\[(FIRING|RESOLVED)\] ([A-Za-z0-9_]+).*/\2/p' <<<"$ti")"
     if [ "${ti#\[pft-agent\] }" != "$ti" ]; then ag=$((ag + 1))
-    elif [[ "$ti" =~ ^Other\ validators\ digest\ [0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [ "$pr" = 2 ]; then dg=$((dg + 1)); echo "    scheduled digest: $ti (priority $pr)"
+    elif [[ "$ti" =~ ^(Other\ validators|Daily)\ digest\ [0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [ "$pr" = 2 ]; then dg=$((dg + 1)); echo "    scheduled digest: $ti (priority $pr)"
     elif [ -n "$an" ] && [ "${SENTRY_SEEN/ $an /}" != "$SENTRY_SEEN" ] && { [ "$w1" = postfiatd-sentry ] || [ "$w1" = sentry: ]; }; then nat=$((nat + 1)); echo "    sentry natural event: $ti ($w1)"
     else n=$((n + 1)); echo "    LEAK: $ti (${w1:-?})"; fi
   done < <(jq -r '[(.title // ""), ((.message // "") | split(" ")[0] | if . == "" then "-" else . end), ((.priority // 3) | tostring)] | @tsv' <<<"$m")

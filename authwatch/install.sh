@@ -12,7 +12,8 @@
 #       needs PULL_SSH in /etc/pft-authwatch.env (see pft-authwatch.env.example). Runs one pull (must exit 0), then
 #       enables pft-authwatch-pull.timer (every minute at :50; the peer collects at :25). Also installs
 #       pft-authwatch-digest.service/.timer (07:30 UTC + up to 5 min: at most one brute-force summary a day, only if
-#       PFTAuthFailedBurst fired; that alert is routed to a silent receiver) and enables the timer without a first run.
+#       PFTAuthFailedBurst fired; that alert is routed to a silent receiver). The timer is enabled only with
+#       LEGACY_DIGEST=1: by default ../digest (pft-digest) carries this summary in the one daily digest.
 #   sudo ./install.sh --uninstall | --pull --uninstall   disable the timer, remove the textfile (keeps state/allowlist)
 # Alert rules: copy ../alerts/authwatch.rules.yml to /etc/pft-alerts/ and list it in prometheus.yml (../alerts).
 # Afterwards: sudo pft-integrity accept --reason "<why>" (new binary + units + conf).
@@ -82,7 +83,11 @@ if $pull; then
   fi
   grep -E '^pft_authwatch_(up|collect_timestamp_seconds|allowlist_entries)\{' "$TEXTDIR/pft_authwatch_$host.prom"
   systemctl enable --now pft-authwatch-pull.timer 2>&1 | sed 's/^/  /'
-  systemctl enable --now pft-authwatch-digest.timer 2>&1 | sed 's/^/  /'
+  if [ "${LEGACY_DIGEST:-}" = 1 ]; then
+    systemctl enable --now pft-authwatch-digest.timer 2>&1 | sed 's/^/  /'
+  else
+    log "pft-authwatch-digest.timer left as it is: the daily digest is pft-digest now (../digest); LEGACY_DIGEST=1 enables it"
+  fi
   log "digest preview (dry run, nothing sent):"
   /usr/local/bin/pft-authwatch digest --dry-run --force | sed 's/^/  /' || log "WARN: digest dry run failed"
   log "pft-authwatch-pull.timer $(systemctl is-active pft-authwatch-pull.timer) (every minute at :50)," \

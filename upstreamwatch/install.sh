@@ -7,7 +7,7 @@
 #       then enables pft-upstreamwatch.timer (hourly at :41 + up to 4 min).
 #   sudo ./install.sh --pull     on the host that runs ../alerts: pft-upstreamwatch-pull.service/.timer; needs PULL_SSH
 #       (and PEER_LABEL, default sentry) in /etc/pft-upstreamwatch.env. One pull (must exit 0), then the timer.
-#   sudo ./install.sh --digest   on the host that runs ../alerts: pft-upstreamwatch-digest.service/.timer (07:20 UTC,
+#   sudo LEGACY_DIGEST=1 ./install.sh --digest   on the host that runs ../alerts: pft-upstreamwatch-digest.service/.timer (07:20 UTC,
 #       at most one low ntfy a day of the digest-only alerts; NTFY_ENV as ../valwatch). Runs `digest --dry-run`.
 #   sudo ./install.sh [--pull|--digest] --uninstall   disables that timer (and removes that host's textfile).
 # Alert rules: ../alerts/upstreamwatch.rules.yml listed in prometheus.yml (../alerts); the retuned PFTVulnFeedStale
@@ -66,6 +66,10 @@ if $digest; then
   if $uninstall; then
     systemctl disable --now pft-upstreamwatch-digest.timer 2>/dev/null || true
     log "disabled pft-upstreamwatch-digest.timer"; exit 0
+  fi
+  if [ "${LEGACY_DIGEST:-}" != 1 ]; then
+    echo "the daily digest is pft-digest now (../digest/install.sh, quiet-alerts); LEGACY_DIGEST=1 installs this add-on's own timer" >&2
+    exit 3
   fi
   need_conf; install_bin
   install -m 644 "$HERE/systemd/pft-upstreamwatch-digest.service" "$HERE/systemd/pft-upstreamwatch-digest.timer" /etc/systemd/system/

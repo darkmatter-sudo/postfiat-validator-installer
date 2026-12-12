@@ -11,7 +11,7 @@
 #       PULL_SSH in /etc/pft-valwatch.env. Runs one pull (must exit 0), then enables pft-valwatch-pull@NAME.timer
 #       (every minute at :45; the peer builds at :30).
 #   sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
-#   sudo ./install.sh --digest   on the host that runs ../alerts: pft-valwatch-digest.service/.timer (07:05 UTC daily,
+#   sudo LEGACY_DIGEST=1 ./install.sh --digest   on the host that runs ../alerts: pft-valwatch-digest.service/.timer (07:05 UTC daily,
 #       Persistent=false: installing sends nothing). Runs `pft-valwatch digest --dry-run` (must exit 0), then enables
 #       the timer only.   sudo ./install.sh --digest --uninstall   disables the timer (keeps the stamp)
 # Conf: /etc/pft-valwatch.env (root-owned) from pft-valwatch.env.example if absent; never overwritten.
@@ -70,6 +70,10 @@ if $digest; then
     systemctl disable --now pft-valwatch-digest.timer 2>/dev/null || true
     log "disabled pft-valwatch-digest.timer"
     exit 0
+  fi
+  if [ "${LEGACY_DIGEST:-}" != 1 ]; then
+    echo "the daily digest is pft-digest now (../digest/install.sh, quiet-alerts); LEGACY_DIGEST=1 installs this add-on's own timer" >&2
+    exit 3
   fi
   install_bin
   install -m 644 "$HERE/systemd/pft-valwatch-digest.service" "$HERE/systemd/pft-valwatch-digest.timer" /etc/systemd/system/

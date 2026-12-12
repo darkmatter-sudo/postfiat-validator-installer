@@ -1,0 +1,35 @@
+[Unit]
+Description=pft-digest: ONE low ntfy message a day with every alert that is not allowed to page (quiet-alerts policy)
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/digest
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# root: reads the root-owned monitor ntfy env (owner check) and runs the three add-on digests as dry runs
+ExecStart=/usr/local/bin/pft-digest send
+StateDirectory=pft-digest
+ProtectSystem=strict
+# the add-on dry runs may mkdir their own data dirs (they never write a stamp in --dry-run)
+ReadWritePaths=/var/lib/pft-digest -/var/lib/pft-authwatch -/var/lib/pft-valwatch -/var/lib/pft-upstreamwatch
+# as pft-authwatch-digest.service (fail2ban-client status in the authwatch section)
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+UMask=0022
+TimeoutStartSec=300

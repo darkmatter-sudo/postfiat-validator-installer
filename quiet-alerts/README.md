@@ -11,7 +11,7 @@ Work in progress on branch `quiet-alerts` (not yet on main, not yet deployed):
 |---|---|---|
 | 1 | Prometheus rules: `page="yes"` label + holds/thresholds on the page set, new sentry rules, promtool firing + quiet cases | done (`logs/02-promtool.log`) |
 | 2 | Alertmanager: `page="yes"` -> bridge, everything else -> digest (silent), inhibits for duplicate pages; alertcov intent + amtool assertions; bridge drops non-page and resolved-without-firing (`PAGE_ONLY=1` default in run-stack.sh) | done (`logs/03`-`06`) |
-| 3 | `pft-digest`: one timer, one daily message, replaces the three per-add-on digest timers | to do |
+| 3 | `pft-digest` (`../digest`): one timer (07:00 UTC), one low daily message, replaces the three per-add-on digest timers (their installs now refuse to re-enable them without `LEGACY_DIGEST=1`) | done (`logs/07-digest.log`) |
 | 4 | Two-host rollout in a maintenance window, drill on a throwaway topic | to do |
 | 5 | Docs, fresh-clone offline tests | to do |
 
@@ -55,6 +55,7 @@ bash quiet-alerts/tests/run-promtool.sh            # check + test every rules fi
 bash quiet-alerts/tests/test-am-inhibit.sh         # throwaway Alertmanager: inhibit cases (AM_CFG=FILE for RED)
 (cd alerts && python3 -B -m unittest -v test_ntfy_bridge && python3 -B mutate_bridge.py)   # bridge + 15 mutants
 bash alertcov/record.sh LABEL --full               # every alert's firing labels routed by real amtool vs intent.tsv
+TMPDIR=$HOME/.cache bash digest/tests/record.sh  # pft-digest: ruff, shellcheck, unit tests, mutants, legacy guards + RED
 ```
 
 | Log | What |
@@ -65,6 +66,7 @@ bash alertcov/record.sh LABEL --full               # every alert's firing labels
 | `logs/04-am-inhibit-red.log` | the same cases against main's alertmanager.yml: the two new inhibits FAIL there |
 | `logs/05-bridge.log` | bridge 15 unit tests OK, 15/15 mutants caught |
 | `logs/06-alertcov.log` | alertcov --full: C1-C5 open 0, real-amtool routing, pytest, ruff, shellcheck |
+| `logs/07-digest.log` | step 3: pft-digest unit tests + mutants, legacy digest guards (and RED against main's install scripts), fleet manifest tests |
 
 RED: the seven changed tests files are run against the rules at `94ec991` (main before this work) and must fail with
 named failing evals; an unchanged tests file (budget) must pass there as a control. `logs/01-promtool-grader-bug.log`
