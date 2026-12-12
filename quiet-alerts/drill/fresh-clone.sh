@@ -65,7 +65,7 @@ git show "$BASE:alerts/alertmanager.yml" > "$W/am-base.yml"; chmod 644 "$W/am-ba
 xs "AM_CFG=$W/am-base.yml bash quiet-alerts/tests/test-am-inhibit.sh </dev/null"; r=$?
 if [ "$r" -eq 1 ]; then echo "RED ok: exit 1 on the pre-work config"; else echo "RED FAIL: exit $r (want 1)"; FAILS=$((FAILS + 1)); fi
 echo; echo "== 3c. bridge: unit tests + mutants"
-must xs "cd alerts && python3 -I -B -m unittest test_ntfy_bridge </dev/null 2>&1 | tail -n 4"
+must xs "cd alerts && python3 -B -m unittest -v test_ntfy_bridge </dev/null"
 must xs "cd alerts && python3 -I -B mutate_bridge.py </dev/null"
 echo; echo "== 3d. alertcov --full"
 must xs "bash alertcov/record.sh fresh-clone --full </dev/null"
