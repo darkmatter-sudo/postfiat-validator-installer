@@ -1,0 +1,557 @@
+# task_31dd PR #690 review run start 2026-12-11T22:58:05Z
+# script sha256 a78653a7a8f218b17f37c65c95dc449ef51c5243dcc07cac2b92828549d6f80e review-run.sh
+# script sha256 28a24307dd6675b693fd137ac82032ccf0507bbfd2a9379bdfdfbe6e68bc6e0e pr690-cargo.sh
+# script sha256 c1cb7f9e55e77540480df88e023a7d0f7c9b01afb2fab71e0eb2a108e9576194 probe/pr690_probe.rs
+# script sha256 ca3da15726e74e34eb0e92273d43e93ff4c5a329b941fbc22d4c88f8a9eb1e93 probe/pr690-probe.test.js
+$ uname -srm
+Linux 5.15.0-204-generic x86_64
+# exit=0
+$ grep PRETTY_NAME /etc/os-release
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+# exit=0
+$ docker image inspect -f \{\{index\ .RepoDigests\ 0\}\} rust:1.95.0-bookworm node:22-bookworm-slim
+rust@sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1
+node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+# exit=0
+# live node containers (before): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-10T05:45:51.657792938Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=765c07c596a0ca5a829a956b0b221259c41d281008a3c63d29ba515005c1b7dc started=2026-12-10T04:45:18.206129449Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-11T22:58:27Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-11T21:10:21Z
+RESULT: PASS - 324 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-11T22:58:47Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-11T22:16:13Z
+RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+# one build container at a time (7.9 GB host, no swap): no other rust/node container may be running
+CHECK ok   no other rust:1.95.0-bookworm or node:22-bookworm-slim container running
+## 1. anonymous clone and pins
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git ~/.cache/pr690rec.WYlZsK/src
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/src fetch -q origin pull/690/head
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/src rev-parse FETCH_HEAD
+7c8d59ec272ffe4be7e591099525b6b07e007303
+# exit=0
+CHECK ok   pinned head 2fc0b4cb35145bfec3388391155dc4f2ffec41db is in the PR's history
+CHECK ok   merge-base(pinned head, origin/main) = base 5d522dc0f3a201e432d5efbc834754764f28c070
+$ git -C ~/.cache/pr690rec.WYlZsK/src log --format=%H\ %cI\ %s 5d522dc0f3a201e432d5efbc834754764f28c070\^\! 2fc0b4cb35145bfec3388391155dc4f2ffec41db\^\! 7c8d59ec272ffe4be7e591099525b6b07e007303\^\!
+7c8d59ec272ffe4be7e591099525b6b07e007303 2026-12-11T20:57:47+00:00 validator_signer_guard: gate owner_key_epoch in 64-input test on new-devnet-accounts feature
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/src diff --stat 5d522dc0f3a201e432d5efbc834754764f28c070 2fc0b4cb35145bfec3388391155dc4f2ffec41db -- crates/node/src/validator_signer_guard/fastpay.rs crates/rpc_sdk/src/fastpay_filing.rs crates/rpc_sdk/src/lib.rs wallet-web/src/lib/tx-builder.js crates/node/src/validator_signer_guard/tests.rs crates/rpc_sdk/tests wallet-web/src/lib/tx-builder.test.js
+ crates/node/src/validator_signer_guard/fastpay.rs |   4 +-
+ crates/node/src/validator_signer_guard/tests.rs   |  75 ++++++++++
+ crates/rpc_sdk/src/fastpay_filing.rs              |  29 ++++
+ crates/rpc_sdk/src/lib.rs                         |   5 +-
+ crates/rpc_sdk/tests/fastpay_compact_filing.rs    | 136 +++++++++++++++++
+ wallet-web/src/lib/tx-builder.js                  | 126 +++++++++++++++-
+ wallet-web/src/lib/tx-builder.test.js             | 173 +++++++++++++++++++++-
+ 7 files changed, 539 insertions(+), 9 deletions(-)
+# exit=0
+# commits after the pinned head on the PR branch (at review time):
+$ git -C ~/.cache/pr690rec.WYlZsK/src log --format=%H\ %s 2fc0b4cb35145bfec3388391155dc4f2ffec41db..7c8d59ec272ffe4be7e591099525b6b07e007303
+7c8d59ec272ffe4be7e591099525b6b07e007303 validator_signer_guard: gate owner_key_epoch in 64-input test on new-devnet-accounts feature
+# exit=0
+CHECK ok   pinned head .. 7c8d59ec272ffe4be7e591099525b6b07e007303 changes only crates/node/src/validator_signer_guard/tests.rs
+$ git -C ~/.cache/pr690rec.WYlZsK/src diff 2fc0b4cb35145bfec3388391155dc4f2ffec41db 7c8d59ec272ffe4be7e591099525b6b07e007303
+diff --git a/crates/node/src/validator_signer_guard/tests.rs b/crates/node/src/validator_signer_guard/tests.rs
+index a59847b57..ec72bb140 100644
+--- a/crates/node/src/validator_signer_guard/tests.rs
++++ b/crates/node/src/validator_signer_guard/tests.rs
+@@ -2082,7 +2082,10 @@ pub(super) mod fastpay_rule {
+         };
+         let make_order = |tag: &str, count: usize| {
+             let mut o = order("unused", 1, "alice");
+-            o.recovery.owner_key_epoch = Some(1);
++            #[cfg(feature = "new-devnet-accounts")]
++            {
++                o.recovery.owner_key_epoch = Some(1);
++            }
+             o.inputs = (0..count)
+                 .map(|index| types::OwnedObjectRef {
+                     id: format!("obj-{tag}-{index}"),
+# exit=0
+## 2. trees
+$ git -C ~/.cache/pr690rec.WYlZsK/src worktree add -q --detach ~/.cache/pr690rec.WYlZsK/head 2fc0b4cb35145bfec3388391155dc4f2ffec41db
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/src worktree add -q --detach ~/.cache/pr690rec.WYlZsK/red 2fc0b4cb35145bfec3388391155dc4f2ffec41db
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/src worktree add -q --detach ~/.cache/pr690rec.WYlZsK/base 5d522dc0f3a201e432d5efbc834754764f28c070
+# exit=0
+# RED = pinned head with the PR's fix files reverted to base (tests stay at head)
+$ git -C ~/.cache/pr690rec.WYlZsK/red checkout 5d522dc0f3a201e432d5efbc834754764f28c070 -- crates/node/src/validator_signer_guard/fastpay.rs
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/red checkout 5d522dc0f3a201e432d5efbc834754764f28c070 -- crates/rpc_sdk/src/fastpay_filing.rs
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/red checkout 5d522dc0f3a201e432d5efbc834754764f28c070 -- crates/rpc_sdk/src/lib.rs
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/red checkout 5d522dc0f3a201e432d5efbc834754764f28c070 -- wallet-web/src/lib/tx-builder.js
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/red diff --cached --stat
+ crates/node/src/validator_signer_guard/fastpay.rs |   4 +-
+ crates/rpc_sdk/src/fastpay_filing.rs              |  29 -----
+ crates/rpc_sdk/src/lib.rs                         |   5 +-
+ wallet-web/src/lib/tx-builder.js                  | 126 +---------------------
+ 4 files changed, 8 insertions(+), 156 deletions(-)
+# exit=0
+CHECK ok   RED differs from head only in the 4 fix files
+# scratch probe (unpushed): appended to crates/node/src/validator_signer_guard/tests.rs and copied to wallet-web/src/lib/ in head and RED
+$ git -C ~/.cache/pr690rec.WYlZsK/head diff --numstat -- crates/node/src/validator_signer_guard/tests.rs
+147	0	crates/node/src/validator_signer_guard/tests.rs
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/red diff --numstat -- crates/node/src/validator_signer_guard/tests.rs
+147	0	crates/node/src/validator_signer_guard/tests.rs
+# exit=0
+CHECK ok   probe is a pure append (deletions 0, additions = probe lines 147)
+$ git -C ~/.cache/pr690rec.WYlZsK/head status --short
+ M crates/node/src/validator_signer_guard/tests.rs
+?? wallet-web/src/lib/pr690-probe.test.js
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/red status --short
+M  crates/node/src/validator_signer_guard/fastpay.rs
+ M crates/node/src/validator_signer_guard/tests.rs
+M  crates/rpc_sdk/src/fastpay_filing.rs
+M  crates/rpc_sdk/src/lib.rs
+M  wallet-web/src/lib/tx-builder.js
+?? wallet-web/src/lib/pr690-probe.test.js
+# exit=0
+$ git -C ~/.cache/pr690rec.WYlZsK/base status --short
+# exit=0
+## 3. dependency fetch (network), then offline sealed builds in empty target dirs
+CHECK ok   target dirs are new
+$ docker run --rm --network none rust:1.95.0-bookworm sh -c rustc\ --version\;\ cargo\ --version
+rustc 1.95.0 (59807616e 2026-04-14)
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr690/pr690-cargo.sh ~/.cache/pr690rec.WYlZsK/head pr690-rec-head-20261211T225805Z fetch --locked -q
+# exit=0
+$ ~/work/postfiat-validator-installer/logs/postfiatl1v2-pr690/pr690-cargo.sh ~/.cache/pr690rec.WYlZsK/base pr690-rec-base-20261211T225805Z fetch --locked -q
+# exit=0
+$ PF_NET=none pr690-cargo.sh head pr690-rec-head-20261211T225805Z test --no-run --locked -p postfiat-node --lib --features new-devnet-accounts
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Finished `test` profile [unoptimized] target(s) in 9m 44s
+  Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-64788b01e1b19201)
+# head-node exit=0 seconds=586
+$ PF_NET=none pr690-cargo.sh red pr690-rec-red-20261211T225805Z test --no-run --locked -p postfiat-node --lib --features new-devnet-accounts
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Finished `test` profile [unoptimized] target(s) in 10m 00s
+  Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-64788b01e1b19201)
+# red-node exit=0 seconds=601
+$ PF_NET=none pr690-cargo.sh base pr690-rec-base-20261211T225805Z test --no-run --locked -p postfiat-node --lib --features new-devnet-accounts
+   Compiling postfiat-node v0.1.0 (/src/crates/node)
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Finished `test` profile [unoptimized] target(s) in 8m 58s
+  Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-64788b01e1b19201)
+# base-node exit=0 seconds=540
+$ PF_NET=none pr690-cargo.sh head pr690-rec-head-20261211T225805Z test --no-run --locked -p postfiat-rpc-sdk --features new-devnet-accounts
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Finished `test` profile [unoptimized] target(s) in 2m 37s
+  Executable unittests src/lib.rs (/target/debug/deps/postfiat_rpc_sdk-88a34075fa558fa4)
+  Executable unittests src/bin/fastswap_live_driver.rs (/target/debug/deps/fastswap_live_driver-abce36020b4e90b6)
+  Executable unittests src/bin/fastswap_reconcile_session.rs (/target/debug/deps/fastswap_reconcile_session-37fd127ceb55addc)
+  Executable unittests src/bin/fastswap_wallet_service.rs (/target/debug/deps/fastswap_wallet_service-3fa721c5cffe95a7)
+  Executable unittests src/bin/fastswap_wan_bench.rs (/target/debug/deps/fastswap_wan_bench-c3ad7007f2a82f43)
+  Executable unittests src/bin/root_account.rs (/target/debug/deps/postfiat_root_account-e908adaa01c78485)
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_rpc_sdk-e0c8311ea24314f9)
+  Executable tests/asset_escrow_inner_id.rs (/target/debug/deps/asset_escrow_inner_id-f79045e14628ec8c)
+  Executable tests/cli_market_ops_status.rs (/target/debug/deps/cli_market_ops_status-1547a6e1e7b0d611)
+  Executable tests/cli_method_lists.rs (/target/debug/deps/cli_method_lists-73444bdea2d2668a)
+  Executable tests/cli_owned_certificate.rs (/target/debug/deps/cli_owned_certificate-f90fc416afff4544)
+  Executable tests/cli_owned_objects.rs (/target/debug/deps/cli_owned_objects-0cb86ce9bf8bd4f0)
+  Executable tests/cli_owned_recovery_capabilities.rs (/target/debug/deps/cli_owned_recovery_capabilities-66fbb559f35c32a3)
+  Executable tests/cli_owned_recovery_status.rs (/target/debug/deps/cli_owned_recovery_status-781d1ba03b757165)
+  Executable tests/cli_request_validation.rs (/target/debug/deps/cli_request_validation-cd9b0e9595a146f8)
+  Executable tests/cli_validate_request_kind.rs (/target/debug/deps/cli_validate_request_kind-28b005f68b8f6e33)
+  Executable tests/cli_validate_response_request_file.rs (/target/debug/deps/cli_validate_response_request_file-ced2c56ef54bcfb8)
+  Executable tests/cli_vault_bridge_status.rs (/target/debug/deps/cli_vault_bridge_status-b78cbce952bc92e6)
+  Executable tests/fastpay_compact_filing.rs (/target/debug/deps/fastpay_compact_filing-2db1d1b02ae22d5b)
+  Executable tests/root_accounts.rs (/target/debug/deps/root_accounts-b6e3c301dfbbf5a5)
+# head-sdk exit=0 seconds=159
+$ PF_NET=none pr690-cargo.sh base pr690-rec-base-20261211T225805Z test --no-run --locked -p postfiat-rpc-sdk --features new-devnet-accounts
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+    Finished `test` profile [unoptimized] target(s) in 2m 36s
+  Executable unittests src/lib.rs (/target/debug/deps/postfiat_rpc_sdk-88a34075fa558fa4)
+  Executable unittests src/bin/fastswap_live_driver.rs (/target/debug/deps/fastswap_live_driver-abce36020b4e90b6)
+  Executable unittests src/bin/fastswap_reconcile_session.rs (/target/debug/deps/fastswap_reconcile_session-37fd127ceb55addc)
+  Executable unittests src/bin/fastswap_wallet_service.rs (/target/debug/deps/fastswap_wallet_service-3fa721c5cffe95a7)
+  Executable unittests src/bin/fastswap_wan_bench.rs (/target/debug/deps/fastswap_wan_bench-c3ad7007f2a82f43)
+  Executable unittests src/bin/root_account.rs (/target/debug/deps/postfiat_root_account-e908adaa01c78485)
+  Executable unittests src/main.rs (/target/debug/deps/postfiat_rpc_sdk-e0c8311ea24314f9)
+  Executable tests/asset_escrow_inner_id.rs (/target/debug/deps/asset_escrow_inner_id-f79045e14628ec8c)
+  Executable tests/cli_market_ops_status.rs (/target/debug/deps/cli_market_ops_status-1547a6e1e7b0d611)
+  Executable tests/cli_method_lists.rs (/target/debug/deps/cli_method_lists-73444bdea2d2668a)
+  Executable tests/cli_owned_certificate.rs (/target/debug/deps/cli_owned_certificate-f90fc416afff4544)
+  Executable tests/cli_owned_objects.rs (/target/debug/deps/cli_owned_objects-0cb86ce9bf8bd4f0)
+  Executable tests/cli_owned_recovery_capabilities.rs (/target/debug/deps/cli_owned_recovery_capabilities-66fbb559f35c32a3)
+  Executable tests/cli_owned_recovery_status.rs (/target/debug/deps/cli_owned_recovery_status-781d1ba03b757165)
+  Executable tests/cli_request_validation.rs (/target/debug/deps/cli_request_validation-cd9b0e9595a146f8)
+  Executable tests/cli_validate_request_kind.rs (/target/debug/deps/cli_validate_request_kind-28b005f68b8f6e33)
+  Executable tests/cli_validate_response_request_file.rs (/target/debug/deps/cli_validate_response_request_file-ced2c56ef54bcfb8)
+  Executable tests/cli_vault_bridge_status.rs (/target/debug/deps/cli_vault_bridge_status-b78cbce952bc92e6)
+  Executable tests/fastpay_compact_filing.rs (/target/debug/deps/fastpay_compact_filing-2db1d1b02ae22d5b)
+  Executable tests/root_accounts.rs (/target/debug/deps/root_accounts-b6e3c301dfbbf5a5)
+# base-sdk exit=0 seconds=157
+$ PF_NET=none pr690-cargo.sh red pr690-rec-red-20261211T225805Z test --no-run --locked -p postfiat-rpc-sdk --features new-devnet-accounts --test fastpay_compact_filing
+   Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+error[E0432]: unresolved import `postfiat_rpc_sdk::build_fastpay_recovery_confirmation_in_form`
+   --> crates/rpc_sdk/tests/fastpay_compact_filing.rs:513:9
+    |
+513 |         build_fastpay_recovery_confirmation_in_form, build_fastpay_recovery_filing_in_form,
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no `build_fastpay_recovery_confirmation_in_form` in the root
+    |
+help: a similar name exists in the module
+    |
+513 -         build_fastpay_recovery_confirmation_in_form, build_fastpay_recovery_filing_in_form,
+513 +         build_fastpay_recovery_filing_in_form, build_fastpay_recovery_filing_in_form,
+    |
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `postfiat-rpc-sdk` (test "fastpay_compact_filing") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+# red-sdk exit=101 seconds=114
+# RED rpc_sdk build exit=101 (expected 101: the PR test imports the reverted builder)
+CHECK ok   RED rpc_sdk test target does not compile: unresolved import build_fastpay_recovery_confirmation_in_form
+# node lib test executables: head debug/deps/postfiat_node-64788b01e1b19201 red debug/deps/postfiat_node-64788b01e1b19201 base debug/deps/postfiat_node-64788b01e1b19201
+CHECK ok   3 node test executables found
+# sha256 head debug/deps/postfiat_node-64788b01e1b19201 c1fc9032ae294de762bd4582c1f63ad2ccb334e9f092c5254c93ee3463d3775e
+# sha256 red debug/deps/postfiat_node-64788b01e1b19201 37922e5b5f2a1c1a8486cfc948a89b94e63a3f033109f6b230f47378f0c46e3c
+# sha256 base debug/deps/postfiat_node-64788b01e1b19201 641742d2eb875d102f682b319f980808fdad455cda68f3c2900cd4ad9e752603
+# wallet-web dependencies (network, --ignore-scripts), per tree
+$ [node:22-bookworm-slim bridge] npm ci --no-audit --no-fund --ignore-scripts (head/wallet-web)
+added 26 packages in 18s
+# exit=0
+$ [node:22-bookworm-slim bridge] npm ci --no-audit --no-fund --ignore-scripts (red/wallet-web)
+added 26 packages in 19s
+# exit=0
+$ [node:22-bookworm-slim bridge] npm ci --no-audit --no-fund --ignore-scripts (base/wallet-web)
+added 26 packages in 15s
+# exit=0
+## 4. the PR's tests: GREEN on head, RED with the fix reverted
+### 4a node signer guard: validator_signer_guard::tests::fastpay_rule::root_profile_signer_guard_allows_up_to_64_inputs_and_refuses_65
+$ [--network none] /target/debug/deps/postfiat_node-64788b01e1b19201 --exact validator_signer_guard::tests::fastpay_rule::root_profile_signer_guard_allows_up_to_64_inputs_and_refuses_65 --test-threads 1
+
+running 1 test
+test validator_signer_guard::tests::fastpay_rule::root_profile_signer_guard_allows_up_to_64_inputs_and_refuses_65 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 0.11s
+
+# exit=0
+CHECK ok   GREEN node: exit 0, 1 passed
+$ [--network none] /target/debug/deps/postfiat_node-64788b01e1b19201 --exact validator_signer_guard::tests::fastpay_rule::root_profile_signer_guard_allows_up_to_64_inputs_and_refuses_65 --test-threads 1
+
+running 1 test
+test validator_signer_guard::tests::fastpay_rule::root_profile_signer_guard_allows_up_to_64_inputs_and_refuses_65 ... FAILED
+
+failures:
+
+---- validator_signer_guard::tests::fastpay_rule::root_profile_signer_guard_allows_up_to_64_inputs_and_refuses_65 stdout ----
+
+thread 'validator_signer_guard::tests::fastpay_rule::root_profile_signer_guard_allows_up_to_64_inputs_and_refuses_65' (8) panicked at crates/node/src/validator_signer_guard/tests.rs:2132:55:
+order vote 17 inputs: validator_signer_message_invalid: an order needs between one and the protocol's maximum inputs
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    validator_signer_guard::tests::fastpay_rule::root_profile_signer_guard_allows_up_to_64_inputs_and_refuses_65
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 0.06s
+
+# exit=101 (expected 101)
+CHECK ok   RED node: exit 101, fails on the 17-input order vote (legacy cap 16) with validator_signer_message_invalid
+### 4b rpc_sdk: recovery_filing_and_confirmation_gate_compact_vs_legacy_form
+$ PF_NET=none pr690-cargo.sh head pr690-rec-head-20261211T225805Z test --locked -p postfiat-rpc-sdk --features new-devnet-accounts --test fastpay_compact_filing recovery_filing_and_confirmation_gate_compact_vs_legacy_form -- --exact
+
+running 1 test
+test recovery_filing_and_confirmation_gate_compact_vs_legacy_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.55s
+
+# exit=0
+CHECK ok   GREEN rpc_sdk: exit 0, 1 passed
+# RED rpc_sdk: see step 3 (does not compile)
+### 4c wallet-web: root recovery gates reveal, cancel, and confirmation tags on compact activation height
+ok 1 - root recovery gates reveal, cancel, and confirmation tags on compact activation height
+# tests 1
+# pass 1
+# fail 0
+# exit=0
+CHECK ok   GREEN wallet-web: exit 0, the PR test ok
+not ok 1 - root recovery gates reveal, cancel, and confirmation tags on compact activation height
+  expected: 'fast_pay_compact_recovery_reveal'
+  actual: 'fast_pay_recovery_reveal'
+# tests 1
+# pass 0
+# fail 1
+# exit=1 (expected 1)
+CHECK ok   RED wallet-web: the PR test fails, legacy tag where compact is expected
+## 5. scratch probes
+### 5a signer guard input edges (head GREEN, RED shows the old cap)
+$ [--network none] /target/debug/deps/postfiat_node-64788b01e1b19201 pr690_probe --test-threads 1 --nocapture
+
+running 2 tests
+test validator_signer_guard::tests::pr690_probe::pr690_probe_non_root_profile_keeps_owned_transfer_cap ... PROBE ok   non-root/ML-DSA-65 order inputs=0 refused validator_signer_message_invalid entries 0->0 files=3 disk bytes unchanged
+PROBE ok   non-root/ML-DSA-65 order inputs=1 signed entries 0->2
+PROBE ok   non-root/ML-DSA-65 order inputs=65 signed entries 2->68
+PROBE ok   non-root/ML-DSA-65 order inputs=2048 signed entries 68->2117
+PROBE ok   non-root/ML-DSA-65 order inputs=2049 refused validator_signer_message_invalid entries 2117->2117 files=3 disk bytes unchanged
+PROBE ok   non-root/ML-DSA-65 cancel inputs=0 refused before the guard (signing_bytes: attestation shape invalid) entries 2117->2117 files=3 disk bytes unchanged
+PROBE ok   non-root/ML-DSA-65 cancel inputs=1 signed entries 2117->2118
+PROBE ok   non-root/ML-DSA-65 cancel inputs=65 signed entries 2118->2183
+PROBE ok   non-root/ML-DSA-65 cancel inputs=2048 signed entries 2183->4231
+PROBE ok   non-root/ML-DSA-65 cancel inputs=2049 refused before the guard (signing_bytes: attestation shape invalid) entries 4231->4231 files=3 disk bytes unchanged
+ok
+test validator_signer_guard::tests::pr690_probe::pr690_probe_root_profile_input_edges ... PROBE ok   root/ML-DSA-87 order inputs=0 refused validator_signer_message_invalid entries 0->0 files=3 disk bytes unchanged
+PROBE ok   root/ML-DSA-87 order inputs=1 signed entries 0->2
+PROBE ok   root/ML-DSA-87 order inputs=16 signed entries 2->19
+PROBE ok   root/ML-DSA-87 order inputs=17 signed entries 19->37
+PROBE ok   root/ML-DSA-87 order inputs=63 signed entries 37->101
+PROBE ok   root/ML-DSA-87 order inputs=64 signed entries 101->166
+PROBE ok   root/ML-DSA-87 order inputs=65 refused validator_signer_message_invalid entries 166->166 files=3 disk bytes unchanged
+PROBE ok   root/ML-DSA-87 cancel inputs=0 refused before the guard (signing_bytes: attestation shape invalid) entries 166->166 files=3 disk bytes unchanged
+PROBE ok   root/ML-DSA-87 cancel inputs=1 signed entries 166->167
+PROBE ok   root/ML-DSA-87 cancel inputs=16 signed entries 167->183
+PROBE ok   root/ML-DSA-87 cancel inputs=17 signed entries 183->200
+PROBE ok   root/ML-DSA-87 cancel inputs=63 signed entries 200->263
+PROBE ok   root/ML-DSA-87 cancel inputs=64 signed entries 263->327
+PROBE ok   root/ML-DSA-87 cancel inputs=65 refused validator_signer_message_invalid entries 327->327 files=3 disk bytes unchanged
+PROBE info root entries before reopen=327 after reopen=327
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 1.35s
+
+# exit=0
+CHECK ok   probe head: exit 0, 2 passed
+CHECK ok   probe head: 14 root edge lines (7 counts x order/cancel) + 10 ML-DSA-65 lines
+CHECK ok   probe head: inputs 65 refused for order and cancel with disk bytes unchanged
+$ [--network none] /target/debug/deps/postfiat_node-64788b01e1b19201 pr690_probe --test-threads 1 --nocapture
+
+running 2 tests
+test validator_signer_guard::tests::pr690_probe::pr690_probe_non_root_profile_keeps_owned_transfer_cap ... PROBE ok   non-root/ML-DSA-65 order inputs=0 refused validator_signer_message_invalid entries 0->0 files=3 disk bytes unchanged
+PROBE ok   non-root/ML-DSA-65 order inputs=1 signed entries 0->2
+PROBE ok   non-root/ML-DSA-65 order inputs=65 signed entries 2->68
+PROBE ok   non-root/ML-DSA-65 order inputs=2048 signed entries 68->2117
+PROBE ok   non-root/ML-DSA-65 order inputs=2049 refused validator_signer_message_invalid entries 2117->2117 files=3 disk bytes unchanged
+PROBE ok   non-root/ML-DSA-65 cancel inputs=0 refused before the guard (signing_bytes: attestation shape invalid) entries 2117->2117 files=3 disk bytes unchanged
+PROBE ok   non-root/ML-DSA-65 cancel inputs=1 signed entries 2117->2118
+PROBE ok   non-root/ML-DSA-65 cancel inputs=65 signed entries 2118->2183
+PROBE ok   non-root/ML-DSA-65 cancel inputs=2048 signed entries 2183->4231
+PROBE ok   non-root/ML-DSA-65 cancel inputs=2049 refused before the guard (signing_bytes: attestation shape invalid) entries 4231->4231 files=3 disk bytes unchanged
+ok
+test validator_signer_guard::tests::pr690_probe::pr690_probe_root_profile_input_edges ... PROBE ok   root/ML-DSA-87 order inputs=0 refused validator_signer_message_invalid entries 0->0 files=3 disk bytes unchanged
+PROBE ok   root/ML-DSA-87 order inputs=1 signed entries 0->2
+PROBE ok   root/ML-DSA-87 order inputs=16 signed entries 2->19
+
+thread 'validator_signer_guard::tests::pr690_probe::pr690_probe_root_profile_input_edges' (9) panicked at crates/node/src/validator_signer_guard/tests.rs:3589:18:
+PROBE FAIL root/ML-DSA-87 order inputs=17: expected ok=true, got Err("validator_signer_message_invalid: an order needs between one and the protocol's maximum inputs")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    validator_signer_guard::tests::pr690_probe::pr690_probe_root_profile_input_edges
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 1.28s
+
+# exit=101 (expected 101)
+CHECK ok   probe RED: root edges fail at 17 inputs (old cap 16), ML-DSA-65 cap unchanged
+### 5b wallet recovery confirmation at activation h-1/h/h+1 and status() fail-closed
+# PROBE ok confirmation h-1: block_height=18 submitted_at=19 kind=fast_pay_recovery_decision confirm(compact)=[false]
+# PROBE ok confirmation h: block_height=19 submitted_at=20 kind=fast_pay_compact_recovery_decision confirm(compact)=[true]
+# PROBE ok confirmation h+1: block_height=20 submitted_at=21 kind=fast_pay_compact_recovery_decision confirm(compact)=[true]
+# PROBE ok fails closed (status() ok:false): FastPayRecoveryPendingError: FastPay recovery requires chain status: offline submitted=0
+# PROBE ok fails closed (status() rejects (transport error)): FastPayRecoveryPendingError: FastPay recovery requires chain status: status transport down submitted=0
+# PROBE ok fails closed (status() result null): FastPayRecoveryPendingError: FastPay recovery requires chain status: RPC request failed submitted=0
+# PROBE ok fails closed (status() result without block_height/height): FastPayRecoveryPendingError: Chain status reported an invalid block_height for FastPay recovery submitted=0
+# PROBE ok fails closed (status() block_height as string): FastPayRecoveryPendingError: Chain status reported an invalid block_height for FastPay recovery submitted=0
+# PROBE ok fails closed (status() activation 0): FastPayRecoveryPendingError: Chain status reported an invalid fastpay_compact_recovery_activation_height submitted=0
+# PROBE ok fails closed (status() activation as string): FastPayRecoveryPendingError: Chain status reported an invalid fastpay_compact_recovery_activation_height submitted=0
+# Subtest: PROBE confirmation filed at h-1 (block_height 18, lands at 19, A=20)
+ok 1 - PROBE confirmation filed at h-1 (block_height 18, lands at 19, A=20)
+# Subtest: PROBE confirmation filed at h (block_height 19, lands at 20, A=20)
+ok 2 - PROBE confirmation filed at h (block_height 19, lands at 20, A=20)
+# Subtest: PROBE confirmation filed at h+1 (block_height 20, lands at 21, A=20)
+ok 3 - PROBE confirmation filed at h+1 (block_height 20, lands at 21, A=20)
+# Subtest: PROBE fails closed: status() ok:false
+ok 4 - PROBE fails closed: status() ok:false
+# Subtest: PROBE fails closed: status() rejects (transport error)
+ok 5 - PROBE fails closed: status() rejects (transport error)
+# Subtest: PROBE fails closed: status() result null
+ok 6 - PROBE fails closed: status() result null
+# Subtest: PROBE fails closed: status() result without block_height/height
+ok 7 - PROBE fails closed: status() result without block_height/height
+# Subtest: PROBE fails closed: status() block_height as string
+ok 8 - PROBE fails closed: status() block_height as string
+# Subtest: PROBE fails closed: status() activation 0
+ok 9 - PROBE fails closed: status() activation 0
+# Subtest: PROBE fails closed: status() activation as string
+ok 10 - PROBE fails closed: status() activation as string
+# tests 10
+# pass 10
+# fail 0
+# exit=0
+CHECK ok   probe wallet head: exit 0, 10 pass
+not ok 1 - PROBE confirmation filed at h-1 (block_height 18, lands at 19, A=20)
+not ok 2 - PROBE confirmation filed at h (block_height 19, lands at 20, A=20)
+not ok 3 - PROBE confirmation filed at h+1 (block_height 20, lands at 21, A=20)
+not ok 4 - PROBE fails closed: status() ok:false
+not ok 5 - PROBE fails closed: status() rejects (transport error)
+not ok 6 - PROBE fails closed: status() result null
+not ok 7 - PROBE fails closed: status() result without block_height/height
+not ok 8 - PROBE fails closed: status() block_height as string
+not ok 9 - PROBE fails closed: status() activation 0
+not ok 10 - PROBE fails closed: status() activation as string
+# tests 10
+# pass 0
+# fail 10
+# exit=1 (expected 1)
+CHECK ok   probe wallet RED: all 10 fail (no confirmation gating, no status() gate)
+## 6. touched suites, head vs base (probe tests skipped on head)
+### 6a node validator_signer_guard
+# head:
+test result: ok. 59 passed; 0 failed; 0 ignored; 0 measured; 1174 filtered out; finished in 2.68s
+# base:
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 1171 filtered out; finished in 2.55s
+# exit head=0 base=0
+### 6b rpc_sdk (all targets)
+$ PF_NET=none pr690-cargo.sh head pr690-rec-head-20261211T225805Z test --locked -p postfiat-rpc-sdk --features new-devnet-accounts --no-fail-fast
+# head:
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_rpc_sdk-88a34075fa558fa4)
+test result: FAILED. 248 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.85s
+     Running unittests src/bin/fastswap_live_driver.rs (/target/debug/deps/fastswap_live_driver-abce36020b4e90b6)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/fastswap_reconcile_session.rs (/target/debug/deps/fastswap_reconcile_session-37fd127ceb55addc)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/fastswap_wallet_service.rs (/target/debug/deps/fastswap_wallet_service-3fa721c5cffe95a7)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/fastswap_wan_bench.rs (/target/debug/deps/fastswap_wan_bench-c3ad7007f2a82f43)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/root_account.rs (/target/debug/deps/postfiat_root_account-e908adaa01c78485)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs (/target/debug/deps/postfiat_rpc_sdk-e0c8311ea24314f9)
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.20s
+     Running tests/asset_escrow_inner_id.rs (/target/debug/deps/asset_escrow_inner_id-f79045e14628ec8c)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/cli_market_ops_status.rs (/target/debug/deps/cli_market_ops_status-1547a6e1e7b0d611)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+     Running tests/cli_method_lists.rs (/target/debug/deps/cli_method_lists-73444bdea2d2668a)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+     Running tests/cli_owned_certificate.rs (/target/debug/deps/cli_owned_certificate-f90fc416afff4544)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/cli_owned_objects.rs (/target/debug/deps/cli_owned_objects-0cb86ce9bf8bd4f0)
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/cli_owned_recovery_capabilities.rs (/target/debug/deps/cli_owned_recovery_capabilities-66fbb559f35c32a3)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/cli_owned_recovery_status.rs (/target/debug/deps/cli_owned_recovery_status-781d1ba03b757165)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/cli_request_validation.rs (/target/debug/deps/cli_request_validation-cd9b0e9595a146f8)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/cli_validate_request_kind.rs (/target/debug/deps/cli_validate_request_kind-28b005f68b8f6e33)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/cli_validate_response_request_file.rs (/target/debug/deps/cli_validate_response_request_file-ced2c56ef54bcfb8)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+     Running tests/cli_vault_bridge_status.rs (/target/debug/deps/cli_vault_bridge_status-b78cbce952bc92e6)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/fastpay_compact_filing.rs (/target/debug/deps/fastpay_compact_filing-2db1d1b02ae22d5b)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.53s
+     Running tests/root_accounts.rs (/target/debug/deps/root_accounts-b6e3c301dfbbf5a5)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 313.33s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test tests::everyday_public_key_request_files ... FAILED
+test root_accounts_cli_builds_and_binds_requests ... FAILED
+$ PF_NET=none pr690-cargo.sh base pr690-rec-base-20261211T225805Z test --locked -p postfiat-rpc-sdk --features new-devnet-accounts --no-fail-fast
+# base:
+     Running unittests src/lib.rs (/target/debug/deps/postfiat_rpc_sdk-88a34075fa558fa4)
+test result: FAILED. 248 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 53.07s
+     Running unittests src/bin/fastswap_live_driver.rs (/target/debug/deps/fastswap_live_driver-abce36020b4e90b6)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/fastswap_reconcile_session.rs (/target/debug/deps/fastswap_reconcile_session-37fd127ceb55addc)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/fastswap_wallet_service.rs (/target/debug/deps/fastswap_wallet_service-3fa721c5cffe95a7)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/fastswap_wan_bench.rs (/target/debug/deps/fastswap_wan_bench-c3ad7007f2a82f43)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/root_account.rs (/target/debug/deps/postfiat_root_account-e908adaa01c78485)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/main.rs (/target/debug/deps/postfiat_rpc_sdk-e0c8311ea24314f9)
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.30s
+     Running tests/asset_escrow_inner_id.rs (/target/debug/deps/asset_escrow_inner_id-f79045e14628ec8c)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/cli_market_ops_status.rs (/target/debug/deps/cli_market_ops_status-1547a6e1e7b0d611)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/cli_method_lists.rs (/target/debug/deps/cli_method_lists-73444bdea2d2668a)
+     Running tests/cli_owned_certificate.rs (/target/debug/deps/cli_owned_certificate-f90fc416afff4544)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.23s
+     Running tests/cli_owned_objects.rs (/target/debug/deps/cli_owned_objects-0cb86ce9bf8bd4f0)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+     Running tests/cli_owned_recovery_capabilities.rs (/target/debug/deps/cli_owned_recovery_capabilities-66fbb559f35c32a3)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/cli_owned_recovery_status.rs (/target/debug/deps/cli_owned_recovery_status-781d1ba03b757165)
+     Running tests/cli_request_validation.rs (/target/debug/deps/cli_request_validation-cd9b0e9595a146f8)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/cli_validate_request_kind.rs (/target/debug/deps/cli_validate_request_kind-28b005f68b8f6e33)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/cli_validate_response_request_file.rs (/target/debug/deps/cli_validate_response_request_file-ced2c56ef54bcfb8)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+     Running tests/cli_vault_bridge_status.rs (/target/debug/deps/cli_vault_bridge_status-b78cbce952bc92e6)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/fastpay_compact_filing.rs (/target/debug/deps/fastpay_compact_filing-2db1d1b02ae22d5b)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 58.95s
+     Running tests/root_accounts.rs (/target/debug/deps/root_accounts-b6e3c301dfbbf5a5)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 338.49s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test tests::everyday_public_key_request_files ... FAILED
+test root_accounts_cli_builds_and_binds_requests ... FAILED
+# exit head=101 base=101
+### 6c wallet-web (npm test = node --test src/lib/*.test.js; probe file excluded on head)
+# head:
+# tests 367
+# pass 367
+# fail 0
+# base:
+# tests 366
+# pass 366
+# fail 0
+# exit head=0 base=0
+### 6d classification
+CLASSIFY node-signer-guard head_failures=0 base_failures=0 introduced=0 pre_existing=0 fixed_by_pr=0
+CHECK ok   node validator_signer_guard: no failure introduced by the PR
+CLASSIFY rpc_sdk head_failures=2 base_failures=2 introduced=0 pre_existing=2 fixed_by_pr=0
+  PRE-EXISTING root_accounts_cli_builds_and_binds_requests
+  PRE-EXISTING tests::everyday_public_key_request_files
+CHECK ok   rpc_sdk: no failure introduced by the PR
+CLASSIFY wallet-web head_failures=0 base_failures=0 introduced=0 pre_existing=0 fixed_by_pr=0
+CHECK ok   wallet-web: no failure introduced by the PR
+CHECK ok   every suite produced a result line on head and base
+## 7. live node guard
+# live node containers (after): read-only docker inspect + pft-integrity verify
+$ docker inspect -f \{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\} postfiatd
+/postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-10T05:45:51.657792938Z restarts=0 running=true
+# exit=0
+$ ssh relay docker\ inspect\ -f\ \'\{\{.Name\}\}\ id=\{\{.Id\}\}\ started=\{\{.State.StartedAt\}\}\ restarts=\{\{.RestartCount\}\}\ running=\{\{.State.Running\}\}\'\ postfiatd-sentry
+/postfiatd-sentry id=765c07c596a0ca5a829a956b0b221259c41d281008a3c63d29ba515005c1b7dc started=2026-12-10T04:45:18.206129449Z restarts=0 running=true
+# exit=0
+$ sudo -n pft-integrity verify
+pft-integrity verify - 2026-12-11T23:53:39Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-11T21:10:21Z
+RESULT: PASS - 324 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+$ ssh relay sudo\ -n\ pft-integrity\ verify
+pft-integrity verify - 2026-12-11T23:54:05Z
+OS: Ubuntu 22.04.5 LTS | container: postfiatd-sentry | baseline: 2026-12-11T22:16:13Z
+RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+# exit=0
+CHECK ok   postfiatd not restarted/recreated during the run
+CHECK ok   postfiatd-sentry not restarted/recreated during the run
+# task_31dd PR #690 review run end 2026-12-11T23:54:12Z fails=0
