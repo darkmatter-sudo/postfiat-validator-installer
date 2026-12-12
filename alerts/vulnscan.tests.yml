@@ -176,7 +176,7 @@ tests:
   - eval_time: 3001m
     alertname: PFTVulnHighCriticalPersistent
     exp_alerts: []
-- name: critical esm-only USN counts too (fires after 48h)
+- name: critical esm-only USN fires after 48h with page=yes (page policy item 5 pages CRITICAL USNs only)
   interval: 1m
   input_series:
   - series: pft_vulnscan_affected_usns{job="postfiat", instance="node:9877", host="validator", severity="critical", fix="esm"}
@@ -195,6 +195,7 @@ tests:
         instance: node:9877
         host: validator
         severity: critical
+        page: "yes"
       exp_annotations:
         summary: High/critical USNs still apply on validator after 48h
         description: At least one high or critical priority USN has applied to installed packages for 48h (two daily scans). Fix with `sudo pft-patch run --yes` in a maintenance window (../patch); USNs
@@ -259,4 +260,67 @@ tests:
         summary: validator has owed a reboot for 3 days
         description: A newer kernel is installed than the one running, or /var/run/reboot-required exists, so fixed kernel/library code is not live yet. Plan the reboot with pft-patch / pft-maint (../patch,
           ../maint).
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/vulnscan/README.md#alerts
+- name: high AND critical together give exactly one alert, the page=yes one (no second digest copy)
+  interval: 1m
+  input_series:
+  - series: pft_vulnscan_affected_usns{job="postfiat", instance="node:9877", host="validator", severity="critical", fix="archive"}
+    values: 1x2900
+  - series: pft_vulnscan_affected_usns{job="postfiat", instance="node:9877", host="validator", severity="high", fix="archive"}
+    values: 3x2900
+  alert_rule_test:
+  - eval_time: 2880m
+    alertname: PFTVulnHighCriticalPersistent
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        host: validator
+        severity: critical
+        page: "yes"
+      exp_annotations:
+        summary: High/critical USNs still apply on validator after 48h
+        description: At least one high or critical priority USN has applied to installed packages for 48h (two daily scans). Fix with `sudo pft-patch run --yes` in a maintenance window (../patch); USNs
+          with fix=esm need Ubuntu Pro or removal of the package. List them with `sudo pft-vulnscan scan`.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/vulnscan/README.md#alerts
+- name: high-only for 48h fires WITHOUT page (digest); a critical USN appearing later replaces it and pages 48h after it appeared
+  interval: 1m
+  input_series:
+  - series: pft_vulnscan_affected_usns{job="postfiat", instance="node:9877", host="validator", severity="high", fix="archive"}
+    values: 1x6000
+  - series: pft_vulnscan_affected_usns{job="postfiat", instance="node:9877", host="validator", severity="critical", fix="archive"}
+    values: 0x2999 1x3000   # critical from 3000m
+  alert_rule_test:
+  - eval_time: 2880m
+    alertname: PFTVulnHighCriticalPersistent
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        host: validator
+        severity: critical
+      exp_annotations:
+        summary: High/critical USNs still apply on validator after 48h
+        description: At least one high or critical priority USN has applied to installed packages for 48h (two daily scans). Fix with `sudo pft-patch run --yes` in a maintenance window (../patch); USNs
+          with fix=esm need Ubuntu Pro or removal of the package. List them with `sudo pft-vulnscan scan`.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/vulnscan/README.md#alerts
+  - eval_time: 3001m
+    alertname: PFTVulnHighCriticalPersistent
+    exp_alerts: []
+  - eval_time: 5879m
+    alertname: PFTVulnHighCriticalPersistent
+    exp_alerts: []
+  - eval_time: 5880m
+    alertname: PFTVulnHighCriticalPersistent
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        host: validator
+        severity: critical
+        page: "yes"
+      exp_annotations:
+        summary: High/critical USNs still apply on validator after 48h
+        description: At least one high or critical priority USN has applied to installed packages for 48h (two daily scans). Fix with `sudo pft-patch run --yes` in a maintenance window (../patch); USNs
+          with fix=esm need Ubuntu Pro or removal of the package. List them with `sudo pft-vulnscan scan`.
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/vulnscan/README.md#alerts

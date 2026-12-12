@@ -25,7 +25,7 @@ tests:
   - {eval_time: 179m, alertname: PFTAptrustUntrusted, exp_alerts: []}
   - {eval_time: 179m, alertname: PFTAptrustStale, exp_alerts: []}
 
-- name: a FAIL at 10m fires after for 5m (15m) with the count, clears when the next audit is clean
+- name: a FAIL at 10m fires after for 15m (25m) with page=yes and the count, clears when the next audit is clean
   interval: 1m
   input_series:
   - series: pft_aptrust_up{host="sentry"}
@@ -37,11 +37,11 @@ tests:
   - series: pft_aptrust_checks{host="sentry",result="warn"}
     values: 1x60
   alert_rule_test:
-  - {eval_time: 14m, alertname: PFTAptrustUntrusted, exp_alerts: []}
-  - eval_time: 15m
+  - {eval_time: 24m, alertname: PFTAptrustUntrusted, exp_alerts: []}
+  - eval_time: 25m
     alertname: PFTAptrustUntrusted
     exp_alerts:
-    - exp_labels: {severity: critical, host: sentry, result: fail}
+    - exp_labels: {severity: critical, page: "yes", host: sentry, result: fail}
       exp_annotations:
         summary: "sentry: 2 APT/image supply-chain trust check(s) FAIL"
         description: "pft-aptrust found a package or image channel that can put unsigned or attacker-chosen code on this host. Run `sudo pft-aptrust audit` (each FAIL line names the file and line), then `sudo pft-aptrust apply --dry-run` for the safe fixes (key migration to signed-by, permission repair); anything else needs a manual fix."
@@ -49,14 +49,15 @@ tests:
   - {eval_time: 31m, alertname: PFTAptrustUntrusted, exp_alerts: []}
   - {eval_time: 59m, alertname: PFTAptrustStale, exp_alerts: []}
 
-- name: a FAIL that lasts only 4m never fires
+- name: a FAIL that lasts 14m (fixed within the 15m hold) never fires, so it never pages
   interval: 1m
   input_series:
   - series: pft_aptrust_checks{host="validator",result="fail"}
-    values: 0x9 1x3 0x20
+    values: 0x9 1x13 0x20   # FAIL at t 10..23
   alert_rule_test:
-  - {eval_time: 13m, alertname: PFTAptrustUntrusted, exp_alerts: []}
-  - {eval_time: 20m, alertname: PFTAptrustUntrusted, exp_alerts: []}
+  - {eval_time: 23m, alertname: PFTAptrustUntrusted, exp_alerts: []}
+  - {eval_time: 25m, alertname: PFTAptrustUntrusted, exp_alerts: []}
+  - {eval_time: 30m, alertname: PFTAptrustUntrusted, exp_alerts: []}
 
 - name: audit cannot run (up 0, checks gone) -> Untrusted resolves, Stale fires after 30m, clears on a good run
   interval: 1m
@@ -72,7 +73,7 @@ tests:
   - eval_time: 50m
     alertname: PFTAptrustUntrusted
     exp_alerts:
-    - exp_labels: {severity: critical, host: validator, result: fail}
+    - exp_labels: {severity: critical, page: "yes", host: validator, result: fail}
       exp_annotations:
         summary: "validator: 1 APT/image supply-chain trust check(s) FAIL"
         description: "pft-aptrust found a package or image channel that can put unsigned or attacker-chosen code on this host. Run `sudo pft-aptrust audit` (each FAIL line names the file and line), then `sudo pft-aptrust apply --dry-run` for the safe fixes (key migration to signed-by, permission repair); anything else needs a manual fix."

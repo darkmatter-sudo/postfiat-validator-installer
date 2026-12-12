@@ -24,7 +24,7 @@ BASE = 'job="postfiat", instance="node:9877", container="%s"' % C
 LBL = {"job": "postfiat", "instance": "node:9877", "container": C}
 
 ALERTS = ["PFTStatewatchCollectorFailing", "PFTStatewatchStale", "PFTNodeBriefFullExit", "PFTNodeStateFlapping",
-          "PFTJobQueueOverflow", "PFTIOLatencyHigh", "PFTPeerDisconnectRateHigh"]
+          "PFTJobQueueOverflow", "PFTIOLatencyHigh", "PFTPeerDisconnectRateHigh", "PFTNodeNotFullAny"]
 
 
 def rules():
@@ -58,6 +58,20 @@ def state(full_values):  # only the mode-full one-hot series matters to the rule
 def fires(alert, t, value=None, severity="warning"):
     return {"eval_time": t, "alertname": alert,
             "exp_alerts": [{"exp_labels": dict(LBL, severity=severity), "exp_annotations": render(alert, value)}]}
+
+
+def page_not_full(t, reason):  # PFTNodeNotFullAny: page="yes" + reason label; its description branches on reason
+    ann = {}
+    for k, v in R["PFTNodeNotFullAny"]["annotations"].items():
+        v = re.sub(r'\{\{ if eq \$labels\.reason "unreadable" \}\}(.*?)\{\{ else \}\}(.*?)\{\{ end \}\}',
+                   lambda m: m.group(1) if reason == "unreadable" else m.group(2), v)
+        v = v.replace("{{ $labels.container }}", C).replace("{{ $labels.reason }}", reason)
+        if "{{" in v:
+            sys.exit(f"unrendered template in PFTNodeNotFullAny.{k}: {v}")
+        ann[k] = v
+    return {"eval_time": t, "alertname": "PFTNodeNotFullAny",
+            "exp_alerts": [{"exp_labels": dict(LBL, severity="critical", page="yes", reason=reason),
+                            "exp_annotations": ann}]}
 
 
 def quiet(alert, t):
@@ -123,6 +137,27 @@ TESTS = [
     ("exits before and after a restart add up (reset-safe increase): 2 + restart + 1 -> flapping",
      [state("1x20 _x2 0 1x37"), s("pft_statewatch_full_exits_total", "0x5 1x5 2x10 _x2 0x8 1x30")],
      [fires("PFTNodeStateFlapping", "40m", "3", "critical")]),
+
+    # --- sustained not full (page policy item 2: node not full for over 30 min, any node incl. the sentry)
+    ("not full (syncing) from 10m: quiet at 39m, pages at 40m (for 30m) with reason not-full; full again at 51m clears it",
+     [s("pft_statewatch_up", "1x70"), state("1x9 0x40 1x20"),
+      s("pft_statewatch_server_state", "0x9 1x40 0x20", ', state="syncing"')],
+     [quiet("PFTNodeNotFullAny", "39m"), page_not_full("40m", "not-full"), page_not_full("50m", "not-full"),
+      quiet("PFTNodeNotFullAny", "51m")]),
+    ("not full for 29 min, then full again: never pages (goes to the digest)",
+     [s("pft_statewatch_up", "1x70"), state("1x9 0x28 1x32")],
+     [quiet("PFTNodeNotFullAny", t) for t in ("38m", "40m", "45m", "60m")]),
+    ("container stopped: collector writes only up 0 (state series vanish) from 10m -> pages at 40m as unreadable; up again at 51m clears it",
+     [s("pft_statewatch_up", "1x9 0x40 1x20"), state("1x9 _x40 1x20")],
+     [quiet("PFTNodeNotFullAny", "39m"), page_not_full("40m", "unreadable"), page_not_full("50m", "unreadable"),
+      quiet("PFTNodeNotFullAny", "51m")]),
+    ("validating/proposing count as full: full 0 but validating 1 for 1h never pages",
+     [s("pft_statewatch_up", "1x60"), state("0x60"),
+      s("pft_statewatch_server_state", "1x60", ', state="validating"')],
+     [quiet("PFTNodeNotFullAny", "45m"), quiet("PFTNodeNotFullAny", "60m")]),
+    ("restart: 2 min unreadable then 5 min syncing then full: no page (a hold does not carry across reasons)",
+     [s("pft_statewatch_up", "1x20 0x2 1x40"), state("1x20 _x2 0x5 1x34")],
+     [quiet("PFTNodeNotFullAny", t) for t in ("40m", "55m")]),
 
     # --- job queue overflow
     ("jq overflow 0 -> 3 at 21m fires (15m window: 3 x 15/14 = 3.2 -> '3'), resolves 15m later",

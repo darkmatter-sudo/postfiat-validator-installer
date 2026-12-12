@@ -58,20 +58,24 @@ Inhibit rules: while `PFTNodeRPCDown` fires, Alertmanager suppresses `PFTNodeNot
 Each `runbook_url` annotation links to the matching heading below.
 
 ### PFTExporterDown
-`up{job="postfiat"} == 0` for 2m · **critical**. Prometheus can't scrape the exporter, so every other alert goes
-blind. 2m covers one or two missed scrapes during an exporter restart.
+`up{job="postfiat"} == 0` for 1h · **critical** · **pages** (`page="yes"`, quiet-alerts policy item 4: alert
+pipeline blind for over 1 h). Prometheus can't scrape the exporter, so every other alert goes blind. Shorter gaps
+(an exporter restart) only show in the daily digest.
 **Response:** `systemctl status pft-exporter`, `journalctl -u pft-exporter -n 50`, then
 `curl -s 127.0.0.1:9877/metrics | head`.
 
 ### PFTNodeRPCDown
-`pft_up == 0` for 1m · **critical**. The exporter answers, but `server_info` on the admin RPC fails: the container
-is stopped, crashed, or still starting. 1m rides out a single slow RPC call (5s exporter timeout).
+`pft_up == 0` for 30m · **critical** · **pages** (`page="yes"`, policy item 2: node down for over 30 min). The
+exporter answers, but `server_info` on the admin RPC fails: the container is stopped, crashed, or still starting.
+A restart or an outage shorter than 30 min never reaches the phone; it shows in the daily digest.
 **Response:** `sudo docker ps -a | grep postfiatd`, `sudo docker logs --tail 100 postfiatd`, then
 `cd /opt/postfiatd && sudo docker compose up -d`, and finally `sudo postfiat-health` until `server_state: full`.
 
 ### PFTNodeNotFull
-`server_state < full` (index 4) for 5m · **warning**. A restarted node needs about 1–3 minutes to go
-connected → syncing → tracking → full, so 5m avoids paging on every restart.
+`server_state < full` (index 4) for 30m · **warning** · **pages** (`page="yes"`, policy item 2: not full for over
+30 min). A restarted node needs about 1–3 minutes to go connected → syncing → tracking → full; anything that
+recovers within 30 min goes to the daily digest. The sentry (no exporter of its own) is covered by
+`PFTNodeNotFullAny` in `statewatch.rules.yml`.
 **Check:** `curl -s 127.0.0.1:9877/metrics | grep -E '^pft_(server_state|peers|validated_ledger_age_seconds|uptime_seconds)'`
 (which state it is stuck in, with how many peers, and whether it just restarted).
 **Response:** check peers (`PFTNoPeers`/`PFTLowPeers`), `pft_validated_ledger_age_seconds`, disk I/O and clock
@@ -107,8 +111,8 @@ query against the public RPC: `curl -s --max-time 10 https://rpc.testnet.postfia
 **Response:** compare with a public node's `server_info`; if only yours is behind, see PFTNodeNotFull.
 
 ### PFTValidatedLedgerStalled
-`changes(pft_validated_ledger_seq[5m]) == 0` while the RPC answers, for 1m · **critical**. The validated sequence
-hasn't moved for 6+ minutes even though the node responds. That's a hard stall (local or network-wide).
+`changes(pft_validated_ledger_seq[5m]) == 0` while the RPC answers, for 30m · **critical** · **pages**
+(`page="yes"`, policy item 2). The validated sequence hasn't moved for 35+ minutes even though the node responds. That's a hard stall (local or network-wide).
 **Check:** `sudo docker exec postfiatd curl -s --max-time 10 http://localhost:5005/ -X POST -H 'Content-Type: application/json' -d '{"method":"server_info","params":[{}]}' | jq '.result.info | {amendment_blocked, last_close, validated_ledger, peers}'`, then
 `sudo ./amendments/pft-amendments.py --no-config` (exit 2 = amendment-blocked risk).
 **Response:** same as above; check `last_close.proposers` and the `../amendments` status (an amendment blocker
@@ -154,7 +158,8 @@ back the last change (`../upgrade`, `../backup` restore).
 `online_delete`, and grow the disk.
 
 ### PFTDiskSpaceCritical
-`avail/size < 5%` for 5m · **critical** (inhibits PFTDiskSpaceLow). The database fails writes when the disk is
+`avail/size < 10%` (above 90 % used) for 15m · **critical** · **pages** (`page="yes"`, policy item 3; inhibits
+PFTDiskSpaceLow). The sentry's disk is covered by `PFTHostDiskAbove90` in `dockerdisk.rules.yml`. The database fails writes when the disk is
 full, and the node falls out of sync.
 **Check:** `df -h / /var/lib/docker` and `sudo docker system df` (which filesystem is full, and how much is
 reclaimable images/build cache vs the node's volume).

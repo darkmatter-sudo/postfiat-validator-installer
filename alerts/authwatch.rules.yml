@@ -10,8 +10,11 @@ groups:
       - alert: PFTAuthUnknownKeyLogin
         # any accepted login whose key is not in the allowlist, or a login without a key (password, PAM)
         expr: sum by (instance, job, host) (increase(pft_authwatch_ssh_accepted_total{key_class!="allowlisted"}[15m])) > 0
+        # page policy item 5 (unknown key / password login). No for: on purpose - the expr is an event window
+        # (true for ~15 min after the login), so a 15m hold would mean it can never fire.
         labels:
           severity: critical
+          page: "yes"
         annotations:
           summary: "{{ $labels.host }}: SSH login with a key that is not allowlisted"
           description: "{{ $value | printf \"%.0f\" }} accepted SSH login(s) in the last 15 min used a key that is not in /etc/pft-authwatch/allowlist (or no key at all). If this was not you, treat the host as compromised: `sudo journalctl -t sshd --since -20min | grep Accepted` shows the user, source and fingerprint. If it was a new key of yours: `sudo pft-authwatch allow add SHA256:...`."

@@ -41,7 +41,12 @@ groups:
           description: "pft-vulnscan keeps scanning with its cached feed, so USNs published since are not checked; scans start failing at 7 days. Run `sudo pft-vulnscan fetch` to see the download error."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/vulnscan/README.md#alerts"
       - alert: PFTVulnHighCriticalPersistent
-        expr: sum by (instance, job, host) (pft_vulnscan_affected_usns{severity=~"critical|high"}) > 0
+        # page policy item 5 pages CRITICAL USNs only: that branch carries page="yes"; high-only stays in the digest
+        expr: |
+          label_replace(sum by (instance, job, host) (pft_vulnscan_affected_usns{severity="critical"}) > 0, "page", "yes", "", "")
+          or
+          (sum by (instance, job, host) (pft_vulnscan_affected_usns{severity=~"critical|high"}) > 0
+            unless on (instance, job, host) sum by (instance, job, host) (pft_vulnscan_affected_usns{severity="critical"}) > 0)
         for: 48h
         labels:
           severity: critical

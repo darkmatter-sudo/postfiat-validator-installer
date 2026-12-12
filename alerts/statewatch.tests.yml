@@ -43,6 +43,9 @@ tests:
   - eval_time: 60m
     alertname: PFTPeerDisconnectRateHigh
     exp_alerts: []
+  - eval_time: 60m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
   - eval_time: 120m
     alertname: PFTStatewatchCollectorFailing
     exp_alerts: []
@@ -63,6 +66,9 @@ tests:
     exp_alerts: []
   - eval_time: 120m
     alertname: PFTPeerDisconnectRateHigh
+    exp_alerts: []
+  - eval_time: 120m
+    alertname: PFTNodeNotFullAny
     exp_alerts: []
 - name: 'collector failing: up 0 fires after 5m, not before; recovers'
   interval: 1m
@@ -314,6 +320,146 @@ tests:
         summary: postfiatd-sentry dropped out of full 3 times within 1h
         description: The node keeps losing and regaining sync (>= 3 exits from mode full in 1h; the 6h baseline had 0). Restarts are not counted. Look at peers, io_latency_ms, jq overflow and host load.
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/statewatch/README.md#alerts
+- name: 'not full (syncing) from 10m: quiet at 39m, pages at 40m (for 30m) with reason not-full; full again at 51m clears it'
+  interval: 1m
+  input_series:
+  - series: pft_statewatch_up{job="postfiat", instance="node:9877", container="postfiatd-sentry"}
+    values: 1x70
+  - series: pft_statewatch_server_state{job="postfiat", instance="node:9877", container="postfiatd-sentry", state="full"}
+    values: 1x9 0x40 1x20
+  - series: pft_statewatch_server_state{job="postfiat", instance="node:9877", container="postfiatd-sentry", state="syncing"}
+    values: 0x9 1x40 0x20
+  alert_rule_test:
+  - eval_time: 39m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+  - eval_time: 40m
+    alertname: PFTNodeNotFullAny
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        container: postfiatd-sentry
+        severity: critical
+        page: 'yes'
+        reason: not-full
+      exp_annotations:
+        summary: postfiatd-sentry has not been full for 30 min (not-full)
+        description: 'postfiatd-sentry answers but its server_state has been below full for 30 min: it is not following the validated chain. On the host: `sudo docker ps -a --filter name=postfiatd-sentry`,
+          `sudo pft-statewatch collect --container postfiatd-sentry --stdout`, then the node''s debug log.'
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/statewatch/README.md#alerts
+  - eval_time: 50m
+    alertname: PFTNodeNotFullAny
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        container: postfiatd-sentry
+        severity: critical
+        page: 'yes'
+        reason: not-full
+      exp_annotations:
+        summary: postfiatd-sentry has not been full for 30 min (not-full)
+        description: 'postfiatd-sentry answers but its server_state has been below full for 30 min: it is not following the validated chain. On the host: `sudo docker ps -a --filter name=postfiatd-sentry`,
+          `sudo pft-statewatch collect --container postfiatd-sentry --stdout`, then the node''s debug log.'
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/statewatch/README.md#alerts
+  - eval_time: 51m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+- name: 'not full for 29 min, then full again: never pages (goes to the digest)'
+  interval: 1m
+  input_series:
+  - series: pft_statewatch_up{job="postfiat", instance="node:9877", container="postfiatd-sentry"}
+    values: 1x70
+  - series: pft_statewatch_server_state{job="postfiat", instance="node:9877", container="postfiatd-sentry", state="full"}
+    values: 1x9 0x28 1x32
+  alert_rule_test:
+  - eval_time: 38m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+  - eval_time: 40m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+  - eval_time: 45m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+  - eval_time: 60m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+- name: 'container stopped: collector writes only up 0 (state series vanish) from 10m -> pages at 40m as unreadable; up again at 51m clears it'
+  interval: 1m
+  input_series:
+  - series: pft_statewatch_up{job="postfiat", instance="node:9877", container="postfiatd-sentry"}
+    values: 1x9 0x40 1x20
+  - series: pft_statewatch_server_state{job="postfiat", instance="node:9877", container="postfiatd-sentry", state="full"}
+    values: 1x9 _x40 1x20
+  alert_rule_test:
+  - eval_time: 39m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+  - eval_time: 40m
+    alertname: PFTNodeNotFullAny
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        container: postfiatd-sentry
+        severity: critical
+        page: 'yes'
+        reason: unreadable
+      exp_annotations:
+        summary: postfiatd-sentry has not been full for 30 min (unreadable)
+        description: 'pft-statewatch could not read server_info of postfiatd-sentry for 30 min: the container is stopped or its admin RPC does not answer. On the host: `sudo docker ps -a --filter name=postfiatd-sentry`,
+          `sudo pft-statewatch collect --container postfiatd-sentry --stdout`, then the node''s debug log.'
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/statewatch/README.md#alerts
+  - eval_time: 50m
+    alertname: PFTNodeNotFullAny
+    exp_alerts:
+    - exp_labels:
+        job: postfiat
+        instance: node:9877
+        container: postfiatd-sentry
+        severity: critical
+        page: 'yes'
+        reason: unreadable
+      exp_annotations:
+        summary: postfiatd-sentry has not been full for 30 min (unreadable)
+        description: 'pft-statewatch could not read server_info of postfiatd-sentry for 30 min: the container is stopped or its admin RPC does not answer. On the host: `sudo docker ps -a --filter name=postfiatd-sentry`,
+          `sudo pft-statewatch collect --container postfiatd-sentry --stdout`, then the node''s debug log.'
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/statewatch/README.md#alerts
+  - eval_time: 51m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+- name: 'validating/proposing count as full: full 0 but validating 1 for 1h never pages'
+  interval: 1m
+  input_series:
+  - series: pft_statewatch_up{job="postfiat", instance="node:9877", container="postfiatd-sentry"}
+    values: 1x60
+  - series: pft_statewatch_server_state{job="postfiat", instance="node:9877", container="postfiatd-sentry", state="full"}
+    values: '0x60'
+  - series: pft_statewatch_server_state{job="postfiat", instance="node:9877", container="postfiatd-sentry", state="validating"}
+    values: 1x60
+  alert_rule_test:
+  - eval_time: 45m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+  - eval_time: 60m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+- name: 'restart: 2 min unreadable then 5 min syncing then full: no page (a hold does not carry across reasons)'
+  interval: 1m
+  input_series:
+  - series: pft_statewatch_up{job="postfiat", instance="node:9877", container="postfiatd-sentry"}
+    values: 1x20 0x2 1x40
+  - series: pft_statewatch_server_state{job="postfiat", instance="node:9877", container="postfiatd-sentry", state="full"}
+    values: 1x20 _x2 0x5 1x34
+  alert_rule_test:
+  - eval_time: 40m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
+  - eval_time: 55m
+    alertname: PFTNodeNotFullAny
+    exp_alerts: []
 - name: 'jq overflow 0 -> 3 at 21m fires (15m window: 3 x 15/14 = 3.2 -> ''3''), resolves 15m later'
   interval: 1m
   input_series:

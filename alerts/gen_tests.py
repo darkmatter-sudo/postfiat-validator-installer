@@ -23,10 +23,12 @@ LBL = {"job": "postfiat", "instance": "node:9877"}
 
 # alert -> (interval, firing_series, firing_eval, quiet_series, quiet_eval)
 CASES = {
-    "PFTExporterDown": ("1m", {"up": "0x5"}, "3m", {"up": "0 0 0 1 1 1"}, "3m"),
-    "PFTNodeRPCDown": ("1m", {"pft_up": "0x3"}, "2m", {"pft_up": "1x3"}, "2m"),
-    "PFTNodeNotFull": ("1m", {'pft_server_state{state="syncing"}': "2x10"}, "6m",
-                       {'pft_server_state{state="full"}': "4x10"}, "6m"),
+    # page alerts: the quiet case is an outage that ends just before the hold, so it must never page
+    "PFTExporterDown": ("1m", {"up": "0x70"}, "65m", {"up": "0x58 1x11"}, "65m"),
+    "PFTNodeRPCDown": ("1m", {"pft_up": "0x35"}, "32m", {"pft_up": "0x28 1x6"}, "32m"),
+    "PFTNodeNotFull": ("1m", {'pft_server_state{state="syncing"}': "2x40"}, "31m",
+                       {'pft_server_state{state="syncing"}': "2x28 _x11",
+                        'pft_server_state{state="full"}': "_x28 4x11"}, "31m"),
     "PFTValidatorNotProposing": ("1m", {'pft_server_state{state="full"}': "4x15", "pft_validator_configured": "1x15"},
                                  "11m",
                                  {'pft_server_state{state="full"}': "4x15", "pft_validator_configured": "0x15"},
@@ -35,8 +37,8 @@ CASES = {
     "PFTLowPeers": ("1m", {"pft_peers": "3x12"}, "11m", {"pft_peers": "0x12"}, "11m"),
     "PFTValidatedLedgerOld": ("1m", {"pft_validated_ledger_age_seconds": "120x5"}, "3m",
                               {"pft_validated_ledger_age_seconds": "2x5"}, "3m"),
-    "PFTValidatedLedgerStalled": ("1m", {"pft_validated_ledger_seq": "100x10", "pft_up": "1x10"}, "7m",
-                                  {"pft_validated_ledger_seq": "100+12x10", "pft_up": "1x10"}, "7m"),
+    "PFTValidatedLedgerStalled": ("1m", {"pft_validated_ledger_seq": "100x40", "pft_up": "1x40"}, "36m",
+                                  {"pft_validated_ledger_seq": "100x28 112+12x11", "pft_up": "1x40"}, "36m"),
     "PFTCompleteLedgersGap": ("1m", {"pft_complete_ledgers_ranges": "2x40"}, "31m",
                               {"pft_complete_ledgers_ranges": "1x40"}, "31m"),
     "PFTCloseTimeDrift": ("1m", {"pft_close_time_offset_seconds": "-10x12"}, "11m",
@@ -48,8 +50,8 @@ CASES = {
                                 {"pft_uptime_seconds": "0+60x5 0+60x5 0+60x5"}, "17m"),
     "PFTDiskSpaceLow": ("1m", {"pft_disk_avail_bytes": "10x12", "pft_disk_size_bytes": "100x12"}, "11m",
                         {"pft_disk_avail_bytes": "50x12", "pft_disk_size_bytes": "100x12"}, "11m"),
-    "PFTDiskSpaceCritical": ("1m", {"pft_disk_avail_bytes": "3x8", "pft_disk_size_bytes": "100x8"}, "6m",
-                             {"pft_disk_avail_bytes": "10x8", "pft_disk_size_bytes": "100x8"}, "6m"),
+    "PFTDiskSpaceCritical": ("1m", {"pft_disk_avail_bytes": "9x20", "pft_disk_size_bytes": "100x20"}, "16m",
+                             {"pft_disk_avail_bytes": "10x20", "pft_disk_size_bytes": "100x20"}, "16m"),
     "PFTDiskWillFillIn24h": ("1m", {"pft_disk_avail_bytes": "29-0.05x150", "pft_disk_size_bytes": "100x150"}, "2h",
                              {"pft_disk_avail_bytes": "29x150", "pft_disk_size_bytes": "100x150"}, "2h"),
 }
@@ -88,7 +90,7 @@ def main():
     for alert, (interval, fire, fire_at, quiet, quiet_at) in CASES.items():
         r = rules[alert]
         ann = {k: v.replace("{{ $labels.instance }}", LBL["instance"]) for k, v in r["annotations"].items()}
-        exp = [{"exp_labels": dict(LBL, severity=r["labels"]["severity"]), "exp_annotations": ann}]
+        exp = [{"exp_labels": dict(LBL, **r["labels"]), "exp_annotations": ann}]
         evals = [{"eval_time": fire_at, "alertname": alert, "exp_alerts": exp}]
         if r.get("for"):
             held = T_TRUE.get(alert, 0) + dur(r["for"])

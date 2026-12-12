@@ -14,10 +14,12 @@ groups:
     rules:
       - alert: PFTFwauditExposure
         expr: |
-          label_replace(max by (host) (pft_fwaudit_findings{severity="fail"}) > 0, "reason", "fail-findings", "", "")
+          label_replace(label_replace(max by (host) (pft_fwaudit_findings{severity="fail"}) > 0, "reason", "fail-findings", "", ""), "page", "yes", "", "")
           or
           label_replace(max by (host) (pft_fwaudit_up) == 0, "reason", "audit-error", "", "")
-        for: 5m
+        # page policy item 5: a FAIL finding (new inbound exposure) carries page="yes"; an audit that cannot run goes
+        # to the daily digest. 15m hold: a finding fixed within 15 min never pages.
+        for: 15m
         labels:
           severity: critical
         annotations:

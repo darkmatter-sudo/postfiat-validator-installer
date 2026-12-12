@@ -311,3 +311,47 @@ tests:
         summary: "validator: pft-dockerdisk cannot read Docker storage"
         description: "pft-dockerdisk on validator has written up 0 for 30 min: the Docker API did not answer within DOCKER_TIMEOUT, statvfs failed, or the textfile went over TEXT_MAX_BYTES. `journalctl -u pft-dockerdisk-collect.service -n 20` shows the reason (daily digest only)."
         runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+- name: "sentry disk 92% used from 1h fires (page) at 1h15m, not at 1h14m; validator at 70% stays quiet; back to 85% at 1h55m clears it by 2h"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '100x40'
+  - series: pft_dockerdisk_fs_avail_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '30x11 8x11 15x17'   # 70% used to 55m, 92% used at 1h..1h50m, 85% from 1h55m
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '100x40'
+  - series: pft_dockerdisk_fs_avail_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '30x40'
+  alert_rule_test:
+  - eval_time: 1h14m
+    alertname: PFTHostDiskAbove90
+    exp_alerts: []
+  - eval_time: 1h15m
+    alertname: PFTHostDiskAbove90
+    exp_alerts:
+    - exp_labels: {severity: critical, page: "yes", host: sentry}
+      exp_annotations:
+        summary: "sentry: disk 92.0% used (above 90%)"
+        description: "The filesystem holding DockerRootDir on sentry has been more than 90 % used for 15 min; the node database is on it. `sudo pft-dockerdisk report` shows what is reclaimable (dangling volumes, old images, rollback copies: ../rollbackgc), then `df -h` and `sudo du -xh --max-depth=2 / | sort -h | tail`."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+  - eval_time: 2h
+    alertname: PFTHostDiskAbove90
+    exp_alerts: []
+- name: "boundaries: exactly 90.0% used never fires; 92% for only 10 min (two 5m samples) never fires"
+  interval: 5m
+  input_series:
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '100x40'
+  - series: pft_dockerdisk_fs_avail_bytes{job="postfiat", instance="node:9877", host="sentry"}
+    values: '10x40'
+  - series: pft_dockerdisk_fs_size_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '100x40'
+  - series: pft_dockerdisk_fs_avail_bytes{job="postfiat", instance="node:9877", host="validator"}
+    values: '30x11 8x1 30x27'   # 92% used at 55m..1h05m only (value held until the next sample)
+  alert_rule_test:
+  - eval_time: 1h10m
+    alertname: PFTHostDiskAbove90
+    exp_alerts: []
+  - eval_time: 3h
+    alertname: PFTHostDiskAbove90
+    exp_alerts: []

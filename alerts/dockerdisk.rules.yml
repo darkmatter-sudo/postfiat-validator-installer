@@ -2,8 +2,11 @@
 # every 15 minutes as pft_dockerdisk_*{host="..."} to the textfile dir (validator: local; pft-dockerdisk-pull@sentry.timer
 # copies the sentry's file over PULL_SSH); the pft exporter serves it. The sentry runs no Prometheus: every
 # host="sentry" series is evaluated here.
-# All five are digest-only (notify="digest"): Docker clutter is housekeeping that shows up BEFORE the host disk-fill
-# alerts page, so it never pages by itself. Thresholds (README "Alerts"):
+# The five Docker-storage alerts are digest-only (notify="digest"): Docker clutter is housekeeping that shows up BEFORE
+# the host disk-fill alerts page, so it never pages by itself. PFTHostDiskAbove90 is the exception: it pages
+# (page="yes", policy item 3) when the filesystem holding DockerRootDir is above 90 % used for 15 min, on ANY host -
+# the only disk-full page the sentry has (postfiat.rules.yml PFTDiskSpaceCritical sees the validator exporter only;
+# alertmanager.yml inhibits this one for host="validator" while PFTDiskSpaceCritical fires). Thresholds (README "Alerts"):
 #   growth     reclaimable bytes rose >= 4 GiB above their 24 h minimum; or >= 25 more dangling volumes than 24 h ago
 #   threshold  reclaimable bytes >= 10% of the Docker filesystem and >= 5 GiB
 #   baseline   the node's data volume >= 2x its 7-day minimum and >= 1 GiB above it
@@ -70,6 +73,18 @@ groups:
         annotations:
           summary: "{{ $labels.host }}: pft-dockerdisk report is {{ $value | humanizeDuration }} old"
           description: "The newest pft_dockerdisk report of {{ $labels.host }} is older than 45 min (collected every 15 min). Check `systemctl status pft-dockerdisk-collect.timer` there and, for the sentry, pft-dockerdisk-pull@sentry.timer on the validator (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
+      - alert: PFTHostDiskAbove90
+        # used share from statvfs: 1 - avail/size (avail = bytes available to unprivileged users, as df shows).
+        # Re-served every scrape from the 15-minute report, so a 15m hold = the value of at least two reports.
+        expr: (1 - max by (host) (pft_dockerdisk_fs_avail_bytes) / max by (host) (pft_dockerdisk_fs_size_bytes)) * 100 > 90
+        for: 15m
+        labels:
+          severity: critical
+          page: "yes"
+        annotations:
+          summary: "{{ $labels.host }}: disk {{ $value | printf \"%.1f\" }}% used (above 90%)"
+          description: "The filesystem holding DockerRootDir on {{ $labels.host }} has been more than 90 % used for 15 min; the node database is on it. `sudo pft-dockerdisk report` shows what is reclaimable (dangling volumes, old images, rollback copies: ../rollbackgc), then `df -h` and `sudo du -xh --max-depth=2 / | sort -h | tail`."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/dockerdisk/README.md#alerts"
       - alert: PFTDockerDiskCollectorFailing
         expr: max by (host) (pft_dockerdisk_up) == 0

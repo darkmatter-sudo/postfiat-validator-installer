@@ -6,9 +6,11 @@ groups:
     rules:
       - alert: PFTExporterDown
         expr: up{job="postfiat"} == 0
-        for: 2m
+        # page policy item 4 (alert pipeline blind for over 1 h): without the exporter no node alert can fire
+        for: 1h
         labels:
           severity: critical
+          page: "yes"
         annotations:
           summary: "Post Fiat exporter scrape failing on {{ $labels.instance }}"
           description: "Prometheus cannot scrape pft-exporter; no node metrics are being collected."
@@ -16,9 +18,11 @@ groups:
 
       - alert: PFTNodeRPCDown
         expr: pft_up{job="postfiat"} == 0
-        for: 1m
+        # page policy item 2 (node down for over 30 min); shorter outages go to the daily digest
+        for: 30m
         labels:
           severity: critical
+          page: "yes"
         annotations:
           summary: "postfiatd not answering server_info on {{ $labels.instance }}"
           description: "The exporter is up but the node admin RPC is unreachable (container stopped, crashed or starting)."
@@ -26,12 +30,14 @@ groups:
 
       - alert: PFTNodeNotFull
         expr: max without (state) (pft_server_state{job="postfiat"}) < 4
-        for: 5m
+        # page policy item 2 (node not full for over 30 min)
+        for: 30m
         labels:
           severity: warning
+          page: "yes"
         annotations:
           summary: "postfiatd server_state below full on {{ $labels.instance }}"
-          description: "server_state has been disconnected/connected/syncing/tracking for 5m; the node is not following the validated chain."
+          description: "server_state has been disconnected/connected/syncing/tracking for 30m; the node is not following the validated chain."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftnodenotfull"
 
       - alert: PFTValidatorNotProposing
@@ -84,12 +90,14 @@ groups:
         expr: >-
           changes(pft_validated_ledger_seq{job="postfiat"}[5m]) == 0
           and on (job, instance) pft_up{job="postfiat"} == 1
-        for: 1m
+        # page policy item 2: answering RPC but not following the chain for over 30 min
+        for: 30m
         labels:
           severity: critical
+          page: "yes"
         annotations:
           summary: "Validated ledger sequence not advancing on {{ $labels.instance }}"
-          description: "RPC answers but validated_ledger.seq has not changed for 5m+."
+          description: "RPC answers but validated_ledger.seq has not changed for 35m+ (5m window + 30m hold)."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftvalidatedledgerstalled"
 
       - alert: PFTCompleteLedgersGap
@@ -153,12 +161,14 @@ groups:
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftdiskspacelow"
 
       - alert: PFTDiskSpaceCritical
-        expr: pft_disk_avail_bytes{job="postfiat"} / pft_disk_size_bytes{job="postfiat"} < 0.05
-        for: 5m
+        # page policy item 3 (disk above 90 % used); the 15m hold keeps a short build/compaction spike off the phone
+        expr: pft_disk_avail_bytes{job="postfiat"} / pft_disk_size_bytes{job="postfiat"} < 0.10
+        for: 15m
         labels:
           severity: critical
+          page: "yes"
         annotations:
-          summary: "Less than 5% disk free on {{ $labels.instance }}"
+          summary: "Disk above 90% used (less than 10% free) on {{ $labels.instance }}"
           description: "The node database will fail writes soon; act now."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/alerts/README.md#pftdiskspacecritical"
 

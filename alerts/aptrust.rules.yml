@@ -14,9 +14,11 @@ groups:
         # third-party source without signed-by, non-root-writable APT path, legacy trusted.gpg, weak or dead key,
         # an apt option that turns signature/TLS checks off, or a group/world-writable /usr/local binary
         expr: pft_aptrust_checks{result="fail"} > 0
-        for: 5m
+        # page policy item 5 (untrusted code channel = integrity-FAIL analogue); 15m hold
+        for: 15m
         labels:
           severity: critical
+          page: "yes"
         annotations:
           summary: "{{ $labels.host }}: {{ $value }} APT/image supply-chain trust check(s) FAIL"
           description: "pft-aptrust found a package or image channel that can put unsigned or attacker-chosen code on this host. Run `sudo pft-aptrust audit` (each FAIL line names the file and line), then `sudo pft-aptrust apply --dry-run` for the safe fixes (key migration to signed-by, permission repair); anything else needs a manual fix."

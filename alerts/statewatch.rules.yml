@@ -28,6 +28,27 @@ groups:
           summary: "pft-statewatch metrics for {{ $labels.container }} are stale"
           description: "The last collection is older than 5 min: pft-statewatch@{{ $labels.container }}.timer (or, for the sentry, pft-statewatch-pull@{{ $labels.container }}.timer on the validator) is not running."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/statewatch/README.md#alerts"
+      - alert: PFTNodeNotFullAny
+        # page policy item 2 for EVERY node statewatch collects (the sentry has no exporter of its own, so
+        # PFTNodeNotFull/PFTNodeRPCDown in postfiat.rules.yml only see the validator). Two ways to be "not full":
+        #  - not-full: a successful collection whose server_state is not full/validating/proposing;
+        #  - unreadable: the collector writes ONLY pft_statewatch_up 0 when server_info cannot be read (container
+        #    stopped, RPC dead), so the state series vanish and the first branch alone would go silent.
+        # 30m hold: a drop that recovers within 30 min goes to the daily digest (PFTNodeBriefFullExit/Flapping).
+        # A failing sentry PULL keeps the old file (old values), which is PFTStatewatchStale's job, not this rule's.
+        # alertmanager.yml inhibits it for the validator's own container while PFTNodeRPCDown/NotFull/Stalled fire.
+        expr: |
+          label_replace(max by (instance, job, container) (pft_statewatch_server_state{state=~"full|validating|proposing"}) == 0, "reason", "not-full", "", "")
+          or
+          label_replace(max by (instance, job, container) (pft_statewatch_up) == 0, "reason", "unreadable", "", "")
+        for: 30m
+        labels:
+          severity: critical
+          page: "yes"
+        annotations:
+          summary: "{{ $labels.container }} has not been full for 30 min ({{ $labels.reason }})"
+          description: "{{ if eq $labels.reason \"unreadable\" }}pft-statewatch could not read server_info of {{ $labels.container }} for 30 min: the container is stopped or its admin RPC does not answer.{{ else }}{{ $labels.container }} answers but its server_state has been below full for 30 min: it is not following the validated chain.{{ end }} On the host: `sudo docker ps -a --filter name={{ $labels.container }}`, `sudo pft-statewatch collect --container {{ $labels.container }} --stdout`, then the node's debug log."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/statewatch/README.md#alerts"
       - alert: PFTNodeBriefFullExit
         # the exit counter went up although every 1-minute sample of server_state in the window said full: an exit
         # that scrape-time monitoring (PFTNodeNotFull) cannot see
