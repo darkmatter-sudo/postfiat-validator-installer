@@ -5,14 +5,14 @@ or not full for more than 30 min, (3) disk above 90 %, (4) the alert pipeline it
 (5) security-critical events (CRITICAL vulns, unknown logins, integrity FAIL). Everything else goes into ONE daily
 digest. No RESOLVED push for an alert that was never pushed; an alert that clears within 15 min is never pushed.
 
-Work in progress on branch `quiet-alerts` (not yet on main, not yet deployed):
+Deployed on both hosts 2026-12-12 (`logs/08-rollout.log`); step 5 (docs, fresh-clone tests) in progress:
 
 | Step | What | State |
 |---|---|---|
 | 1 | Prometheus rules: `page="yes"` label + holds/thresholds on the page set, new sentry rules, promtool firing + quiet cases | done (`logs/02-promtool.log`) |
 | 2 | Alertmanager: `page="yes"` -> bridge, everything else -> digest (silent), inhibits for duplicate pages; alertcov intent + amtool assertions; bridge drops non-page and resolved-without-firing (`PAGE_ONLY=1` default in run-stack.sh) | done (`logs/03`-`06`) |
 | 3 | `pft-digest` (`../digest`): one timer (07:00 UTC), one low daily message, replaces the three per-add-on digest timers (their installs now refuse to re-enable them without `LEGACY_DIGEST=1`) | done (`logs/07-digest.log`) |
-| 4 | Two-host rollout in a maintenance window, drill on a throwaway topic | to do |
+| 4 | Two-host rollout in one maintenance window (`drill/rollout.sh`), drill + forced digest on a throwaway topic | done (`logs/08-rollout.log`) |
 | 5 | Docs, fresh-clone offline tests | to do |
 
 ## Page set (step 1)
@@ -67,6 +67,7 @@ TMPDIR=$HOME/.cache bash digest/tests/record.sh  # pft-digest: ruff, shellcheck,
 | `logs/05-bridge.log` | bridge 15 unit tests OK, 15/15 mutants caught |
 | `logs/06-alertcov.log` | alertcov --full: C1-C5 open 0, real-amtool routing, pytest, ruff, shellcheck |
 | `logs/07-digest.log` | step 3: pft-digest unit tests + mutants, legacy digest guards (and RED against main's install scripts), fleet manifest tests |
+| `logs/08-rollout.log` | step 4: two-host rollout + drill, 54 checks ok, 0 failed |
 
 RED: the seven changed tests files are run against the rules at `94ec991` (main before this work) and must fail with
 named failing evals; an unchanged tests file (budget) must pass there as a control. `logs/01-promtool-grader-bug.log`

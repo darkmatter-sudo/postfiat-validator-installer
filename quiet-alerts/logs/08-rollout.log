@@ -1,0 +1,425 @@
+quiet-alerts rollout 03 - 2026-12-12T04:59:36Z - Ubuntu 22.04.5 LTS - runner copy HEAD 544c9903671ba28814249818d77cad49368e2730 (clean: yes) - TO 544c9903671ba28814249818d77cad49368e2730 - dry=0
+
+== 0. preflight (read-only)
+$ git -C ~/work/postfiat-validator-installer fetch -q origin && git -C ~/work/postfiat-validator-installer rev-parse origin/main HEAD && git -C ~/work/postfiat-validator-installer status --short | wc -l
+  544c9903671ba28814249818d77cad49368e2730
+  3be36585f6efae8da2e2b8c15270bb5a966adb7f
+  0
+  (exit 0)
+CHECK ok   TO is origin/main
+CHECK ok   live checkout clean
+$ git -C ~/work/postfiat-validator-installer merge-base --is-ancestor 3be36585f6efae8da2e2b8c15270bb5a966adb7f 544c9903671ba28814249818d77cad49368e2730 && echo fast-forward
+  fast-forward
+  (exit 0)
+CHECK ok   TO is a fast-forward of the live checkout (3be3658)
+$ shellcheck quiet-alerts/drill/rollout.sh digest/install.sh alerts/run-stack.sh && echo shellcheck clean
+  shellcheck clean
+  (exit 0)
+CHECK ok   shellcheck clean
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 327 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ state_v; state_s
+  full
+  full
+  (exit 0)
+CHECK ok   both nodes full or proposing
+$ sudo -n docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^postfiatd '; R "docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^postfiatd-sentry '"
+  postfiatd agtipft/postfiatd:testnet-light-latest Up 47 hours
+  postfiatd-sentry agtipft/postfiatd:testnet-light-latest Up 2 days
+  (exit 0)
+$ sudo -n pft-maint status | head -1; sudo -n pft-maint lock list; R 'sudo -n pft-maint status | head -1'
+  no maintenance window (alerting is live)
+  no data-collection locks
+  no maintenance window (alerting is live)
+  (exit 0)
+CHECK ok   no maintenance window on either host, no lock
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.state == "firing") | .labels.alertname' | sort -u | grep -Fxf <(grep -v '^#' quiet-alerts/page-set.txt) | sed 's/^/page-set alert firing: /'
+  
+  (exit 1)
+CHECK ok   no page-set alert firing (its first push after the reload would be a real page)
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silences | jq -r '.[] | select(.status.state == "active") | "\(.id[0:8]) until \(.endsAt) \(.comment)"'
+  25344947 until 2026-12-12T05:46:25.000Z task_c8b01e2d863429aa50bc9394b9b963ce quiet-alerts rollout dry2
+  39947c3b until 2026-12-12T06:12:31.000Z task_c8b01e2d863429aa50bc9394b9b963ce quiet-alerts rollout 01
+  133370f8 until 2026-12-12T06:22:52.000Z task_c8b01e2d863429aa50bc9394b9b963ce quiet-alerts rollout 02
+  (exit 0)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.state) \(.labels.alertname) \(.labels.host // .labels.instance // "-") notify=\(.labels.notify // "-") page=\(.labels.page // "-")"' | sort
+  firing PFTAlertPipelineWatchdog - notify=- page=-
+  firing PFTImagescanFixableHighCritical sentry notify=- page=-
+  firing PFTImagescanFixableHighCritical validator notify=- page=-
+  pending PFTVulnHighCriticalPersistent validator notify=- page=-
+  pending PFTVulnRebootOwed validator notify=- page=-
+  (exit 0)
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+
+== 1. throwaway [MAINT] target, silence, maintenance window on both hosts
+real $NE present before: 0
+$ { [ 0 = 0 ] || sudo -n cp -p /etc/pft-maint/ntfy.env /etc/pft-maint/ntfy.env.pre-quietalerts; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-maint-topic>' | sudo -n tee /etc/pft-maint/ntfy.env >/dev/null && sudo -n chmod 600 /etc/pft-maint/ntfy.env && sudo -n stat -c '%a %U' /etc/pft-maint/ntfy.env
+  600 root
+  (exit 0)
+CHECK ok   pft-maint target is the throwaway [MAINT] topic
+silence (every PFT* alert but the watchdog and PFTQuietDrill*) until 2026-12-12T06:30:49Z id 87039f42
+CHECK ok   Alertmanager silence created
+$ sudo -n pft-maint start --ttl 60m --reason 'task_c8b01e2d863429aa50bc9394b9b963ce quiet-alerts rollout 03'
+  window started: id m1797051649-927222 until 2026-12-12T06:00:49Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   maintenance window started
+$ for i in $(seq 1 30); do R 'sudo -n pft-maint active' >/dev/null && { echo active after $((i * 10))s; break; }; sleep 10; done
+  active after 60s
+  (exit 0)
+CHECK ok   window valid on the sentry
+
+== 2. live checkout -> TO, add-on files, digest timers
+$ git -C ~/work/postfiat-validator-installer merge --ff-only 544c9903671ba28814249818d77cad49368e2730 && git -C ~/work/postfiat-validator-installer rev-parse HEAD
+  Updating 3be3658..544c990
+  Fast-forward
+   quiet-alerts/drill/rollout.sh | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  544c9903671ba28814249818d77cad49368e2730
+  (exit 0)
+CHECK ok   live checkout at TO
+$ sudo -n pft-fleet sync --addon fleet --to 544c9903671ba28814249818d77cad49368e2730 --apply --reason 'task_c8b01e2d863429aa50bc9394b9b963ce quiet-alerts rollout 03' | tail -12
+  [2026-12-12T05:02:45Z] sync fleet to 544c9903671ba28814249818d77cad49368e2730 (2026-12-12T04:59:27+00:00) REF main=544c9903671ba28814249818d77cad49368e2730
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/sbin/pft-fleet 0755 CURRENT 61cafcfcdaa9 61cafcfcdaa9 keep
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 CURRENT 4a478a0f6883 4a478a0f6883 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2026-12-12T05:02:45Z] order: sentry validator
+  [2026-12-12T05:02:45Z] sentry: every fleet file already at 544c9903671b - nothing to do
+  [2026-12-12T05:02:45Z] validator: every fleet file already at 544c9903671b - nothing to do
+  [2026-12-12T05:02:45Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync fleet
+$ sudo -n pft-fleet sync --addon aptrust --to 544c9903671ba28814249818d77cad49368e2730 --apply --reason 'task_c8b01e2d863429aa50bc9394b9b963ce quiet-alerts rollout 03' | tail -12
+  PLAN sentry sentry /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN sentry sentry /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /usr/local/bin/pft-aptrust 0755 CURRENT 03984f8d084e 03984f8d084e keep
+  PLAN validator validator /usr/local/lib/pft-aptrust/manifest.tsv 0644 CURRENT 4a478a0f6883 4a478a0f6883 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.service 0644 CURRENT 25f018e00e72 25f018e00e72 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.timer 0644 CURRENT edf767945c09 edf767945c09 keep
+  [2026-12-12T05:03:41Z] order: sentry validator
+  [2026-12-12T05:03:41Z] sentry: every aptrust file already at 544c9903671b - nothing to do
+  [2026-12-12T05:03:41Z] validator: every aptrust file already at 544c9903671b - nothing to do
+  [2026-12-12T05:03:41Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync aptrust
+$ sudo -n pft-fleet sync --addon digest --to 544c9903671ba28814249818d77cad49368e2730 --apply --reason 'task_c8b01e2d863429aa50bc9394b9b963ce quiet-alerts rollout 03' | tail -12
+  [2026-12-12T05:04:34Z] sync digest to 544c9903671ba28814249818d77cad49368e2730 (2026-12-12T04:59:27+00:00) REF main=544c9903671ba28814249818d77cad49368e2730
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/bin/pft-digest 0755 CURRENT bf113bca201a bf113bca201a keep
+  PLAN validator validator /etc/systemd/system/pft-digest.service 0644 CURRENT a9b16e32256d a9b16e32256d keep
+  PLAN validator validator /etc/systemd/system/pft-digest.timer 0644 CURRENT 2ac67d8dc73b 2ac67d8dc73b keep
+  [2026-12-12T05:04:34Z] order: sentry validator
+  [2026-12-12T05:04:34Z] sentry: every digest file already at 544c9903671b - nothing to do
+  [2026-12-12T05:04:34Z] validator: every digest file already at 544c9903671b - nothing to do
+  [2026-12-12T05:04:34Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync digest
+$ cd ~/work/postfiat-validator-installer/digest && sudo -n ./install.sh
+  2026-12-12T05:04:34Z installed /usr/local/bin/pft-digest (sha256 bf113bca201ac3115e92f1ce0fc1df8e66258863df0223c62ac189a9e55c5247)
+  2026-12-12T05:04:36Z digest dry run (nothing sent, no stamp):
+    Daily digest 2026-12-12
+    Digest-only alerts, last 24 h (episodes, minutes firing):
+    PFTImagescanFixableHighCritical on sentry: 1x, 1369 min, firing now
+    PFTImagescanFixableHighCritical on validator: 1x, 1369 min, firing now
+    PFTUpstreamFeedLagging on sentry: 2x, 480 min
+    PFTUpstreamFeedLagging on validator: 2x, 306 min
+    PFTTextfileStale on validator: 3x, 120 min
+    PFTDiskWillFillIn24h on 127.0.0.1:9877: 2x, 53 min
+    PFTPeerDisconnectRateHigh on 127.0.0.1:9877: 1x, 44 min
+    PFTNodeBriefFullExit on 127.0.0.1:9877: 2x, 23 min
+    PFTNodeStateFlapping on 127.0.0.1:9877: 1x, 23 min
+    PFTKernelWarning on validator: 1x, 14 min
+    [Upstream feeds/releases digest 2026-12-12]
+    Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+    FeedLagging debian on sentry: 360 min
+    FeedLagging go on sentry: 120 min
+    FeedLagging debian on validator: 303 min
+    FeedLagging go on validator: 3 min
+    FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  2026-12-12T05:04:37Z enabled pft-digest.timer (07:00 UTC; next Sat 2026-12-12 07:00:00 UTC)
+  2026-12-12T05:04:38Z disabled pft-authwatch-digest.timer (replaced by pft-digest): disabled/inactive
+  2026-12-12T05:04:39Z disabled pft-valwatch-digest.timer (replaced by pft-digest): disabled/inactive
+  2026-12-12T05:04:40Z disabled pft-upstreamwatch-digest.timer (replaced by pft-digest): disabled/inactive
+  (exit 0)
+CHECK ok   digest/install.sh
+$ systemctl is-enabled pft-digest.timer pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer; systemctl is-active pft-digest.timer pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer
+  enabled
+  disabled
+  disabled
+  disabled
+  active
+  inactive
+  inactive
+  inactive
+  (exit 0)
+CHECK ok   pft-digest.timer enabled+active, the three old digest timers disabled+inactive
+$ TZ=UTC systemctl list-timers pft-digest.timer --all --no-pager | sed -n 1,2p
+  NEXT                        LEFT          LAST PASSED UNIT             ACTIVATES
+  Sat 2026-12-12 07:00:00 UTC 1h 55min left n/a  n/a    pft-digest.timer pft-digest.service
+  (exit 0)
+$ sudo -n systemctl daemon-reload; for t in pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer; do sudo -n pft-jobwatch forget $t; done; sudo -n pft-jobwatch collect >/dev/null; echo collect exit $?
+  pft-authwatch-digest.timer: not in the state
+  pft-valwatch-digest.timer: not in the state
+  pft-upstreamwatch-digest.timer: not in the state
+  collect exit 0
+  (exit 0)
+$ sudo -n pft-jobwatch inventory | grep -E 'digest'
+  pft-digest.timer	calendar	86400	0	0	0	0	1	OnCalendar=*-*-* 07:00:00 UTC
+  (exit 0)
+CHECK ok   jobwatch: pft-digest.timer known, old digest timers forgotten
+$ sudo -n pft-schedaudit accept --reason 'task_c8b01e2d863429aa50bc9394b9b963ce: pft-digest.timer on, 3 old digest timers off' | tail -2 && sudo -n pft-schedaudit collect && sudo -n pft-schedaudit audit | tail -1
+  accepted 128 entries (+0 -0): task_c8b01e2d863429aa50bc9394b9b963ce: pft-digest.timer on, 3 old digest timers off
+  SUMMARY entries=128 enabled=112 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+CHECK ok   schedaudit accepted + clean
+$ sudo -n pft-integrity verify | grep -E '\[(WARN|FAIL)\]' | head -20
+    [WARN] bin:pft-digest                               changed  mtime
+    [WARN] unit:pft-digest.service                      changed  mtime
+    [WARN] unit:pft-digest.timer                        changed  mtime
+  (exit 1)
+$ sudo -n pft-integrity accept --reason 'task_c8b01e2d863429aa50bc9394b9b963ce: quiet-alerts rollout 03 (pft-digest installed, 3 old digest timers disabled)' | tail -1 && sudo -n pft-integrity verify | tail -1
+  manifest sha256: db2e3a4866e13b5db88fb6259b86954382809a8e799d741a858a34cd068d89e8 -> f4d6f566fa8f32c1d3f558a4cc1b73ab8703bf959c4bf87994fbf06fa07547f4 (logged to accept.log)
+  RESULT: PASS - 327 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   validator integrity accepted + PASS
+
+== 3. Prometheus + Alertmanager reload, rules and routes read back, bridge -> drill topic
+$ sudo -n cmp /proc/914977/root/etc/pft-alerts/alertmanager.yml ~/work/postfiat-validator-installer/alerts/alertmanager.yml && echo bind-mount-current
+  bind-mount-current
+  (exit 0)
+$ sudo -n docker kill -s HUP pft-alertmanager >/dev/null && sleep 3 && echo hup
+  hup
+  (exit 0)
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 5 && curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess
+  true
+  (exit 0)
+CHECK ok   Prometheus reloaded
+$ for i in $(seq 1 24); do n=$(curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq '[.data.groups[].rules[] | select(.type == "alerting" and .health != "ok")] | length'); [ "$n" = 0 ] && { echo all rules health ok after $((i * 5))s; break; }; sleep 5; done
+  all rules health ok after 5s
+  (exit 0)
+CHECK ok   every alerting rule evaluated with health ok
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[].rules[] | select(.type == "alerting") | select(.labels.page == "yes" or (.query | test("\"page\", \"yes\""))) | "\(.name) for=\(.duration)s page=\(if .labels.page == "yes" then "static" else "expr" end)"' | sort -u
+  PFTAptrustUntrusted for=900s page=static
+  PFTAuthUnknownKeyLogin for=0s page=static
+  PFTDiskSpaceCritical for=900s page=static
+  PFTExporterDown for=3600s page=static
+  PFTFwauditExposure for=900s page=expr
+  PFTHostDiskAbove90 for=900s page=static
+  PFTNodeNotFull for=1800s page=static
+  PFTNodeNotFullAny for=1800s page=static
+  PFTNodeRPCDown for=1800s page=static
+  PFTValidatedLedgerStalled for=1800s page=static
+  PFTVulnHighCriticalPersistent for=172800s page=expr
+  (exit 0)
+CHECK ok   loaded page="yes" rules = page-set.txt
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/status | jq -r .config.original | sed -n '/^route:/,/^receivers:/p' | grep -E 'receiver:|matchers|page|notify|severity|send_resolved' | head -30
+    receiver: fallback
+    - receiver: alertpath
+      matchers:
+    - receiver: page
+      matchers:
+      - page="yes"
+    - receiver: digest
+      matchers:
+      - notify="digest"
+    - receiver: digest
+      matchers:
+      - severity=~"critical|warning|info"
+  - source_matchers:
+    target_matchers:
+  - source_matchers:
+    target_matchers:
+  - source_matchers:
+    target_matchers:
+  - source_matchers:
+    target_matchers:
+  (exit 0)
+CHECK ok   Alertmanager runs the new routes (default receiver fallback, page="yes" -> page, the rest -> digest)
+$ printf 'NTFY_URL=https://ntfy.sh/%s\n' '<throwaway-drill-topic>' > ~/.cache/qa-rollout-03-bridge.env && chmod 600 ~/.cache/qa-rollout-03-bridge.env && bridge_to ~/.cache/qa-rollout-03-bridge.env
+  2026-12-12T05:06:52Z starting pft-alert-bridge (ntfy: on)
+  2026-12-12T05:06:56Z pft-alert-bridge listening
+  (exit 0)
+CHECK ok   bridge re-created on the drill topic
+$ sudo -n docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' pft-alert-bridge | grep -E '^PAGE_ONLY=' ; sudo -n docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' pft-alert-bridge
+  PAGE_ONLY=1
+  ~/.cache/qa-rollout-03-bridge.env ~/work/postfiat-validator-installer/alerts/ntfy_bridge.py 
+  (exit 0)
+CHECK ok   bridge PAGE_ONLY=1, drill env + TO's ntfy_bridge.py mounted
+
+== 4. drill on the drill topic
+$ am_post PFTQuietDrillPage '{"page":"yes","severity":"critical","host":"drill"}' 2026-12-12T05:06:56Z 2026-12-12T06:06:56Z
+  200
+  (exit 0)
+CHECK ok   page alert posted to Alertmanager
+$ am_post PFTQuietDrillDigest '{"severity":"warning","host":"drill"}' 2026-12-12T05:06:56Z 2026-12-12T06:06:56Z
+  200
+  (exit 0)
+CHECK ok   digest-only alert posted to Alertmanager
+$ am_post PFTQuietDrillResolvedOnly '{"page":"yes","severity":"critical","host":"drill"}' 2026-12-12T04:56:56Z 2026-12-12T05:01:56Z
+  200
+  (exit 0)
+CHECK ok   resolved-only page alert posted to Alertmanager
+$ for i in $(seq 1 24); do t=$(tt_titles); grep -q '^\[FIRING\] PFTQuietDrillPage' <<<"$t" && { echo FIRING seen after $((i * 5))s; break; }; sleep 5; done
+  FIRING seen after 10s
+  (exit 0)
+CHECK ok   [FIRING] PFTQuietDrillPage on the drill topic
+$ curl -s -m 10 'http://127.0.0.1:9093/api/v2/alerts?filter=alertname%3D~%22PFTQuietDrill.%2A%22' | jq -r '.[] | "\(.labels.alertname) state=\(.status.state) receivers=\([.receivers[].name] | join(","))"' | sort
+  PFTQuietDrillDigest state=active receivers=digest
+  PFTQuietDrillPage state=active receivers=page
+  (exit 0)
+CHECK ok   Alertmanager routed: page -> page, digest-only -> digest
+$ br_post firing PFTQuietDrillDirectNonPage '{"severity":"critical","host":"drill"}'; echo; br_post resolved PFTQuietDrillDirectResolvedOnly '{"page":"yes","severity":"critical","host":"drill"}'
+  200
+  200
+  (exit 0)
+CHECK ok   direct webhooks accepted by the bridge (non-page firing, never-fired resolved)
+$ am_post PFTQuietDrillPage '{"page":"yes","severity":"critical","host":"drill"}' 2026-12-12T05:06:56Z 2026-12-12T05:07:04Z; echo; am_post PFTQuietDrillDigest '{"severity":"warning","host":"drill"}' 2026-12-12T05:06:56Z 2026-12-12T05:07:04Z
+  200
+  200
+  (exit 0)
+CHECK ok   page + digest-only alerts resolved in Alertmanager
+$ drill_drain
+  drill alerts drained: active 0, firing 1, resolved 1
+  (exit 0)
+CHECK ok   drill alerts drained (RESOLVED delivered)
+
+-- forced digest (scratch STATE_DIR: today's real 07:00 UTC digest is not affected)
+$ sudo -n install -d -m 700 /var/lib/pft-qa-drill-03 /var/lib/pft-qa-drill-03/state && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-drill-topic>' | sudo -n tee /var/lib/pft-qa-drill-03/ntfy.env >/dev/null && sudo -n chmod 600 /var/lib/pft-qa-drill-03/ntfy.env && sudo -n env NTFY_ENV=/var/lib/pft-qa-drill-03/ntfy.env STATE_DIR=/var/lib/pft-qa-drill-03/state /usr/local/bin/pft-digest send --force; echo digest exit $?
+  digest: sent for 2026-12-12 (18 lines, 1062 bytes)
+  digest exit 0
+  (exit 0)
+CHECK ok   forced digest sent
+$ for i in $(seq 1 12); do tt_titles | grep -q '^Daily digest ' && { echo digest seen after $((i * 5))s; break; }; sleep 5; done; curl -s -m 15 'https://ntfy.sh/<throwaway-drill-topic>/json?poll=1&since=1797051576' | jq -r 'select(.event == "message" and (.title // "" | startswith("Daily digest "))) | "priority=\(.priority // 3)\n\(.message)"' | head -40
+  digest seen after 5s
+  priority=2
+  Digest-only alerts, last 24 h (episodes, minutes firing):
+  PFTImagescanFixableHighCritical on sentry: 1x, 1369 min, firing now
+  PFTImagescanFixableHighCritical on validator: 1x, 1369 min, firing now
+  PFTUpstreamFeedLagging on sentry: 2x, 480 min
+  PFTUpstreamFeedLagging on validator: 2x, 306 min
+  PFTTextfileStale on validator: 3x, 120 min
+  PFTDiskWillFillIn24h on 127.0.0.1:9877: 2x, 53 min
+  PFTPeerDisconnectRateHigh on 127.0.0.1:9877: 1x, 44 min
+  PFTNodeBriefFullExit on 127.0.0.1:9877: 2x, 23 min
+  PFTNodeStateFlapping on 127.0.0.1:9877: 1x, 23 min
+  PFTKernelWarning on validator: 1x, 14 min
+  [Upstream feeds/releases digest 2026-12-12]
+  Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+  FeedLagging debian on sentry: 360 min
+  FeedLagging go on sentry: 120 min
+  FeedLagging debian on validator: 303 min
+  FeedLagging go on validator: 3 min
+  FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  (exit 0)
+CHECK ok   digest on the drill topic
+$ tt_titles | sort | uniq -c
+        1 Daily digest 2026-12-12
+        1 [FIRING] PFTQuietDrillPage
+        1 [RESOLVED] PFTQuietDrillPage
+  (exit 0)
+CHECK ok   drill topic: exactly [FIRING]+[RESOLVED] PFTQuietDrillPage + one Daily digest, nothing else
+$ sudo -n docker logs --since 2026-12-12T05:06:56Z pft-alert-bridge 2>&1 | grep -E 'webhook|skip|dedup|ntfy'
+  webhook status=firing alertname=PFTQuietDrillPage severity=critical startsAt=2026-12-12T05:06:56Z endsAt=0001-01-01T00:00:00Z
+  ntfy [FIRING] PFTQuietDrillPage -> HTTP 200
+  webhook status=firing alertname=PFTQuietDrillDirectNonPage severity=critical startsAt=2026-12-12T05:07:04Z endsAt=0001-01-01T00:00:00Z
+  skip: not a page alert: 1 of 1 alert(s), not forwarded
+  webhook status=resolved alertname=PFTQuietDrillDirectResolvedOnly severity=critical startsAt=2026-12-12T05:07:04Z endsAt=2026-12-12T05:07:04Z
+  dedup: 1 of 1 alert(s) unchanged since last send or resolved without a sent firing, not forwarded
+  webhook status=resolved alertname=PFTQuietDrillPage severity=critical startsAt=2026-12-12T05:06:56Z endsAt=2026-12-12T05:07:04Z
+  ntfy [RESOLVED] PFTQuietDrillPage -> HTTP 200
+  (exit 0)
+CHECK ok   bridge log: non-page skipped, never-fired RESOLVED dropped, 2 ntfy sends HTTP 200
+$ drill_drain
+  drill alerts drained: active 0, firing 1, resolved 1
+  (exit 0)
+CHECK ok   drill drained before the bridge moves back
+$ bridge_to ~/.config/pft-alerts/ntfy.env && rm -f ~/.cache/qa-rollout-03-bridge.env
+  2026-12-12T05:09:10Z starting pft-alert-bridge (ntfy: on)
+  2026-12-12T05:09:12Z pft-alert-bridge listening
+  (exit 0)
+CHECK ok   bridge -> real target again
+$ sudo -n docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' pft-alert-bridge | grep -E '^PAGE_ONLY='; sudo -n docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' pft-alert-bridge
+  PAGE_ONLY=1
+  ~/.config/pft-alerts/ntfy.env ~/work/postfiat-validator-installer/alerts/ntfy_bridge.py 
+  (exit 0)
+CHECK ok   real bridge mounts the real env
+
+== 5. end window, restore, checks, drain, read back
+$ sudo -n pft-maint end
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+  (exit 0)
+CHECK ok   window ended
+$ for i in $(seq 1 30); do R 'sudo -n pft-maint active' >/dev/null || { echo sentry window closed after $((i * 10))s; break; }; sleep 10; done; R 'sudo -n tail -1 /var/lib/pft-maint/history.jsonl' | jq -c '{id, start, ended_at, host}'
+  sentry window closed after 50s
+  {"id":"m1797051649-927222","start":1797051649,"ended_at":1797052188,"host":"validator"}
+  (exit 0)
+CHECK ok   sentry window closed too
+$ sudo -n rm -f /etc/pft-maint/ntfy.env
+  
+  (exit 0)
+$ sudo -n rm -rf /var/lib/pft-qa-drill-03; sudo -n systemctl start pft-keyescrow.service; sudo -n pft-keyescrow inventory | tail -1
+  RESULT: ok 11, perm 0, missing 0, unreadable 0, absent(optional) 2; escrow drift 0, new 0, evolving 1 -> exit 0
+  (exit 0)
+CHECK ok   keyescrow drift 0 after the env restore
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 327 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 191 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ state_v; state_s
+  full
+  full
+  (exit 0)
+CHECK ok   server_state full on both hosts
+$ sudo -n docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^postfiatd '; R "docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^postfiatd-sentry '"
+  postfiatd agtipft/postfiatd:testnet-light-latest Up 47 hours
+  postfiatd-sentry agtipft/postfiatd:testnet-light-latest Up 2 days
+  (exit 0)
+CHECK ok   postfiatd containers untouched (same name/image, still up)
+$ sudo -n pft-fleet skew | grep -E '^ *(validator|sentry) +(fleet|aptrust|digest) |DIVERGED|^RESULT'; echo skew_rc=${PIPESTATUS[0]}
+  sentry     aptrust     CURRENT    
+  validator  aptrust     CURRENT    
+  validator  digest      CURRENT    
+  validator  fleet       CURRENT    
+  SUMMARY CURRENT=106 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  skew_rc=0
+  (exit 0)
+CHECK ok   fleet skew rc 0
+$ sudo -n systemctl start pft-rulecheck.service; systemctl is-failed pft-rulecheck.service; grep -hE '^pft_rulecheck_(up|problems|rules_dead)' /var/lib/pft-exporter/textfile/pft_rulecheck*.prom | head -6
+  inactive
+  pft_rulecheck_up{host="sentry"} 1
+  pft_rulecheck_up{host="validator"} 1
+  (exit 0)
+drain after 0s:
+    (nothing that could page)
+$ curl -s -m 10 -o /dev/null -w '%{http_code}' -X DELETE http://127.0.0.1:9093/api/v2/silence/87039f42-884a-40c8-b177-539dbc8c6180
+  200
+  (exit 0)
+CHECK ok   silence expired after a clean drain
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-maint-topic>/json?poll=1&since=1797051576' | jq -r 'select(.event == "message") | .title'
+  [MAINT] start validator
+  [MAINT] end validator
+  (exit 0)
+CHECK ok   [MAINT] start/end reached the throwaway [MAINT] topic
+$ tt_titles | sort | uniq -c
+        1 Daily digest 2026-12-12
+        1 [FIRING] PFTQuietDrillPage
+        1 [RESOLVED] PFTQuietDrillPage
+  (exit 0)
+CHECK ok   drill topic unchanged after the restore (3 messages)
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics got no message during the run (2 topic(s))
+
+quiet-alerts rollout 03 done 2026-12-12T05:13:37Z: 0 check(s) failed -> PASS
+
+== restore (trap)
+runner-exit=0
