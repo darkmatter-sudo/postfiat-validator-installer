@@ -1,0 +1,136 @@
+pft-digest offline checks - 2026-12-12T03:37:55Z - HEAD 26896db99d7b09c80e5957dee08331bbda93b268
+tree clean; sha256:
+bf113bca201ac3115e92f1ce0fc1df8e66258863df0223c62ac189a9e55c5247  digest/pft_digest.py
+e93ca8dd17a71e552f9e70e93bb1aeec8075b0df12094bfac0577998e84ac0cc  digest/install.sh
+a9b16e32256da2e8cb04c493fed29c6dabf93b70e91c06525e67315f70f1c23d  digest/systemd/pft-digest.service
+2ac67d8dc73bdbc69decf7562a80c787fbe2ebba32c0687e36ab1976a9430b16  digest/systemd/pft-digest.timer
+0c5b69fff0e4a05fbecdf7a5200eb3b5978551a248491e0c9fdfb1d129012c8f  digest/tests/mutate.py
+df064d985258a93cb7c9323e55930fcd087f2ca0eafc8ac1cd0ee74a074a18db  digest/tests/record.sh
+a4b8b4836d04785a4692ca9757d98e2ded1f435c7b78e2c66e29dda4f5d4e856  digest/tests/test-legacy-guards.sh
+ef5a5e7da28f25d7414dc0169ef0d7db20562f1ba393e0dc0879ab26b39a27a3  digest/tests/test_digest.py
+62074b75808c6e2124e21e50c76444b8f0374d8d81458ea261edf0118fbd6082  authwatch/install.sh
+060007ca6ee9d3fb606846b9c725842808577eb0ea76d986c49df7e8488160eb  valwatch/install.sh
+219c97f96d5fc21b543b3648c160cf25971c3177e26d84b7b18de8199114281a  upstreamwatch/install.sh
+
+== ruff format --check
+$ ruff format --check --config digest/ruff.toml digest
+4 files already formatted
+-- ruff format --check: exit 0 (expected 0) ok
+
+== ruff check
+$ ruff check --config digest/ruff.toml digest
+All checks passed!
+-- ruff check: exit 0 (expected 0) ok
+
+== shellcheck
+$ shellcheck digest/install.sh digest/tests/test-legacy-guards.sh digest/tests/record.sh authwatch/install.sh valwatch/install.sh upstreamwatch/install.sh specdrill/drill/live-run.sh
+-- shellcheck: exit 0 (expected 0) ok
+
+== unit tests
+$ python3 -B -m unittest -v digest/tests/test_digest.py
+test_alert_firing_all_window_counts_one_episode (digest.tests.test_digest.DigestTest) ... ok
+test_bad_args_and_settings (digest.tests.test_digest.DigestTest) ... ok
+test_cap (digest.tests.test_digest.DigestTest) ... ok
+test_dry_run_needs_no_env (digest.tests.test_digest.DigestTest) ... ok
+test_dry_run_sections_order_and_no_side_effects (digest.tests.test_digest.DigestTest) ... ok
+test_env_missing_or_incomplete (digest.tests.test_digest.DigestTest) ... ok
+test_env_not_owned_refused (digest.tests.test_digest.DigestTest) ... ok
+test_host_falls_back_to_instance_then_dash (digest.tests.test_digest.DigestTest) ... ok
+test_missing_sub_digest_alone_is_ok (digest.tests.test_digest.DigestTest) ... ok
+test_no_cap_marker_when_it_fits (digest.tests.test_digest.DigestTest) ... ok
+test_no_token_no_auth_header (digest.tests.test_digest.DigestTest) ... ok
+test_nothing_to_report_still_one_line (digest.tests.test_digest.DigestTest) ... ok
+test_ntfy_failure_no_stamp (digest.tests.test_digest.DigestTest) ... ok
+test_once_per_day_force_and_rollover (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_data_not_an_object (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_down (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_empty_body (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_error_status (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_error_status_with_data (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_http_500 (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_malformed_sample (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_matrix_or_bad_sample (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_nan_or_negative_value (digest.tests.test_digest.DigestTest) ... ok
+test_prometheus_not_json (digest.tests.test_digest.DigestTest) ... ok
+test_queries_exclude_heartbeat_and_use_24h (digest.tests.test_digest.DigestTest) ... ok
+test_real_post_headers_and_token (digest.tests.test_digest.DigestTest) ... ok
+test_sub_digest_failure_missing_and_timeout (digest.tests.test_digest.DigestTest) ... ok
+test_sub_digests (digest.tests.test_digest.DigestTest) ... ok
+test_utc_day_boundary (digest.tests.test_digest.DigestTest) ... ok
+
+----------------------------------------------------------------------
+Ran 29 tests in 23.036s
+
+OK
+-- unit tests: exit 0 (expected 0) ok
+
+== mutants
+$ python3 -B -u digest/tests/mutate.py
+control (unmutated copy): PASS (Ran 29 tests in 21.740s OK)
+D01 CAUGHT    day stamp ignored (sends twice a day)  (Ran 29 tests in 21.940s FAILED (failures=1); first: test_once_per_day_force_and_rollover)
+D02 CAUGHT    local day instead of UTC  (Ran 29 tests in 21.158s FAILED (failures=1); first: test_utc_day_boundary)
+D03 CAUGHT    heartbeat not excluded  (Ran 29 tests in 21.065s FAILED (failures=1); first: test_queries_exclude_heartbeat_and_use_24h)
+D04 CAUGHT    page alerts listed as digest-only  (Ran 29 tests in 23.749s FAILED (failures=1); first: test_dry_run_sections_order_and_no_side_effects)
+D05 CAUGHT    dry run sends  (Ran 29 tests in 21.768s FAILED (failures=6); first: test_alert_firing_all_window_counts_one_episode, test_dry_run_sections_order_and_no_side_effects, test_host_falls_back_to_instance_then_dash)
+D06 CAUGHT    stamp written before the send  (Ran 29 tests in 20.727s FAILED (failures=17, errors=3); first: test_no_cap_marker_when_it_fits, test_no_token_no_auth_header, test_sub_digest_failure_missing_and_timeout)
+D07 CAUGHT    owner check skipped  (Ran 29 tests in 21.737s FAILED (failures=1); first: test_env_not_owned_refused)
+D08 CAUGHT    Prometheus failure aborts the digest  (Ran 29 tests in 21.085s FAILED (failures=12); first: test_prometheus_data_not_an_object, test_prometheus_down, test_prometheus_empty_body)
+D09 CAUGHT    status not checked  (Ran 29 tests in 20.821s FAILED (failures=1); first: test_prometheus_error_status_with_data)
+D10 CAUGHT    sub-digest exit code ignored  (Ran 29 tests in 22.055s FAILED (failures=1); first: test_sub_digest_failure_missing_and_timeout)
+D11 CAUGHT    sub-digest timeout leaves the grandchild  (Ran 29 tests in 49.574s FAILED (failures=1); first: test_sub_digest_failure_missing_and_timeout)
+D12 CAUGHT    sub-digest run without --dry-run  (Ran 29 tests in 21.671s FAILED (failures=1); first: test_sub_digests)
+D13 CAUGHT    no cap  (Ran 29 tests in 21.296s FAILED (failures=1); first: test_cap)
+D14 CAUGHT    quiet day sends nothing  (Ran 29 tests in 21.339s FAILED (failures=1); first: test_nothing_to_report_still_one_line)
+D15 CAUGHT    token not sent  (Ran 29 tests in 20.546s FAILED (errors=1); first: test_real_post_headers_and_token)
+D16 CAUGHT    whole-window alert counts 0 episodes  (Ran 29 tests in 20.370s FAILED (failures=3); first: test_alert_firing_all_window_counts_one_episode, test_cap, test_host_falls_back_to_instance_then_dash)
+D17 CAUGHT    partial failure exits 0  (Ran 29 tests in 22.806s FAILED (failures=12); first: test_prometheus_data_not_an_object, test_prometheus_empty_body, test_prometheus_error_status)
+D18 CAUGHT    priority not low  (Ran 29 tests in 20.833s FAILED (failures=1); first: test_real_post_headers_and_token)
+D19 CAUGHT    sorted by name, not by minutes  (Ran 29 tests in 20.684s FAILED (failures=1); first: test_dry_run_sections_order_and_no_side_effects)
+RESULT: 19/19 caught
+-- mutants: exit 0 (expected 0) ok
+
+== legacy digest guards
+$ bash digest/tests/test-legacy-guards.sh
+ok   valwatch --digest refused (exit 3, no systemctl/install call)
+ok   valwatch --digest --uninstall still disables the old timer
+ok   upstreamwatch --digest refused (exit 3, no systemctl/install call)
+ok   upstreamwatch --digest --uninstall still disables the old timer
+ok   authwatch: the only digest-timer enable sits under LEGACY_DIGEST=1
+RESULT fails=0
+-- legacy digest guards: exit 0 (expected 0) ok
+
+== RED: legacy guards vs install scripts at 94ec991f7d2517f2cdd0554aa499f4196c56af29
+$ bash ~/.cache/digest-red.JsduG7/digest/tests/test-legacy-guards.sh
+FAIL valwatch --digest: rc=0 calls=install -m 755 ~/.cache/digest-red.JsduG7/valwatch/pft-valwatch.sh /usr/local/bin/pft-valwatch;install -d -m 755 /usr/local/lib/pft-valwatch;install -m 644 ~/.cache/digest-red.JsduG7/valwatch/valwatch.py /usr/local/lib/pft-valwatch/valwatch.py;mkdir -p /var/lib/pft-exporter/textfile;chmod 755 /var/lib/pft-exporter/textfile;install -m 644 ~/.cache/digest-red.JsduG7/valwatch/systemd/pft-valwatch-digest.service ~/.cache/digest-red.JsduG7/valwatch/systemd/pft-valwatch-digest.timer /etc/systemd/system/;systemctl daemon-reload;mkdir -p /var/lib/pft-valwatch;chmod 750 /var/lib/pft-valwatch;systemctl enable --now pft-valwatch-digest.timer;systemctl show pft-valwatch-digest.timer -p NextElapseUSecRealtime --value; out=2026-12-12T03:46:01Z installed /usr/local/bin/pft-valwatch (sha256 f742987cd195b3609775ad6d0bc1c65793a0ba1a1c5df973a80cf57c38fe01ef)
+2026-12-12T03:46:01Z installed /usr/local/lib/pft-valwatch/valwatch.py (sha256 579ab7c94eb4d78e0f3c0341222061c04afd27975f98d0082e97ff3251b38f78)
+2026-12-12T03:46:01Z digest dry run (Prometheus query, nothing sent):
+Other validators digest 2026-12-12
+Other UNL validators missing (Low) or late (Late) in the last 24 h, minutes firing per node (summarised, not paged):
+none
+Pages only if our nodes disagree (PFTValwatchHostsDisagree*) or quorum is at risk (PFTValwatchQuorumMargin*).
+2026-12-12T03:46:01Z enabled pft-valwatch-digest.timer (daily 07:05 UTC; next )
+ok   valwatch --digest --uninstall still disables the old timer
+FAIL upstreamwatch --digest: rc=0 calls=chown root:root /etc/pft-upstreamwatch.env;chmod 600 /etc/pft-upstreamwatch.env;install -m 755 ~/.cache/digest-red.JsduG7/upstreamwatch/pft-upstreamwatch.sh /usr/local/bin/pft-upstreamwatch;install -d -m 755 /usr/local/lib/pft-upstreamwatch;install -m 644 ~/.cache/digest-red.JsduG7/upstreamwatch/upstreamwatch_lib.py /usr/local/lib/pft-upstreamwatch/upstreamwatch_lib.py;mkdir -p /var/lib/pft-exporter/textfile;chmod 755 /var/lib/pft-exporter/textfile;install -m 644 ~/.cache/digest-red.JsduG7/upstreamwatch/systemd/pft-upstreamwatch-digest.service ~/.cache/digest-red.JsduG7/upstreamwatch/systemd/pft-upstreamwatch-digest.timer /etc/systemd/system/;systemctl daemon-reload;systemctl enable --now pft-upstreamwatch-digest.timer; out=2026-12-12T03:46:02Z installed /usr/local/bin/pft-upstreamwatch (sha256 300f680694cf301b47bffefcfbdf0e4d883fd36569604490bb5a6546cfa59e82)
+2026-12-12T03:46:02Z installed /usr/local/lib/pft-upstreamwatch/upstreamwatch_lib.py (sha256 d415cd9a9e30739fe2e7ee7bb6a94ed020926c9c6de8801afe99e31ca633d303)
+2026-12-12T03:46:02Z digest dry run (no send):
+/usr/local/bin/pft-upstreamwatch: line 98: /etc/pft-upstreamwatch.env: Permission denied
+Upstream feeds/releases digest 2026-12-12
+Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+FeedLagging debian on sentry: 360 min
+FeedLagging go on sentry: 110 min
+FeedLagging debian on validator: 303 min
+FeedLagging go on validator: 3 min
+FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+2026-12-12T03:46:02Z enabled pft-upstreamwatch-digest.timer (07:20 UTC)
+ok   upstreamwatch --digest --uninstall still disables the old timer
+FAIL authwatch: enable lines=1, guard not directly above
+RESULT fails=3
+-- RED: legacy guards vs install scripts at 94ec991f7d2517f2cdd0554aa499f4196c56af29: exit 1 (expected fail) ok
+
+== fleet manifest tests
+$ python3 -B -m pytest -q -p no:cacheprovider fleet/tests
+.........                                                                [100%]
+9 passed in 0.11s
+-- fleet manifest tests: exit 0 (expected 0) ok
+
+RESULT fails=0
