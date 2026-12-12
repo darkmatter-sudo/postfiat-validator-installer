@@ -187,8 +187,9 @@ else
   check "digest/install.sh" "$XRC"; gate
   x "systemctl is-enabled pft-digest.timer pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer; systemctl is-active pft-digest.timer pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer"
   check "pft-digest.timer enabled+active, the three old digest timers disabled+inactive" "$(ok "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "enabled disabled disabled disabled active inactive inactive inactive " ] && echo 0)")"
-  x "TZ=UTC systemctl list-timers pft-digest.timer --all --no-pager | head -2"
-  x "sudo -n systemctl daemon-reload; for t in pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer; do sudo -n pft-jobwatch forget \$t; done; sudo -n pft-jobwatch collect >/dev/null; sudo -n pft-jobwatch inventory | grep -E 'digest'"
+  x "TZ=UTC systemctl list-timers pft-digest.timer --all --no-pager | sed -n 1,2p"
+  x "sudo -n systemctl daemon-reload; for t in pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer; do sudo -n pft-jobwatch forget \$t; done; sudo -n pft-jobwatch collect >/dev/null; echo collect exit \$?"
+  x "sudo -n pft-jobwatch inventory | grep -E 'digest'"
   check "jobwatch: pft-digest.timer known, old digest timers forgotten" "$(ok "$(grep -q 'pft-digest.timer' <<<"$XOUT" && ! grep -qE 'pft-(authwatch|valwatch|upstreamwatch)-digest' <<<"$XOUT" && echo 0)")"
   x "sudo -n pft-schedaudit accept --reason '$TASK: pft-digest.timer on, 3 old digest timers off' | tail -2 && sudo -n pft-schedaudit collect && sudo -n pft-schedaudit audit | tail -1"
   check "schedaudit accepted + clean" "$XRC"
