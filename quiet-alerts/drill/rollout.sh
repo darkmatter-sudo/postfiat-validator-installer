@@ -215,7 +215,7 @@ else
   check "Prometheus reloaded" "$(ok "$([ "$(tail -1 <<<"$XOUT")" = true ] && echo 0)")"
   x "for i in \$(seq 1 24); do n=\$(curl -s -m 10 $PROM/api/v1/rules | jq '[.data.groups[].rules[] | select(.type == \"alerting\" and .health != \"ok\")] | length'); [ \"\$n\" = 0 ] && { echo all rules health ok after \$((i * 5))s; break; }; sleep 5; done"
   check "every alerting rule evaluated with health ok" "$(ok "$(grep -q '^all rules health ok' <<<"$XOUT" && echo 0)")"
-  x "curl -s -m 10 $PROM/api/v1/rules | jq -r '.data.groups[].rules[] | select(.type == \"alerting\" and .labels.page == \"yes\") | \"\(.name) for=\(.duration)s\"' | sort -u"
+  x "curl -s -m 10 $PROM/api/v1/rules | jq -r '.data.groups[].rules[] | select(.type == \"alerting\") | select(.labels.page == \"yes\" or (.query | test(\"\\\"page\\\", \\\"yes\\\"\"))) | \"\(.name) for=\(.duration)s page=\(if .labels.page == \"yes\" then \"static\" else \"expr\" end)\"' | sort -u"
   PAGED="$(awk '{print $1}' <<<"$XOUT" | sort -u)"
   check "loaded page=\"yes\" rules = page-set.txt" "$(ok "$([ "$PAGED" = "$(grep -v '^#' quiet-alerts/page-set.txt | sort -u)" ] && echo 0)")"
   x "curl -s -m 10 $AM/api/v2/status | jq -r .config.original | sed -n '/^route:/,/^receivers:/p' | grep -E 'receiver:|matchers|page|notify|severity|send_resolved' | head -30"
