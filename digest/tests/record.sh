@@ -12,7 +12,7 @@ red() { sed -e "s|$HOME|~|g" -e "s|$(hostname)|<host>|g"; }
 fails=0
 step() { # NAME EXPECT(0|fail) CMD...
   local name="$1" want="$2" rc; shift 2
-  echo; echo "== $name"; echo "\$ $*"
+  echo; echo "== $name"; echo "\$ $*" | red
   "$@" 2>&1 </dev/null | red; rc=${PIPESTATUS[0]}
   if { [ "$want" = 0 ] && [ "$rc" -eq 0 ]; } || { [ "$want" = fail ] && [ "$rc" -ne 0 ]; }; then
     echo "-- $name: exit $rc (expected $want) ok"
