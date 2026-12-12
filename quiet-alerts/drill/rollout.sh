@@ -56,15 +56,15 @@ state_v() { curl -s -m 10 -d '{"method":"server_info"}' "$RPC" | jq -r '.result.
 state_s() { # sentry state from Prometheus (pft-statewatch), never by exec into the node container
   curl -s -m 10 "$PROM/api/v1/query" --data-urlencode 'query=pft_statewatch_server_state{container="postfiatd-sentry"} == 1' \
     | jq -r '.data.result[0].metric.state // "?"'; }
-others() { # Prometheus alerts (pending included) that could reach the bridge once this run's silence ($SIL) is gone
-  # and no other active silence matches them. Real mode: page="yes" only (everything else is digest-only now);
+others() { # Prometheus alerts (pending included) that could reach the bridge once this run's silence ($SIL) and any
+  # earlier run's (comment "$TASK quiet-alerts rollout ...") are gone and no other active silence matches them. Real mode: page="yes" only (everything else is digest-only now);
   # DRY (old routing): everything but the watchdog and notify="digest". Unreadable/empty fails closed.
   local d out
   d="$(mktemp -d -p "$HOME/.cache")"
   if curl -s -m 15 "${PROM_URL_O:-$PROM}/api/v1/alerts" >"$d/p" && curl -s -m 15 "${AM_URL_O:-$AM}/api/v2/silences" >"$d/s" \
     && [ -s "$d/p" ] && [ -s "$d/s" ] && jq -e '.data.alerts | type == "array"' "$d/p" >/dev/null 2>&1 && jq -e 'type == "array"' "$d/s" >/dev/null 2>&1; then
-    out="$(jq -rn --slurpfile p "$d/p" --slurpfile s "$d/s" --arg sil "$SIL" --arg dry "$DRY" '
-      [$s[0][] | select(.status.state == "active" and .id != $sil) | .matchers] as $ms
+    out="$(jq -rn --slurpfile p "$d/p" --slurpfile s "$d/s" --arg sil "$SIL" --arg dry "$DRY" --arg own "$TASK quiet-alerts rollout " '
+      [$s[0][] | select(.status.state == "active" and .id != $sil and ((.comment // "") | startswith($own) | not)) | .matchers] as $ms
       | $p[0].data.alerts[] | select(.labels.alertname != "PFTAlertPipelineWatchdog")
       | select(if $dry == "1" then (.labels.notify // "") != "digest" else (.labels.page // "") == "yes" end)
       | .labels as $l
@@ -188,7 +188,7 @@ else
   x "systemctl is-enabled pft-digest.timer pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer; systemctl is-active pft-digest.timer pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer"
   check "pft-digest.timer enabled+active, the three old digest timers disabled+inactive" "$(ok "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "enabled disabled disabled disabled active inactive inactive inactive " ] && echo 0)")"
   x "TZ=UTC systemctl list-timers pft-digest.timer --all --no-pager | head -2"
-  x "for t in pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer; do sudo -n pft-jobwatch forget \$t; done; sudo -n pft-jobwatch collect >/dev/null; sudo -n pft-jobwatch inventory | grep -E 'digest'"
+  x "sudo -n systemctl daemon-reload; for t in pft-authwatch-digest.timer pft-valwatch-digest.timer pft-upstreamwatch-digest.timer; do sudo -n pft-jobwatch forget \$t; done; sudo -n pft-jobwatch collect >/dev/null; sudo -n pft-jobwatch inventory | grep -E 'digest'"
   check "jobwatch: pft-digest.timer known, old digest timers forgotten" "$(ok "$(grep -q 'pft-digest.timer' <<<"$XOUT" && ! grep -qE 'pft-(authwatch|valwatch|upstreamwatch)-digest' <<<"$XOUT" && echo 0)")"
   x "sudo -n pft-schedaudit accept --reason '$TASK: pft-digest.timer on, 3 old digest timers off' | tail -2 && sudo -n pft-schedaudit collect && sudo -n pft-schedaudit audit | tail -1"
   check "schedaudit accepted + clean" "$XRC"
@@ -218,7 +218,7 @@ else
   PAGED="$(awk '{print $1}' <<<"$XOUT" | sort -u)"
   check "loaded page=\"yes\" rules = page-set.txt" "$(ok "$([ "$PAGED" = "$(grep -v '^#' quiet-alerts/page-set.txt | sort -u)" ] && echo 0)")"
   x "curl -s -m 10 $AM/api/v2/status | jq -r .config.original | sed -n '/^route:/,/^receivers:/p' | grep -E 'receiver:|matchers|page|notify|severity|send_resolved' | head -30"
-  check "Alertmanager runs the new routes (default receiver digest, page=\"yes\" -> page)" "$(ok "$(grep -q '^  receiver: digest' <<<"$XOUT" && grep -q 'page="yes"' <<<"$XOUT" && echo 0)")"
+  check "Alertmanager runs the new routes (default receiver fallback, page=\"yes\" -> page, the rest -> digest)" "$(ok "$(grep -q '^  receiver: fallback' <<<"$XOUT" && grep -q 'receiver: page' <<<"$XOUT" && grep -q 'page="yes"' <<<"$XOUT" && grep -q 'receiver: digest' <<<"$XOUT" && ! grep -q 'receiver: bridge' <<<"$XOUT" && echo 0)")"
   gate
 fi
 x "printf 'NTFY_URL=https://ntfy.sh/%s\n' '$TT' > $TENV && chmod 600 $TENV && bridge_to $TENV"
@@ -286,6 +286,7 @@ echo "drain after ${t}s:"; printf '%s\n' "${o:-  (nothing that could page)}" | r
 if [ -z "$o" ]; then
   x "curl -s -m 10 -o /dev/null -w '%{http_code}' -X DELETE $AM/api/v2/silence/$SIL"
   check "silence expired after a clean drain" "$(ok "$([ "$XOUT" = 200 ] && echo 0)")"; SIL=""
+elif [ "$DRY" = 1 ]; then info "not drained (old routing counts the pre-existing non-digest alerts); the run's silence ends on its own"
 else check "drained within ${DRAIN_MAX_S}s" 1; fi
 sleep 90
 x "curl -s -m 15 'https://ntfy.sh/$TM/json?poll=1&since=$since' | jq -r 'select(.event == \"message\") | .title'"
