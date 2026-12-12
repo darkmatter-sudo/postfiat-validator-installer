@@ -1,0 +1,62 @@
+quiet-alerts per-alert amtool routes - 2026-12-12T07:39:41Z - pin cbdf266459896e910b102dfa69ffc3e86a643d63
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git ~/.cache/tmp.4RGzoXUemM/r && cd ~/.cache/tmp.4RGzoXUemM/r && git checkout -q cbdf266459896e910b102dfa69ffc3e86a643d63 && git rev-parse HEAD
+cbdf266459896e910b102dfa69ffc3e86a643d63
+(exit 0)
+
+$ sha256sum alerts/alertmanager.yml alertcov/intent.tsv quiet-alerts/page-set.txt
+83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c  alerts/alertmanager.yml
+ee845edc29f883202b3a1d709db8fa13c205225241464dcfb4bd6907ffc3d53a  alertcov/intent.tsv
+566a231aabdfde2a9c8b0ba48f251c5e20502fd87d657172cb7130acdc2eaa67  quiet-alerts/page-set.txt
+(exit 0)
+
+$ git diff --stat dda2b360e87d9ec517f1677cdff1d32e4da20b01 cbdf266459896e910b102dfa69ffc3e86a643d63 -- alerts/alertmanager.yml alertcov/ alerts/postfiat.rules.yml alerts/imagescan.rules.yml && echo 'no change to routing inputs since the 06-alertcov.log HEAD dda2b36'
+no change to routing inputs since the 06-alertcov.log HEAD dda2b36
+(exit 0)
+
+$ grep -n -A6 'alert: PFTNodeNotFull$' alerts/postfiat.rules.yml | grep -E 'alert:|severity|page'
+31:      - alert: PFTNodeNotFull
+33-        # page policy item 2 (node not full for over 30 min)
+36-          severity: warning
+37-          page: "yes"
+(exit 0)
+
+$ grep -n -A6 'alert: PFTDiskWillFillIn24h$' alerts/postfiat.rules.yml | grep -E 'alert:|severity|page'
+175:      - alert: PFTDiskWillFillIn24h
+181-          severity: warning
+(exit 0)
+
+$ grep -n -A6 'alert: PFTImagescanFixableHighCritical$' alerts/imagescan.rules.yml | grep -E 'alert:|severity|page|notify'
+38:      - alert: PFTImagescanFixableHighCritical
+42-          severity: warning
+(exit 0)
+
+$ docker run --rm --network none --entrypoint amtool -v ./alerts:/w:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c config routes test --config.file=/w/alertmanager.yml alertname=PFTNodeNotFull severity=warning page=yes instance=node:9877
+page
+(exit 0)
+ROUTE ok   -> page
+
+$ docker run --rm --network none --entrypoint amtool -v ./alerts:/w:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c config routes test --config.file=/w/alertmanager.yml alertname=PFTDiskWillFillIn24h severity=warning instance=node:9877
+digest
+(exit 0)
+ROUTE ok   -> digest
+
+$ docker run --rm --network none --entrypoint amtool -v ./alerts:/w:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c config routes test --config.file=/w/alertmanager.yml alertname=PFTImagescanFixableHighCritical severity=warning
+digest
+(exit 0)
+ROUTE ok   -> digest
+
+control: the same page alert without its page label must NOT reach the page receiver
+$ docker run --rm --network none --entrypoint amtool -v ./alerts:/w:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c config routes test --config.file=/w/alertmanager.yml alertname=PFTNodeNotFull severity=warning instance=node:9877
+digest
+(exit 0)
+ROUTE ok   -> digest
+
+$ python3 -I alertcov/check_alertcov.py --root . --rows | grep -E '^alert	|^PFTNodeNotFull	|^PFTDiskWillFillIn24h	|^PFTImagescanFixableHighCritical	|^SUMMARY'
+alert	file:line	for_s	C1	C2	C3	C4	C5
+PFTImagescanFixableHighCritical	alerts/imagescan.rules.yml:38	3600	1 firing	3 quiet	held	2 set(s) ok	alerts/imagescan.tests.yml
+PFTNodeNotFull	alerts/postfiat.rules.yml:31	1800	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+PFTDiskWillFillIn24h	alerts/postfiat.rules.yml:175	1800	2 firing	2 quiet	held	2 set(s) ok	alerts/tests.yml
+SUMMARY rules_files=45 tests_files=45 alerts=165 holds=148 C1=0 C2=0 C3=0 C4=0 C5=0
+(exit 0)
+
+RESULT fails=0
