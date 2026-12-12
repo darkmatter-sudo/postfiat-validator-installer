@@ -222,7 +222,8 @@ class EndToEndTest(unittest.TestCase):
         nb.PAGE_ONLY = False
         self.post([alert("d1"), alert("p1", name="PFTNodeNotFull", page="yes")])
         self.assertEqual(
-            [t for t, _ in Sink.got], ["[FIRING] PFTJobFailed", "[FIRING] PFTNodeNotFull"]
+            [t for t, _ in Sink.got],
+            ["[FIRING] PFTJobFailed", "[FIRING] PFTNodeNotFull"],
         )
 
     def test_bad_json_400(self):

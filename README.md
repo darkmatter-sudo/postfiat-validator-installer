@@ -182,6 +182,21 @@ suggestion. Exceptions go in `allow.tsv`, which needs a reason for each entry. E
 python3 -I docdrift/check_docdrift.py            # whole repo; --json, --no-allow, --folder NAME
 ```
 
+## Quiet alerts: page set + one daily digest (quiet-alerts, digest)
+
+[`quiet-alerts/`](quiet-alerts/README.md): only alerts labelled `page="yes"` reach the phone: a node down or not
+full for 30 min, disk above 90 %, the alert pipeline down for 1 h, and security-critical findings
+(`quiet-alerts/page-set.txt`, 11 alerts). Alertmanager routes everything else to a receiver with no integrations,
+and the ntfy bridge drops non-page alerts and any RESOLVED whose FIRING it never sent. [`digest/`](digest/README.md):
+`pft-digest` sends one low message at 07:00 UTC with the last 24 h of digest-only and paged alerts plus the authwatch,
+valwatch and upstreamwatch summaries, replacing their three digest timers.
+
+```bash
+bash quiet-alerts/tests/run-promtool.sh          # rules + tests, page set == page-set.txt, RED vs the old rules
+sudo digest/install.sh                           # pft-digest.timer on, the three old digest timers off
+sudo pft-digest send --dry-run                   # preview today's digest
+```
+
 ## Alert coverage audit (alertcov)
 
 [`alertcov/`](alertcov/README.md): `check_alertcov.py` audits every alert in the 43 rules files. It checks that each

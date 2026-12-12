@@ -69,7 +69,7 @@ MUTANTS = [
         "B12",
         "resolved forwarded without a sent firing",
         '            if st == "resolved" and prev != "firing":\n                continue',
-        '            if False:\n                continue',
+        "            if False:\n                continue",
     ),
     ("B13", "PAGE_ONLY ignored", "        if PAGE_ONLY:\n", "        if False:\n"),
     (

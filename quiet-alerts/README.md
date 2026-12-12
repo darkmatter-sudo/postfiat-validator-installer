@@ -5,7 +5,7 @@ or not full for more than 30 min, (3) disk above 90 %, (4) the alert pipeline it
 (5) security-critical events (CRITICAL vulns, unknown logins, integrity FAIL). Everything else goes into ONE daily
 digest. No RESOLVED push for an alert that was never pushed; an alert that clears within 15 min is never pushed.
 
-Deployed on both hosts 2026-12-12 (`logs/08-rollout.log`); step 5 (docs, fresh-clone tests) in progress:
+Deployed on both hosts 2026-12-12 (`logs/08-rollout.log`). Operating procedure: [below](#operating-procedure).
 
 | Step | What | State |
 |---|---|---|
@@ -13,7 +13,7 @@ Deployed on both hosts 2026-12-12 (`logs/08-rollout.log`); step 5 (docs, fresh-c
 | 2 | Alertmanager: `page="yes"` -> bridge, everything else -> digest (silent), inhibits for duplicate pages; alertcov intent + amtool assertions; bridge drops non-page and resolved-without-firing (`PAGE_ONLY=1` default in run-stack.sh) | done (`logs/03`-`06`) |
 | 3 | `pft-digest` (`../digest`): one timer (07:00 UTC), one low daily message, replaces the three per-add-on digest timers (their installs now refuse to re-enable them without `LEGACY_DIGEST=1`) | done (`logs/07-digest.log`) |
 | 4 | Two-host rollout in one maintenance window (`drill/rollout.sh`), drill + forced digest on a throwaway topic | done (`logs/08-rollout.log`) |
-| 5 | Docs, fresh-clone offline tests | to do |
+| 5 | Operating procedure (below), shellcheck + ruff, fresh-clone offline test run (`drill/fresh-clone.sh`) | done (`logs/09-fresh-clone.log`) |
 
 ## Page set (step 1)
 
@@ -68,9 +68,56 @@ TMPDIR=$HOME/.cache bash digest/tests/record.sh  # pft-digest: ruff, shellcheck,
 | `logs/06-alertcov.log` | alertcov --full: C1-C5 open 0, real-amtool routing, pytest, ruff, shellcheck |
 | `logs/07-digest.log` | step 3: pft-digest unit tests + mutants, legacy digest guards (and RED against main's install scripts), fleet manifest tests |
 | `logs/08-rollout.log` | step 4: two-host rollout + drill, 54 checks ok, 0 failed |
+| `logs/09-fresh-clone.log` | step 5: anonymous clone of the pin, every offline suite above, shellcheck + ruff, read-only live state |
 
 RED: the seven changed tests files are run against the rules at `94ec991` (main before this work) and must fail with
 named failing evals; an unchanged tests file (budget) must pass there as a control. `logs/01-promtool-grader-bug.log`
 is the first recorded run, kept as recorded: its RED stage was broken (temp dir not readable by the container user,
 and an indented `rule_files` entry not parsed), so it printed "exit 1, 0 failing eval(s)". The grader now requires
 failing evals and has the control; `logs/02-promtool.log` is the corrected run.
+
+## Operating procedure
+
+What reaches the phone, and from where:
+
+| Source | Pushes | Where it is set |
+|---|---|---|
+| Prometheus alert with `page="yes"` (page set above) | FIRING, then RESOLVED; a reminder every 24 h while it still fires | `alerts/*.rules.yml`, `alerts/alertmanager.yml` route `page` |
+| Any other Prometheus alert | nothing; counted in the daily digest | route `digest` (no integrations) |
+| `pft-digest` | one low message, 07:00 UTC | `../digest` |
+| Script-side pushers (`pft-integrity --notify`, watchdog, `pft-maint` notices) and agent NEEDS YOU messages | unchanged by this folder | their own add-ons |
+
+Check where an alert would go (offline, same image as `../alertcov`):
+
+```
+AM="prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c"
+docker run --rm --network none --entrypoint amtool -v "$PWD/alerts:/w:ro" "$AM" \
+  config routes test --config.file=/w/alertmanager.yml alertname=PFTNodeNotFull page=yes severity=critical   # -> page
+#   alertname=PFTJobFailed severity=warning -> digest;  an alert with neither label -> fallback (alertcov C4 flags it)
+```
+
+Add an alert to the page set (only for one of the five policy items):
+1. Give the rule `page: "yes"` (or set it in the expression with `label_replace` for one branch only) and a hold of
+   at least 15 min (30 min for node state, 1 h for the pipeline itself).
+2. Add the name to `page-set.txt`, a firing and a quiet promtool case with `page: "yes"` in `exp_labels`, and an
+   `alertcov/intent.tsv` row with receiver `page`.
+3. Run the tests below; all must pass, and `tests/run-promtool.sh` fails if `page-set.txt` and the rules differ.
+4. Deploy in a `pft-maint` window: fast-forward the live checkout, `sudo docker kill -s HUP pft-prometheus`, read
+   `reloadConfigSuccess`; `pft-integrity accept` for anything the change installed.
+
+Remove an alert from the page set: drop the label, the `page-set.txt` line and the intent row; same tests and deploy.
+
+Daily digest: `sudo pft-digest send --dry-run` previews today's message. A quiet day still sends one line, so no
+digest by about 07:10 UTC means the digest is broken (its failed run shows up as `PFTJobFailed`, digest-only, and in
+`pft-jobwatch`). An `UNAVAILABLE` line names the part that could not be read.
+
+Drills never use the operator topic: `drill/rollout.sh` moves the bridge to a throwaway topic, fires a page alert
+(`PFTQuietDrillPage`), a digest-only alert and resolved-only cases, forces one digest with a scratch `STATE_DIR`,
+then restores the real target and reads the operator topics back (`DRY=1` runs every gate against the current live
+config without changing it). For planned maintenance that is not under test, keep using an Alertmanager silence;
+with this policy only page-set alerts could push anyway.
+
+Roll back (one `pft-maint` window): check out the previous `alerts/` files in the live checkout, HUP Prometheus,
+`sudo docker restart` the Alertmanager container (its single-file bind mount keeps the old inode after a checkout),
+re-create the bridge with `PAGE_ONLY=0 bash alerts/run-stack.sh bridge`, `sudo digest/install.sh --uninstall`, and
+re-enable the old digest timers with `LEGACY_DIGEST=1` on their installs; then `pft-integrity accept` on each host.
