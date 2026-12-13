@@ -373,10 +373,21 @@ cmd_run() {
   # suspect units are kept in the run dir because teardown deletes the sandbox's (run 08).
   # shellcheck disable=SC2016 # expanded by the sandbox shell
   local show='systemctl list-units --all --plain --no-legend --type=service | awk "{print \$1}" | xargs -r systemctl show -p Id -p ActiveState -p SubState -p NRestarts'
+  # 24.04 run 10 (5a68446): pft-backfill's 5-min timer fired at 20:10:13Z while scapply re-created the node for its
+  # rollback; that run's exit 2 (node restarting, no validated ledger) was the last run both samples saw. Once the node
+  # is full again, every failed timer-driven oneshot is started ONCE and the samples below grade that run: a check
+  # that still fails stays bad unless unithealth.list names its signature.
+  local t0=$SECONDS u rc_
+  until [ "$(sbx_state)" = full ] || [ $((SECONDS - t0)) -ge 600 ]; do sleep 10; done
+  echo "  sandbox server_state before the timer re-runs: $(sbx_state)"
+  sx bash -c "$show -p Type -p TriggeredBy" > "$W/units-0.txt" 2>&1
+  while read -r u; do
+    sx systemctl start "$u"; rc_=$?
+    echo "  rerun      $u: failed timer-driven oneshot, started once with the node full (rc $rc_)"
+  done < <(python3 "$LIB" rerun "$W/units-0.txt")
   sx bash -c "$show" > "$W/units-1.txt" 2>&1
   echo "  settle ${SETTLE}s, then a second sample"; sleep "$SETTLE"
   sx bash -c "$show" > "$W/units-2.txt" 2>&1
-  local u
   while read -r u; do
     sx journalctl -u "$u" -n 60 --no-pager --utc > "$W/steps/unit-$u.journal" 2>&1
   done < <(python3 "$LIB" suspects "$W/units-1.txt" "$W/units-2.txt")

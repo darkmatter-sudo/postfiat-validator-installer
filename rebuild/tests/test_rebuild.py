@@ -1732,6 +1732,56 @@ check(
     real[idx("backupwatch")]["cmd"] if idx("backupwatch") >= 0 else "missing",
 )
 
+
+# timer re-run before section 5c (24.04 run 10: pft-backfill's timer fired inside scapply's node re-create)
+def _tblk(u, active, typ, trig, n=0):
+    return f"NRestarts={n}\nId={u}\nActiveState={active}\nSubState={active}\nType={typ}\nTriggeredBy={trig}\n"
+
+
+_t0 = _samples(
+    _tblk("pft-backfill.service", "failed", "oneshot", "pft-backfill.timer"),
+    _tblk("pft-a.service", "failed", "oneshot", "pft-a.timer pft-a-boot.timer"),
+    _tblk("pft-key.service", "failed", "oneshot", ""),
+    _tblk("pft-long.service", "failed", "simple", "pft-long.timer"),
+    _tblk("pft-ok.service", "inactive", "oneshot", "pft-ok.timer"),
+    _tblk("pft-sock.service", "failed", "oneshot", "pft-sock.socket"),
+)
+r = rl.rerun_candidates(rl.parse_units(_t0))
+check(
+    "rerun: failed timer-driven oneshots only (controls: no trigger, Type=simple, not failed, socket-triggered)",
+    r == ["pft-a.service", "pft-backfill.service"],
+    r,
+)
+check(
+    "rerun: a sample without Type/TriggeredBy (the 5c samples) yields nothing to re-run",
+    rl.rerun_candidates(rl.parse_units(_f)) == [],
+)
+rc, out, _ = run("rerun", tmpf("units-0.txt", _t0))
+check(
+    "cli: rerun SAMPLE prints the candidates one per line, exit 0",
+    rc == 0 and out.split() == ["pft-a.service", "pft-backfill.service"],
+    (rc, out),
+)
+rc, _, _ = run("rerun")
+check("cli: rerun without a sample -> exit 3", rc == 3, rc)
+_s5c = _drill[
+    _drill.find('echo "== 5c. sandbox unit health"') : _drill.find(
+        'echo "== 6. diff sandbox vs live"'
+    )
+]
+check(
+    "drill: section 5c waits for server_state full, samples Type/TriggeredBy, starts each rerun candidate once,"
+    " all before the first unit sample (24.04 run 10)",
+    0
+    <= _s5c.find('until [ "$(sbx_state)" = full ]')
+    < _s5c.find('sx bash -c "$show -p Type -p TriggeredBy" > "$W/units-0.txt"')
+    < _s5c.find('python3 "$LIB" rerun "$W/units-0.txt"')
+    < _s5c.find('sx bash -c "$show" > "$W/units-1.txt"')
+    and 'sx systemctl start "$u"; rc_=$?' in _s5c
+    and _s5c.find('sx systemctl start "$u"') < _s5c.find('python3 "$LIB" rerun'),
+    _s5c[:400],
+)
+
 rc, _, _ = run("nope")
 check("cli: unknown subcommand -> exit 3", rc == 3)
 

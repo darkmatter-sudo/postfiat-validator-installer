@@ -194,7 +194,10 @@ Recorded runs on the validator host (Ubuntu 22.04.5, 4 CPU / 8 GB, LXD 5.0); raw
   unit health) accepts them only through [`unithealth.list`](unithealth.list), which also has to match the error
   line of the unit's last run. Every other failed or auto-restarting service fails the run. So does any service
   that restarts during the 120 s settle interval, and any service other than the container followers (roundwatch@,
-  logship-dockerlog@) that restarted more than 10 times.
+  logship-dockerlog@) that restarted more than 10 times. Before the samples, the drill waits until the sandbox node
+  is `full` and starts each failed timer-driven oneshot once (`rebuild_lib.py rerun`): the stack's own aaapply/scapply
+  steps re-create the node, and a 5-min check (pft-backfill, 24.04 run 10) can fire in that gap. The samples then
+  grade the fresh run, so a check that still fails still fails the drill.
 - An LXD container shares the host kernel: kernel/sysctl/mount add-ons install but act on a namespaced view.
 - The AppArmor and seccomp profiles are installed but cannot be **enforced** in the sandbox (`apparmor-nested`,
   `kernel-audit` above), so the drill proves those two steps only up to a clean rollback, plus the live-host check

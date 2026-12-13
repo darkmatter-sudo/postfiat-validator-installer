@@ -14,6 +14,8 @@ Subcommands (all read-only; print to stdout, exit 0 ok / 1 finding / 3 usage or 
                                             host AppArmor DENIED records for P: sandbox namespace vs live; exit 0
                                             only if the sandbox has >= 1 and the live node 0 (SANDBOX_LIMIT check)
   suspects SAMPLE...                        services that are failed, auto-restarting or restarted (journals to keep)
+  rerun SAMPLE                              failed oneshot services started by a timer (sample needs -p Type
+                                            -p TriggeredBy): section 5c starts each once after the node is full
   unithealth SAMPLE1 SAMPLE2 --exceptions F --journals DIR --max-restarts N [--follower GLOB ...]
                                             grade two `systemctl show` samples a settle interval apart; exit 1 if
                                             any unit is failed without an exception signature in its last run,
@@ -389,7 +391,24 @@ def parse_units(text):
             "sub": kv.get("SubState", ""),
             "restarts": n,
         }
+        if "Type" in kv:  # rerun sample only (-p Type -p TriggeredBy)
+            out[kv["Id"]]["type"] = kv["Type"]
+            out[kv["Id"]]["triggered_by"] = kv.get("TriggeredBy", "").split()
     return out
+
+
+def rerun_candidates(units):
+    """parse_units() of a sample taken with `-p Type -p TriggeredBy` -> sorted failed oneshot services started by a
+    timer. Drill 5c starts each ONCE after the sandbox node is full again, so a periodic check whose last run fell
+    inside one of the stack's own node re-creates is graded on a run against a full node (24.04 run 10: the 5-min
+    pft-backfill timer fired at 20:10:13Z while scapply re-created postfiatd -> exit 2, 'no validated_ledger.seq')."""
+    return sorted(
+        u
+        for u, s in units.items()
+        if s["active"] == "failed"
+        and s.get("type") == "oneshot"
+        and any(t.endswith(".timer") for t in s.get("triggered_by", ()))
+    )
 
 
 def parse_health_exceptions(text):
@@ -604,6 +623,10 @@ def main(argv):
                 f"UNITHEALTH: {'FAIL' if bad else 'PASS'} ({len(second)} services, {bad} bad, {exc} excepted)"
             )
             return 1 if bad else 0
+        if cmd == "rerun" and len(args) == 1:
+            for u in rerun_candidates(parse_units(_read(args[0]))):
+                print(u)
+            return 0
         if cmd == "suspects" and args:
             sus = set()
             for f in args:
