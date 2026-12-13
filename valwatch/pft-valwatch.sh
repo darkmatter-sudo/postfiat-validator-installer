@@ -11,7 +11,7 @@
 #        pft-valwatch compare A.json B.json [--json] [--tolerance-part F] [--tolerance-delay-ms N] [--tolerance-margin N]
 #        sudo pft-valwatch pull --container NAME         (validator: copy the sentry's textfile)
 #        pft-valwatch validate FILE NAME                 exit 0 if FILE is an acceptable textfile for NAME
-#        sudo pft-valwatch digest [--dry-run] [--force]  (host running ../alerts) at most one low ntfy summary a day
+#        sudo pft-valwatch digest [--dry-run] [--force]  (host running ../alerts) at most one summary a day, into the pft-push digest spool
 #        pft-valwatch version
 #
 #  run       resolves the node's PUBLIC WebSocket port without entering the container: `docker port NAME 6005/tcp`
@@ -37,7 +37,7 @@
 #       MAX_DIR_BYTES (536870912), WINDOW_SEC (900), WARN_DELAY_MS (3000), MIN_PARTICIPATION (0.9),
 #       MIN_MARGIN (2), MAX_BYTES (61440), PULL_SSH, REMOTE_DIR (/var/lib/pft-exporter/textfile), PULL_TIMEOUT (20),
 #       RUN_DURATION (0 = run until stopped; seconds, for bounded captures), PROM_URL (http://127.0.0.1:9090),
-#       NTFY_ENV (/etc/postfiat-monitor.env: NTFY_SERVER, NTFY_TOPIC, NTFY_TOKEN), DIGEST_STAMP (DATA_DIR/digest-last)
+#       NTFY_ENV (unused since quiet-alerts part 2), PFT_PUSH_BIN (/usr/local/bin/pft-push), DIGEST_STAMP (DATA_DIR/digest-last)
 # Test hooks: PFT_VW_DOCKER (docker)  PFT_VW_NOW (epoch)  PFT_VW_HELPER (/usr/local/lib/pft-valwatch/valwatch.py)
 #             PFT_VW_EXEC (exec; tests set it to a stub that prints the collect argv)
 
@@ -253,7 +253,7 @@ pull() {
   fi
 }
 
-# digest [--dry-run] [--force]: one low-priority ntfy summary per UTC day of the digest-only valwatch alerts
+# digest [--dry-run] [--force]: one summary per UTC day, spooled with pft-push for the daily digest, of the digest-only valwatch alerts
 digest() {
   local dry=false force=false day out lines title
   while [ $# -gt 0 ]; do
@@ -279,19 +279,11 @@ digest() {
   body="$(printf '%s\n%s\n%s\n' "Other UNL validators missing (Low) or late (Late) in the last 24 h, minutes firing per node (summarised, not paged):" \
     "${lines:-none}" "Pages only if our nodes disagree (PFTValwatchHostsDisagree*) or quorum is at risk (PFTValwatchQuorumMargin*).")"
   if $dry; then printf '%s\n%s\n' "$title" "$body"; return 0; fi
-  local NTFY_SERVER="" NTFY_TOPIC="" NTFY_TOKEN=""
-  if [ -f "$NTFY_ENV" ]; then
-    [ "$(stat -c %u "$NTFY_ENV")" = "$(id -u)" ] || die "$NTFY_ENV is not owned by uid $(id -u)"
-    # shellcheck disable=SC1090
-    . "$NTFY_ENV"
-  fi
-  if [ -z "$NTFY_SERVER" ] || [ -z "$NTFY_TOPIC" ]; then die "NTFY_SERVER/NTFY_TOPIC not set in $NTFY_ENV"; fi
-  local -a auth=()
-  [ -n "$NTFY_TOKEN" ] && auth=(-H "Authorization: Bearer $NTFY_TOKEN")
-  curl -fsS --max-time 20 -o /dev/null "${auth[@]}" -H "Title: $title" -H "Priority: low" -H "Tags: satellite" \
-    --data-binary "$body" "${NTFY_SERVER%/}/$NTFY_TOPIC" || die "ntfy send failed" 1
+  # quiet-alerts part 2: no push of its own; the summary goes into the one daily digest through pft-push
+  "${PFT_PUSH_BIN:-/usr/local/bin/pft-push}" digest --source valwatch "$title" "$body" >/dev/null \
+    || die "pft-push digest failed" 1
   mkdir -p "$(dirname "$DIGEST_STAMP")" && echo "$day" > "$DIGEST_STAMP"
-  echo "digest: sent for $day ($(wc -l <<< "$body") lines)"
+  echo "digest: spooled for $day ($(wc -l <<< "$body") lines) - sent with the next daily digest"
 }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift

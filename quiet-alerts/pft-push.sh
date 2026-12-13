@@ -12,6 +12,8 @@
 #       or for a key that never paged sends nothing and spools nothing. Ends KEY's incident either way.
 #   pft-push digest --source NAME TITLE MESSAGE
 #       Append one line to the digest spool (no push). pft-digest prints it in the next daily message.
+#   pft-push deliver [--priority P] [--tags T] [--env FILE] TITLE MESSAGE
+#       Send now, no key and no hold (default priority low). Only for the one daily digest message (pft-digest).
 #   pft-push spool show [--until EPOCH]      print spooled lines with time <= EPOCH (default now), TSV
 #   pft-push spool trim --until EPOCH        drop spooled lines with time <= EPOCH (after the digest was sent)
 #   pft-push status                          active keys (age, paged) and spool size
@@ -32,7 +34,7 @@
 #   PFT_PUSH_NOW    tests: epoch seconds used as "now"
 set -uo pipefail
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 STATE="${PFT_PUSH_STATE:-/var/lib/pft-push}"
 ENV_FILE="${PFT_PUSH_ENV:-/etc/postfiat-monitor.env}"
 HOST="${PFT_PUSH_HOST:-${HOST_LABEL:-local}}"
@@ -44,7 +46,7 @@ umask 027
 
 die() { echo "pft-push: $*" >&2; exit 2; }
 say() { echo "pft-push: $*"; }
-usage() { sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '5,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 preflight() {
   local t
@@ -224,6 +226,25 @@ cmd_digest() {
   say "digest $src: spooled for the next daily digest, nothing sent"
 }
 
+cmd_deliver() {
+  local prio="" tags=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --priority) [ $# -ge 2 ] || usage; prio="$2"; shift 2 ;;
+      --tags) [ $# -ge 2 ] || usage; tags="$2"; shift 2 ;;
+      --env) [ $# -ge 2 ] || usage; ENV_FILE="$2"; shift 2 ;;
+      --) shift; break ;;
+      -*) die "unknown option: $1" ;;
+      *) break ;;
+    esac
+  done
+  [ $# -eq 2 ] || die "deliver needs TITLE and MESSAGE"
+  case "${prio:-x}" in x|min|low|default|high|urgent|[1-5]) ;; *) die "invalid --priority: $prio" ;; esac
+  send "${prio:-low}" "${tags:-newspaper}" "$1" "$2"; local rc=$?
+  [ $rc -eq 0 ] || { echo "pft-push: deliver: send failed (rc $rc)" >&2; return $rc; }
+  say "deliver: sent"
+}
+
 cmd_spool() {
   local sub="${1:-}" until=""
   [ $# -gt 0 ] && shift
@@ -286,6 +307,7 @@ main() {
   case "$cmd" in
     page) cmd_page "$@" ;;
     digest) cmd_digest "$@" ;;
+    deliver) cmd_deliver "$@" ;;
     spool) cmd_spool "$@" ;;
     status) cmd_status ;;
     *) usage ;;

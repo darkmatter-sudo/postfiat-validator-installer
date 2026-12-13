@@ -1013,8 +1013,12 @@ PROM_2 = {
 PROM_0 = {"status": "success", "data": {"resultType": "vector", "result": []}}
 
 
-def digest_env(tmp_path, answer, topic="drill-topic", prom_rc=0):
-    """PATH curl stub: Prometheus queries get `answer` (rc prom_rc), anything else is an ntfy send -> sent.N."""
+PFT_PUSH = Path(__file__).resolve().parents[2] / "quiet-alerts" / "pft-push.sh"
+
+
+def digest_env(tmp_path, answer, prom_rc=0, push=PFT_PUSH):
+    """PATH curl stub: Prometheus queries get `answer` (rc prom_rc), anything else would be an ntfy send -> sent.N.
+    The digest goes through the repo's pft-push into a sandboxed spool (quiet-alerts part 2), never to ntfy."""
     bindir = tmp_path / "bin"
     bindir.mkdir(exist_ok=True)
     (tmp_path / "answer.json").write_text(json.dumps(answer))
@@ -1026,20 +1030,23 @@ case "$*" in
 esac
 """)
     stub.chmod(0o755)
-    ntfy = tmp_path / "ntfy.env"
-    ntfy.write_text(
-        f"NTFY_SERVER=https://ntfy.invalid\nNTFY_TOPIC={topic}\n" if topic else "NTFY_SERVER=https://ntfy.invalid\n"
-    )
     return {
         "PATH": f"{bindir}:{os.environ['PATH']}",
         "PROM_URL": "http://prom.invalid",
-        "NTFY_ENV": str(ntfy),
+        "PFT_PUSH_BIN": str(push),
+        "PFT_PUSH_STATE": str(tmp_path / "push"),
         "DIGEST_STAMP": str(tmp_path / "st" / "digest-last"),
     }
 
 
 def sent(tmp_path):
     return sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("sent."))
+
+
+def spooled(tmp_path):
+    """digest spool lines as [time, host, source, title, message]"""
+    f = tmp_path / "push" / "spool.tsv"
+    return [line.split("\t") for line in f.read_text().splitlines()] if f.exists() else []
 
 
 def today():
@@ -1051,7 +1058,7 @@ def test_digest_nothing_fired_sends_nothing(tmp_path):
     assert p.returncode == 0 and p.stdout.strip() == (
         "digest: no PFTValwatchValidatorLow/Late in the last 24 h, nothing to send"
     )
-    assert sent(tmp_path) == [] and not (tmp_path / "st" / "digest-last").exists()
+    assert sent(tmp_path) == [] and spooled(tmp_path) == [] and not (tmp_path / "st" / "digest-last").exists()
 
 
 def test_digest_queries_only_the_digest_alerts(tmp_path):
@@ -1067,17 +1074,17 @@ def test_digest_dry_run_prints_and_sends_nothing(tmp_path):
     assert p.returncode == 0 and out[0] == f"Other validators digest {today()}"
     assert "Low nHBxQ3sr...VdbHH at postfiatd: 82 min" in out
     assert "Late nHBxQ3sr...VdbHH at postfiatd-sentry: 41 min" in out
-    assert sent(tmp_path) == [] and not (tmp_path / "st" / "digest-last").exists()
+    assert sent(tmp_path) == [] and spooled(tmp_path) == [] and not (tmp_path / "st" / "digest-last").exists()
 
 
-def test_digest_sends_one_low_message_and_stamps_today(tmp_path):
+def test_digest_spools_one_line_no_push_and_stamps_today(tmp_path):
     env = digest_env(tmp_path, PROM_2)
     p = sh(["digest"], env)
-    assert p.returncode == 0 and p.stdout.startswith(f"digest: sent for {today()}")
-    assert sent(tmp_path) == ["sent.0"]
-    args = (tmp_path / "sent.0").read_text().splitlines()
-    assert "Priority: low" in args and f"Title: Other validators digest {today()}" in args
-    assert args[-1] == "https://ntfy.invalid/drill-topic"
+    assert p.returncode == 0 and p.stdout.startswith(f"digest: spooled for {today()}")
+    assert sent(tmp_path) == []
+    (line,) = spooled(tmp_path)
+    assert line[2] == "valwatch" and line[3] == f"Other validators digest {today()}"
+    assert "Low nHBxQ3sr...VdbHH at postfiatd: 82 min" in line[4]
     assert (tmp_path / "st" / "digest-last").read_text().strip() == today()
 
 
@@ -1086,14 +1093,14 @@ def test_digest_at_most_once_per_utc_day(tmp_path):
     sh(["digest"], env)
     p = sh(["digest"], env)
     assert p.returncode == 0 and p.stdout.strip() == f"digest: already sent for {today()}"
-    assert sent(tmp_path) == ["sent.0"]
-    assert sh(["digest", "--force"], env).returncode == 0 and sent(tmp_path) == ["sent.0", "sent.1"]
+    assert len(spooled(tmp_path)) == 1
+    assert sh(["digest", "--force"], env).returncode == 0 and len(spooled(tmp_path)) == 2 and sent(tmp_path) == []
 
 
-def test_digest_without_topic_exits_3_and_sends_nothing(tmp_path):
-    p = sh(["digest"], digest_env(tmp_path, PROM_2, topic=""))
-    assert p.returncode == 3 and "NTFY_SERVER/NTFY_TOPIC not set" in p.stderr
-    assert sent(tmp_path) == [] and not (tmp_path / "st" / "digest-last").exists()
+def test_digest_without_pft_push_exits_1_and_writes_no_stamp(tmp_path):
+    p = sh(["digest"], digest_env(tmp_path, PROM_2, push=tmp_path / "no-push"))
+    assert p.returncode == 1 and "pft-push digest failed" in p.stderr
+    assert sent(tmp_path) == [] and spooled(tmp_path) == [] and not (tmp_path / "st" / "digest-last").exists()
 
 
 def test_digest_prometheus_down_exits_1_and_sends_nothing(tmp_path):

@@ -6,7 +6,8 @@
 # root `check` verifies the HMAC and calls `pft-maint apply-remote`). While a VALID, UNEXPIRED flag exists,
 # pft-watchdog (STALE/LAGGING), postfiat-monitor and pft-integrity suppress and count their alerts.
 # An expired, malformed, wrongly-owned or over-long flag is ignored: alerting fails open.
-# Exactly one ntfy message is sent at start, and exactly one at `end` or at expiry (from `tick`).
+# Exactly one message at start, and exactly one at `end` or at expiry (from `tick`), both into the daily digest via
+# `pft-push digest --source maint` (quiet-alerts part 2): planned maintenance never pushes to the phone.
 #
 # Usage: sudo pft-maint start --ttl 30m|1h|SECONDS --reason "text" [--no-sentry]
 #        sudo pft-maint end [--reason "text"]
@@ -19,11 +20,12 @@
 #        sudo pft-maint apply-remote        (sentry, called by pft-watchdog check) apply a verified start/end
 # Exit codes: 0 ok / active, 1 no active window (active) or check failed (restart-node), 2 malformed flag
 #   (active) or restart timeout, 3 usage/config error, 4 refused (no window, lock held, node not full).
-# Env: MAINT_DIR (/var/lib/pft-maint)  CONF_DIR (/etc/pft-maint: ntfy.env, maint.conf)
+# Env: MAINT_DIR (/var/lib/pft-maint)  CONF_DIR (/etc/pft-maint: maint.conf)  PFT_PUSH_BIN (/usr/local/bin/pft-push)
 #      WD_CONF_DIR (/etc/pft-watchdog: hmac.key, id_ed25519, known_hosts, heartbeat.conf)
 #      MAX_TTL_SEC (14400)  CONTAINER (postfiatd)  RESTART_TIMEOUT (600)  POST_TIMEOUT (300)  POLL_SEC (5)
 #      Test hooks: PFT_MAINT_TEST=1 (no root/owner checks)  PFT_MAINT_NOW_FILE (fake clock; sleeps advance it)
-#      PFT_MAINT_RPC_CMD (stub: called with a method name, prints the JSON result)  RESTART_CMD  NTFY_OUTBOX
+#      PFT_MAINT_RPC_CMD (stub: called with a method name, prints the JSON result)  RESTART_CMD
+#      PFT_PUSH_STATE (passed through to pft-push: where the digest spool lives)
 
 set -uo pipefail
 umask 022
@@ -95,27 +97,10 @@ supp_counts() { # id -> "watchdog=N monitor=N integrity=N"
   echo "${out% }"
 }
 
-send_ntfy() { # title message priority
-  if [ -n "${NTFY_OUTBOX:-}" ]; then
-    jq -nc --arg t "$1" --arg m "$2" --arg p "$3" '{title:$t, message:$m, priority:$p}' >> "$NTFY_OUTBOX"; return 0
-  fi
-  local env_file k v NTFY_SERVER=https://ntfy.sh NTFY_TOPIC="" NTFY_TOKEN=""
-  for env_file in "$CONF_DIR/ntfy.env" /etc/postfiat-monitor.env /etc/pft-integrity.env ""; do
-    [ -f "$env_file" ] && break
-  done
-  [ -n "$env_file" ] || { echo "ntfy: no ntfy.env found - not sent" >&2; return 1; }
-  { [ "$(stat -c %u -- "$env_file")" = 0 ] && [ $(( 8#$(stat -c %a -- "$env_file") & 8#022 )) -eq 0 ]; } \
-    || { echo "ntfy: $env_file must be root-owned and not group/other-writable - not sent" >&2; return 1; }
-  while IFS='=' read -r k v; do   # data, never sourced
-    case "$k" in NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN) printf -v "$k" '%s' "${v//\"/}" ;; esac
-  done < <(grep -E '^(NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN)=' "$env_file")
-  [ -n "$NTFY_TOPIC" ] || { echo "ntfy: no NTFY_TOPIC in $env_file - not sent" >&2; return 1; }
-  # URL and token reach curl through a config on an fd, never argv
-  curl -s --max-time 15 -o /dev/null -w '%{http_code}' -K <(
-    printf 'url = "%s/%s"\n' "$NTFY_SERVER" "$NTFY_TOPIC"
-    printf 'header = "Title: %s"\nheader = "Priority: %s"\nheader = "Tags: pft-maint"\n' "$1" "$3"
-    [ -n "$NTFY_TOKEN" ] && printf 'header = "Authorization: Bearer %s"\n' "$NTFY_TOKEN"
-  ) --data-binary "$2" | grep -q '^2' || { echo "ntfy: send failed" >&2; return 1; }
+send_ntfy() { # title message priority: planned work never reaches the phone, so every window message goes into the
+  # daily digest through pft-push (../quiet-alerts); the priority argument is kept for the call sites and ignored
+  PFT_PUSH_HOST="$(host_label)" "${PFT_PUSH_BIN:-/usr/local/bin/pft-push}" digest --source maint "$1" "$2" >&2 \
+    || { echo "ntfy: pft-push digest failed - window message not spooled" >&2; return 1; }
 }
 
 # HMAC-SHA256 with bash builtins (same as pft-heartbeat): key hex in $1, message on stdin. Key never in argv.

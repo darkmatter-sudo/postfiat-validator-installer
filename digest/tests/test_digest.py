@@ -18,6 +18,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.environ.get("DIGEST_SCRIPT") or os.path.join(os.path.dirname(HERE), "pft_digest.py")
+PFT_PUSH = os.path.join(os.path.dirname(os.path.dirname(HERE)), "quiet-alerts", "pft-push.sh")
 DAY1 = 1765522800  # 2025-12-12T07:00:00Z
 DAY1_S = "2025-12-12"
 DAY2 = DAY1 + 86400
@@ -105,8 +106,10 @@ class DigestTest(unittest.TestCase):
             "SUBDIGESTS": subs,
             "DIGEST_NOW": str(now),
         }
-        if outbox:
-            e["NTFY_OUTBOX"] = self.outbox
+        # every send goes through the repo's real pft-push to the stub ntfy (POST /<topic>), end to end;
+        # outbox=True only keeps the old call signature
+        e["PFT_PUSH_BIN"] = PFT_PUSH
+        e["PFT_PUSH_STATE"] = os.path.join(self.tmp, "push")
         e.update(extra)
         return subprocess.run(
             [sys.executable, "-I", "-B", SCRIPT, *args],
@@ -119,10 +122,10 @@ class DigestTest(unittest.TestCase):
         )
 
     def sent(self):
-        if not os.path.exists(self.outbox):
-            return []
-        with open(self.outbox) as fh:
-            return [json.loads(ln) for ln in fh]
+        return [
+            {"title": m["headers"].get("Title"), "priority": m["headers"].get("Priority"), "body": m["body"]}
+            for m in self.st["posts"]
+        ]
 
     def stamp(self):
         try:
@@ -195,7 +198,8 @@ class DigestTest(unittest.TestCase):
         msgs = self.sent()
         self.assertEqual(len(msgs), 1)
         self.assertEqual(
-            msgs[0]["body"], "Nothing to report: no alert fired in the last 24 h and no add-on digest has content."
+            msgs[0]["body"],
+            "Nothing to report: no alert fired in the last 24 h, no script event was spooled and no add-on digest has content.",
         )
         self.assertEqual(msgs[0]["priority"], "low")
 
@@ -396,6 +400,93 @@ class DigestTest(unittest.TestCase):
     def test_ntfy_failure_no_stamp(self):
         self.st["ntfy_code"] = 500
         p = self.run_cli("send", outbox=False)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("ntfy send failed", p.stderr)
+        self.assertIsNone(self.stamp())
+
+    # --- pft-push digest spool (quiet-alerts part 2) ---------------------------------------------------------------
+    def spool_add(self, state, t, source, title, msg, host="validator"):
+        e = {"PATH": os.environ.get("PATH", ""), "PFT_PUSH_STATE": state, "PFT_PUSH_NOW": str(t), "PFT_PUSH_HOST": host}
+        subprocess.run(
+            ["bash", PFT_PUSH, "digest", "--source", source, title, msg], env=e, check=True, capture_output=True
+        )
+
+    def spool_lines(self, state):
+        f = os.path.join(state, "spool.tsv")
+        if not os.path.exists(f):
+            return []
+        with open(f) as fh:
+            return fh.read().splitlines()
+
+    def peer(self, rc=None):
+        """SPOOL_PULL_SSH stub: drops `sudo -n pft-push` and runs the real pft-push on the peer's state dir."""
+        st = os.path.join(self.tmp, "peer-push")
+        body = f"exit {rc}" if rc is not None else f'shift 3; PFT_PUSH_STATE={st} exec bash {PFT_PUSH} "$@"'
+        path = os.path.join(self.tmp, "peer-ssh")
+        with open(path, "w") as fh:
+            fh.write(f'#!/bin/bash\necho "$*" >> {self.tmp}/peer-argv\n{body}\n')
+        os.chmod(path, 0o755)
+        return path, st
+
+    def test_spool_section_both_hosts_sorted_then_trimmed(self):
+        local = os.path.join(self.tmp, "push")
+        ssh, peer = self.peer()
+        self.spool_add(local, DAY1 - 3600, "maint", "[MAINT] start validator", "patch reboot")
+        self.spool_add(peer, DAY1 - 7200, "watchdog", "pft-watchdog LAGGING", "lag 75 s", host="sentry")
+        self.spool_add(local, DAY1, "integrity", "same second as the run", "kept for tomorrow")
+        p = self.run_cli("send", SPOOL_PULL_SSH=ssh, SPOOL_PEER_LABEL="sentry")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        body = self.sent()[0]["body"].splitlines()
+        i = body.index("Spooled script events (2, not pushed):")
+        self.assertEqual(
+            body[i + 1 : i + 3],
+            [
+                "  12-12 05:00Z sentry watchdog: pft-watchdog LAGGING - lag 75 s",
+                "  12-12 06:00Z validator maint: [MAINT] start validator - patch reboot",
+            ],
+        )
+        self.assertNotIn("same second", "\n".join(body))
+        self.assertEqual(len(self.spool_lines(local)), 1)  # only the line at DAY1 is left
+        self.assertIn("kept for tomorrow", self.spool_lines(local)[0])
+        self.assertEqual(self.spool_lines(peer), [])
+        with open(os.path.join(self.tmp, "peer-argv")) as fh:
+            argv = fh.read().splitlines()
+        self.assertEqual(
+            argv, [f"sudo -n pft-push spool show --until {DAY1 - 1}", f"sudo -n pft-push spool trim --until {DAY1 - 1}"]
+        )
+
+    def test_spool_kept_when_send_fails(self):
+        local = os.path.join(self.tmp, "push")
+        self.spool_add(local, DAY1 - 60, "maint", "[MAINT] end validator", "done")
+        self.st["ntfy_code"] = 500
+        p = self.run_cli("send")
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(len(self.spool_lines(local)), 1)
+        self.assertIsNone(self.stamp())
+
+    def test_spool_dry_run_shows_and_keeps(self):
+        local = os.path.join(self.tmp, "push")
+        self.spool_add(local, DAY1 - 60, "alertpath", "[alertpath] DEGRADED", "Alertmanager unreachable")
+        p = self.run_cli("send", "--dry-run")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("validator alertpath: [alertpath] DEGRADED - Alertmanager unreachable", p.stdout)
+        self.assertEqual(len(self.spool_lines(local)), 1)
+
+    def test_peer_spool_unavailable_still_sends_and_exits_1(self):
+        local = os.path.join(self.tmp, "push")
+        ssh, _ = self.peer(rc=255)
+        self.spool_add(local, DAY1 - 60, "maint", "[MAINT] end validator", "done")
+        p = self.run_cli("send", SPOOL_PULL_SSH=ssh, SPOOL_PEER_LABEL="sentry")
+        self.assertEqual(p.returncode, 1)
+        body = self.sent()[0]["body"]
+        self.assertIn("Spooled events (sentry): UNAVAILABLE (pft-push spool show exit 255)", body)
+        self.assertIn("[MAINT] end validator - done", body)
+        self.assertEqual(self.spool_lines(local), [])  # this host's spool was delivered and trimmed
+        self.assertIn("spool trim failed (sentry: exit 255)", p.stderr)
+        self.assertEqual(self.stamp(), DAY1_S)
+
+    def test_pft_push_missing_is_a_send_failure(self):
+        p = self.run_cli("send", PFT_PUSH_BIN=os.path.join(self.tmp, "no-push"))
         self.assertEqual(p.returncode, 1)
         self.assertIn("ntfy send failed", p.stderr)
         self.assertIsNone(self.stamp())

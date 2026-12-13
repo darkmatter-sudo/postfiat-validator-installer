@@ -634,7 +634,7 @@ def env(tmp_path, srv):
     ]) + "\n")
     e = dict(os.environ, PFT_UW_CONF=str(conf), PFT_UW_LIB=str(LIB), PFT_UW_DOCKER=str(stub),
              PFT_UW_NOW=str(now), PFT_UW_UBUNTU_BASE=srv.base + "/oval", STUB_LOG=str(tmp_path / "docker.log"),
-             STUB_ID=DIGEST, STUB_DIGEST=DIGEST)
+             STUB_ID=DIGEST, STUB_DIGEST=DIGEST, PFT_PUSH_BIN=str(PFT_PUSH), PFT_PUSH_STATE=str(tmp_path / "push"))
     return {"env": e, "tf": tf, "data": data, "tmp": tmp_path, "srv": srv, "conf": conf, "vs": vs}
 
 
@@ -721,11 +721,20 @@ def test_shell_pull_validates_peer_file(env):
     assert not list(env["tf"].glob(".pull-*"))
 
 
+PFT_PUSH = Path(__file__).resolve().parents[2] / "quiet-alerts" / "pft-push.sh"
+
+
+def spooled(env):
+    """digest spool lines (quiet-alerts part 2) as [time, host, source, title, message]"""
+    f = env["tmp"] / "push" / "spool.tsv"
+    return [line.split("\t") for line in f.read_text().splitlines()] if f.exists() else []
+
+
 def prom_answer(results):
     return json.dumps({"status": "success", "data": {"resultType": "vector", "result": results}})
 
 
-def test_digest_sends_once_a_day_low_priority(env):
+def test_digest_spools_once_a_day_and_never_pushes(env):
     srv = env["srv"]
     srv.routes["/prom/api/v1/query"] = [(200, {}, prom_answer([
         {"metric": {"alertname": "PFTUpstreamFeedQuiet", "host": "validator", "feed": "usn-host"}, "value": [0, "600"]},
@@ -733,20 +742,31 @@ def test_digest_sends_once_a_day_low_priority(env):
     srv.routes["/ntfy/throwaway"] = [(200, {}, b"{}")]
     (env["tmp"] / "ntfy.env").write_text(f"NTFY_SERVER={srv.base}/ntfy\nNTFY_TOPIC=throwaway\n")
     r = sh(env, "digest")
-    assert r.returncode == 0 and "digest: sent" in r.stdout, r.stderr
-    sent = [x for x in srv.log if x["path"] == "/ntfy/throwaway"]
-    assert len(sent) == 1 and sent[0]["headers"]["Priority"] == "low"
-    assert "FeedQuiet usn-host on validator: 600 min" in sent[0]["body"]
-    assert "ReleaseAvailable postfiatd on sentry: 30 min" in sent[0]["body"]
+    assert r.returncode == 0 and "digest: spooled" in r.stdout, r.stderr
+    assert not [x for x in srv.log if x["path"].startswith("/ntfy")]
+    (line,) = spooled(env)
+    assert line[2] == "upstreamwatch" and line[3].startswith("Upstream feeds/releases digest ")
+    assert "FeedQuiet usn-host on validator: 600 min" in line[4]
+    assert "ReleaseAvailable postfiatd on sentry: 30 min" in line[4]
     r = sh(env, "digest")
-    assert "already sent" in r.stdout and len([x for x in srv.log if x["path"] == "/ntfy/throwaway"]) == 1
+    assert "already sent" in r.stdout and len(spooled(env)) == 1
+    assert not [x for x in srv.log if x["path"].startswith("/ntfy")]
+
+
+def test_digest_without_pft_push_fails_and_writes_no_stamp(env):
+    env["srv"].routes["/prom/api/v1/query"] = [(200, {}, prom_answer([
+        {"metric": {"alertname": "PFTUpstreamFeedQuiet", "host": "validator", "feed": "usn-host"}, "value": [0, "600"]}]))]
+    env["env"]["PFT_PUSH_BIN"] = str(env["tmp"] / "no-push")
+    r = sh(env, "digest")
+    assert r.returncode == 1 and "pft-push digest failed" in r.stderr
+    assert spooled(env) == [] and not (env["data"] / "digest-last").exists()
 
 
 def test_digest_nothing_to_send(env):
     env["srv"].routes["/prom/api/v1/query"] = [(200, {}, prom_answer([]))]
     r = sh(env, "digest")
     assert r.returncode == 0 and "nothing to send" in r.stdout
-    assert not [x for x in env["srv"].log if x["path"].startswith("/ntfy")]
+    assert not [x for x in env["srv"].log if x["path"].startswith("/ntfy")] and spooled(env) == []
 
 
 def test_digest_dead_prometheus_fails_closed(env):

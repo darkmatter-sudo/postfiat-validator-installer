@@ -10,24 +10,33 @@ Sections, in order:
   1. Digest-only alerts of the last 24 h from Prometheus ALERTS (every alert without page="yes", the heartbeat
      PFTAlertPipelineWatchdog excluded): episodes started, minutes firing, "now" if still firing, per alertname+host.
   2. Paged alerts of the last 24 h (page="yes"), same columns, for completeness (they were pushed already).
-  3. The bodies of `pft-authwatch digest --dry-run`, `pft-valwatch digest --dry-run`, `pft-upstreamwatch digest
+  3. Script events spooled with `pft-push digest` (quiet-alerts part 2) on this host and, if SPOOL_PULL_SSH is set,
+     on the peer host (`sudo -n pft-push spool show` over that ssh command), up to one second before the run.
+     After a successful send each spool is trimmed to that time (`pft-push spool trim`), so a failed send keeps
+     them for the next day and a line spooled during the run is never lost.
+  4. The bodies of `pft-authwatch digest --dry-run`, `pft-valwatch digest --dry-run`, `pft-upstreamwatch digest
      --dry-run` (their own timers are disabled by ../digest/install.sh; their stamps are never written by a dry run).
 Nothing to report still sends one short line, so a quiet day is distinguishable from a dead digest.
 The body is capped at MAX_BYTES (ntfy turns longer messages into attachments).
+The message is sent with `pft-push deliver` (pft-push is the only code that talks to ntfy).
 
 Exit codes: 0 sent / dry-run / already sent today; 1 sent but a section was unavailable (Prometheus down, a
-sub-digest failed), or the ntfy send failed (no stamp then); 2 config error (ntfy env missing keys or not owned by
-the running uid; nothing sent).
+sub-digest or spool failed, a spool trim failed), or the send failed (no stamp, no trim then); 2 config error
+(ntfy env missing keys or not owned by the running uid; nothing sent).
 
 Environment: PROM_URL (http://127.0.0.1:9090), NTFY_ENV (/etc/postfiat-monitor.env: NTFY_SERVER, NTFY_TOPIC,
-NTFY_TOKEN), STATE_DIR (/var/lib/pft-digest; day stamp digest-last), SUBDIGESTS (space-separated commands,
-default "pft-authwatch pft-valwatch pft-upstreamwatch"), SUB_TIMEOUT (60 s per sub-digest), MAX_BYTES (3800), NTFY_OUTBOX (tests: append the message
-to this file instead of sending), DIGEST_NOW (tests: epoch seconds used for the UTC day).
+NTFY_TOKEN; checked here, passed to pft-push --env), STATE_DIR (/var/lib/pft-digest; day stamp digest-last),
+SUBDIGESTS (space-separated commands, default "pft-authwatch pft-valwatch pft-upstreamwatch"), SUB_TIMEOUT (60 s per
+sub-digest and spool read), MAX_BYTES (3800), PFT_PUSH_BIN (/usr/local/bin/pft-push), SPOOL_PULL_SSH (ssh command
+prefix for the peer's spool, e.g. "runuser -u ADMIN -- ssh -o BatchMode=yes relay"; empty = this host only),
+SPOOL_PEER_LABEL (peer, label for its spool section), NTFY_OUTBOX (tests: passed through to pft-push), DIGEST_NOW
+(tests: epoch seconds used for the UTC day and the spool cut).
 """
 
 import json
 import math
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -167,7 +176,72 @@ def cap(lines, max_bytes):
     return kept
 
 
-def build(prom, subs, max_bytes, sub_timeout=60):
+def spool_cmds(push, pull_ssh, peer):
+    """-> [(label, argv prefix)]: this host's pft-push, then the peer's over SPOOL_PULL_SSH if set."""
+    cmds = [("this host", [push])]
+    if pull_ssh:
+        cmds.append((peer, shlex.split(pull_ssh) + ["sudo", "-n", "pft-push"]))
+    return cmds
+
+
+def spool_section(cmds, until, timeout):
+    """-> (lines, ok). Reads `pft-push spool show --until UNTIL` from each host; rows are time, host, source, title,
+    message (TSV)."""
+    ok = True
+    rows = []
+    for label, argv in cmds:
+        try:
+            p = subprocess.run(
+                argv + ["spool", "show", "--until", str(until)],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as e:
+            ok = False
+            rows.append((None, f"Spooled events ({label}): UNAVAILABLE ({type(e).__name__})"))
+            continue
+        if p.returncode != 0:
+            ok = False
+            rows.append((None, f"Spooled events ({label}): UNAVAILABLE (pft-push spool show exit {p.returncode})"))
+            continue
+        for ln in p.stdout.splitlines():
+            f = ln.split("\t")
+            if len(f) != 5 or not f[0].isdigit():
+                continue
+            t = int(f[0])
+            rows.append((t, f"{time.strftime('%m-%d %H:%MZ', time.gmtime(t))} {f[1]} {f[2]}: {f[3]} - {f[4]}"))
+    events = sorted((r for r in rows if r[0] is not None), key=lambda r: r[0])
+    lines = [txt for t, txt in rows if t is None]
+    if events:
+        lines.append(f"Spooled script events ({len(events)}, not pushed):")
+        lines += ["  " + txt for _, txt in events]
+    return lines, ok
+
+
+def spool_trim(cmds, until, timeout):
+    """-> list of error strings (empty = every spool trimmed)."""
+    errs = []
+    for label, argv in cmds:
+        try:
+            p = subprocess.run(
+                argv + ["spool", "trim", "--until", str(until)],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                stdin=subprocess.DEVNULL,
+                check=False,
+            )
+            if p.returncode != 0:
+                errs.append(f"{label}: exit {p.returncode}")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            errs.append(f"{label}: {type(e).__name__}")
+    return errs
+
+
+def build(prom, subs, max_bytes, sub_timeout=60, spools=None, until=0):
     """-> (body lines, ok)."""
     ok = True
     lines = []
@@ -186,12 +260,18 @@ def build(prom, subs, max_bytes, sub_timeout=60):
         if paged:
             lines.append("Paged alerts, last 24 h (already pushed):")
             lines += paged
+    if spools:
+        sp, sp_ok = spool_section(spools, until, sub_timeout)
+        ok = ok and sp_ok
+        lines += sp
     for cmd in subs:
         sub, sub_ok = sub_digest(cmd, sub_timeout)
         ok = ok and sub_ok
         lines += sub
     if not lines:
-        lines.append("Nothing to report: no alert fired in the last 24 h and no add-on digest has content.")
+        lines.append(
+            "Nothing to report: no alert fired in the last 24 h, no script event was spooled and no add-on digest has content."
+        )
     return cap(lines, max_bytes), ok
 
 
@@ -218,20 +298,21 @@ def read_ntfy_env(path):
     return conf
 
 
-def send(conf, title, body):
-    outbox = os.environ.get("NTFY_OUTBOX")
-    if outbox:
-        with open(outbox, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"title": title, "priority": "low", "body": body}) + "\n")
-        return
-    headers = {"Title": title, "Priority": "low", "Tags": "newspaper"}
-    if conf.get("NTFY_TOKEN"):
-        headers["Authorization"] = f"Bearer {conf['NTFY_TOKEN']}"
-    url = f"{conf['NTFY_SERVER'].rstrip('/')}/{conf['NTFY_TOPIC']}"
-    req = urllib.request.Request(url, data=body.encode(), headers=headers, method="POST")
-    # urlopen raises HTTPError (a URLError) for any 4xx/5xx answer
-    with urllib.request.urlopen(req, timeout=20):
-        pass
+def send(push, env_path, title, body):
+    """Deliver through pft-push (the only code that talks to ntfy). Raises RuntimeError on failure."""
+    try:
+        p = subprocess.run(
+            [push, "deliver", "--env", env_path, "--priority", "low", "--tags", "newspaper", title, body],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise RuntimeError(f"pft-push deliver: {type(e).__name__}: {e}") from e
+    if p.returncode != 0:
+        raise RuntimeError(f"pft-push deliver exit {p.returncode}: {p.stderr.strip()}")
 
 
 def cmd_send(args):
@@ -253,10 +334,10 @@ def cmd_send(args):
                     return 0
         except FileNotFoundError:
             pass
-    conf = None
+    env_path = env("NTFY_ENV", "/etc/postfiat-monitor.env")
     if not dry:
         try:
-            conf = read_ntfy_env(env("NTFY_ENV", "/etc/postfiat-monitor.env"))
+            read_ntfy_env(env_path)
         except ConfigError as e:
             print(f"pft-digest: {e}", file=sys.stderr)
             return 2
@@ -272,7 +353,10 @@ def cmd_send(args):
         return 2
     # set but empty = no add-on sections (tests); unset = the three add-ons
     subs = os.environ.get("SUBDIGESTS", "pft-authwatch pft-valwatch pft-upstreamwatch").split()
-    lines, ok = build(env("PROM_URL", "http://127.0.0.1:9090").rstrip("/"), subs, max_bytes, sub_timeout)
+    push = env("PFT_PUSH_BIN", "/usr/local/bin/pft-push")
+    spools = spool_cmds(push, os.environ.get("SPOOL_PULL_SSH", ""), env("SPOOL_PEER_LABEL", "peer"))
+    until = int(now) - 1  # a line spooled in this second is left for tomorrow, never trimmed unseen
+    lines, ok = build(env("PROM_URL", "http://127.0.0.1:9090").rstrip("/"), subs, max_bytes, sub_timeout, spools, until)
     title = f"Daily digest {day}"
     body = "\n".join(lines)
     if dry:
@@ -280,8 +364,8 @@ def cmd_send(args):
         print(body)
         return 0 if ok else 1
     try:
-        send(conf, title, body)
-    except (urllib.error.URLError, OSError, RuntimeError) as e:
+        send(push, env_path, title, body)
+    except RuntimeError as e:
         print(f"pft-digest: ntfy send failed: {e}", file=sys.stderr)
         return 1
     os.makedirs(state, exist_ok=True)
@@ -289,6 +373,10 @@ def cmd_send(args):
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(day + "\n")
     os.replace(tmp, stamp)
+    errs = spool_trim(spools, until, sub_timeout)
+    if errs:
+        ok = False
+        print(f"pft-digest: spool trim failed ({'; '.join(errs)}): those lines repeat tomorrow", file=sys.stderr)
     print(
         f"digest: sent for {day} ({len(lines)} lines, {len(body.encode())} bytes){'' if ok else ', with UNAVAILABLE sections'}"
     )

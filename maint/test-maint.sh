@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2015  # `cond && ok .. || bad ..` is safe here: ok() always returns 0
 # Fake-clock unit tests for pft-maint and the three alerters that honour it (pft-watchdog, postfiat-monitor,
-# pft-integrity). Runs in a temp dir: the clock is a file (PFT_MAINT_NOW_FILE), ntfy goes to NTFY_OUTBOX files,
-# the node RPC and `docker restart` are stubs. Nothing on the host is changed.
+# pft-integrity). Runs in a temp dir: the clock is a file (PFT_MAINT_NOW_FILE), every message goes through the
+# repo's pft-push (quiet-alerts part 2) with a sandboxed state dir: pages/RESOLVED to the NTFY_OUTBOX file, window
+# messages to the digest spool. PAGE_HOLD_SEC=0, so the alerters page on their first unsuppressed run.
+# The node RPC and `docker restart` are stubs. Nothing on the host is changed.
 # The pft-integrity cases need root (it reads docker/iptables) and use a throwaway STATE_DIR; they are
 # skipped without passwordless sudo.  Needs: jq, openssl, flock.
 # Usage: ./test-maint.sh 2>&1 | tee test.log
@@ -13,14 +15,18 @@ INTEG="$HERE/../integrity/pft-integrity.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"; [ -n "${IT:-}" ] && sudo rm -rf "$IT"' EXIT
 export PFT_MAINT_TEST=1 PFT_MAINT_BIN="$PM" MAINT_DIR="$T/maint" CONF_DIR="$T/maint-conf" WD_CONF_DIR="$T/none"
 export PFT_MAINT_NOW_FILE="$T/clock" NTFY_OUTBOX="$T/outbox" POLL_SEC=5
+export PFT_PUSH_BIN="$HERE/../quiet-alerts/pft-push.sh" PFT_PUSH_STATE="$T/push" PAGE_HOLD_SEC=0
 date -u +%s > "$PFT_MAINT_NOW_FILE"; : > "$NTFY_OUTBOX"
 pass=0 fail=0
 ok()  { pass=$((pass + 1)); echo "  PASS $*"; }
 bad() { fail=$((fail + 1)); echo "  FAIL $*"; }
 clock() { cat "$PFT_MAINT_NOW_FILE"; }
 advance() { echo $(( $(clock) + $1 )) > "$PFT_MAINT_NOW_FILE"; echo "  (fake clock +$1s -> $(date -u -d "@$(clock)" +%FT%TZ))"; }
-sends() { wc -l < "$NTFY_OUTBOX" | tr -d ' '; }
-last_title() { tail -1 "$NTFY_OUTBOX" | jq -r .title; }
+sends() { wc -l < "$NTFY_OUTBOX" | tr -d ' '; }                       # pushes (pages + RESOLVED)
+last_title() { tail -1 "$NTFY_OUTBOX" | cut -f2; }                    # outbox TSV: priority, title, message
+maint_msgs() { awk -F'\t' '$3 == "maint"' "$PFT_PUSH_STATE/spool.tsv" 2>/dev/null | wc -l | tr -d ' '; }
+last_maint() { awk -F'\t' '$3 == "maint"' "$PFT_PUSH_STATE/spool.tsv" 2>/dev/null | tail -1 | cut -f4-; }
+reset_out() { : > "$NTFY_OUTBOX"; rm -rf "$PFT_PUSH_STATE"; }
 run() { echo "  \$ pft-maint $*"; "$PM" "$@" 2>&1 | sed 's/^/    /'; return "${PIPESTATUS[0]}"; }
 active_rc() { "$PM" active; echo $?; }
 
@@ -37,7 +43,7 @@ wd_check() { # prints the json line, returns exit code
   echo "    $out (exit $rc)"; [ -s "$T/wd.err" ] && sed 's/^/    stderr: /' "$T/wd.err"
   printf '%s' "$out" > "$T/wd.last"; return $rc
 }
-wd_reset() { rm -rf "$T/wd-state"; wd status >/dev/null; jq '.first_run = 0' "$T/wd-state/state.json" > "$T/x" && mv "$T/x" "$T/wd-state/state.json"; }
+wd_reset() { rm -rf "$T/wd-state" "$PFT_PUSH_STATE/keys"; wd status >/dev/null; jq '.first_run = 0' "$T/wd-state/state.json" > "$T/x" && mv "$T/x" "$T/wd-state/state.json"; }
 
 # --- monitor sandbox: failing health command ---
 printf '#!/bin/sh\necho "  [FAIL] RPC not responding on localhost:5005"\nexit 1\n' > "$T/health-bad"; chmod +x "$T/health-bad"
@@ -70,97 +76,99 @@ mkdir -p "$CONF_DIR"; printf 'NODE_LABEL=validator\nSENTRY_ADDR=192.0.2.10\n' > 
 export PFT_MAINT_RPC_CMD="$T/rpc-stub" RESTART_CMD="$T/restart-stub"
 
 echo "OS: $(grep ^PRETTY_NAME= /etc/os-release | cut -d= -f2- | tr -d '"')"
-echo "date: $(date -u +%FT%TZ)  fake clock starts at real time; ntfy -> outbox files, RPC/restart -> stubs"
-echo "scripts: $(cd "$HERE/.." && sha256sum maint/pft-maint.sh watchdog/pft-watchdog.sh monitor/postfiat-monitor.sh integrity/pft-integrity.sh | awk '{print substr($1,1,12)"  "$2}' | paste -sd ' ')"
+echo "date: $(date -u +%FT%TZ)  fake clock starts at real time; pft-push -> outbox/spool files, RPC/restart -> stubs"
+echo "scripts: $(cd "$HERE/.." && sha256sum maint/pft-maint.sh watchdog/pft-watchdog.sh monitor/postfiat-monitor.sh integrity/pft-integrity.sh quiet-alerts/pft-push.sh | awk '{print substr($1,1,12)"  "$2}' | paste -sd ' ')"
 
-echo "== 1 start: flag format, exactly one [MAINT] start message"
+echo "== 1 start: flag format, exactly one [MAINT] start message, into the digest (no push)"
 [ "$(active_rc)" = 1 ] && ok "no flag -> active exit 1" || bad "no flag should be inactive"
 run start --ttl 30m --reason "unit test window" && ok "start exit 0" || bad "start failed"
 f="$MAINT_DIR/flag.json"
 [ "$(stat -c %a "$f")" = 644 ] && ok "flag mode 0644" || bad "flag mode $(stat -c %a "$f")"
 jq -e '.v==1 and .reason=="unit test window" and (.expiry-.start)==1800 and .origin=="local" and (.host|length>0) and (.id|length>0)' "$f" >/dev/null \
   && ok "flag JSON {v,id,reason,start,expiry,host,origin}: $(jq -c . "$f")" || bad "flag JSON wrong: $(cat "$f")"
-[ "$(sends)" = 1 ] && [ "$(last_title)" = "[MAINT] start $(jq -r .host "$f")" ] && ok "one ntfy: $(tail -1 "$NTFY_OUTBOX")" || bad "start ntfy count $(sends)"
+[ "$(sends)" = 0 ] && [ "$(maint_msgs)" = 1 ] && [[ "$(last_maint)" == "[MAINT] start $(jq -r .host "$f")"$'\t'* ]] && ok "one digest line, no push: $(last_maint)" || bad "start: sends $(sends) digest $(maint_msgs)"
 [ "$(active_rc)" = 0 ] && ok "active exit 0" || bad "active should be 0"
 run start --ttl 10m --reason "second" ; rc=$?
-[ "$rc" = 4 ] && [ "$(sends)" = 1 ] && ok "second start refused (exit 4), no message" || bad "second start rc=$rc sends=$(sends)"
+[ "$rc" = 4 ] && [ "$(maint_msgs)" = 1 ] && ok "second start refused (exit 4), no message" || bad "second start rc=$rc sends=$(sends)"
 run start --ttl 5h --reason x >/dev/null; [ $? = 3 ] && ok "ttl over MAX_TTL_SEC (4h) rejected" || bad "5h ttl accepted"
 
 echo "== 2 suppress: watchdog STALE, monitor UNHEALTHY inside the window"
 wd_reset; wd_deliver "$(old_hb)"
-wd_check; jq -e '.state=="STALE" and .notified==null and .maint==true' "$T/wd.last" >/dev/null && [ "$(sends)" = 1 ] \
+wd_check; jq -e '.state=="STALE" and .notified==null and .maint==true' "$T/wd.last" >/dev/null && [ "$(sends)" = 0 ] \
   && ok "watchdog STALE suppressed, no ntfy" || bad "watchdog not suppressed"
-wd_check; [ "$(sends)" = 1 ] && ok "watchdog repeat run: still silent" || bad "watchdog repeat sent"
-mon; [ "$(sends)" = 1 ] && grep -q 'MAINT: alert suppressed' "$T/mon.log" && [ "$(cat "$T/mon-state/state" 2>/dev/null || echo ok)" = ok ] \
+wd_check; [ "$(sends)" = 0 ] && ok "watchdog repeat run: still silent" || bad "watchdog repeat sent"
+mon; [ "$(sends)" = 0 ] && grep -q 'MAINT: alert suppressed' "$T/mon.log" && [ "$(cat "$T/mon-state/state" 2>/dev/null || echo ok)" = ok ] \
   && ok "monitor UNHEALTHY suppressed, stored state left ok" || bad "monitor not suppressed (sends $(sends))"
 run status
 "$PM" status --json | jq -e '.window=="active" and .suppressed=="watchdog=1 monitor=1 integrity=0"' >/dev/null \
   && ok "status --json counts watchdog=1 monitor=1" || bad "counts wrong: $("$PM" status --json)"
 echo "  BADSIG is never suppressed:"
 wd_deliver "$(old_hb)" "$T/wrong.key"
-wd_check; [ "$(last_title)" = "pft-watchdog BADSIG" ] && [ "$(sends)" = 2 ] && ok "BADSIG sent during the window" || bad "BADSIG suppressed"
-wd_check >/dev/null   # back to STALE (suppressed again: state changed BADSIG -> STALE inside the window)
-[ "$(sends)" = 2 ] && ok "STALE after BADSIG suppressed" || bad "STALE after BADSIG sent"
+wd_check; [ "$(last_title)" = "pft-watchdog BADSIG" ] && [ "$(sends)" = 1 ] && ok "BADSIG paged during the window" || bad "BADSIG suppressed"
+wd_check >/dev/null   # back to STALE: the paged BADSIG incident ends (one 'ended' push), STALE itself stays suppressed
+[ "$(sends)" = 2 ] && [ "$(last_title)" = "pft-watchdog BADSIG ended (now STALE)" ] && ok "STALE after BADSIG: BADSIG ended sent, STALE suppressed" \
+  || bad "STALE after BADSIG: sends $(sends) last '$(last_title)'"
 
-echo "== 3 end: exactly one [MAINT] end message with counts; alerting live again"
+echo "== 3 end: exactly one [MAINT] end message with counts (digest); alerting live again"
 run end && ok "end exit 0" || bad "end failed"
-[ "$(sends)" = 3 ] && [ "$(last_title)" = "[MAINT] end validator" ] && ok "one ntfy: $(tail -1 "$NTFY_OUTBOX")" || bad "end ntfy $(sends)"
-tail -1 "$NTFY_OUTBOX" | grep -q 'watchdog=2 monitor=1 integrity=0' && ok "end message carries suppressed counts" || bad "counts missing"
+[ "$(sends)" = 2 ] && [ "$(maint_msgs)" = 2 ] && [[ "$(last_maint)" == "[MAINT] end validator"$'\t'* ]] && ok "one digest line, no push: $(last_maint)" || bad "end: sends $(sends) digest $(maint_msgs)"
+last_maint | grep -q 'watchdog=2 monitor=1 integrity=0' && ok "end message carries suppressed counts" || bad "counts missing"
 [ ! -e "$f" ] && [ "$(active_rc)" = 1 ] && [ "$(wc -l < "$MAINT_DIR/history.jsonl")" = 1 ] && ok "flag archived to history.jsonl" || bad "flag not archived"
-run end; [ "$(sends)" = 3 ] && ok "second end: no message" || bad "second end sent"
-run tick; [ "$(sends)" = 3 ] && ok "tick with no flag: no message" || bad "tick sent"
+run end; [ "$(maint_msgs)" = 2 ] && ok "second end: no message" || bad "second end sent"
+run tick; [ "$(maint_msgs)" = 2 ] && [ "$(sends)" = 2 ] && ok "tick with no flag: no message" || bad "tick sent"
 
 echo "== 4 TTL expiry: post-maintenance grace holds alerts, then exactly one alert each; one [MAINT] end from tick"
-: > "$NTFY_OUTBOX"; wd_reset; rm -rf "$T/mon-state"
+reset_out; wd_reset; rm -rf "$T/mon-state"
 run start --ttl 10m --reason "expiry test" >/dev/null
 wd_deliver "$(old_hb)"; wd_check >/dev/null; mon >/dev/null
-[ "$(sends)" = 1 ] && ok "inside window: only the start message" || bad "inside window sends $(sends)"
+[ "$(sends)" = 0 ] && [ "$(maint_msgs)" = 1 ] && ok "inside window: only the start message (digest)" || bad "inside window sends $(sends)"
 advance 599; [ "$(active_rc)" = 0 ] && ok "1s before expiry still active" || bad "inactive before expiry"
 advance 1;   [ "$(active_rc)" = 1 ] && ok "at expiry: active exit 1 (inactive)" || bad "still active at expiry"
-wd_check; [ "$(sends)" = 1 ] && grep -q 'held (post-maintenance grace' "$T/wd.err" && jq -e '.grace_left_sec > 1700' "$T/wd.last" >/dev/null \
+wd_check; [ "$(sends)" = 0 ] && grep -q 'held (post-maintenance grace' "$T/wd.err" && jq -e '.grace_left_sec > 1700' "$T/wd.last" >/dev/null \
   && ok "watchdog: STALE held on first run after expiry (post-maintenance grace)" || bad "watchdog not held after expiry"
-mon; [ "$(sends)" = 1 ] && grep -q 'alert held (post-maintenance grace' "$T/mon.log" && ok "monitor: UNHEALTHY held after expiry" || bad "monitor not held"
+mon; [ "$(sends)" = 0 ] && grep -q 'alert held (post-maintenance grace' "$T/mon.log" && ok "monitor: UNHEALTHY held after expiry" || bad "monitor not held"
 grace_end() { # the grace is wall-clock: move both stored deadlines into the past
   jq '.grace_until = 1' "$T/wd-state/state.json" > "$T/x" && mv "$T/x" "$T/wd-state/state.json"; echo 1 > "$T/mon-state/post_maint_until"
   echo "  (grace deadlines set to the past)"; }
 grace_end
 wd_check; [ "$(last_title)" = "pft-watchdog STALE" ] && grep -q 'still not OK after 1800s grace' <<<"$(tail -1 "$NTFY_OUTBOX")" \
   && ok "watchdog: STALE alerted once the grace ends (same state, not a transition)" || bad "watchdog no post-grace alert"
-wd_check; [ "$(sends)" = 2 ] && ok "watchdog: no repeat on the next run" || bad "watchdog repeated"
-mon; [ "$(last_title)" = "[postfiat-node] Post Fiat node UNHEALTHY" ] && [ "$(sends)" = 3 ] && grep -q 'after 1800s grace' <<<"$(tail -1 "$NTFY_OUTBOX")" \
-  && ok "monitor: UNHEALTHY alerted once the grace ends" || bad "monitor no alert"
-run tick; [ "$(sends)" = 4 ] && [[ "$(last_title)" == "[MAINT] end"* ]] && grep -q expired <<<"$(tail -1 "$NTFY_OUTBOX")" \
-  && ok "tick: one [MAINT] end (expired): $(tail -1 "$NTFY_OUTBOX")" || bad "tick end message"
-run tick >/dev/null; [ "$(sends)" = 4 ] && ok "second tick: no message" || bad "second tick sent"
+wd_check; [ "$(sends)" = 1 ] && ok "watchdog: no repeat on the next run" || bad "watchdog repeated"
+PAGE_HOLD_SEC=1800 mon; [ "$(last_title)" = "[postfiat-node] Post Fiat node UNHEALTHY" ] && [ "$(sends)" = 2 ] && grep -q 'after 1800s grace' <<<"$(tail -1 "$NTFY_OUTBOX")" \
+  && ok "monitor: UNHEALTHY paged once the grace ends, without a second 30-min hold" || bad "monitor no alert"
+run tick; [ "$(sends)" = 2 ] && [ "$(maint_msgs)" = 2 ] && [[ "$(last_maint)" == "[MAINT] end"* ]] && grep -q expired <<<"$(last_maint)" \
+  && ok "tick: one [MAINT] end (expired) into the digest: $(last_maint)" || bad "tick end message"
+run tick >/dev/null; [ "$(maint_msgs)" = 2 ] && ok "second tick: no message" || bad "second tick sent"
 echo "  outbox for this scenario:"; sed 's/^/    /' "$NTFY_OUTBOX"
+echo "  digest spool for this scenario:"; sed 's/^/    /' "$PFT_PUSH_STATE/spool.tsv"
 
 echo "== 4b post-maintenance grace: recovery inside it is silent, BADSIG is never held, POST_MAINT_GRACE_SEC=0 = old behaviour"
 printf '#!/bin/sh\necho "  [PASS] RPC responding (server_state: full)"\nexit 0\n' > "$T/health-good"; chmod +x "$T/health-good"
 fresh_hb() { jq -nc --argjson ts "$(date -u +%s)" '{v:1,node:"validator",ts:$ts,server_state:"full",validated_ledger:1,peers:10,build_version:"t"}'; }
-: > "$NTFY_OUTBOX"; wd_reset; rm -rf "$T/mon-state"
+reset_out; wd_reset; rm -rf "$T/mon-state"
 run start --ttl 10m --reason "grace test" >/dev/null
 wd_deliver "$(old_hb)"; wd_check >/dev/null; mon >/dev/null; advance 600
 wd_check >/dev/null; mon >/dev/null
-[ "$(sends)" = 1 ] && ok "after expiry: both held, only the start message" || bad "sends $(sends)"
-wd_deliver "$(fresh_hb)"; wd_check; [ "$(sends)" = 1 ] && jq -e '.state=="RECOVERED" and .grace_left_sec==0' "$T/wd.last" >/dev/null \
+[ "$(sends)" = 0 ] && ok "after expiry: both held, nothing pushed" || bad "sends $(sends)"
+wd_deliver "$(fresh_hb)"; wd_check; [ "$(sends)" = 0 ] && jq -e '.state=="RECOVERED" and .grace_left_sec==0' "$T/wd.last" >/dev/null \
   && jq -e '.grace_until==0' "$T/wd-state/state.json" >/dev/null && ok "watchdog: OK inside the grace ends it silently (no RECOVERED: nothing was alerted)" || bad "watchdog recovery in grace"
 HEALTH_CMD="$T/health-good" POSTFIAT_MONITOR_ENV=/dev/null STATE_DIR="$T/mon-state" LOG_FILE="$T/mon.log" "$MON" | sed 's/^/    /'
-[ "$(sends)" = 1 ] && [ ! -e "$T/mon-state/post_maint_until" ] && ok "monitor: healthy inside the grace ends it silently" || bad "monitor recovery in grace"
-mon; [ "$(sends)" = 2 ] && [ "$(last_title)" = "[postfiat-node] Post Fiat node UNHEALTHY" ] && ! grep -q grace <<<"$(tail -1 "$NTFY_OUTBOX")" \
-  && ok "monitor: a new failure after the grace ended alerts at once (normal path)" || bad "monitor later failure"
-: > "$NTFY_OUTBOX"; wd_reset
+[ "$(sends)" = 0 ] && [ ! -e "$T/mon-state/post_maint_until" ] && ok "monitor: healthy inside the grace ends it silently" || bad "monitor recovery in grace"
+mon; [ "$(sends)" = 1 ] && [ "$(last_title)" = "[postfiat-node] Post Fiat node UNHEALTHY" ] && ! grep -q grace <<<"$(tail -1 "$NTFY_OUTBOX")" \
+  && ok "monitor: a new failure after the grace ended takes the normal path (hold 0 in this test)" || bad "monitor later failure"
+reset_out; wd_reset
 run start --ttl 10m --reason "badsig in grace" >/dev/null; wd_deliver "$(old_hb)"; wd_check >/dev/null; advance 600; wd_check >/dev/null
 wd_deliver "$(fresh_hb)" "$T/wrong.key"; wd_check
 [ "$(last_title)" = "pft-watchdog BADSIG" ] && ! grep -q grace <<<"$(tail -1 "$NTFY_OUTBOX")" && ok "watchdog: BADSIG inside the grace is sent at once" || bad "BADSIG held in grace"
-: > "$NTFY_OUTBOX"; wd_reset
+reset_out; wd_reset
 run start --ttl 10m --reason "grace 0" >/dev/null; wd_deliver "$(old_hb)"; wd_check >/dev/null; advance 600
 POST_MAINT_GRACE_SEC=0 wd_check; [ "$(last_title)" = "pft-watchdog STALE" ] && grep -q 'after 0s grace' <<<"$(tail -1 "$NTFY_OUTBOX")" \
   && ok "POST_MAINT_GRACE_SEC=0: STALE alerted on the first run after expiry" || bad "grace 0"
-run tick >/dev/null; : > "$NTFY_OUTBOX"
+run tick >/dev/null; reset_out
 
 echo "== 5 malformed flags are ignored (fail-open)"
 mal() { # description, then writes $f
-  wd_reset; : > "$NTFY_OUTBOX"; wd_deliver "$(old_hb)"
+  wd_reset; reset_out; wd_deliver "$(old_hb)"
   local rc; rc="$(active_rc)"
   wd_check >/dev/null
   [ "$rc" != 0 ] && [ "$(last_title)" = "pft-watchdog STALE" ] && ok "$1: active exit $rc, watchdog alerted" || bad "$1: rc=$rc sends=$(sends)"
@@ -177,7 +185,7 @@ echo '{"v":1}' > "$f"; chmod 644 "$f"; run status | grep -q IGNORED && ok "statu
 echo "  (root ownership is enforced outside test mode: PFT_MAINT_TEST=1 skips it so the tests run unprivileged)"
 
 echo "== 6 restart-node guards: no window, lock held, node not full"
-: > "$NTFY_OUTBOX"; rm -f "$T/restarts"; node_set full 10 1000 1
+reset_out; rm -f "$T/restarts"; node_set full 10 1000 1
 run restart-node; [ $? = 4 ] && [ ! -e "$T/restarts" ] && ok "no window -> REFUSED exit 4, restart not called" || bad "ran without window"
 run start --ttl 30m --reason "restart test" >/dev/null
 run lock add txmix --until $(( $(clock) + 3600 )) --reason "24h txmix window"
@@ -213,7 +221,7 @@ RESTART_CMD="$T/restart-stub2" run restart-node; rc=$?
 run end >/dev/null
 
 echo "== 9 sentry copy over the watchdog channel (signed maint message -> pft-watchdog check -> apply-remote)"
-S="$T/sentry"; mkdir -p "$S"; : > "$NTFY_OUTBOX"
+S="$T/sentry"; mkdir -p "$S"; reset_out
 t="$(clock)"
 flag="$(jq -nc --argjson s "$t" '{v:1,id:"m-sentry-test",reason:"sentry copy test",start:$s,expiry:($s+1800),host:"validator",origin:"local"}')"
 msg() { jq -nc --arg a "$1" --argjson ts "$2" --argjson f "$flag" '{v:1,type:"maint",action:$a,ts:$ts,flag:$f}'; }
@@ -231,22 +239,28 @@ MAINT_DIR="$S" run end; [ $? = 4 ] && ok "end on a sentry copy refused (origin h
 wd_deliver "$(msg end $((now_r + 3)))"; MAINT_DIR="$S" wd_check >/dev/null
 [ ! -e "$S/flag.json" ] && ok "signed end removed the sentry copy" || bad "sentry copy still there"
 wd_deliver "$(msg start $((now_r + 4)))"; MAINT_DIR="$S" wd_check >/dev/null; advance 1800
-MAINT_DIR="$S" run tick; [ ! -e "$S/flag.json" ] && ! grep -q MAINT "$NTFY_OUTBOX" && ok "expired sentry copy closed by tick without a message" || bad "sentry tick"
+MAINT_DIR="$S" run tick; [ ! -e "$S/flag.json" ] && ! grep -q MAINT "$NTFY_OUTBOX" && [ "$(maint_msgs)" = 0 ] && ok "expired sentry copy closed by tick without a message" || bad "sentry tick"
 echo "  sentry outbox (watchdog only):"; sed 's/^/    /' "$NTFY_OUTBOX"
 
 echo "== 10 pft-integrity --notify honours the window (root, throwaway STATE_DIR)"
 if sudo -n true 2>/dev/null; then
-  IT="$(mktemp -d)"; : > "$NTFY_OUTBOX"
+  IT="$(mktemp -d)"; reset_out
+  # root-run pft-push gets its own state dir (its spool is root-owned)
   ie() { sudo env STATE_DIR="$IT" REGISTRY_CHECK=0 PFT_MAINT_BIN="$PM" PFT_MAINT_TEST=1 MAINT_DIR="$MAINT_DIR" \
-           CONF_DIR="$CONF_DIR" PFT_MAINT_NOW_FILE="$PFT_MAINT_NOW_FILE" NTFY_OUTBOX="$NTFY_OUTBOX" "$INTEG" "$@"; }
+           CONF_DIR="$CONF_DIR" PFT_MAINT_NOW_FILE="$PFT_MAINT_NOW_FILE" NTFY_OUTBOX="$NTFY_OUTBOX" \
+           PFT_PUSH_BIN="$PFT_PUSH_BIN" PFT_PUSH_STATE="$IT/push" "$INTEG" "$@"; }
+  ispool() { sudo awk -F'\t' '$3 == "integrity"' "$IT/push/spool.tsv" 2>/dev/null | wc -l | tr -d ' '; }
   ie baseline >/dev/null && ie verify --notify >/dev/null 2>&1
   sudo sed -i '0,/\tsha256\t/s/\tsha256\t[0-9a-f]*/\tsha256\t0000000000000000/' "$IT/manifest.tsv"   # simulate one changed item
-  run start --ttl 30m --reason "integrity test" >/dev/null; : > "$NTFY_OUTBOX"
+  run start --ttl 30m --reason "integrity test" >/dev/null; : > "$NTFY_OUTBOX"; sudo rm -rf "$IT/push"
   ie verify --notify 2>"$T/ie.err" | tail -1 | sed 's/^/    /'; sed 's/^/    stderr: /' "$T/ie.err"
-  [ "$(sends)" = 0 ] && grep -q 'suppressed (maintenance window' "$T/ie.err" && ok "integrity change (WARN/FAIL) suppressed inside the window" || bad "integrity sent in window"
+  [ "$(sends)" = 0 ] && [ "$(ispool)" = 0 ] && grep -q 'suppressed (maintenance window' "$T/ie.err" && ok "integrity change (WARN/FAIL) suppressed inside the window" || bad "integrity sent in window"
   advance 1800
   ie verify --notify 2>"$T/ie.err" | tail -1 | sed 's/^/    /'; sed 's/^/    stderr: /' "$T/ie.err"
-  [ "$(sends)" = 1 ] && ok "integrity change sent on the first run after expiry: $(tail -1 "$NTFY_OUTBOX")" || bad "integrity not sent after expiry"
+  st="$(sudo cat "$IT/last-notify" 2>/dev/null | cut -d' ' -f1)"
+  if [ "$st" = FAIL ]; then want_s=1; else want_s=0; fi   # FAIL pages; WARN only goes into the digest
+  [ "$(ispool)" = 1 ] && [ "$(sends)" = "$want_s" ] && ok "integrity $st handled on the first run after expiry: pushes $(sends), digest $(ispool)" \
+    || bad "integrity after expiry: status '$st' pushes $(sends) digest $(ispool)"
   "$PM" tick >/dev/null
 else
   echo "  SKIP (needs passwordless sudo)"

@@ -12,14 +12,19 @@
 #              per the PUBLIC_RPC ledger close_time; if the public RPC is unreachable lag is "unknown" and
 #              the state can never be LAGGING
 #   OK         none of the above;  RECOVERED  the first OK after STALE/LAGGING/BADSIG
-# ntfy: one message when an incident state is entered (per-state cooldown COOLDOWN_SEC suppresses flapping
-# repeats) and one RECOVERED when it ends (only if the incident message was sent). No reminders.
+# ntfy, through pft-push (../quiet-alerts, its own ntfy.env): every STALE run calls `pft-push page --key
+# watchdog-stale --hold PAGE_HOLD_SEC` (default 1800), so the phone gets ONE page once the validator has been
+# silent for more than 30 min and nothing for a shorter gap. BADSIG (forged/replayed heartbeat, security-critical)
+# pages at once, one page per incident; a new BADSIG incident within COOLDOWN_SEC of the last BADSIG page goes
+# into the daily digest instead. LAGGING (alive but behind) goes into the digest. Leaving STALE/BADSIG calls
+# `pft-push page --resolve`, which sends RECOVERED only if that page was sent. No reminders.
 # Maintenance windows (../maint): a signed {"type":"maint"} message in the spool is handed to
 # `pft-maint apply-remote` (sentry copy of the validator's window). While `pft-maint active` says a valid,
 # unexpired window exists, STALE/LAGGING alerts are suppressed and counted (BADSIG never is). After the
 # window closes, STALE/LAGGING stay held for POST_MAINT_GRACE_SEC while the node resyncs; an OK in that
-# time ends the grace silently, otherwise the first run after the grace alerts once, even if the state
-# did not change. POST_MAINT_GRACE_SEC=0 alerts on the first run after the window.
+# time ends the grace silently, otherwise the first run after the grace acts at once (STALE pages without the
+# hold, LAGGING is spooled), even if the state did not change. POST_MAINT_GRACE_SEC=0 acts on the first run
+# after the window.
 #
 # Usage: pft-watchdog receive                 (forced command; reads the message on stdin)
 #        sudo pft-watchdog check [--notify] [--json]
@@ -27,9 +32,9 @@
 # Exit codes (check): 0 OK/RECOVERED, 1 LAGGING, 2 STALE/BADSIG, 3 usage/config error.
 # Env: CONF_DIR (/etc/pft-watchdog: hmac.key, ntfy.env, both 0600 root)  STATE_DIR (/var/lib/pft-watchdog)
 #      SPOOL_DIR (/var/lib/pft-watchdog-spool)  PUBLIC_RPC (https://rpc.testnet.postfiat.org)
-#      STALE_AFTER_SEC (180)  LAG_MAX_SEC (60)  SKEW_TOL_SEC (30)  COOLDOWN_SEC (3600)
-#      POST_MAINT_GRACE_SEC (1800)
-#      NTFY_OUTBOX (if set, messages are appended to this file instead of sent; used by the tests)
+#      STALE_AFTER_SEC (180)  LAG_MAX_SEC (60)  SKEW_TOL_SEC (30)  COOLDOWN_SEC (3600, BADSIG re-page)
+#      POST_MAINT_GRACE_SEC (1800)  PAGE_HOLD_SEC (1800, STALE)  PFT_PUSH_BIN (/usr/local/bin/pft-push)
+#      NTFY_OUTBOX (passed through to pft-push: messages are appended to this file instead of sent; tests)
 #      PFT_MAINT_BIN (/usr/local/bin/pft-maint; missing or failing = no window, alerting stays live)
 
 set -uo pipefail
@@ -44,6 +49,8 @@ LAG_MAX_SEC="${LAG_MAX_SEC:-60}"
 SKEW_TOL_SEC="${SKEW_TOL_SEC:-30}"
 COOLDOWN_SEC="${COOLDOWN_SEC:-3600}"
 POST_MAINT_GRACE_SEC="${POST_MAINT_GRACE_SEC:-1800}"
+PAGE_HOLD_SEC="${PAGE_HOLD_SEC:-1800}"
+PFT_PUSH_BIN="${PFT_PUSH_BIN:-/usr/local/bin/pft-push}"
 PFT_MAINT_BIN="${PFT_MAINT_BIN:-/usr/local/bin/pft-maint}"
 RIPPLE_EPOCH=946684800
 MAX_MSG=4096
@@ -187,23 +194,13 @@ detail="${detail% }"
 shown="$cur"
 [ "$cur" = OK ] && [ "$prev" != OK ] && shown=RECOVERED
 
-# ---------- notify (dedupe per state, cooldown, paired recovery) ----------
-send_ntfy() { # title, body, priority
-  if [ -n "${NTFY_OUTBOX:-}" ]; then
-    jq -nc --arg t "$1" --arg m "$2" --arg p "$3" '{title:$t, message:$m, priority:$p}' >> "$NTFY_OUTBOX"; return 0
-  fi
-  local env_file="$CONF_DIR/ntfy.env" k v NTFY_SERVER=https://ntfy.sh NTFY_TOPIC="" NTFY_TOKEN=""
-  { [ -f "$env_file" ] && [ "$(stat -c %U -- "$env_file")" = root ] && [[ "$(stat -c %a -- "$env_file")" =~ ^[0-7]00$ ]]; } || { echo "ntfy: $env_file missing or not 0600 root - not sent" >&2; return 1; }
-  while IFS='=' read -r k v; do
-    case "$k" in NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN) printf -v "$k" '%s' "${v//\"/}" ;; esac
-  done < <(grep -E '^(NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN)=' "$env_file")
-  [ -n "$NTFY_TOPIC" ] || { echo "ntfy: no NTFY_TOPIC - not sent" >&2; return 1; }
-  # URL and token go to curl via a config on an fd, never argv or env
-  curl -s --max-time 15 -o /dev/null -w '%{http_code}' -K <(
-    printf 'url = "%s/%s"\n' "$NTFY_SERVER" "$NTFY_TOPIC"
-    printf 'header = "Title: %s"\nheader = "Priority: %s"\nheader = "Tags: pft-watchdog"\n' "$1" "$3"
-    [ -n "$NTFY_TOKEN" ] && printf 'header = "Authorization: Bearer %s"\n' "$NTFY_TOKEN"
-  ) --data-binary "$2" | grep -q '^2' || { echo "ntfy: send failed" >&2; return 1; }
+# ---------- notify through pft-push (page holds, one page per incident, RESOLVED only after a page) ----------
+push() { # pft-push ARGS...; stderr gets the helper's answer; PUSHED=1 if a page or RESOLVED went out
+  local out rc
+  out="$(PFT_PUSH_ENV="$CONF_DIR/ntfy.env" PFT_PUSH_HOST="${HOST_LABEL:-sentry}" "$PFT_PUSH_BIN" "$@" 2>&1)"; rc=$?
+  printf '%s\n' "$out" >&2
+  PUSHED=0; grep -qE 'PAGE sent|RESOLVED sent' <<<"$out" && PUSHED=1
+  return "$rc"
 }
 notified=""
 incident_notified="$(jq -r .incident_notified "$STATE")"
@@ -216,34 +213,48 @@ if [ "$in_maint" = true ]; then grace_until=0
 elif [ "$was_maint" = true ]; then grace_until=$((NOW + POST_MAINT_GRACE_SEC)); fi
 [ "$cur" = OK ] && grace_until=0
 if [ "$NOTIFY" -eq 1 ]; then
-  if [ "$in_maint" = true ] && { [ "$cur" = STALE ] || [ "$cur" = LAGGING ]; } \
-     && { [ "$cur" != "$prev" ] || [ "$incident_notified" != true ]; }; then
+  # leaving STALE / BADSIG: RECOVERED only if that incident paged (pft-push decides); a blip ends silently
+  for k in STALE BADSIG; do
+    if [ "$prev" = "$k" ] && [ "$cur" != "$k" ]; then
+      key="watchdog-${k,,}"
+      title="pft-watchdog RECOVERED"; [ "$cur" = OK ] || title="pft-watchdog $k ended (now $cur)"
+      push page --resolve "$key" --priority default "$title" "was $prev; $detail" \
+        && [ "$PUSHED" = 1 ] && notified=RECOVERED
+      incident_notified=false
+    fi
+  done
+  if [ "$in_maint" = true ] && { [ "$cur" = STALE ] || [ "$cur" = LAGGING ]; }; then
     if [ "$cur" != "$prev" ]; then
       echo "ntfy: $cur suppressed (maintenance window)" >&2
       "$PFT_MAINT_BIN" suppressed watchdog "$cur $detail" >/dev/null 2>&1 || true
     fi
-    incident_notified=false
   elif [ "$grace_until" -gt "$NOW" ] && { [ "$cur" = STALE ] || [ "$cur" = LAGGING ]; } && [ "$incident_notified" != true ]; then
     echo "ntfy: $cur held (post-maintenance grace, $((grace_until - NOW))s left)" >&2
-    incident_notified=false
-  elif [ "$grace_until" -gt 0 ] && [ "$grace_until" -le "$NOW" ] && [ "$cur" != OK ] && [ "$incident_notified" != true ]; then
-    prio=high; [ "$cur" = LAGGING ] && prio=default
-    send_ntfy "pft-watchdog $cur" "$detail (maintenance window closed, still not OK after ${POST_MAINT_GRACE_SEC}s grace)" "$prio" \
-      && notified="$cur" && incident_notified=true && grace_until=0
-  elif [ "$cur" != OK ] && [ "$cur" != "$prev" ]; then
-    last_sent="$(jq -r --arg s "$cur" '.last_sent[$s] // 0 | floor' "$STATE")"
-    if [ $((NOW - last_sent)) -ge "$COOLDOWN_SEC" ]; then
-      prio=high; [ "$cur" = LAGGING ] && prio=default
-      send_ntfy "pft-watchdog $cur" "$detail" "$prio" && notified="$cur" && incident_notified=true
+  elif [ "$grace_until" -gt 0 ] && [ "$grace_until" -le "$NOW" ] && [ "$cur" != OK ] && [ "$cur" != BADSIG ] \
+       && [ "$incident_notified" != true ]; then
+    msg="$detail (maintenance window closed, still not OK after ${POST_MAINT_GRACE_SEC}s grace)"
+    if [ "$cur" = STALE ]; then
+      push page --key watchdog-stale --hold 0 "pft-watchdog STALE" "$msg" \
+        && grace_until=0 && [ "$PUSHED" = 1 ] && notified=STALE && incident_notified=true
     else
-      echo "ntfy: $cur suppressed (cooldown, last sent $((NOW - last_sent))s ago)" >&2; incident_notified=false
+      push digest --source watchdog "pft-watchdog $cur" "$msg" && grace_until=0
     fi
-  elif [ "$shown" = RECOVERED ]; then
-    if [ "$incident_notified" = true ]; then
-      send_ntfy "pft-watchdog RECOVERED" "was $prev; $detail" default && notified=RECOVERED
-    else echo "ntfy: RECOVERED not sent (incident alert was not sent)" >&2
+  elif [ "$cur" = STALE ]; then
+    # every STALE run: pft-push pages once the validator has been silent for PAGE_HOLD_SEC
+    push page --key watchdog-stale --hold "$PAGE_HOLD_SEC" "pft-watchdog STALE" \
+      "$detail (no valid heartbeat for more than $((PAGE_HOLD_SEC / 60)) min)" \
+      && [ "$PUSHED" = 1 ] && notified=STALE && incident_notified=true
+  elif [ "$cur" = BADSIG ] && [ "$cur" != "$prev" ]; then
+    last_sent="$(jq -r '.last_sent.BADSIG // 0 | floor' "$STATE")"
+    if [ $((NOW - last_sent)) -ge "$COOLDOWN_SEC" ]; then
+      push page --key watchdog-badsig "pft-watchdog BADSIG" "$detail" \
+        && [ "$PUSHED" = 1 ] && notified=BADSIG && incident_notified=true
+    else
+      echo "ntfy: BADSIG within cooldown (last page $((NOW - last_sent))s ago) - to the digest" >&2
+      push digest --source watchdog "pft-watchdog BADSIG (repeat within cooldown)" "$detail"
     fi
-    incident_notified=false
+  elif [ "$cur" = LAGGING ] && [ "$cur" != "$prev" ]; then
+    push digest --source watchdog "pft-watchdog LAGGING" "$detail"
   fi
 fi
 

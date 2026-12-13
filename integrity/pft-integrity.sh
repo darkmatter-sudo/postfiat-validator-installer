@@ -17,15 +17,17 @@
 #   verify        PASS/WARN/FAIL per item: added / removed / changed (changed fields only)
 #   accept        re-baseline after an intended change; logs time, who and why to accept.log
 #   manifest-sha  print the manifest sha256 to keep OFF the host; verify --expect-sha checks it
-#   --notify      send ntfy only when the set of findings changed since the previous --notify run; inside a
-#                 valid pft-maint window (../maint) the send is suppressed and counted, and the change is
-#                 not recorded, so the first --notify run after the window sends it (fail-open)
+#   --notify      act only when the set of findings changed since the previous --notify run, through pft-push
+#                 (../quiet-alerts): FAIL pages at once (`page --key integrity-fail`, one page per incident),
+#                 WARN/FAIL findings go into the daily digest, and leaving FAIL sends RESOLVED only if the page was
+#                 sent. Inside a valid pft-maint window (../maint) this is suppressed and counted, and the change is
+#                 not recorded, so the first --notify run after the window acts on it (fail-open)
 #   --verbose     also list unchanged (PASS) items
 # Exit codes: 0 all PASS, 1 at least one WARN, 2 at least one FAIL, 3 usage error / no baseline.
 # Env: CONTAINER (auto: first running agtipft/postfiatd container)  COMPOSE_DIR (compose label of the container)
-#      STATE_DIR (/var/lib/pft-integrity)  NTFY_ENV (/etc/pft-integrity.env, else /etc/postfiat-monitor.env)
+#      STATE_DIR (/var/lib/pft-integrity)  NTFY_ENV (/etc/pft-integrity.env, else /etc/postfiat-monitor.env;
+#      must be root-owned, not group/other-writable; passed to pft-push --env)  PFT_PUSH_BIN (/usr/local/bin/pft-push)
 #      REGISTRY_CHECK (1; 0 skips the Docker Hub HEAD request)  PFT_MAINT_BIN (/usr/local/bin/pft-maint)
-#      NTFY_OUTBOX (tests: append the message to this file instead of sending)
 
 set -uo pipefail
 umask 077
@@ -36,6 +38,7 @@ ACCEPT_LOG="$STATE_DIR/accept.log"
 LAST_NOTIFY="$STATE_DIR/last-notify"
 REGISTRY_CHECK="${REGISTRY_CHECK:-1}"
 PFT_MAINT_BIN="${PFT_MAINT_BIN:-/usr/local/bin/pft-maint}"
+PFT_PUSH_BIN="${PFT_PUSH_BIN:-/usr/local/bin/pft-push}"
 
 CMD="${1:-}"; [ $# -gt 0 ] && shift
 JSON=0 NOTIFY=0 VERBOSE=0 REASON="" EXPECT=""
@@ -321,35 +324,37 @@ if [ "$NOTIFY" = 1 ]; then
   elif [ -x "$PFT_MAINT_BIN" ] && "$PFT_MAINT_BIN" active >/dev/null 2>&1; then
     echo "ntfy: $STATUS suppressed (maintenance window active) - change not recorded, sent after the window" >&2
     "$PFT_MAINT_BIN" suppressed integrity "$STATUS ($NW warn, $NF fail)" >/dev/null 2>&1 || true
-  elif [ -n "${NTFY_OUTBOX:-}" ]; then
-    printf '{"title":"pft-integrity: %s (%d warn, %d fail)"}\n' "$STATUS" "$NW" "$NF" >> "$NTFY_OUTBOX"
-    echo "$key" >"$LAST_NOTIFY"; echo "ntfy: status change ($prev -> $key) - written to outbox" >&2
   else
     env_file="${NTFY_ENV:-/etc/pft-integrity.env}"
     [ -f "$env_file" ] || env_file=/etc/postfiat-monitor.env
-    NTFY_SERVER=https://ntfy.sh NTFY_TOPIC="" NTFY_TOKEN="" NODE_LABEL=postfiat-node
+    NODE_LABEL=postfiat-node env_ok=1
     if [ -f "$env_file" ]; then
       if [ "$(stat -c '%u' "$env_file")" = 0 ] && [ $(( 8#$(stat -c '%a' "$env_file") & 8#022 )) -eq 0 ]; then
-        # parse KEY=VALUE lines; never source (the file is data, not code)
-        while IFS='=' read -r k v; do
-          case "$k" in NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN|NODE_LABEL) printf -v "$k" '%s' "${v//\"/}" ;; esac
-        done < <(grep -E '^(NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN|NODE_LABEL)=' "$env_file")
+        v="$(grep -E '^NODE_LABEL=' "$env_file" | tail -n1 | cut -d= -f2-)"; v="${v//\"/}"
+        [ -n "$v" ] && NODE_LABEL="$v"
       else
-        echo "ntfy: $env_file must be root-owned and not group/other-writable - not used" >&2
+        echo "ntfy: $env_file must be root-owned and not group/other-writable - not used (state not updated)" >&2
+        env_ok=0
       fi
     fi
-    if [ -z "$NTFY_TOPIC" ]; then
-      echo "ntfy: no NTFY_TOPIC configured - not sent (state not updated)" >&2
-    else
+    if [ "$env_ok" = 1 ]; then
+      title="pft-integrity $NODE_LABEL: $STATUS ($NW warn, $NF fail)"
       if [ "$STATUS" = PASS ]; then msg="integrity back to baseline ($NP items unchanged)"
       else msg="$(printf '%s\n' "${FINDINGS[@]}" | grep -v '^PASS' | head -10 | awk -F'\t' '{print $1" "$2" "$3": "$4}')"; fi
-      args=(-fsS -m 15 -H "Title: pft-integrity $NODE_LABEL: $STATUS ($NW warn, $NF fail)" -d "$msg")
-      [ "$STATUS" = FAIL ] && args+=(-H "Priority: high")
-      [ -n "$NTFY_TOKEN" ] && args+=(-H "Authorization: Bearer $NTFY_TOKEN")
-      if curl "${args[@]}" "$NTFY_SERVER/$NTFY_TOPIC" >/dev/null; then
-        echo "$key" >"$LAST_NOTIFY"; echo "ntfy: status change ($prev -> $key) - sent" >&2
+      push() { PFT_PUSH_ENV="$env_file" PFT_PUSH_HOST="$NODE_LABEL" "$PFT_PUSH_BIN" "$@" >&2; }
+      prc=0
+      if [ "$STATUS" = FAIL ]; then
+        push page --key integrity-fail "$title" "$msg" || prc=$?
       else
-        echo "ntfy: delivery failed - will retry next run" >&2
+        push page --resolve integrity-fail --priority default "$title" "$msg" || prc=$?
+      fi
+      if [ "$prc" = 0 ] && [ "$STATUS" != PASS ]; then   # after a failed page the retry spools it once
+        push digest --source integrity "$title" "$msg" || prc=$?
+      fi
+      if [ "$prc" = 0 ]; then
+        echo "$key" >"$LAST_NOTIFY"; echo "ntfy: status change ($prev -> $key) - handed to pft-push" >&2
+      else
+        echo "ntfy: pft-push failed (rc $prc) - state not updated, will retry next run" >&2
       fi
     fi
   fi

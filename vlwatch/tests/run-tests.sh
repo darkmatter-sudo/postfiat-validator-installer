@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # "cond && ok || bad" is intended: ok() always returns 0, so bad runs only when cond fails.
 # shellcheck disable=SC2015
-# Offline test suite for pft-vlwatch.sh - no node, no network, no ntfy (NTFY_OUTBOX captures messages).
+# Offline test suite for pft-vlwatch.sh - no node, no network, no ntfy (notices go to a sandboxed pft-push spool).
 # Positive control: fixtures/recorded-validator/ (real RPC answers recorded from the validator host, server_info
 # trimmed to the fields the check reads). Every failure case is that recording plus ONE jq mutation (shown in
 # each case below), so the case changes exactly the field under test.
@@ -128,28 +128,30 @@ run "$d"; expect "non-JSON answer (Forbidden)" 2 rpc FAIL
 d="$(mk rpc-error server_info '.result.status = "error"')"
 run "$d"; expect "status=error" 2 rpc FAIL
 
-# --- change-only notifications (NTFY_OUTBOX, never a real topic) ---
-export NTFY_OUTBOX="$WORK/outbox.jsonl"; : > "$NTFY_OUTBOX"
+# --- change-only notifications: the repo's pft-push into a sandboxed digest spool, never a push ---
+export PFT_PUSH_BIN="$HERE/../../quiet-alerts/pft-push.sh" PFT_PUSH_STATE="$WORK/push" NTFY_OUTBOX="$WORK/outbox.tsv"
+: > "$NTFY_OUTBOX"
 st="$WORK/notify-state.json"
 nrun() { OUT="$(bash "$VLW" --fixtures "$1" --now "$NOW" --json --notify --state "$st" 2>/dev/null)"; RC=$?; }
-msgs() { wc -l < "$NTFY_OUTBOX" | tr -d ' '; }
+msgs() { awk -F'\t' '$3 == "vlwatch"' "$PFT_PUSH_STATE/spool.tsv" 2>/dev/null | wc -l | tr -d ' '; }
+last_title() { awk -F'\t' '$3 == "vlwatch" { t = $4 } END { print t }' "$PFT_PUSH_STATE/spool.tsv"; }
 nrun "$WORK/healthy";       [ "$(msgs)" = 0 ] && ok "notify: first PASS run is silent" || bad "notify: first PASS sent"
-nrun "$WORK/expired";       [ "$(msgs)" = 1 ] && [ "$(jq -r .title "$NTFY_OUTBOX")" = "pft-vlwatch FAIL - postfiatd" ] \
-                              && ok "notify: PASS -> FAIL sends 1 (high)" || bad "notify: FAIL not sent"
-[ "$(jq -r .priority "$NTFY_OUTBOX")" = high ] || bad "notify: FAIL priority"
+nrun "$WORK/expired";       [ "$(msgs)" = 1 ] && [ "$(last_title)" = "pft-vlwatch FAIL - postfiatd" ] \
+                              && ok "notify: PASS -> FAIL spools 1 digest line" || bad "notify: FAIL not spooled"
 nrun "$WORK/expired";       [ "$(msgs)" = 1 ] && ok "notify: unchanged FAIL is silent" || bad "notify: duplicate FAIL"
-nrun "$WORK/expiry-warn";   [ "$(msgs)" = 2 ] && [ "$(tail -1 "$NTFY_OUTBOX" | jq -r .priority)" = default ] \
-                              && ok "notify: FAIL -> WARN sends 1 (default)" || bad "notify: WARN change"
-nrun "$WORK/stale-warn";    [ "$(msgs)" = 3 ] && ok "notify: different WARN check set sends 1" || bad "notify: WARN set change"
-nrun "$WORK/healthy";       [ "$(msgs)" = 4 ] && [ "$(tail -1 "$NTFY_OUTBOX" | jq -r .title)" = "pft-vlwatch RECOVERED - postfiatd" ] \
-                              && ok "notify: back to PASS sends RECOVERED" || bad "notify: recovery"
+nrun "$WORK/expiry-warn";   [ "$(msgs)" = 2 ] && [ "$(last_title)" = "pft-vlwatch WARN - postfiatd" ] \
+                              && ok "notify: FAIL -> WARN spools 1" || bad "notify: WARN change"
+nrun "$WORK/stale-warn";    [ "$(msgs)" = 3 ] && ok "notify: different WARN check set spools 1" || bad "notify: WARN set change"
+nrun "$WORK/healthy";       [ "$(msgs)" = 4 ] && [ "$(last_title)" = "pft-vlwatch RECOVERED - postfiatd" ] \
+                              && ok "notify: back to PASS spools RECOVERED" || bad "notify: recovery"
 nrun "$WORK/healthy";       [ "$(msgs)" = 4 ] && ok "notify: steady PASS is silent" || bad "notify: PASS repeat"
-rm -f "$st"; nrun "$WORK/missing-site"; [ "$(msgs)" = 5 ] && ok "notify: first run already failing sends 1" || bad "notify: first FAIL"
-unset NTFY_OUTBOX
-# no outbox + missing env file -> nothing sent, signature NOT recorded (retried next run)
-rm -f "$st"; OUT="$(PFT_VLWATCH_CONF="$WORK/noconf" bash "$VLW" --fixtures "$WORK/expired" --now "$NOW" --json --notify --state "$st" 2>"$WORK/err")"; RC=$?
-grep -q 'missing or not 0600 root - not sent' "$WORK/err" && [ "$(jq -r '.notify_sig // "none"' "$st")" = none ] \
-  && [ "$(jq -r .notified <<<"$OUT")" = false ] && ok "notify: missing env file -> not sent, retried next run" || bad "notify: env guard"
+rm -f "$st"; nrun "$WORK/missing-site"; [ "$(msgs)" = 5 ] && ok "notify: first run already failing spools 1" || bad "notify: first FAIL"
+[ ! -s "$NTFY_OUTBOX" ] && ok "notify: nothing pushed in 8 runs (digest only)" || bad "notify: pushed $(cat "$NTFY_OUTBOX")"
+# pft-push missing -> nothing spooled, signature NOT recorded (retried next run)
+rm -f "$st"; OUT="$(PFT_PUSH_BIN="$WORK/no-push" bash "$VLW" --fixtures "$WORK/expired" --now "$NOW" --json --notify --state "$st" 2>"$WORK/err")"; RC=$?
+grep -q 'pft-push digest failed - not spooled' "$WORK/err" && [ "$(jq -r '.notify_sig // "none"' "$st")" = none ] \
+  && [ "$(jq -r .notified <<<"$OUT")" = false ] && ok "notify: pft-push missing -> not spooled, retried next run" || bad "notify: missing pft-push"
+unset NTFY_OUTBOX PFT_PUSH_BIN PFT_PUSH_STATE
 
 # --- usage ---
 bash "$VLW" --warn-days x >/dev/null 2>&1; [ $? = 3 ] && ok "bad threshold -> exit 3" || bad "usage exit"

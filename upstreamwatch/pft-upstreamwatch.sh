@@ -10,7 +10,7 @@
 #        sudo pft-upstreamwatch pull                 validator: copy the peer's textfile (like ../vulnscan)
 #        pft-upstreamwatch validate FILE HOST        check a textfile before it is served
 #        sudo pft-upstreamwatch digest [--dry-run] [--force]
-#                                                    host running ../alerts: at most one low ntfy summary a day of
+#                                                    host running ../alerts: at most one summary a day (pft-push digest spool) of
 #                                                    the digest-only alerts (quiet feeds, release available)
 #
 # Why: ../vulnscan's PFTVulnFeedStale looks only at the feed's own timestamp, so when Canonical simply does not
@@ -51,7 +51,7 @@
 #   BACKOFF_SECONDS (2), HTTP_TIMEOUT (20), FOUNDATION_RPC, REGISTRY_URL (derived from the image ref),
 #   VULNSCAN_CACHE, IMAGESCAN_CACHE, DATA_DIR (/var/lib/pft-upstreamwatch), TEXTFILE_DIR / REMOTE_DIR
 #   (/var/lib/pft-exporter/textfile), PULL_SSH, PULL_TIMEOUT (30), PROM_URL (http://127.0.0.1:9090),
-#   NTFY_ENV (/etc/postfiat-monitor.env), DIGEST_STAMP (DATA_DIR/digest-last), LAG_HEAL_HOURS (2, 0 = off),
+#   NTFY_ENV (unused since quiet-alerts part 2), PFT_PUSH_BIN (/usr/local/bin/pft-push), DIGEST_STAMP (DATA_DIR/digest-last), LAG_HEAL_HOURS (2, 0 = off),
 #   HEAL_INTERVAL_HOURS (6), HEAL_TIMEOUT (1500 s), HEAL_UNIT (pft-vulnscan-heal.service), HEAL_BUSY_UNITS
 #   (pft-vulnscan.service pft-vulnscan-heal.service), IMAGESCAN_HEAL_UNIT (pft-imagescan-heal.service),
 #   IMAGESCAN_HEAL_BUSY_UNITS (pft-imagescan.service pft-imagescan-heal.service), MAINT_CMD (pft-maint active), HEAL_STATE
@@ -69,7 +69,9 @@ CONTENT_TOLERANCE_SECONDS=21600; SKEW_MAX_SECONDS=300; RETRIES=3; BACKOFF_SECOND
 FOUNDATION_RPC=https://rpc.testnet.postfiat.org/; REGISTRY_URL=""
 VULNSCAN_CACHE=/var/cache/pft-vulnscan; IMAGESCAN_CACHE=/var/cache/pft-imagescan; DATA_DIR=/var/lib/pft-upstreamwatch
 TEXTFILE_DIR=/var/lib/pft-exporter/textfile; REMOTE_DIR=/var/lib/pft-exporter/textfile; PULL_SSH=""; PULL_TIMEOUT=30
-PROM_URL=http://127.0.0.1:9090; NTFY_ENV=/etc/postfiat-monitor.env; DIGEST_STAMP=""
+PROM_URL=http://127.0.0.1:9090; DIGEST_STAMP=""
+# shellcheck disable=SC2034  # NTFY_ENV is unused since quiet-alerts part 2; kept so existing confs still parse
+NTFY_ENV=/etc/postfiat-monitor.env
 LAG_HEAL_HOURS=2; HEAL_INTERVAL_HOURS=6; HEAL_TIMEOUT=1500; HEAL_UNIT=pft-vulnscan-heal.service
 HEAL_BUSY_UNITS="pft-vulnscan.service pft-vulnscan-heal.service"; MAINT_CMD="pft-maint active"
 IMAGESCAN_HEAL_UNIT=pft-imagescan-heal.service; IMAGESCAN_HEAL_BUSY_UNITS="pft-imagescan.service pft-imagescan-heal.service"
@@ -287,7 +289,7 @@ pull() {
   fi
 }
 
-# digest [--dry-run] [--force]: one low-priority ntfy summary per UTC day of the digest-only upstreamwatch alerts
+# digest [--dry-run] [--force]: one summary per UTC day, spooled with pft-push for the daily digest, of the digest-only upstreamwatch alerts
 digest() {
   local dry=false force=false day out lines title body
   while [ $# -gt 0 ]; do
@@ -313,19 +315,11 @@ digest() {
   body="$(printf '%s\n%s\n%s\n' "Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):" \
     "${lines:-none}" "FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.")"
   if $dry; then printf '%s\n%s\n' "$title" "$body"; return 0; fi
-  local NTFY_SERVER="" NTFY_TOPIC="" NTFY_TOKEN=""
-  if [ -f "$NTFY_ENV" ]; then
-    [ "$(stat -c %u "$NTFY_ENV")" = "$(id -u)" ] || die "$NTFY_ENV is not owned by uid $(id -u)"
-    # shellcheck disable=SC1090
-    . "$NTFY_ENV"
-  fi
-  if [ -z "$NTFY_SERVER" ] || [ -z "$NTFY_TOPIC" ]; then die "NTFY_SERVER/NTFY_TOPIC not set in $NTFY_ENV"; fi
-  local -a auth=()
-  [ -n "$NTFY_TOKEN" ] && auth=(-H "Authorization: Bearer $NTFY_TOKEN")
-  curl -fsS --max-time 20 -o /dev/null "${auth[@]}" -H "Title: $title" -H "Priority: low" -H "Tags: satellite" \
-    --data-binary "$body" "${NTFY_SERVER%/}/$NTFY_TOPIC" || die "ntfy send failed" 1
+  # quiet-alerts part 2: no push of its own; the summary goes into the one daily digest through pft-push
+  "${PFT_PUSH_BIN:-/usr/local/bin/pft-push}" digest --source upstreamwatch "$title" "$body" >/dev/null \
+    || die "pft-push digest failed" 1
   mkdir -p "$(dirname "$DIGEST_STAMP")" && echo "$day" > "$DIGEST_STAMP"
-  echo "digest: sent for $day ($(wc -l <<< "$body") lines)"
+  echo "digest: spooled for $day ($(wc -l <<< "$body") lines) - sent with the next daily digest"
 }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift

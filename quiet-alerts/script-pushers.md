@@ -58,6 +58,17 @@ by part 1. A notifier owned by the operator outside this repo is out of scope.
 | 20 | pft-upstreamwatch.sh:325 | legacy daily upstream digest | push low | digest (spool) | - | folded into pft-digest |
 | 21 | pft_digest.py:233 | the daily digest message | push low, 1/day | digest delivery through the helper | - | the one daily message; includes the spool |
 
+### Found by the raw-ntfy lint (not in the host scan above)
+
+The lint (`lint_raw_ntfy.py`, run on the repo at e6a5f89ccb45f27160260eb364fc655d7520f993) found two more send sites
+in repo code that the installed-file scan could not see: one is an installer, the other is not installed on either
+host.
+
+| # | Call site | Event | Current | Target | Hold | Reason |
+|---|---|---|---|---|---|---|
+| 22 | install-monitor.sh:74 | "postfiat-monitor installed" test message | raw curl, once per install | `pft-push deliver` (low), once per install | - | an operator-run install confirms the topic works; the installer now also installs pft-push |
+| 23 | pft-vlwatch.sh:181 | UNL list verdict change (FAIL/WARN/RECOVERED) | push high/default/low | digest | - | not one of the five page classes; an expired list that stops the node pages as "node not full" (#1) |
+
 "resolve" means `pft-push page --resolve KEY`. It sends only if the page for KEY was sent, and otherwise does
 nothing. A hold means `pft-push page --hold SEC --key KEY` sends only when KEY has stayed active for SEC across
 calls; a clear inside the hold drops the event and spools nothing.

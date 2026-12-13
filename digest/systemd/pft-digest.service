@@ -7,11 +7,14 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 # root: reads the root-owned monitor ntfy env (owner check) and runs the three add-on digests as dry runs
+# optional SPOOL_PULL_SSH / SPOOL_PEER_LABEL: read and trim the peer host's pft-push spool (quiet-alerts part 2)
+EnvironmentFile=-/etc/pft-digest.env
 ExecStart=/usr/local/bin/pft-digest send
 StateDirectory=pft-digest
 ProtectSystem=strict
-# the add-on dry runs may mkdir their own data dirs (they never write a stamp in --dry-run)
-ReadWritePaths=/var/lib/pft-digest -/var/lib/pft-authwatch -/var/lib/pft-valwatch -/var/lib/pft-upstreamwatch
+# the add-on dry runs may mkdir their own data dirs (they never write a stamp in --dry-run);
+# /var/lib/pft-push: `pft-push spool trim` after the send
+ReadWritePaths=/var/lib/pft-digest -/var/lib/pft-authwatch -/var/lib/pft-valwatch -/var/lib/pft-upstreamwatch -/var/lib/pft-push
 # as pft-authwatch-digest.service (fail2ban-client status in the authwatch section)
 ProtectHome=read-only
 PrivateTmp=yes
@@ -30,6 +33,7 @@ MemoryDenyWriteExecute=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-CapabilityBoundingSet=
+# SPOOL_PULL_SSH runs `runuser -u ADMIN -- ssh ...` (as pft-statewatch-pull@.service); nothing else needs a capability
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE
 UMask=0022
 TimeoutStartSec=300

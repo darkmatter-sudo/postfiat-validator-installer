@@ -14,6 +14,8 @@ set -euo pipefail
 RAW_BASE="${RAW_BASE:-https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/main/monitor}"
 ENV_FILE=/etc/postfiat-monitor.env
 FILES=(postfiat-monitor.sh postfiat-monitor.service postfiat-monitor.timer postfiat-monitor.env.example)
+# postfiat-monitor pages only through pft-push (../quiet-alerts, part 2); installed here if missing
+PUSH_SRC="../quiet-alerts/pft-push.sh"
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "ERROR: $*"; exit 1; }
@@ -42,16 +44,24 @@ script_dir=""
 if [ -f "${BASH_SOURCE[0]:-}" ]; then
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
-for f in "${FILES[@]}"; do
+for f in "${FILES[@]}" "$PUSH_SRC"; do
+  out="$SRC_DIR/${f##*/}"
   if [ -n "$script_dir" ] && [ -f "$script_dir/$f" ]; then
-    cp "$script_dir/$f" "$SRC_DIR/$f"
+    cp "$script_dir/$f" "$out"
   else
-    curl -fsSL "$RAW_BASE/$f" -o "$SRC_DIR/$f" || die "download failed: $f"
+    curl -fsSL "$RAW_BASE/$f" -o "$out" || die "download failed: $f"
   fi
 done
 
 log "Installing /usr/local/bin/postfiat-monitor and systemd units"
 install -m 755 "$SRC_DIR/postfiat-monitor.sh" /usr/local/bin/postfiat-monitor
+if [ -x /usr/local/bin/pft-push ]; then
+  log "Keeping existing /usr/local/bin/pft-push ($(/usr/local/bin/pft-push version))"
+else
+  install -m 755 "$SRC_DIR/pft-push.sh" /usr/local/bin/pft-push
+  log "Installed /usr/local/bin/pft-push ($(/usr/local/bin/pft-push version))"
+fi
+install -d -m 750 /var/lib/pft-push
 install -m 644 "$SRC_DIR/postfiat-monitor.service" /etc/systemd/system/postfiat-monitor.service
 install -m 644 "$SRC_DIR/postfiat-monitor.timer" /etc/systemd/system/postfiat-monitor.timer
 
@@ -70,11 +80,13 @@ fi
 systemctl daemon-reload
 systemctl enable --now postfiat-monitor.timer
 
-log "Sending test notification to ${NTFY_SERVER:-https://ntfy.sh}/<topic>"
-curl -fsS --max-time 15 -H "Title: [${NODE_LABEL:-postfiat-node}] postfiat-monitor installed" \
-  -H "Tags: bell" -d "Monitoring active: health check every 5 min." \
-  "${NTFY_SERVER:-https://ntfy.sh}/$NTFY_TOPIC" >/dev/null \
-  && log "Test notification sent" || log "WARN: test notification failed - check network/topic"
+log "Sending one test notification through pft-push (low priority)"
+if /usr/local/bin/pft-push deliver --env "$ENV_FILE" --tags bell "[${NODE_LABEL:-postfiat-node}] postfiat-monitor installed" \
+  "Monitoring active: health check every 5 min; pages only when the node is unhealthy for more than 30 min." >/dev/null; then
+  log "Test notification sent"
+else
+  log "WARN: test notification failed - check network/topic"
+fi
 
 log "Running first check"
 systemctl start postfiat-monitor.service || true

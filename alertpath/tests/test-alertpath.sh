@@ -24,7 +24,15 @@ reset() { # fresh sandbox per case
   printf '#!/bin/sh\ncase "$1" in active) [ -e "%s/maint.on" ] ;; suppressed) echo "$2 $3" >> "%s/suppressed" ;; *) exit 3 ;; esac\n' \
     "$SB/c" "$SB/c" > "$SB/c/pft-maint"; chmod +x "$SB/c/pft-maint"
   export PFT_MAINT_BIN="$SB/c/pft-maint" MAINT_GRACE_SEC=300
+  # the real pft-push from this repo, sandboxed state; PAGE_HOLD_SEC=0 unless a case tests the 1 h hold
+  export PFT_PUSH_BIN="$PUSH" PFT_PUSH_STATE="$SB/c/push" PAGE_HOLD_SEC=0
+  unset PFT_PUSH_NOW
 }
+PUSH="${PUSH:-$HERE/../../quiet-alerts/pft-push.sh}"
+# sent: "title|priority" of each message pft-push wrote to the outbox (TSV priority, title, message)
+sent() { awk -F'\t' '{printf "%s|%s ", $2, $1}' "$NTFY_OUTBOX" 2>/dev/null; }
+# spooled: "source|title" of each digest line (TSV time, host, source, title, message)
+spooled() { awk -F'\t' '{printf "%s|%s ", $3, $4}' "$PFT_PUSH_STATE/spool.tsv" 2>/dev/null; }
 KEY="$(openssl rand -hex 32)"
 NOW="$(date -u +%s)"
 
@@ -99,17 +107,41 @@ expect "body swapped under a valid sig" DEGRADED 1 'rejected'
 reset; head -c 9000 /dev/zero | tr '\0' a | "$APB" receive; expect "oversize message" STALE 2 'rejected'
 reset; for i in $(seq 1 200); do : > "$SPOOL_DIR/$i.msg"; done
 if printf 'x\n' | "$APB" receive 2>/dev/null; then bad "spool full accepted"; else ok "spool full refused"; fi
-# notifications: one per state change, RECOVERED on return to OK, nothing while the state is unchanged
+# notifications through pft-push (hold 0 here): DEGRADED -> digest only, STALE -> one page, OK -> RECOVERED (paged)
 reset; spool "$(snap 5)"; run --notify; spool "$(snap 4 '.am.up = 0')"; run --notify; spool "$(snap 3 '.am.up = 0')"; run --notify
-spool "$(snap 2 '.wd = null')"; run --notify; spool "$(snap 1)"; run --notify
-got="$(cut -d'|' -f1,2 "$NTFY_OUTBOX" 2>/dev/null | tr '\n' ' ')"
-if [ "$got" = "[alertpath] DEGRADED|default [alertpath] STALE|high [alertpath] RECOVERED|low " ]; then ok "notify sequence: $got"
-else bad "notify sequence: got '$got'"; fi
-# maintenance hold (pft-patch reboot of the validator): a change away from OK inside a pft-maint window is held,
-# the stored state stays the pre-window one, the hold is counted; recovery inside the hold sends nothing
+spool "$(snap 2 '.wd = null')"; run --notify; spool "$(snap 1 '.wd = null')"; run --notify; spool "$(snap 0)"; run --notify
+got="$(sent)"; sp="$(spooled)"
+if [ "$got" = "[alertpath] STALE|high [alertpath] RECOVERED|low " ] && [ "$sp" = "alertpath|[alertpath] DEGRADED " ]; then
+  ok "notify sequence: pushed '$got', digest '$sp'"
+else bad "notify sequence: pushed '$got', digest '$sp'"; fi
+# 1 h hold: STALE pages only once it has lasted PAGE_HOLD_SEC (pft-push clock moved with PFT_PUSH_NOW)
+reset; export PAGE_HOLD_SEC=3600; spool "$(snap 5)"; run --notify; n=0; held_runs=""
+for dt in 0 1200 2400 3599; do
+  export PFT_PUSH_NOW=$((NOW + dt)); spool "$(snap $((4 - n)) '.wd = null')"; run --notify; n=$((n + 1))
+  [ -s "$NTFY_OUTBOX" ] || held_runs="$held_runs $dt"
+done
+export PFT_PUSH_NOW=$((NOW + 3600)); spool "$(snap 0 '.wd = null')"; run --notify
+if [ "$held_runs" = " 0 1200 2400 3599" ] && [ "$(sent)" = "[alertpath] STALE|high " ]; then ok "STALE held < 3600 s, paged at 3600 s"
+else bad "1 h hold: held at [$held_runs], pushed '$(sent)'"; fi
+# a STALE blip that clears inside the hold: nothing pushed, nothing spooled, incident ended
+reset; export PAGE_HOLD_SEC=3600; spool "$(snap 5)"; run --notify; spool "$(snap 4 '.wd = null')"; run --notify
+spool "$(snap 3)"; run --notify
+if [ ! -s "$NTFY_OUTBOX" ] && [ -z "$(spooled)" ] && [ -z "$(ls -A "$PFT_PUSH_STATE/keys" 2>/dev/null)" ] && grep -q 'blip' "$SB/err"; then
+  ok "STALE blip inside the hold: no push, no digest, no RECOVERED"
+else bad "blip: pushed '$(sent)' digest '$(spooled)' keys '$(ls -A "$PFT_PUSH_STATE/keys" 2>/dev/null)'"; fi
+# STALE (paged) -> DEGRADED: RECOVERED-to-DEGRADED once (the page was sent) + digest line
+reset; spool "$(snap 5)"; run --notify; spool "$(snap 4 '.wd = null')"; run --notify; spool "$(snap 3 '.am.up = 0')"; run --notify
+if [ "$(sent)" = "[alertpath] STALE|high [alertpath] RECOVERED to DEGRADED|low " ] && [ "$(spooled)" = "alertpath|[alertpath] DEGRADED " ]; then
+  ok "STALE -> DEGRADED: resolves the page, DEGRADED to the digest"
+else bad "STALE -> DEGRADED: pushed '$(sent)' digest '$(spooled)'"; fi
+# pft-push missing: the change is still logged, the check result and exit code are unchanged
+reset; export PFT_PUSH_BIN="$SB/c/no-push"; spool "$(snap 5)"; run --notify; spool "$(snap 4 '.wd = null')"; run --notify
+if [ "$RC" -eq 2 ] && [ ! -s "$NTFY_OUTBOX" ] && grep -q 'no-push' "$SB/err"; then ok "pft-push missing: STALE rc=2, error logged"
+else bad "pft-push missing: rc=$RC err=$(cat "$SB/err")"; fi
+# maintenance hold (unchanged): a change away from OK inside a window or its grace is held and counted
 reset; spool "$(snap 5)"; run --notify; : > "$SB/c/maint.on"; spool "$(snap 4 '.wd = null')"; run --notify
 if [ ! -s "$NTFY_OUTBOX" ] && [ "$(jq -r .state "$STATE_DIR/state.json")" = OK ] && grep -qx 'alertpath STALE' "$SB/c/suppressed" \
-   && grep -q 'held (maintenance window)' "$SB/err"; then ok "window: STALE held, nothing sent, stored OK, suppressed counted"
+  && grep -q 'held (maintenance window)' "$SB/err"; then ok "window: STALE held, state stays OK, suppression counted"
 else bad "window hold: outbox='$(cat "$NTFY_OUTBOX" 2>/dev/null)' state=$(jq -r .state "$STATE_DIR/state.json") err=$(cat "$SB/err")"; fi
 rm -f "$SB/c/maint.on"; spool "$(snap 3 '.wd = null')"; run --notify
 if [ ! -s "$NTFY_OUTBOX" ] && grep -qE 'held \(post-maintenance grace, (29[0-9]|300)s left\)' "$SB/err"; then ok "grace: still held after the window closed"
@@ -120,14 +152,14 @@ if [ ! -s "$NTFY_OUTBOX" ] && [ "$RC" -eq 0 ]; then ok "recovered inside the hol
 reset; export MAINT_GRACE_SEC=0; spool "$(snap 5)"; run --notify; : > "$SB/c/maint.on"; spool "$(snap 4 '.wd = null')"; run --notify
 held_ok=0; [ ! -s "$NTFY_OUTBOX" ] && held_ok=1
 rm -f "$SB/c/maint.on"; sleep 1; spool "$(snap 3 '.wd = null')"; run --notify
-got="$(cut -d'|' -f1,2 "$NTFY_OUTBOX" 2>/dev/null | tr '\n' ' ')"
+got="$(sent)"
 if [ "$held_ok" = 1 ] && [ "$got" = "[alertpath] STALE|high " ]; then ok "still STALE after window + grace: pages ($got)"
 else bad "after hold: held_ok=$held_ok got '$got'"; fi
 # the hold is for --notify only, and a missing pft-maint means no window (alerting stays live)
 reset; : > "$SB/c/maint.on"; spool "$(snap 5 '.wd = null')"; run
 if [ "$(jq -r .state "$STATE_DIR/state.json")" = STALE ]; then ok "check without --notify is not held"; else bad "no-notify run held"; fi
 reset; export PFT_MAINT_BIN="$SB/c/missing"; spool "$(snap 5)"; run --notify; spool "$(snap 4 '.wd = null')"; run --notify
-got="$(cut -d'|' -f1,2 "$NTFY_OUTBOX" 2>/dev/null | tr '\n' ' ')"
+got="$(sent)"
 if [ "$got" = "[alertpath] STALE|high " ]; then ok "no pft-maint binary: not held ($got)"; else bad "missing pft-maint: got '$got'"; fi
 # exit-code/text mode
 reset; spool "$(snap 5 '.am.up = 0')"; run

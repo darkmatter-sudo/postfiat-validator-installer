@@ -10,9 +10,9 @@
 #   sudo pft-authwatch sources list|count|add CIDR [COMMENT]|remove CIDR|seed [--since SPEC]   manage the known
 #        source list (SOURCES, one CIDR per line). seed adds the addresses of accepted logins with an allowlisted key
 #        found in the journal (default --since -30d); it prints counts only. Empty list = source check off.
-#   sudo pft-authwatch digest [--dry-run] [--force]   (host running ../alerts) at most one low-priority ntfy summary
-#        per UTC day of routine SSH brute force, sent only if PFTAuthFailedBurst fired on any host in the last 24 h
-#        (that alert is routed to a silent receiver). Reads PROM_URL; ntfy settings from NTFY_ENV.
+#   sudo pft-authwatch digest [--dry-run] [--force]   (host running ../alerts) at most one summary per UTC day of
+#        routine SSH brute force, made only if PFTAuthFailedBurst fired on any host in the last 24 h (that alert is
+#        routed to a silent receiver), spooled with `pft-push digest` for the daily digest (no push). Reads PROM_URL.
 #   sudo pft-authwatch scan [--since SPEC] [--window S]   one-off totals + max failed attempts per window (baseline)
 #   sudo pft-authwatch status    timer, cursor age, allowlist size, current counters (no identities)
 #   pft-authwatch validate FILE NAME | version
@@ -22,7 +22,7 @@
 #   STATE_DIR (/var/lib/pft-authwatch), ALLOWLIST (/etc/pft-authwatch/allowlist), SOURCES (/etc/pft-authwatch/sources),
 #   PULL_SSH, PULL_TIMEOUT (20),
 #   REMOTE_DIR (/var/lib/pft-exporter/textfile), JOURNAL_TIMEOUT (30), PROM_URL (http://127.0.0.1:9090),
-#   NTFY_ENV (/etc/postfiat-monitor.env: NTFY_SERVER, NTFY_TOPIC, NTFY_TOKEN).
+#   NTFY_ENV (unused since quiet-alerts part 2, kept so existing configs parse), PFT_PUSH_BIN (/usr/local/bin/pft-push).
 # Exit: 0 ok, 1 runtime error (journal/pull/rename), 2 validation failed, 3 usage/config error.
 set -euo pipefail
 VERSION=1.1.0
@@ -252,20 +252,11 @@ digest() {
   })"
   title="SSH brute-force digest $day"
   if $dry; then printf '%s\n%s\n' "$title" "$body"; return 0; fi
-  local NTFY_SERVER="" NTFY_TOPIC="" NTFY_TOKEN=""
-  if [ -f "$NTFY_ENV" ]; then
-    # owned by the account running the digest (root for the unit), as for the conf above
-    [ "$(stat -c %u "$NTFY_ENV")" = "$(id -u)" ] || die "$NTFY_ENV is not owned by uid $(id -u)"
-    # shellcheck disable=SC1090
-    . "$NTFY_ENV"
-  fi
-  if [ -z "$NTFY_SERVER" ] || [ -z "$NTFY_TOPIC" ]; then die "NTFY_SERVER/NTFY_TOPIC not set in $NTFY_ENV"; fi
-  local -a auth=()
-  [ -n "$NTFY_TOKEN" ] && auth=(-H "Authorization: Bearer $NTFY_TOKEN")
-  curl -fsS --max-time 20 -o /dev/null "${auth[@]}" -H "Title: $title" -H "Priority: low" -H "Tags: shield" \
-    --data-binary "$body" "${NTFY_SERVER%/}/$NTFY_TOPIC" || die "ntfy send failed" 1
+  # quiet-alerts part 2: no push of its own; the summary goes into the one daily digest through pft-push
+  "${PFT_PUSH_BIN:-/usr/local/bin/pft-push}" digest --source authwatch "$title" "$body" >/dev/null \
+    || die "pft-push digest failed" 1
   echo "$day" > "$stamp"
-  echo "digest: sent for $day ($(wc -l <<< "$body") lines)"
+  echo "digest: spooled for $day ($(wc -l <<< "$body") lines) - sent with the next daily digest"
 }
 scan() {
   local since="-24h" window=600

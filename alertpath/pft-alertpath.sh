@@ -19,8 +19,11 @@
 #             the last INC_WINDOW_SEC, the alertpath rule group not evaluated for EVAL_STALE_SEC, bridge container not running or
 #             not listening, new bridge ntfy ERROR lines, a mis-routed delivery, or a rejected (bad HMAC) message
 #   OK        none of the above
-# ntfy (--notify): one message per state change, RECOVERED when it returns to OK. Uses its own ntfy.env on the
-# sentry, so it still works when everything on the validator is down.
+# ntfy (--notify), through pft-push (../quiet-alerts) with its own ntfy.env on the sentry, so it still works when
+# everything on the validator is down: every STALE run calls `pft-push page --key alertpath-stale --hold
+# PAGE_HOLD_SEC` (default 3600), so the phone gets ONE page once the pipeline has been STALE for more than 1 h and
+# nothing for a shorter outage. A change to DEGRADED goes into the daily digest. Leaving STALE calls
+# `pft-push page --resolve`, which sends RECOVERED only if the page was sent.
 # Maintenance windows (../maint): while `pft-maint active` (the sentry copy of the validator's window, e.g. a
 # pft-patch reboot) and for MAINT_GRACE_SEC after it, --notify HOLDS a change away from OK: the stored state stays
 # the pre-window one and the change is counted with `pft-maint suppressed alertpath`. When the hold ends, a pipeline
@@ -40,7 +43,8 @@
 #      INC_WINDOW_SEC (180, counter increases count only this far back)  SKEW_TOL_SEC (30)
 #      PFT_MAINT_BIN (/usr/local/bin/pft-maint; missing or failing = no window, alerting stays live)
 #      MAINT_GRACE_SEC (300, hold after a maintenance window closes)
-#      NTFY_OUTBOX (if set, ntfy messages are appended to this file instead of sent; used by the tests)
+#      PFT_PUSH_BIN (/usr/local/bin/pft-push)  PAGE_HOLD_SEC (3600)  HOST_LABEL (sentry, digest host label)
+#      NTFY_OUTBOX (passed through to pft-push: messages are appended to this file instead of sent; tests)
 
 set -uo pipefail
 umask 077
@@ -292,19 +296,8 @@ jq -c --arg s "$store" --argjson since "$since" --argjson ts "$last_ts" --argjso
   --argjson v "$verdict" '{state:$s, since:$since, last_ts:$ts, rejected:((.rejected // 0) + $r), hold_until:$hu, last:$v}' "$STATE" \
   > "$STATE.tmp" && mv -- "$STATE.tmp" "$STATE"
 
-ntfy() { # title, priority, body
-  if [ -n "${NTFY_OUTBOX:-}" ]; then
-    printf '%s|%s|%s\n' "$1" "$2" "$3" >> "$NTFY_OUTBOX"; return 0
-  fi
-  local NTFY_SERVER="" NTFY_TOPIC="" NTFY_TOKEN="" k v auth=()
-  [ -r "$CONF_DIR/ntfy.env" ] || { echo "no $CONF_DIR/ntfy.env; notification skipped" >&2; return 1; }
-  while IFS='=' read -r k v; do
-    case "$k" in NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN) printf -v "$k" '%s' "${v//\"/}" ;; esac
-  done < <(grep -E '^(NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN)=' "$CONF_DIR/ntfy.env")
-  if [ -z "$NTFY_SERVER" ] || [ -z "$NTFY_TOPIC" ]; then echo "ntfy.env incomplete" >&2; return 1; fi
-  [ -n "$NTFY_TOKEN" ] && auth=(-H "Authorization: Bearer $NTFY_TOKEN")
-  curl -fsS --max-time 15 -o /dev/null -H "Title: $1" -H "Priority: $2" -H "Tags: rotating_light" "${auth[@]}" \
-    --data-binary "$3" "$NTFY_SERVER/$NTFY_TOPIC" || { echo "ntfy send failed" >&2; return 1; }
+push() { # pft-push ARGS...: the only way this script reaches ntfy
+  PFT_PUSH_ENV="$CONF_DIR/ntfy.env" PFT_PUSH_HOST="${HOST_LABEL:-sentry}" "${PFT_PUSH_BIN:-/usr/local/bin/pft-push}" "$@" >&2
 }
 
 reasons="$(jq -r '.reasons | join("; ")' <<<"$verdict")"
@@ -314,11 +307,19 @@ if [ "$store" != "$prev" ]; then
   echo "transition $prev -> $state at $NOW: ${reasons:-all checks pass}" >&8
   if [ "$NOTIFY" -eq 1 ]; then
     case "$state" in
-      OK) ntfy "[alertpath] RECOVERED" low "Alert pipeline OK again (was $prev)" ;;
-      STALE) ntfy "[alertpath] STALE" high "$reasons" ;;
-      DEGRADED) ntfy "[alertpath] DEGRADED" default "$reasons" ;;
+      OK) push page --resolve alertpath-stale --priority low "[alertpath] RECOVERED" "Alert pipeline OK again (was $prev)" ;;
+      DEGRADED)
+        [ "$prev" = STALE ] && push page --resolve alertpath-stale --priority low "[alertpath] RECOVERED to DEGRADED" \
+          "Alert pipeline no longer STALE, still DEGRADED: $reasons"
+        push digest --source alertpath "[alertpath] DEGRADED" "$reasons" ;;
     esac
   fi
+fi
+# STALE pages through the hold on EVERY run (not only on the change), unless a maintenance hold is active
+if [ "$NOTIFY" -eq 1 ] && [ "$state" = STALE ] && [ -z "$held" ]; then
+  hold="${PAGE_HOLD_SEC:-3600}"
+  push page --key alertpath-stale --hold "$hold" "[alertpath] STALE" \
+    "Alert pipeline STALE for more than $(( hold / 60 )) min: $reasons"
 fi
 
 if [ "$JSON" -eq 1 ]; then

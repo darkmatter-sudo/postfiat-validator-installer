@@ -222,9 +222,9 @@ check "ssh failure -> exit 1" '"${PULLENV[@]}" bash "$S" pull --host sentry --te
 check "no temp files left after failed pulls" '[ -z "$(find "$T/tf" -name ".pull-*")" ]'
 check "pull without PULL_SSH -> exit 3" 'bash "$S" pull --host sentry --textfile-dir "$T/tf" 2>/dev/null; [ $? = 3 ]'
 
-echo "== 9. digest: only after a burst, at most once per UTC day, low priority, dry run sends nothing"
+echo "== 9. digest: only after a burst, at most once per UTC day, into the pft-push digest spool (never a push)"
 # stub curl: Prometheus queries answer from $T/alerts.json (ALERTS query) or a fixed per-host vector; any other call
-# is the ntfy POST: its args go to $T/sent.N, one file per call, one arg per line
+# would be an ntfy POST: its args go to $T/sent.N, one file per call (there must be none)
 cat > "$T/bin/curl" <<STUB
 #!/usr/bin/env python3
 import glob, json, sys
@@ -240,17 +240,19 @@ with open("$T/sent.%d" % len(glob.glob("$T/sent.*")), "w") as f:
     f.writelines(x + chr(10) for x in a)
 STUB
 chmod +x "$T/bin/curl"
-printf 'NTFY_SERVER=https://ntfy.invalid\nNTFY_TOPIC=drill-topic\n' > "$T/ntfy.env"
-dg() { PATH="$T/bin:$PATH" NTFY_ENV="$T/ntfy.env" PROM_URL=http://prom.invalid STATE_DIR="$T/dg" bash "$S" digest "$@"; }
+PUSH="$HERE/../../quiet-alerts/pft-push.sh"
+dg() { PATH="$T/bin:$PATH" PROM_URL=http://prom.invalid STATE_DIR="$T/dg" PFT_PUSH_BIN="${PB:-$PUSH}" PFT_PUSH_STATE="$T/push" \
+  bash "$S" digest "$@"; }
 nn() { find "$T" -maxdepth 1 -name 'sent.[0-9]*' | wc -l; }
+ns() { awk -F'\t' '$3 == "authwatch"' "$T/push/spool.tsv" 2>/dev/null | wc -l; }
 echo '{"data":{"result":[]}}' > "$T/alerts.json"
-check "no burst in 24 h -> nothing sent" '[ "$(dg)" = "digest: no PFTAuthFailedBurst in the last 24 h, nothing to send" ] && [ "$(nn)" = 0 ]'
+check "no burst in 24 h -> nothing spooled or sent" '[ "$(dg)" = "digest: no PFTAuthFailedBurst in the last 24 h, nothing to send" ] && [ "$(nn)" = 0 ] && [ "$(ns)" = 0 ]'
 echo '{"data":{"result":[{"metric":{"host":"sentry"},"value":[0,"1"]}]}}' > "$T/alerts.json"
-check "dry run prints the summary, sends nothing, writes no stamp" 'dg --dry-run | grep -qx "sentry: failed attempts 444" && [ "$(nn)" = 0 ] && [ ! -e "$T/dg/digest-last" ]'
-check "burst -> one message sent, stamp = today (UTC)" 'dg | grep -q "^digest: sent for $(date -u +%F)" && [ "$(nn)" = 1 ] && [ "$(cat "$T/dg/digest-last")" = "$(date -u +%F)" ]'
-check "message: low priority, digest title, ntfy topic from NTFY_ENV" 'grep -qx "Priority: low" "$T/sent.0" && grep -qx "Title: SSH brute-force digest $(date -u +%F)" "$T/sent.0" && grep -qx "https://ntfy.invalid/drill-topic" "$T/sent.0"'
-check "second run the same day -> not sent again" '[ "$(dg)" = "digest: already sent for $(date -u +%F)" ] && [ "$(nn)" = 1 ]'
-check "NTFY_ENV without a topic -> exit 3, nothing sent" 'printf "NTFY_SERVER=https://ntfy.invalid\n" > "$T/ntfy.env"; rm -f "$T/dg/digest-last"; dg 2>/dev/null; [ $? = 3 ] && [ "$(nn)" = 1 ]'
+check "dry run prints the summary, spools nothing, writes no stamp" 'dg --dry-run | grep -qx "sentry: failed attempts 444" && [ "$(nn)" = 0 ] && [ "$(ns)" = 0 ] && [ ! -e "$T/dg/digest-last" ]'
+check "pft-push missing -> exit 1, nothing sent, no stamp" 'PB="$T/no-push" dg 2>/dev/null; [ $? = 1 ] && [ "$(nn)" = 0 ] && [ ! -e "$T/dg/digest-last" ]'
+check "burst -> one spool line, no ntfy POST, stamp = today (UTC)" 'dg | grep -q "^digest: spooled for $(date -u +%F)" && [ "$(ns)" = 1 ] && [ "$(nn)" = 0 ] && [ "$(cat "$T/dg/digest-last")" = "$(date -u +%F)" ]'
+check "spool line: source authwatch, digest title, summary text" 'awk -F"\t" -v t="SSH brute-force digest $(date -u +%F)" "\$3 == \"authwatch\" && \$4 == t" "$T/push/spool.tsv" | grep -q "sentry: failed attempts 444"'
+check "second run the same day -> not spooled again" '[ "$(dg)" = "digest: already sent for $(date -u +%F)" ] && [ "$(ns)" = 1 ] && [ "$(nn)" = 0 ]'
 
 echo "RESULT: $pass/$total passed"
 [ "$pass" = "$total" ]

@@ -18,9 +18,10 @@
 # Usage: sudo pft-vlwatch [--container NAME] [--json] [--notify] [--state FILE] [--no-state-update]
 #                         [--warn-days N] [--crit-days N] [--refresh-mult N] [--fixtures DIR] [--now EPOCH]
 #   --fixtures DIR  read validator_list_sites.json, validators.json, server_info.json from DIR (offline tests)
-#   --notify        change-only ntfy: send when the overall verdict or the set of non-PASS checks changes
-#                   (incl. recovery). Target from $CONF_DIR/ntfy.env (root 0600: NTFY_SERVER, NTFY_TOPIC,
-#                   optional NTFY_TOKEN). NTFY_OUTBOX=FILE appends messages to FILE instead (tests).
+#   --notify        change-only: when the overall verdict or the set of non-PASS checks changes (incl. recovery),
+#                   spool one line for the daily digest with `pft-push digest --source vlwatch` (quiet-alerts part 2:
+#                   never a push; an expired list that stops the node pages as "node not full" via postfiat-monitor).
+#                   PFT_PUSH_BIN (/usr/local/bin/pft-push), PFT_PUSH_STATE (passed through, tests).
 # Exit: 0 all PASS, 1 any WARN, 2 any FAIL (incl. RPC unreachable). 3 = usage error.
 set -euo pipefail
 
@@ -35,7 +36,6 @@ UPDATE_STATE=true
 WARN_DAYS=30
 CRIT_DAYS=7
 REFRESH_MULT=3
-CONF_DIR="${PFT_VLWATCH_CONF:-/etc/pft-vlwatch}"
 
 usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 3; }
 while [ $# -gt 0 ]; do
@@ -166,23 +166,9 @@ if [ "$UPDATE_STATE" = true ] && [ "$vals" != null ]; then
   ' > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
 fi
 
-send_ntfy() { # title, body, priority
-  if [ -n "${NTFY_OUTBOX:-}" ]; then
-    jq -nc --arg t "$1" --arg m "$2" --arg p "$3" '{title:$t, message:$m, priority:$p}' >> "$NTFY_OUTBOX"; return 0
-  fi
-  local env_file="$CONF_DIR/ntfy.env" k v NTFY_SERVER=https://ntfy.sh NTFY_TOPIC="" NTFY_TOKEN=""
-  { [ -f "$env_file" ] && [ "$(stat -c %U -- "$env_file")" = root ] && [[ "$(stat -c %a -- "$env_file")" =~ ^[0-7]00$ ]]; } \
-    || { echo "ntfy: $env_file missing or not 0600 root - not sent" >&2; return 1; }
-  while IFS='=' read -r k v; do
-    case "$k" in NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN) printf -v "$k" '%s' "${v//\"/}" ;; esac
-  done < <(grep -E '^(NTFY_SERVER|NTFY_TOPIC|NTFY_TOKEN)=' "$env_file")
-  [ -n "$NTFY_TOPIC" ] || { echo "ntfy: no NTFY_TOPIC - not sent" >&2; return 1; }
-  # URL and token go to curl via a config on an fd, never argv or env
-  curl -s --max-time 15 -o /dev/null -w '%{http_code}' -K <(
-    printf 'url = "%s/%s"\n' "$NTFY_SERVER" "$NTFY_TOPIC"
-    printf 'header = "Title: %s"\nheader = "Priority: %s"\nheader = "Tags: pft-vlwatch"\n' "$1" "$3"
-    [ -n "$NTFY_TOKEN" ] && printf 'header = "Authorization: Bearer %s"\n' "$NTFY_TOKEN"
-  ) --data-binary "$2" | grep -q '^2' || { echo "ntfy: send failed" >&2; return 1; }
+send_ntfy() { # title, body, priority: digest only (the priority is kept for the message text and ignored)
+  "${PFT_PUSH_BIN:-/usr/local/bin/pft-push}" digest --source vlwatch "$1" "$2" >&2 \
+    || { echo "ntfy: pft-push digest failed - not spooled" >&2; return 1; }
 }
 
 notified=false

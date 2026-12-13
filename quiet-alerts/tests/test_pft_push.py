@@ -236,6 +236,33 @@ def test_env_option_overrides_variable(box):
     assert r.returncode == 1 and "send failed" in r.stderr
 
 
+def test_deliver_sends_now_low_without_key_or_spool(box):
+    r = box.run("deliver", "Daily digest 2027-01-15", "line1\nline2")
+    r2 = box.run("deliver", "Daily digest 2027-01-16", "x", now=T0 + 86400)
+    assert r.returncode == 0 and "deliver: sent" in r.stdout and r2.returncode == 0
+    assert box.sent() == [
+        ["low", "Daily digest 2027-01-15", "line1 line2"],
+        ["low", "Daily digest 2027-01-16", "x"],
+    ]
+    assert box.spool() == [] and not any((box.state / "keys").glob("*"))
+
+
+def test_deliver_priority_option(box):
+    r = box.run("deliver", "--priority", "default", "T", "M")
+    assert r.returncode == 0 and box.sent() == [["default", "T", "M"]]
+
+
+def test_deliver_send_failure_exits_1(box):
+    env = box.write_env(CLOSED_PORT_ENV)
+    r = box.run("deliver", "--env", str(env), "T", "M", outbox=False)
+    assert r.returncode == 1 and "deliver: send failed" in r.stderr
+
+
+def test_deliver_missing_env_is_config_error(box):
+    r = box.run("deliver", "T", "M", outbox=False)
+    assert r.returncode == 2 and "not readable" in r.stderr
+
+
 def test_digest_spools_without_sending(box):
     r = box.run("digest", "--source", "pft-maint", "window\tstart", "line1\nline2\tx")
     assert r.returncode == 0 and "nothing sent" in r.stdout
@@ -346,6 +373,9 @@ def test_status_lists_keys_and_spool(box):
         ["page", "--key", "k", "--bogus", "T", "M"],
         ["digest", "T", "M"],
         ["digest", "--source", "s", "T"],
+        ["deliver", "T"],
+        ["deliver", "--priority", "loud", "T", "M"],
+        ["deliver", "--bogus", "T", "M"],
         ["nope"],
         [],
     ],
