@@ -68,8 +68,12 @@ The script detects the host role: **sentry** (nginx stream listening on the peer
 `fixes/40-pft-hardening.conf` is the sshd drop-in that fixed `ssh.x11_forwarding`, `ssh.max_auth_tries` and
 `ssh.root_login` on the hosts in FINDINGS.md (byte-identical to the live file). `PermitRootLogin prohibit-password`
 locks out root password logins, so install it only once a root or sudo user logs in with a key:
-`sudo install -m 0644 fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && sudo sshd -t && sudo systemctl reload ssh`.
-`../rebuild/stack.list` runs exactly that line.
+`sudo install -m 0644 fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && sudo install -d -m 0755 /run/sshd && sudo sshd -t && sudo systemctl try-reload-or-restart ssh`.
+`../rebuild/stack.list` runs exactly that line. Ubuntu 24.04 starts sshd through `ssh.socket`, so `/run/sshd` (the
+privilege separation directory `sshd -t` needs) and an active `ssh.service` exist only after the first connection:
+the bare `sshd -t` fails there with "Missing privilege separation directory" and `systemctl reload ssh` fails on an
+inactive unit. `try-reload-or-restart` reloads a running sshd (22.04) and does nothing to an inactive one, which reads
+the new drop-in when the next connection starts it (24.04).
 
 ## Limits
 
