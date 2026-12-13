@@ -1,0 +1,492 @@
+quiet-alerts part 2 rollout 02 - 2026-12-13T08:26:29Z - Ubuntu 22.04.5 LTS - runner copy HEAD 17e07d99c530e67a2efdd3091765bd8556b8aea5 (clean: yes) - TO 17e07d99c530e67a2efdd3091765bd8556b8aea5 - dry=0
+sha256 at TO: quiet-alerts/pft-push.sh a488ce259c85322f  quiet-alerts/drill/rollout2.sh 1a9c8aefdcf80850  
+
+== 0. preflight (read-only)
+$ git -C ~/work/postfiat-validator-installer fetch -q origin && git -C ~/work/postfiat-validator-installer rev-parse origin/main HEAD && git -C ~/work/postfiat-validator-installer status --short | wc -l
+  17e07d99c530e67a2efdd3091765bd8556b8aea5
+  17e07d99c530e67a2efdd3091765bd8556b8aea5
+  0
+  (exit 0)
+CHECK ok   TO is origin/main
+CHECK ok   live checkout clean
+$ git -C ~/work/postfiat-validator-installer merge-base --is-ancestor 17e07d99c530e67a2efdd3091765bd8556b8aea5 17e07d99c530e67a2efdd3091765bd8556b8aea5 && echo fast-forward
+  fast-forward
+  (exit 0)
+CHECK ok   TO is a fast-forward of the live checkout (17e07d9)
+$ shellcheck quiet-alerts/drill/rollout2.sh quiet-alerts/pft-push.sh unitguard/pft-unitguard.sh && echo shellcheck clean
+  shellcheck clean
+  (exit 0)
+CHECK ok   shellcheck clean
+$ echo minute of day 506; systemctl show pft-digest.timer -p NextElapseUSecRealtime --value
+  minute of day 506
+  Mon 2026-12-14 07:00:00 UTC
+  (exit 0)
+CHECK ok   start not between 06:25 and 07:10 UTC (the 07:00 real digest would land in the operator read-back)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 328 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 192 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ state_v; state_s
+  full
+  full
+  (exit 0)
+CHECK ok   both nodes full or proposing
+$ sudo -n docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^postfiatd '; R "docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^postfiatd-sentry '"
+  postfiatd agtipft/postfiatd:testnet-light-latest Up 3 days
+  postfiatd-sentry agtipft/postfiatd:testnet-light-latest Up 3 days
+  (exit 0)
+$ sudo -n pft-maint status | head -1; sudo -n pft-maint lock list; R 'sudo -n pft-maint status | head -1'
+  no maintenance window (alerting is live)
+  no data-collection locks
+  no maintenance window (alerting is live)
+  (exit 0)
+CHECK ok   no maintenance window on either host, no lock
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.state == "firing") | .labels.alertname' | sort -u | grep -Fxf <(grep -v '^#' quiet-alerts/page-set.txt) | sed 's/^/page-set alert firing: /'
+  
+  (exit 1)
+CHECK ok   no page-set alert firing
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silences | jq -r '.[] | select(.status.state == "active") | "\(.id[0:8]) until \(.endsAt) \(.comment)"'
+  
+  (exit 0)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.state) \(.labels.alertname) \(.labels.host // .labels.instance // "-") page=\(.labels.page // "-")"' | sort
+  firing PFTAlertPipelineWatchdog - page=-
+  firing PFTImagescanFixableHighCritical sentry page=-
+  firing PFTImagescanFixableHighCritical validator page=-
+  pending PFTVulnHighCriticalPersistent validator page=-
+  pending PFTVulnRebootOwed validator page=-
+  (exit 0)
+$ command -v pft-push; R 'command -v pft-push'; sudo -n test -d /var/lib/pft-push && echo validator state dir present; R 'sudo -n test -d /var/lib/pft-push && echo sentry state dir present'; sudo -n test -e /etc/pft-digest.env && echo /etc/pft-digest.env present; true
+  /usr/local/bin/pft-push
+  /usr/local/bin/pft-push
+  validator state dir present
+  sentry state dir present
+  /etc/pft-digest.env present
+  (exit 0)
+$ sha256sum quiet-alerts/pft-push.sh | cut -c1-64; sudo -n sha256sum /usr/local/bin/pft-push | cut -c1-64; R 'sha256sum /usr/local/bin/pft-push' | cut -c1-64
+  a488ce259c85322fa1bb0958009c442ad1c179bd883048c87a1d16bf2e760ffe
+  a488ce259c85322fa1bb0958009c442ad1c179bd883048c87a1d16bf2e760ffe
+  a488ce259c85322fa1bb0958009c442ad1c179bd883048c87a1d16bf2e760ffe
+  (exit 0)
+CHECK ok   re-run: pft-push, both state dirs and /etc/pft-digest.env present, installed pft-push == TO on both hosts
+$ for u in postfiat-monitor.service pft-integrity.service pft-maint-tick.service; do ug_state validator $u; done; for u in pft-integrity.service pft-maint-tick.service pft-watchdog.service; do ug_state sentry $u; done
+  validator postfiat-monitor.service same
+  validator pft-integrity.service same
+  validator pft-maint-tick.service same
+  sentry pft-integrity.service same
+  sentry pft-maint-tick.service same
+  sentry pft-watchdog.service same
+  (exit 0)
+CHECK ok   pft-integrity.service drop-in == profile on both hosts (a changed one cannot pass its own check in this runner)
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+
+== 1. throwaway [MAINT] target, silence, maintenance window on both hosts
+real $NE present before: 0
+$ { [ 0 = 0 ] || sudo -n cp -p /etc/pft-maint/ntfy.env /etc/pft-maint/ntfy.env.pre-quietalerts2; } && envfile '<throwaway-maint-topic>' | sudo -n tee /etc/pft-maint/ntfy.env >/dev/null && sudo -n chmod 600 /etc/pft-maint/ntfy.env && sudo -n stat -c '%a %U' /etc/pft-maint/ntfy.env
+  600 root
+  (exit 0)
+CHECK ok   pft-maint target is the throwaway [MAINT] topic
+silence (every PFT* alert but the watchdog) until 2026-12-13T09:57:28Z id 5a8cad57
+CHECK ok   Alertmanager silence created
+$ sudo -n pft-maint start --ttl 60m --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1797150448-490337 until 2026-12-13T09:27:28Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   maintenance window started
+$ for i in $(seq 1 30); do R 'sudo -n pft-maint active' >/dev/null && { echo active after $((i * 10))s; break; }; sleep 10; done
+  active after 50s
+  (exit 0)
+CHECK ok   window valid on the sentry
+
+== 2. live checkout -> TO, pft-push + migrated scripts, state dir, digest peer spool, unitguard, accept
+$ tar -C unitguard -cf - pft-unitguard.sh profiles | ssh -o LogLevel=ERROR -o BatchMode=yes relay 'mkdir -p ~/.cache/qa2-unitguard-02 && tar -C ~/.cache/qa2-unitguard-02 -xf - && cd ~/.cache/qa2-unitguard-02 && sha256sum pft-unitguard.sh profiles/*.conf | sha256sum'; (cd unitguard && sha256sum pft-unitguard.sh profiles/*.conf | sha256sum)
+  3054c51f95fffffcc2251cbcc8c6d3e89246c8eda425f186c293891f33715981  -
+  3054c51f95fffffcc2251cbcc8c6d3e89246c8eda425f186c293891f33715981  -
+  (exit 0)
+CHECK ok   unitguard copy on the sentry == this copy
+$ git -C ~/work/postfiat-validator-installer merge --ff-only 17e07d99c530e67a2efdd3091765bd8556b8aea5 && git -C ~/work/postfiat-validator-installer rev-parse HEAD
+  Already up to date.
+  17e07d99c530e67a2efdd3091765bd8556b8aea5
+  (exit 0)
+CHECK ok   live checkout at TO
+$ sudo -n pft-fleet sync --addon fleet --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 CURRENT a13e2a34d913 a13e2a34d913 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2026-12-13T08:28:49Z] order: sentry validator
+  [2026-12-13T08:28:49Z] sentry: every fleet file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:28:49Z] validator: every fleet file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:28:49Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync fleet
+$ sudo -n pft-fleet sync --addon aptrust --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  BACKUP validator /usr/local/lib/pft-aptrust/manifest.tsv sha256 4a478a0f6883 -> /var/lib/pft-fleet/backup/20261213T082925Z-aptrust-validator
+  WRITE validator /usr/local/lib/pft-aptrust/manifest.tsv 4a478a0f6883 -> a13e2a34d913 mode 0644
+  GATE validator sha256 /usr/local/lib/pft-aptrust/manifest.tsv = target a13e2a34d913 PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync aptrust@17e07d99c530 (manifest.tsv)
+  [2026-12-13T08:30:55Z] SYNCED validator aptrust -> 17e07d99c530
+  [2026-12-13T08:30:55Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync aptrust
+$ sudo -n pft-fleet sync --addon quiet-alerts --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  [2026-12-13T08:31:46Z] sync quiet-alerts to 17e07d99c530e67a2efdd3091765bd8556b8aea5 (2026-12-13T08:11:31+00:00) REF main=17e07d99c530e67a2efdd3091765bd8556b8aea5
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-push 0755 CURRENT a488ce259c85 a488ce259c85 keep
+  PLAN validator validator /usr/local/bin/pft-push 0755 CURRENT a488ce259c85 a488ce259c85 keep
+  [2026-12-13T08:31:46Z] order: sentry validator
+  [2026-12-13T08:31:46Z] sentry: every quiet-alerts file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:31:46Z] validator: every quiet-alerts file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:31:46Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync quiet-alerts
+$ sudo -n pft-fleet sync --addon integrity --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN sentry sentry /etc/systemd/system/pft-integrity.timer 0644 CURRENT 1979df22afcb 1979df22afcb keep
+  PLAN validator validator /usr/local/bin/pft-integrity 0755 CURRENT 1a75fbfc70fa 1a75fbfc70fa keep
+  PLAN validator validator /etc/systemd/system/pft-integrity.service 0644 CURRENT 9fce37f605f4 9fce37f605f4 keep
+  PLAN validator validator /etc/systemd/system/pft-integrity.timer 0644 CURRENT 1979df22afcb 1979df22afcb keep
+  [2026-12-13T08:32:28Z] order: sentry validator
+  [2026-12-13T08:32:28Z] sentry: every integrity file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:32:28Z] validator: every integrity file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:32:28Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync integrity
+$ sudo -n pft-fleet sync --addon maint --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN sentry sentry /etc/systemd/system/pft-maint-tick.timer 0644 CURRENT 1f0ac82640dd 1f0ac82640dd keep
+  PLAN validator validator /usr/local/bin/pft-maint 0755 CURRENT b4d31189c025 b4d31189c025 keep
+  PLAN validator validator /etc/systemd/system/pft-maint-tick.service 0644 CURRENT 150d624097de 150d624097de keep
+  PLAN validator validator /etc/systemd/system/pft-maint-tick.timer 0644 CURRENT 1f0ac82640dd 1f0ac82640dd keep
+  [2026-12-13T08:33:09Z] order: sentry validator
+  [2026-12-13T08:33:09Z] sentry: every maint file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:33:09Z] validator: every maint file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:33:09Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync maint
+$ sudo -n pft-fleet sync --addon monitor --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/bin/postfiat-monitor 0755 CURRENT e2958728b29c e2958728b29c keep
+  PLAN validator validator /etc/systemd/system/postfiat-monitor.service 0644 CURRENT 545922c92900 545922c92900 keep
+  PLAN validator validator /etc/systemd/system/postfiat-monitor.timer 0644 CURRENT de0003447362 de0003447362 keep
+  [2026-12-13T08:33:47Z] order: sentry validator
+  [2026-12-13T08:33:47Z] sentry: every monitor file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:33:47Z] validator: every monitor file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:33:47Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync monitor
+$ sudo -n pft-fleet sync --addon alertpath --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN validator validator /usr/local/lib/pft-alertpath/alertpath_sink.py 0644 CURRENT 091f8cad2440 091f8cad2440 keep
+  PLAN validator validator /etc/systemd/system/pft-alertpath-push.service 0644 CURRENT 3119ffc13d6a 3119ffc13d6a keep
+  PLAN validator validator /etc/systemd/system/pft-alertpath-push.timer 0644 CURRENT 612b131f2e9f 612b131f2e9f keep
+  PLAN validator validator /etc/systemd/system/pft-alertpath-sink.service 0644 CURRENT 0a4c18b96959 0a4c18b96959 keep
+  [2026-12-13T08:34:24Z] order: sentry validator
+  [2026-12-13T08:34:24Z] sentry: every alertpath file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:34:24Z] validator: every alertpath file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:34:24Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync alertpath
+$ sudo -n pft-fleet sync --addon watchdog --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN sentry sentry /etc/systemd/system/pft-watchdog.timer 0644 CURRENT 49ac917145e5 49ac917145e5 keep
+  PLAN validator validator /usr/local/bin/pft-heartbeat 0755 CURRENT 3a263083cb8b 3a263083cb8b keep
+  PLAN validator validator /etc/systemd/system/pft-heartbeat.service 0644 CURRENT cabfaac096b3 cabfaac096b3 keep
+  PLAN validator validator /etc/systemd/system/pft-heartbeat.timer 0644 CURRENT cf92bef67710 cf92bef67710 keep
+  [2026-12-13T08:34:57Z] order: sentry validator
+  [2026-12-13T08:34:57Z] sentry: every watchdog file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:34:57Z] validator: every watchdog file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:34:57Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync watchdog
+$ sudo -n pft-fleet sync --addon authwatch --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN validator validator /etc/systemd/system/pft-authwatch-pull.service 0644 CURRENT c8e96d2ea469 c8e96d2ea469 keep
+  PLAN validator validator /etc/systemd/system/pft-authwatch-pull.timer 0644 CURRENT 7b64d358669b 7b64d358669b keep
+  PLAN validator validator /etc/systemd/system/pft-authwatch-digest.service 0644 CURRENT 14cf10f07079 14cf10f07079 keep
+  PLAN validator validator /etc/systemd/system/pft-authwatch-digest.timer 0644 CURRENT 08067c1258b2 08067c1258b2 keep
+  [2026-12-13T08:35:38Z] order: sentry validator
+  [2026-12-13T08:35:38Z] sentry: every authwatch file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:35:38Z] validator: every authwatch file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:35:38Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync authwatch
+$ sudo -n pft-fleet sync --addon valwatch --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN validator validator /etc/systemd/system/pft-valwatch-pull@.service 0644 CURRENT 5c927ae6e66f 5c927ae6e66f keep
+  PLAN validator validator /etc/systemd/system/pft-valwatch-pull@.timer 0644 CURRENT 8c76c1a0c845 8c76c1a0c845 keep
+  PLAN validator validator /etc/systemd/system/pft-valwatch-digest.service 0644 CURRENT 49927b4e23a5 49927b4e23a5 keep
+  PLAN validator validator /etc/systemd/system/pft-valwatch-digest.timer 0644 CURRENT fb8e40537a9e fb8e40537a9e keep
+  [2026-12-13T08:36:17Z] order: sentry validator
+  [2026-12-13T08:36:17Z] sentry: every valwatch file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:36:17Z] validator: every valwatch file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:36:17Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync valwatch
+$ sudo -n pft-fleet sync --addon upstreamwatch --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN validator validator /etc/systemd/system/pft-upstreamwatch-pull.service 0644 CURRENT 4075c43e3d10 4075c43e3d10 keep
+  PLAN validator validator /etc/systemd/system/pft-upstreamwatch-pull.timer 0644 CURRENT 4ac067858da6 4ac067858da6 keep
+  PLAN validator validator /etc/systemd/system/pft-upstreamwatch-digest.service 0644 CURRENT ea4369a44b54 ea4369a44b54 keep
+  PLAN validator validator /etc/systemd/system/pft-upstreamwatch-digest.timer 0644 CURRENT 5a6ba7d28829 5a6ba7d28829 keep
+  [2026-12-13T08:36:50Z] order: sentry validator
+  [2026-12-13T08:36:50Z] sentry: every upstreamwatch file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:36:50Z] validator: every upstreamwatch file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:36:50Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync upstreamwatch
+$ sudo -n pft-fleet sync --addon digest --to 17e07d99c530e67a2efdd3091765bd8556b8aea5 --apply --reason 'task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02' | tail -8
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/bin/pft-digest 0755 CURRENT fea55c15dd43 fea55c15dd43 keep
+  PLAN validator validator /etc/systemd/system/pft-digest.service 0644 CURRENT e89f2bf30541 e89f2bf30541 keep
+  PLAN validator validator /etc/systemd/system/pft-digest.timer 0644 CURRENT 2ac67d8dc73b 2ac67d8dc73b keep
+  [2026-12-13T08:37:27Z] order: sentry validator
+  [2026-12-13T08:37:27Z] sentry: every digest file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:37:27Z] validator: every digest file already at 17e07d99c530 - nothing to do
+  [2026-12-13T08:37:27Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync digest
+$ sudo -n install -d -m 750 -o root -g root /var/lib/pft-push && sudo -n stat -c '%a %U %n' /var/lib/pft-push; R 'sudo -n install -d -m 750 -o root -g root /var/lib/pft-push && sudo -n stat -c "%a %U %n" /var/lib/pft-push'
+  750 root /var/lib/pft-push
+  750 root /var/lib/pft-push
+  (exit 0)
+CHECK ok   /var/lib/pft-push 750 root on both hosts
+$ sudo -n sed -n 's/^PULL_SSH=//p' /etc/pft-statewatch.env | { read -r s; printf 'SPOOL_PULL_SSH=%s\nSPOOL_PEER_LABEL=sentry\n' "$s"; } | sudo -n tee /etc/pft-digest.env >/dev/null && sudo -n chmod 600 /etc/pft-digest.env && sudo -n stat -c '%a %U %n' /etc/pft-digest.env && sudo -n cat /etc/pft-digest.env
+  600 root /etc/pft-digest.env
+  SPOOL_PULL_SSH="runuser -u <user> -- ssh -o BatchMode=yes -o ConnectTimeout=10 relay"
+  SPOOL_PEER_LABEL=sentry
+  (exit 0)
+CHECK ok   /etc/pft-digest.env written (the statewatch pull's ssh command, root 0600)
+unitguard postfiat-monitor.service (validator): drop-in == profile, not re-applied
+unitguard pft-integrity.service (validator): drop-in == profile, not re-applied
+unitguard pft-maint-tick.service (validator): drop-in == profile, not re-applied
+unitguard pft-integrity.service (sentry): drop-in == profile, not re-applied
+unitguard pft-maint-tick.service (sentry): drop-in == profile, not re-applied
+unitguard pft-watchdog.service (sentry): drop-in == profile, not re-applied
+$ for u in postfiat-monitor.service pft-integrity.service pft-maint-tick.service; do ug_state validator $u; done; for u in pft-integrity.service pft-maint-tick.service pft-watchdog.service; do ug_state sentry $u; done
+  validator postfiat-monitor.service same
+  validator pft-integrity.service same
+  validator pft-maint-tick.service same
+  sentry pft-integrity.service same
+  sentry pft-maint-tick.service same
+  sentry pft-watchdog.service same
+  (exit 0)
+CHECK ok   all 6 unitguard drop-ins == their profile
+$ for u in postfiat-monitor.service pft-integrity.service pft-maint-tick.service; do echo "$u $(systemctl show $u -p ReadWritePaths --value)"; done; R 'for u in pft-integrity.service pft-maint-tick.service pft-watchdog.service; do echo "$u $(systemctl show $u -p ReadWritePaths --value)"; done'
+  postfiat-monitor.service /var/lib/postfiat-monitor /var/log/postfiat-monitor.log /var/lib/pft-push /run
+  pft-integrity.service /var/lib/pft-integrity /var/lib/pft-maint /var/lib/pft-push /run
+  pft-maint-tick.service /var/lib/pft-maint /var/lib/pft-push
+  pft-integrity.service /var/lib/pft-integrity /var/lib/pft-maint /var/lib/pft-push /run
+  pft-maint-tick.service /var/lib/pft-maint /var/lib/pft-push
+  pft-watchdog.service /var/lib/pft-watchdog /var/lib/pft-watchdog-spool /var/lib/pft-maint /var/lib/pft-push
+  (exit 0)
+CHECK ok   the 6 unit sandboxes may write /var/lib/pft-push
+$ for u in postfiat-monitor.service pft-integrity.service; do sudo -n systemctl start $u; echo "$u start rc=$? $(systemctl is-failed $u)"; done; R 'for u in pft-watchdog.service pft-alertpath-check.service pft-integrity.service; do sudo -n systemctl start $u; echo "$u start rc=$? $(systemctl is-failed $u)"; done'
+  postfiat-monitor.service start rc=0 inactive
+  pft-integrity.service start rc=0 inactive
+  pft-watchdog.service start rc=0 inactive
+  pft-alertpath-check.service start rc=0 inactive
+  pft-integrity.service start rc=0 inactive
+  (exit 0)
+CHECK ok   migrated units ran once, none failed
+$ sudo -n pft-integrity verify | grep -E '\[(WARN|FAIL)\]' | head -20; R 'sudo -n pft-integrity verify | grep -E "\[(WARN|FAIL)\]" | head -20'
+  
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_eceaacec4c23730fae8d227eea2948db: quiet-alerts part 2 rollout 02 (pft-push, migrated pushers, unitguard drop-ins, /etc/pft-digest.env)' | tail -1; R "sudo -n pft-integrity accept --reason 'task_eceaacec4c23730fae8d227eea2948db: quiet-alerts part 2 rollout 02 (pft-push, migrated pushers, unitguard drop-ins)' | tail -1"; sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  manifest sha256: 4e578306d0fb2bd4635f5447512079b31bdafc85b17cab39fec2f54ac35b3539 -> 5848211785532434bc32e51dfc7dd155db07edd6b2e2b3fe01bbfb3dd95db294 (logged to accept.log)
+  manifest sha256: 13fadb35d2547aa29dcfcafe3e57d7ad0b5348b6063fec7f1106484b6fe4333e -> 2e08da756a873bea77f479186ca5a56bf8fd4e0ec71774f9da0942b3fddbe421 (logged to accept.log)
+  RESULT: PASS - 328 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 192 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   integrity accepted + PASS on both hosts
+$ sudo -n pft-push version; R 'sudo -n pft-push version'; sha256sum quiet-alerts/pft-push.sh /usr/local/bin/pft-push | awk '{print $1}'; R 'sha256sum /usr/local/bin/pft-push' | awk '{print $1}'
+  pft-push 1.1.0
+  pft-push 1.1.0
+  a488ce259c85322fa1bb0958009c442ad1c179bd883048c87a1d16bf2e760ffe
+  a488ce259c85322fa1bb0958009c442ad1c179bd883048c87a1d16bf2e760ffe
+  a488ce259c85322fa1bb0958009c442ad1c179bd883048c87a1d16bf2e760ffe
+  (exit 0)
+CHECK ok   installed pft-push == TO on both hosts
+
+== 3. drill on both hosts (throwaway topics only)
+$ mkenv validator page <throwaway-validator-topic> && mkenv validator resolve <throwaway-resolve-topic>
+  600 root /var/lib/pft-qa2-drill-02/page.env
+  600 root /var/lib/pft-qa2-drill-02/resolve.env
+  (exit 0)
+CHECK ok   validator: drill env files (root 0600)
+$ mkenv sentry page <throwaway-sentry-topic> && mkenv sentry resolve <throwaway-resolve-topic>
+  600 root /var/lib/pft-qa2-drill-02/page.env
+  600 root /var/lib/pft-qa2-drill-02/resolve.env
+  (exit 0)
+CHECK ok   sentry: drill env files (root 0600)
+
+-- validator
+$ push_on validator page --key qa2-drill-02-page --hold 0 --priority high --env /var/lib/pft-qa2-drill-02/page.env '[DRILL] quiet-alerts page (validator)' 'pft-push drill 02: page event, sent once'
+  pft-push: page qa2-drill-02-page: PAGE sent after 0 s
+  (exit 0)
+CHECK ok   validator: page sent at once
+$ push_on validator page --key qa2-drill-02-page --hold 0 --priority high --env /var/lib/pft-qa2-drill-02/page.env '[DRILL] quiet-alerts page (validator)' 'pft-push drill 02: the same incident again'
+  pft-push: page qa2-drill-02-page: already paged 1 s into the incident, nothing sent
+  (exit 0)
+CHECK ok   validator: same incident again -> nothing sent
+$ push_on validator digest --source qa-drill '[DRILL] quiet-alerts digest event (validator)' 'pft-push drill 02: digest event, spooled only'
+  pft-push: digest qa-drill: spooled for the next daily digest, nothing sent
+  (exit 0)
+CHECK ok   validator: digest event spooled, nothing sent
+$ push_on validator page --key qa2-drill-02-blip --hold 900 --env /var/lib/pft-qa2-drill-02/page.env '[DRILL] quiet-alerts blip (validator)' 'pft-push drill 02: must never be sent'; sleep 5; push_on validator page --key qa2-drill-02-blip --hold 900 --env /var/lib/pft-qa2-drill-02/page.env '[DRILL] quiet-alerts blip (validator)' 'pft-push drill 02: must never be sent'; sleep 5; push_on validator page --resolve qa2-drill-02-blip --env /var/lib/pft-qa2-drill-02/resolve.env '[DRILL] quiet-alerts blip RECOVERED (validator)' 'must never be sent'
+  pft-push: page qa2-drill-02-blip: held (0 s of 900 s), nothing sent
+  pft-push: page qa2-drill-02-blip: held (5 s of 900 s), nothing sent
+  pft-push: resolve qa2-drill-02-blip: cleared after 10 s without a page (blip), nothing sent
+  (exit 0)
+CHECK ok   validator: blip held twice, cleared inside the 900 s hold -> nothing sent
+$ push_on validator page --resolve qa2-drill-02-page --env /var/lib/pft-qa2-drill-02/resolve.env '[DRILL] quiet-alerts RECOVERED (validator)' 'pft-push drill 02: resolve of the paged incident'
+  pft-push: resolve qa2-drill-02-page: RESOLVED sent (page was sent)
+  (exit 0)
+CHECK ok   validator: paged incident resolved -> RECOVERED to the resolve topic
+$ push_on validator status; push_on validator spool show | grep -c 'qa-drill'
+  active keys: 0
+  spool lines: 7
+  1
+  (exit 0)
+CHECK ok   validator: no drill key left active, 1 drill line in the spool
+
+-- sentry
+$ push_on sentry page --key qa2-drill-02-page --hold 0 --priority high --env /var/lib/pft-qa2-drill-02/page.env '[DRILL] quiet-alerts page (sentry)' 'pft-push drill 02: page event, sent once'
+  pft-push: page qa2-drill-02-page: PAGE sent after 0 s
+  (exit 0)
+CHECK ok   sentry: page sent at once
+$ push_on sentry page --key qa2-drill-02-page --hold 0 --priority high --env /var/lib/pft-qa2-drill-02/page.env '[DRILL] quiet-alerts page (sentry)' 'pft-push drill 02: the same incident again'
+  pft-push: page qa2-drill-02-page: already paged 3 s into the incident, nothing sent
+  (exit 0)
+CHECK ok   sentry: same incident again -> nothing sent
+$ push_on sentry digest --source qa-drill '[DRILL] quiet-alerts digest event (sentry)' 'pft-push drill 02: digest event, spooled only'
+  pft-push: digest qa-drill: spooled for the next daily digest, nothing sent
+  (exit 0)
+CHECK ok   sentry: digest event spooled, nothing sent
+$ push_on sentry page --key qa2-drill-02-blip --hold 900 --env /var/lib/pft-qa2-drill-02/page.env '[DRILL] quiet-alerts blip (sentry)' 'pft-push drill 02: must never be sent'; sleep 5; push_on sentry page --key qa2-drill-02-blip --hold 900 --env /var/lib/pft-qa2-drill-02/page.env '[DRILL] quiet-alerts blip (sentry)' 'pft-push drill 02: must never be sent'; sleep 5; push_on sentry page --resolve qa2-drill-02-blip --env /var/lib/pft-qa2-drill-02/resolve.env '[DRILL] quiet-alerts blip RECOVERED (sentry)' 'must never be sent'
+  pft-push: page qa2-drill-02-blip: held (0 s of 900 s), nothing sent
+  pft-push: page qa2-drill-02-blip: held (6 s of 900 s), nothing sent
+  pft-push: resolve qa2-drill-02-blip: cleared after 12 s without a page (blip), nothing sent
+  (exit 0)
+CHECK ok   sentry: blip held twice, cleared inside the 900 s hold -> nothing sent
+$ push_on sentry page --resolve qa2-drill-02-page --env /var/lib/pft-qa2-drill-02/resolve.env '[DRILL] quiet-alerts RECOVERED (sentry)' 'pft-push drill 02: resolve of the paged incident'
+  pft-push: resolve qa2-drill-02-page: RESOLVED sent (page was sent)
+  (exit 0)
+CHECK ok   sentry: paged incident resolved -> RECOVERED to the resolve topic
+$ push_on sentry status; push_on sentry spool show | grep -c 'qa-drill'
+  active keys: 0
+  spool lines: 1
+  1
+  (exit 0)
+CHECK ok   sentry: no drill key left active, 1 drill line in the spool
+
+-- the next daily digest (preview, nothing sent)
+$ preview
+  Daily digest 2026-12-13
+  Digest-only alerts, last 24 h (episodes, minutes firing):
+  PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now
+  PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now
+  PFTUpstreamFeedLagging on validator: 1x, 962 min
+  PFTUpstreamFeedLagging on sentry: 1x, 900 min
+  PFTDiskWillFillIn24h on 127.0.0.1:9877: 2x, 128 min
+  PFTNodeBriefFullExit on 127.0.0.1:9877: 1x, 9 min
+  Spooled script events (8, not pushed):
+    12-13 07:34Z validator maint: [MAINT] end validator - task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 01 | ended by operator after 1325s | suppressed here: watchdog=0 monitor=0 integrity=2 | sentry copy: pushed
+    12-13 07:37Z validator maint: [MAINT] start validator - task_eceaa: finish unitguard drop-ins after rollout 01 stop | until 2026-12-13T08:02:00Z (ttl 1500s) | sentry copy: pushed
+    12-13 07:41Z validator maint: [MAINT] end validator - task_eceaa: finish unitguard drop-ins after rollout 01 stop | ended by operator after 292s | suppressed here: watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+    12-13 08:12Z validator maint: [MAINT] start validator - task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout dry2 | until 2026-12-13T09:12:50Z (ttl 3600s) | sentry copy: pushed
+    12-13 08:22Z validator maint: [MAINT] end validator - task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout dry2 | ended by operator after 588s | suppressed here: watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+    12-13 08:27Z validator maint: [MAINT] start validator - task_eceaacec4c23730fae8d227eea2948db quiet-alerts part 2 rollout 02 | until 2026-12-13T09:27:28Z (ttl 3600s) | sentry copy: pushed
+    12-13 08:40Z validator qa-drill: [DRILL] quiet-alerts digest event (validator) - pft-push drill 02: digest event, spooled only
+    12-13 08:41Z sentry qa-drill: [DRILL] quiet-alerts digest event (sentry) - pft-push drill 02: digest event, spooled only
+  [Upstream feeds/releases digest 2026-12-13]
+  Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+  FeedLagging debian on sentry: 900 min
+  FeedLagging debian on validator: 962 min
+  FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  (exit 0)
+CHECK ok   preview shows both hosts' drill digest lines
+CHECK ok   preview has no UNAVAILABLE section (both spools and every part read)
+$ echo validator-topic; titles <throwaway-validator-topic>; echo sentry-topic; titles <throwaway-sentry-topic>; echo resolve-topic; titles <throwaway-resolve-topic> | sort
+  validator-topic
+  [DRILL] quiet-alerts page (validator)
+  sentry-topic
+  [DRILL] quiet-alerts page (sentry)
+  resolve-topic
+  [DRILL] quiet-alerts RECOVERED (sentry)
+  [DRILL] quiet-alerts RECOVERED (validator)
+  (exit 0)
+CHECK ok   validator drill topic: exactly 1 message, the page
+CHECK ok   sentry drill topic: exactly 1 message, the page
+CHECK ok   resolve topic: exactly the 2 RECOVERED (no blip, no digest)
+
+== 4. end window, restore, checks, drain, read back
+$ sudo -n pft-maint end
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+  (exit 0)
+CHECK ok   window ended
+$ for i in $(seq 1 30); do R 'sudo -n pft-maint active' >/dev/null || { echo sentry window closed after $((i * 10))s; break; }; sleep 10; done
+  sentry window closed after 50s
+  (exit 0)
+CHECK ok   sentry window closed too
+$ sudo -n rm -f /etc/pft-maint/ntfy.env
+  
+  (exit 0)
+$ sudo -n rm -rf /var/lib/pft-qa2-drill-02; R 'sudo -n rm -rf /var/lib/pft-qa2-drill-02; rm -rf ~/.cache/qa2-unitguard-02'; sudo -n test -e /var/lib/pft-qa2-drill-02 || R 'test -e /var/lib/pft-qa2-drill-02 || test -e ~/.cache/qa2-unitguard-02' || echo drill dirs removed
+  drill dirs removed
+  (exit 0)
+CHECK ok   drill env dirs removed on both hosts
+$ push_on validator spool show | grep -c 'maint'
+  7
+  (exit 0)
+CHECK ok   window end went to the validator spool (digest), not to a push
+$ sudo -n systemctl start pft-keyescrow.service; sudo -n pft-keyescrow inventory | tail -1
+  RESULT: ok 11, perm 0, missing 0, unreadable 0, absent(optional) 2; escrow drift 0, new 0, evolving 1 -> exit 0
+  (exit 0)
+CHECK ok   keyescrow drift 0 after the env restore
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 328 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 192 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ state_v; state_s
+  full
+  full
+  (exit 0)
+CHECK ok   server_state full on both hosts
+$ sudo -n docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^postfiatd '; R "docker ps --format '{{.Names}} {{.Image}} {{.Status}}' | grep -E '^postfiatd-sentry '"
+  postfiatd agtipft/postfiatd:testnet-light-latest Up 3 days
+  postfiatd-sentry agtipft/postfiatd:testnet-light-latest Up 3 days
+  (exit 0)
+CHECK ok   postfiatd containers untouched (same name/image, still up)
+$ sudo -n pft-fleet skew > "$HOME/.cache/qa2-skew-02"; rc=$?; grep -E 'quiet-alerts|DIVERGED|^SUMMARY' "$HOME/.cache/qa2-skew-02"; rm -f "$HOME/.cache/qa2-skew-02"; echo skew_rc=$rc
+  sentry     quiet-alerts CURRENT    
+  validator  quiet-alerts CURRENT    
+  SUMMARY CURRENT=108 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  skew_rc=0
+  (exit 0)
+CHECK ok   fleet skew rc 0 (every add-on CURRENT on both hosts)
+$ systemctl list-units --all --no-legend 'run-u*' | grep -c . || true
+  0
+  (exit 0)
+drain after 0s:
+    (nothing that could page)
+$ curl -s -m 10 -o /dev/null -w '%{http_code}' -X DELETE http://127.0.0.1:9093/api/v2/silence/5a8cad57-2a1e-4a68-bb2c-03cd7893b2d5
+  200
+  (exit 0)
+CHECK ok   silence expired after a clean drain
+$ titles <throwaway-maint-topic>
+  
+  (exit 0)
+CHECK ok   throwaway [MAINT] topic empty (installed pft-maint already sends start/end to the digest spool)
+$ for t in <throwaway-validator-topic> <throwaway-sentry-topic> <throwaway-resolve-topic>; do titles $t; done | sort
+  [DRILL] quiet-alerts RECOVERED (sentry)
+  [DRILL] quiet-alerts RECOVERED (validator)
+  [DRILL] quiet-alerts page (sentry)
+  [DRILL] quiet-alerts page (validator)
+  (exit 0)
+CHECK ok   drill topics unchanged after the restore
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics got no message during the run (2 topic(s))
+
+quiet-alerts part 2 rollout 02 done 2026-12-13T08:46:03Z: 0 check(s) failed -> PASS
+
+== restore (trap)

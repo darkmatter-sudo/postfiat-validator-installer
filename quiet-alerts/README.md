@@ -132,7 +132,7 @@ directly. Part 2 sends every one of them through one helper, `pft-push.sh` (inst
 | 1 | Inventory of every direct pusher on both hosts, with target class and reason: [script-pushers.md](script-pushers.md) (23 call sites) | done |
 | 2 | `pft-push page\|digest\|deliver\|spool`, every call site migrated, `lint_raw_ntfy.py` (no raw ntfy send outside the helper and the part-1 bridge) | done in the repo |
 | 3 | Offline tests: helper, raw-ntfy lint red/green, one or more named cases per inventory row (`tests/callsite-map.tsv`) | done |
-| 4 | Two-host drill on a throwaway topic (page, digest, sub-15-min blip), restore, rebaseline, integrity PASS | to do |
+| 4 | Two-host install + drill on throwaway topics (page, digest, sub-15-min blip), restore, rebaseline, integrity PASS: `drill/rollout2.sh`, [logs/11-rollout2-run02.log](logs/11-rollout2-run02.log) | done |
 | 5 | SHA256SUMS, recorded PASS run log, anonymous fresh-clone transcript | to do |
 
 What the helper does (full usage in the header of `pft-push.sh`):
@@ -158,6 +158,17 @@ python3 -B -m pytest -q quiet-alerts/tests/          # helper, lint red/green, m
 bash quiet-alerts/tests/test-install-monitor.sh     # row 22: one low test message per install, via pft-push only
 python3 -I quiet-alerts/lint_raw_ntfy.py            # RESULT: 0 raw send(s)
 ```
+
+Rollout and drill (both hosts, one `pft-maint` window, never touches postfiatd; header of `drill/rollout2.sh` lists
+every step). Run it from a clean clone at the commit to install, not from the live checkout:
+
+```
+TO=<sha> DRY=1 RUN=dry bash quiet-alerts/drill/rollout2.sh 2>&1 | tee LOG   # installs nothing, drills this copy's helper
+TO=<sha> RUN=NN bash quiet-alerts/drill/rollout2.sh 2>&1 | tee LOG          # install/re-sync + drill, ends PASS or FAIL
+```
+
+It is safe to re-run: with `pft-push` already installed it checks the installed helper against TO, re-syncs (no-op for
+current files) and re-applies only unitguard drop-ins that differ from their profile.
 
 The other rows are tested in their add-on's own suite (`watchdog/test-watchdog.sh`, `maint/test-maint.sh`,
 `alertpath/tests/test-alertpath.sh`, `vlwatch/tests/run-tests.sh`, `authwatch/tests/run-tests.sh`,
