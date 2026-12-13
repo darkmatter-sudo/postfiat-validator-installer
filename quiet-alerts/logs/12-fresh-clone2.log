@@ -1,0 +1,275 @@
+OS: Ubuntu 22.04.5 LTS | 2026-12-13T09:33:40Z | quiet-alerts part 2 fresh-clone verification at 772e79089547351480bd4a3dcfa28c40ef8cadae
+tools: shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1 | pytest 9.1.1
+(work dir and TMPDIR: a new mktemp dir under ~/.cache, mode 755; /tmp is noexec on this host)
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q 'https://github.com/darkmatter-sudo/postfiat-validator-installer.git' repo
+(exit 0)
+$ git checkout -q 772e79089547351480bd4a3dcfa28c40ef8cadae && git rev-parse HEAD && git rev-parse origin/main
+772e79089547351480bd4a3dcfa28c40ef8cadae
+772e79089547351480bd4a3dcfa28c40ef8cadae
+(exit 0)
+$ git merge-base --is-ancestor 772e79089547351480bd4a3dcfa28c40ef8cadae origin/main && echo 'pin is on origin/main'
+pin is on origin/main
+(exit 0)
+$ test "$(git status --short | wc -l)" = 0 && echo 'clean tree'
+clean tree
+(exit 0)
+
+== 1. SHA256SUMS (quiet-alerts/)
+$ cd quiet-alerts && sha256sum -c --strict SHA256SUMS | tail -n 3 && echo "$(wc -l < SHA256SUMS) files verified"
+tests/test_callsites_monitor.py: OK
+tests/test_lint_raw_ntfy.py: OK
+tests/test_pft_push.py: OK
+31 files verified
+(exit 0)
+$ cd quiet-alerts && diff <(git ls-files | grep -vx SHA256SUMS | sort) <(awk '{print $2}' SHA256SUMS | sort) && echo 'SHA256SUMS lists every other tracked file, not itself'
+SHA256SUMS lists every other tracked file, not itself
+(exit 0)
+$ sha256sum quiet-alerts/pft-push.sh quiet-alerts/lint_raw_ntfy.py quiet-alerts/script-pushers.md quiet-alerts/tests/callsite-map.tsv
+a488ce259c85322fa1bb0958009c442ad1c179bd883048c87a1d16bf2e760ffe  quiet-alerts/pft-push.sh
+4982129d07ad4a09ce0f6dac45fa3d85b98f11e2a2fd0e00d35c319903740215  quiet-alerts/lint_raw_ntfy.py
+ca72a51273dbbe8b526f4ada11af55eb0311c27c36aef6deaf6f2a58470f7e14  quiet-alerts/script-pushers.md
+d7c52ee1d6581ba900d51aedfd0572d7991bdb14265d3fc5b955f776e4aaccc3  quiet-alerts/tests/callsite-map.tsv
+(exit 0)
+
+== 2. lint
+$ shellcheck quiet-alerts/pft-push.sh quiet-alerts/drill/rollout2.sh quiet-alerts/drill/fresh-clone2.sh quiet-alerts/tests/test-install-monitor.sh monitor/postfiat-monitor.sh monitor/install-monitor.sh integrity/pft-integrity.sh alertpath/pft-alertpath.sh watchdog/pft-watchdog.sh maint/pft-maint.sh authwatch/pft-authwatch.sh valwatch/pft-valwatch.sh upstreamwatch/pft-upstreamwatch.sh vlwatch/pft-vlwatch.sh unitguard/pft-unitguard.sh watchdog/test-watchdog.sh maint/test-maint.sh alertpath/tests/test-alertpath.sh vlwatch/tests/run-tests.sh authwatch/tests/run-tests.sh digest/tests/test-legacy-guards.sh && echo 'shellcheck: 21 files OK'
+shellcheck: 21 files OK
+(exit 0)
+$ ruff check --no-cache quiet-alerts && ruff format --check --no-cache quiet-alerts
+All checks passed!
+8 files already formatted
+(exit 0)
+$ ruff check --no-cache --config digest/ruff.toml digest && ruff format --check --no-cache --config digest/ruff.toml digest/pft_digest.py digest/tests/test_digest.py
+All checks passed!
+2 files already formatted
+(exit 0)
+$ (cd valwatch && ruff check --no-cache .) && (cd upstreamwatch && ruff check --no-cache .)
+All checks passed!
+All checks passed!
+(exit 0)
+
+== 3. raw-ntfy lint: RED at the pre-migration commit e6a5f89ccb45f27160260eb364fc655d7520f993, GREEN at the pin
+$ git worktree add -q --detach ~/.cache/tmp.MiiWO9uvRt/pre e6a5f89ccb45f27160260eb364fc655d7520f993 && git -C ~/.cache/tmp.MiiWO9uvRt/pre rev-parse HEAD
+e6a5f89ccb45f27160260eb364fc655d7520f993
+(exit 0)
+$ python3 -I quiet-alerts/lint_raw_ntfy.py ~/.cache/tmp.MiiWO9uvRt/pre > ~/.cache/tmp.MiiWO9uvRt/red; r=$?; cat ~/.cache/tmp.MiiWO9uvRt/red; exit $r
+RAW alertpath/pft-alertpath.sh:306: curl -fsS --max-time 15 -o /dev/null -H "Title: $1" -H "Priority: $2" -H "Tags: rotating_light" "${auth[@]}" \
+RAW authwatch/pft-authwatch.sh:265: curl -fsS --max-time 20 -o /dev/null "${auth[@]}" -H "Title: $title" -H "Priority: low" -H "Tags: shield" \
+RAW digest/pft_digest.py:233: with urllib.request.urlopen(req, timeout=20):
+RAW integrity/pft-integrity.sh:349: if curl "${args[@]}" "$NTFY_SERVER/$NTFY_TOPIC" >/dev/null; then
+RAW maint/pft-maint.sh:114: curl -s --max-time 15 -o /dev/null -w '%{http_code}' -K <(
+RAW monitor/install-monitor.sh:74: curl -fsS --max-time 15 -H "Title: [${NODE_LABEL:-postfiat-node}] postfiat-monitor installed" \
+RAW monitor/postfiat-monitor.sh:54: if curl "${args[@]}" "$NTFY_SERVER/$NTFY_TOPIC" >/dev/null; then
+RAW upstreamwatch/pft-upstreamwatch.sh:325: curl -fsS --max-time 20 -o /dev/null "${auth[@]}" -H "Title: $title" -H "Priority: low" -H "Tags: satellite" \
+RAW valwatch/pft-valwatch.sh:291: curl -fsS --max-time 20 -o /dev/null "${auth[@]}" -H "Title: $title" -H "Priority: low" -H "Tags: satellite" \
+RAW vlwatch/pft-vlwatch.sh:181: curl -s --max-time 15 -o /dev/null -w '%{http_code}' -K <(
+RAW watchdog/pft-watchdog.sh:202: curl -s --max-time 15 -o /dev/null -w '%{http_code}' -K <(
+RESULT: 11 raw send(s) in 11 file(s)
+(exit 1)
+RED ok: exit 1 at e6a5f89ccb45f27160260eb364fc655d7520f993
+$ tail -n 1 ~/.cache/tmp.MiiWO9uvRt/red | grep -x 'RESULT: 11 raw send(s) in 11 file(s)' && echo 'RED count ok: 11 sends in 11 files'
+RESULT: 11 raw send(s) in 11 file(s)
+RED count ok: 11 sends in 11 files
+(exit 0)
+$ python3 -I quiet-alerts/lint_raw_ntfy.py && echo 'GREEN ok: exit 0 at the pin'
+RESULT: 0 raw send(s) in 0 file(s)
+GREEN ok: exit 0 at the pin
+(exit 0)
+$ git worktree remove --force ~/.cache/tmp.MiiWO9uvRt/pre
+(exit 0)
+
+== 4. offline suites
+$ python3 -B -m pytest -q -p no:cacheprovider quiet-alerts/tests </dev/null
+........................................................................ [ 67%]
+...................................                                      [100%]
+107 passed in 13.27s
+(exit 0)
+$ bash quiet-alerts/tests/test-install-monitor.sh </dev/null
+ok   source: 1 'pft-push deliver', 0 raw curl to ntfy
+ok   fresh install: exactly 1 low test message via pft-push, env mode 600, no digest line
+ok   env file carries the given topic
+ok   timer enabled (shim)
+ok   re-run: keeps pft-push + env, 1 more message
+ok   pft-push send failure: WARN, install exit 0, no message
+ok   control: non-root refused, no message
+RESULT fails=0
+(exit 0)
+$ bash alertpath/tests/test-alertpath.sh </dev/null | tail -n 25
+PASS increase older than INC_WINDOW_SEC clears -> OK rc=0
+PASS baseline sample before the cut is used -> DEGRADED rc=1
+PASS bad HMAC alone -> STALE rc=2
+PASS replayed ts -> DEGRADED rc=1
+PASS ts 120s in the future -> STALE rc=2
+PASS wrong message type -> STALE rc=2
+PASS body swapped under a valid sig -> DEGRADED rc=1
+PASS oversize message -> STALE rc=2
+PASS spool full refused
+PASS notify sequence: pushed '[alertpath] STALE|high [alertpath] RECOVERED|low ', digest 'alertpath|[alertpath] DEGRADED '
+PASS STALE held < 3600 s, paged at 3600 s
+PASS STALE blip inside the hold: no push, no digest, no RECOVERED
+PASS STALE -> DEGRADED: resolves the page, DEGRADED to the digest
+PASS pft-push missing: STALE rc=2, error logged
+PASS window: STALE held, state stays OK, suppression counted
+PASS grace: still held after the window closed
+PASS recovered inside the hold: no message
+PASS still STALE after window + grace: pages ([alertpath] STALE|high )
+PASS check without --notify is not held
+PASS no pft-maint binary: not held ([alertpath] STALE|high )
+PASS text output DEGRADED rc=1
+PASS push --print bash HMAC == openssl HMAC
+PASS snapshot parses fixture scrapes: {"rule_eval_failures":3,"wd_last_eval":1793196700,"amfail":3,"amtotal":13,"running":1,"listening":0,"ntfy_errors":1,"wd_count":3}
+PASS snapshot with everything down: [0,null,0,null,0,null]
+RESULT: 48 passed, 0 failed
+(exit 0)
+$ bash watchdog/test-watchdog.sh </dev/null | tail -n 25
+    stderr: pft-push: resolve watchdog-stale: RESOLVED sent (page was sent)
+  PASS state=RECOVERED ntfy_total=12
+== 20 pft-push missing -> STALE still detected (exit 2), error logged, nothing sent
+  PASS missing pft-push: STALE rc=2, error logged
+    {"time":"2026-12-13T09:37:36Z","state":"RECOVERED","prev":"STALE","detail":"heartbeat age 0s, lag 28s","heartbeat_age_sec":0,"lag_sec":"28","good_msgs":1,"bad_msgs":0,"maint":false,"grace_left_sec":0,"notified":null} (exit 0)
+    stderr: pft-push: resolve watchdog-stale: no active incident, nothing sent
+  PASS state=RECOVERED ntfy_total=12
+== 21 key file group-readable -> refuses to run (exit 3)
+  PASS exit 3 on 0640 key
+== 22 exit codes: OK 0 / LAGGING 1 / BADSIG 2
+  PASS exit codes 0/1/2
+== ntfy outbox (what would have been sent)
+    high	pft-watchdog STALE	no valid heartbeat for 8s (limit 3s) (no valid heartbeat for more than 0 min)
+    default	pft-watchdog RECOVERED	was STALE; heartbeat age 1s, lag 1s
+    high	pft-watchdog BADSIG	1 bad message(s): hmac_mismatch
+    default	pft-watchdog RECOVERED	was BADSIG; heartbeat age 1s, lag 0s
+    high	pft-watchdog BADSIG	1 bad message(s): ts_future
+    default	pft-watchdog RECOVERED	was BADSIG; heartbeat age 2s, lag 0s
+    high	pft-watchdog BADSIG	2 bad message(s): malformed malformed
+    default	pft-watchdog RECOVERED	was BADSIG; heartbeat age 0s, lag 15s
+    high	pft-watchdog BADSIG	1 bad message(s): hmac_mismatch
+    default	pft-watchdog RECOVERED	was BADSIG; heartbeat age 0s, lag 0s
+    high	pft-watchdog STALE	no valid heartbeat for 12s (limit 3s) (no valid heartbeat for more than 30 min)
+    default	pft-watchdog RECOVERED	was STALE; heartbeat age 0s, lag 27s
+RESULT: 45 passed, 0 failed
+(exit 0)
+$ bash maint/test-maint.sh </dev/null | tail -n 25
+pft-push: digest maint: spooled for the next daily digest, nothing sent
+  PASS signed start applied on the sentry: {"v":1,"id":"m-sentry-test","reason":"sentry copy test","start":1797161122,"expiry":1797162922,"host":"validator","origin":"remote"}
+  PASS replayed maint message -> BADSIG maint_replay
+  PASS forged maint message -> BADSIG, no flag
+  $ pft-maint end
+    this is a sentry copy; end the window on its origin host
+  PASS end on a sentry copy refused (origin host ends it)
+  PASS signed end removed the sentry copy
+  (fake clock +1800s -> 2026-12-13T11:55:22Z)
+  $ pft-maint tick
+    sentry copy expired and closed (no message: the origin host reports)
+  PASS expired sentry copy closed by tick without a message
+  sentry outbox (watchdog only):
+    high	pft-watchdog BADSIG	1 bad message(s): maint_replay
+    default	pft-watchdog BADSIG ended (now STALE)	was BADSIG; no valid heartbeat for 1797154752s (limit 180s)
+== 10 pft-integrity --notify honours the window (root, throwaway STATE_DIR)
+    RESULT: FAIL - 326 unchanged, 0 warn, 1 fail -> exit 2
+    stderr: ntfy: FAIL suppressed (maintenance window active) - change not recorded, sent after the window
+  PASS integrity change (WARN/FAIL) suppressed inside the window
+  (fake clock +1800s -> 2026-12-13T12:25:22Z)
+    RESULT: FAIL - 326 unchanged, 0 warn, 1 fail -> exit 2
+    stderr: pft-push: page integrity-fail: PAGE sent after 0 s
+    stderr: pft-push: digest integrity: spooled for the next daily digest, nothing sent
+    stderr: ntfy: status change (PASS 01ba4719c80b6fe9 -> FAIL bf1a861509c27d62) - handed to pft-push
+  PASS integrity FAIL handled on the first run after expiry: pushes 1, digest 1
+RESULT: 58 passed, 0 failed
+(exit 0)
+$ bash vlwatch/tests/run-tests.sh </dev/null | tail -n 25
+ok   - seq advanced 25 -> 26 (exit 0, seq=PASS)
+ok   - advance: state updated to 26
+ok   - --no-state-update still compares (exit 2, seq=FAIL)
+ok   - publisher list unavailable (exit 2, available=FAIL)
+ok   - 22 trusted keys vs list length 25 (exit 1, trusted_keys=WARN)
+ok   - 10 trusted keys < quorum 17 (exit 2, trusted_keys=FAIL)
+ok   - 0 trusted keys (exit 2, trusted_keys=FAIL)
+ok   - amendment_blocked=true (exit 2, amendment_blocked=FAIL)
+ok   - validators RPC missing (exit 2, rpc=FAIL)
+ok   - rpc-missing: names the failed method
+ok   - non-JSON answer (Forbidden) (exit 2, rpc=FAIL)
+ok   - status=error (exit 2, rpc=FAIL)
+ok   - notify: first PASS run is silent
+ok   - notify: PASS -> FAIL spools 1 digest line
+ok   - notify: unchanged FAIL is silent
+ok   - notify: FAIL -> WARN spools 1
+ok   - notify: different WARN check set spools 1
+ok   - notify: back to PASS spools RECOVERED
+ok   - notify: steady PASS is silent
+ok   - notify: first run already failing spools 1
+ok   - notify: nothing pushed in 8 runs (digest only)
+ok   - notify: pft-push missing -> not spooled, retried next run
+ok   - bad threshold -> exit 3
+ok   - unknown argument -> exit 3
+RESULT: 49 passed, 0 failed
+(exit 0)
+$ bash authwatch/tests/run-tests.sh </dev/null | tail -n 25
+PASS journalctl failure -> exit 1 with its message
+PASS journalctl failure leaves the state untouched
+PASS hung journalctl -> killed by JOURNAL_TIMEOUT, exit 1 within 10 s, state untouched
+PASS --stdout prints the textfile with the new entry counted
+PASS --stdout changed neither state nor textfile
+PASS byte-array MESSAGE (non-UTF-8) is decoded and counted; a non-JSON line is skipped
+PASS bad --host is a usage error (3)
+== 8. pull: validate and rename, reject a bad or failed copy
+PASS pull copies a valid sentry file
+PASS pulled file mode 644
+PASS wrong host label -> exit 2, old file kept
+PASS no up sample -> exit 2
+PASS garbage -> exit 2
+PASS hung ssh -> killed by PULL_TIMEOUT, exit 1 within 10 s
+PASS ssh failure -> exit 1
+PASS no temp files left after failed pulls
+PASS pull without PULL_SSH -> exit 3
+== 9. digest: only after a burst, at most once per UTC day, into the pft-push digest spool (never a push)
+PASS no burst in 24 h -> nothing spooled or sent
+PASS dry run prints the summary, spools nothing, writes no stamp
+PASS pft-push missing -> exit 1, nothing sent, no stamp
+PASS burst -> one spool line, no ntfy POST, stamp = today (UTC)
+PASS spool line: source authwatch, digest title, summary text
+PASS second run the same day -> not spooled again
+RESULT: 76/76 passed
+(exit 0)
+$ bash digest/tests/test-legacy-guards.sh </dev/null
+ok   valwatch --digest refused (exit 3, no systemctl/install call)
+ok   valwatch --digest --uninstall still disables the old timer
+ok   upstreamwatch --digest refused (exit 3, no systemctl/install call)
+ok   upstreamwatch --digest --uninstall still disables the old timer
+ok   authwatch: the only digest-timer enable sits under LEGACY_DIGEST=1
+RESULT fails=0
+(exit 0)
+$ python3 -B -m pytest -q -p no:cacheprovider valwatch/tests/test_valwatch.py </dev/null
+........................................................................ [ 75%]
+........................                                                 [100%]
+96 passed in 21.88s
+(exit 0)
+$ python3 -B -m pytest -q -p no:cacheprovider upstreamwatch/tests/test_upstreamwatch.py </dev/null
+........................................................................ [ 75%]
+........................                                                 [100%]
+96 passed in 108.78s (0:01:48)
+(exit 0)
+$ python3 -B -m pytest -q -p no:cacheprovider digest/tests/test_digest.py </dev/null
+..................................                                    [100%]
+34 passed, 3 subtests passed in 25.81s
+(exit 0)
+
+== 5. live, read-only
+$ sha256sum quiet-alerts/pft-push.sh /usr/local/bin/pft-push | awk '{print $1}' | uniq | wc -l | grep -x 1 && echo 'validator: installed pft-push == clone'
+1
+validator: installed pft-push == clone
+(exit 0)
+$ [ "$(R 'sha256sum /usr/local/bin/pft-push' | awk '{print $1}')" = "$(sha256sum < quiet-alerts/pft-push.sh | awk '{print $1}')" ] && echo 'sentry: installed pft-push == clone'
+sentry: installed pft-push == clone
+(exit 0)
+$ { sudo -n pft-integrity verify | tail -n 1; R 'sudo -n pft-integrity verify | tail -n 1'; } | tee ~/.cache/tmp.MiiWO9uvRt/i; [ "$(grep -c 'RESULT: PASS' ~/.cache/tmp.MiiWO9uvRt/i)" = 2 ]
+RESULT: PASS - 328 unchanged, 0 warn, 0 fail -> exit 0
+RESULT: PASS - 192 unchanged, 0 warn, 0 fail -> exit 0
+(exit 0)
+$ curl -s -m 10 -d '{"method":"server_info"}' http://127.0.0.1:5005 | jq -r '"validator server_state=" + .result.info.server_state' | tee ~/.cache/tmp.MiiWO9uvRt/v; grep -qx 'validator server_state=full' ~/.cache/tmp.MiiWO9uvRt/v
+validator server_state=full
+(exit 0)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=pft_statewatch_server_state{container="postfiatd-sentry"} == 1' | jq -r '"sentry server_state=" + (.data.result[0].metric.state // "?")' | tee ~/.cache/tmp.MiiWO9uvRt/s; grep -qx 'sentry server_state=full' ~/.cache/tmp.MiiWO9uvRt/s
+sentry server_state=full
+(exit 0)
+
+fresh-clone2 done 2026-12-13T09:44:54Z: 0 check(s) failed -> fails=0
