@@ -85,7 +85,7 @@ What reaches the phone, and from where:
 | Prometheus alert with `page="yes"` (page set above) | FIRING, then RESOLVED; a reminder every 24 h while it still fires | `alerts/*.rules.yml`, `alerts/alertmanager.yml` route `page` |
 | Any other Prometheus alert | nothing; counted in the daily digest | route `digest` (no integrations) |
 | `pft-digest` | one low message, 07:00 UTC | `../digest` |
-| Script-side pushers (`pft-integrity --notify`, watchdog, `pft-maint` notices) and agent NEEDS YOU messages | unchanged by this folder | their own add-ons |
+| Script-side pushers (monitor, `pft-integrity --notify`, alertpath, watchdog, `pft-maint`, vlwatch, legacy digests) | only through `pft-push`: a page once per incident after its hold, RESOLVED only after a page, everything else spooled into the daily digest | [part 2](#part-2-script-pushers-pft-push) |
 
 Check where an alert would go (offline, same image as `../alertcov`):
 
@@ -121,3 +121,46 @@ Roll back (one `pft-maint` window): check out the previous `alerts/` files in th
 `sudo docker restart` the Alertmanager container (its single-file bind mount keeps the old inode after a checkout),
 re-create the bridge with `PAGE_ONLY=0 bash alerts/run-stack.sh bridge`, `sudo digest/install.sh --uninstall`, and
 re-enable the old digest timers with `LEGACY_DIGEST=1` on their installs; then `pft-integrity accept` on each host.
+
+## Part 2: script pushers (`pft-push`)
+
+Part 1 covers alerts that go through Prometheus and Alertmanager. Some scripts on both hosts still pushed to ntfy
+directly. Part 2 sends every one of them through one helper, `pft-push.sh` (installed as `/usr/local/bin/pft-push`).
+
+| Step | What | State |
+|---|---|---|
+| 1 | Inventory of every direct pusher on both hosts, with target class and reason: [script-pushers.md](script-pushers.md) (23 call sites) | done |
+| 2 | `pft-push page\|digest\|deliver\|spool`, every call site migrated, `lint_raw_ntfy.py` (no raw ntfy send outside the helper and the part-1 bridge) | done in the repo |
+| 3 | Offline tests: helper, raw-ntfy lint red/green, one or more named cases per inventory row (`tests/callsite-map.tsv`) | done |
+| 4 | Two-host drill on a throwaway topic (page, digest, sub-15-min blip), restore, rebaseline, integrity PASS | to do |
+| 5 | SHA256SUMS, recorded PASS run log, anonymous fresh-clone transcript | to do |
+
+What the helper does (full usage in the header of `pft-push.sh`):
+
+- `pft-push page --key KEY --hold SEC TITLE MSG` is called on every run while a condition is active. It sends one
+  page once KEY has been active for SEC, and only one per incident. An incident that is not paged and gets no call for
+  `PFT_PUSH_GAP` (1800 s) starts over.
+- `pft-push page --resolve KEY ...` sends RECOVERED only if KEY's page was sent. A clear inside the hold (a blip)
+  sends nothing and spools nothing.
+- `pft-push digest --source NAME TITLE MSG` appends one line to `/var/lib/pft-push/spool.tsv` and sends no push.
+  `pft-digest` prints the spool of both hosts in its next daily message and trims the lines it delivered.
+- The ntfy env file is parsed as `KEY=VALUE` lines, not sourced. A missing tool is a preflight error with exit 2.
+
+Holds per call site: node unhealthy 30 min (monitor, watchdog STALE), alert pipeline STALE 1 h (alertpath),
+integrity FAIL and watchdog BADSIG 0 (security). The class of every call site and the reason for it are in
+[script-pushers.md](script-pushers.md).
+
+Tests (offline; `/tmp` is noexec on these hosts, so point TMPDIR at a directory that allows exec):
+
+```
+export TMPDIR=$HOME/.cache
+python3 -B -m pytest -q quiet-alerts/tests/          # helper, lint red/green, monitor + integrity call sites, row map
+bash quiet-alerts/tests/test-install-monitor.sh     # row 22: one low test message per install, via pft-push only
+python3 -I quiet-alerts/lint_raw_ntfy.py            # RESULT: 0 raw send(s)
+```
+
+The other rows are tested in their add-on's own suite (`watchdog/test-watchdog.sh`, `maint/test-maint.sh`,
+`alertpath/tests/test-alertpath.sh`, `vlwatch/tests/run-tests.sh`, `authwatch/tests/run-tests.sh`,
+`valwatch`/`upstreamwatch`/`digest` pytest, `digest/tests/test-legacy-guards.sh`). `tests/callsite-map.tsv` names
+the exact case for each row, and `tests/test_callsite_map.py` fails if a row has no case or a named case is missing
+or not unique.
