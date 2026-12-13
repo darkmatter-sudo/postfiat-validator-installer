@@ -44,20 +44,24 @@
 #         TEXTFILE_DIR. Exit 1 fetch failed, 2 validation failed (the old file stays, so a dead peer goes stale).
 #
 # Config: /etc/pft-vulnscan.env (KEY=VALUE, root-owned; PFT_VS_CONF overrides the path): HOST_LABEL (validator),
-#   PEER_LABEL (sentry), FEED_URL (Canonical jammy USN OVAL .bz2), MAX_FEED_AGE_DAYS (7), CACHE_DIR
+#   PEER_LABEL (sentry), FEED_URL (Canonical USN OVAL .bz2 for VERSION_CODENAME, e.g. jammy/noble), MAX_FEED_AGE_DAYS (7), CACHE_DIR
 #   (/var/cache/pft-vulnscan), TEXTFILE_DIR (/var/lib/pft-exporter/textfile), REMOTE_DIR (same), FETCH_TIMEOUT (120),
 #   REFETCH_AGE_HOURS (24), LOCK_WAIT (1200),
 #   OSCAP_TIMEOUT (900), PULL_SSH, PULL_TIMEOUT (30).
 # Test hooks: PFT_VS_OSCAP PFT_VS_CURL PFT_VS_DPKG_QUERY PFT_VS_PARSER (commands/paths), PFT_VS_NOW (epoch),
-#   PFT_VS_UNAME_R (running kernel), PFT_VS_ROOT (prefix for /var/run/reboot-required).
+#   PFT_VS_UNAME_R (running kernel), PFT_VS_ROOT (prefix for /var/run/reboot-required and /etc/os-release).
 # dpkg-query formats and python programs are single-quoted on purpose; /etc/os-release is read at run time.
 # shellcheck disable=SC2016,SC1091
 set -uo pipefail
 umask 022
-VERSION=1.3.0
+VERSION=1.4.0
 
 HOST_LABEL=validator; PEER_LABEL=sentry
-FEED_URL=https://security-metadata.canonical.com/oval/com.ubuntu.jammy.usn.oval.xml.bz2
+# default feed = this host's Ubuntu release (VERSION_CODENAME of /etc/os-release; jammy if absent or not a plain
+# lowercase word): a jammy feed evaluated on 24.04 tests jammy package versions against noble's dpkg database.
+OS_CODENAME="$(. "${PFT_VS_ROOT:-}/etc/os-release" 2>/dev/null; echo "${VERSION_CODENAME:-}")"
+[[ "$OS_CODENAME" =~ ^[a-z]{2,20}$ ]] || OS_CODENAME=jammy
+FEED_URL="https://security-metadata.canonical.com/oval/com.ubuntu.$OS_CODENAME.usn.oval.xml.bz2"
 MAX_FEED_AGE_DAYS=7; CACHE_DIR=/var/cache/pft-vulnscan; TEXTFILE_DIR=/var/lib/pft-exporter/textfile
 REMOTE_DIR=/var/lib/pft-exporter/textfile; FETCH_TIMEOUT=120; REFETCH_AGE_HOURS=24; OSCAP_TIMEOUT=900; PULL_SSH=""; PULL_TIMEOUT=30
 LOCK_WAIT=1200

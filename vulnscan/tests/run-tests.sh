@@ -338,5 +338,23 @@ run
 check "bad LOCK_WAIT refused" 'rc 2 && grep -q "LOCK_WAIT must be" "$T/err"'
 printf 'CACHE_DIR=%s\nTEXTFILE_DIR=%s\n' "$T/cache" "$T/tf" > "$T/conf"
 
+echo "== 13. default FEED_URL follows the host's Ubuntu release (VERSION_CODENAME of PFT_VS_ROOT/etc/os-release)"
+mkdir -p "$T/root/etc"; serve
+feedurl() { # [os-release text] -> URL of the one fetch request (a missing os-release when no argument)
+  rm -rf "$T/cache"; mkdir "$T/cache"; : > "$T/curl_calls"; echo 200 > "$T/curl_mode"; rm -f "$T/root/etc/os-release"
+  [ $# = 0 ] || printf '%s\n' "$1" > "$T/root/etc/os-release"
+  PFT_VS_CONF="$T/conf" PFT_VS_CURL="$T/bin/curl" PFT_VS_NOW=$NOW PFT_VS_ROOT="$T/root" bash "$S" fetch > "$T/out" 2> "$T/err"
+  echo $? > "$T/rc"; awk '{print $NF}' "$T/curl_calls"
+}
+O=https://security-metadata.canonical.com/oval/com.ubuntu
+check "noble host (24.04): one request for the noble feed" '[ "$(feedurl "$(printf "ID=ubuntu\nVERSION_ID=\"24.04\"\nVERSION_CODENAME=noble")")" = "$O.noble.usn.oval.xml.bz2" ] && rc 0'
+check "jammy host (22.04): the jammy feed (unchanged default)" '[ "$(feedurl "$(printf "ID=ubuntu\nVERSION_CODENAME=jammy")")" = "$O.jammy.usn.oval.xml.bz2" ] && rc 0'
+check "control: no os-release -> jammy fallback" '[ "$(feedurl)" = "$O.jammy.usn.oval.xml.bz2" ]'
+check "control: os-release without VERSION_CODENAME -> jammy fallback" '[ "$(feedurl "ID=ubuntu")" = "$O.jammy.usn.oval.xml.bz2" ]'
+check "control: a codename that is not a plain word (../x) -> jammy, never spliced into the URL" '[ "$(feedurl "VERSION_CODENAME=../x")" = "$O.jammy.usn.oval.xml.bz2" ]'
+printf 'CACHE_DIR=%s\nTEXTFILE_DIR=%s\nFEED_URL=https://mirror.example/f.xml.bz2\n' "$T/cache" "$T/tf" > "$T/conf"
+check "FEED_URL in the config still wins on a noble host" '[ "$(feedurl "VERSION_CODENAME=noble")" = "https://mirror.example/f.xml.bz2" ]'
+printf 'CACHE_DIR=%s\nTEXTFILE_DIR=%s\n' "$T/cache" "$T/tf" > "$T/conf"; rm -f "$T/root/etc/os-release"
+
 echo "RESULT: $pass/$total passed"
 [ "$pass" = "$total" ]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install / uninstall pft-vulnscan (+ daily timer).
-#   sudo ./install.sh [--host LABEL]   installs OpenSCAP (libopenscap8) if missing, the script ->
+#   sudo ./install.sh [--host LABEL]   installs OpenSCAP if missing (libopenscap8 on 22.04, openscap-scanner on 24.04), the script ->
 #       /usr/local/bin/pft-vulnscan, parser -> /usr/local/lib/pft-vulnscan/vulnscan_parse.py, pft-vulnscan.service/
 #       .timer + pft-vulnscan-heal.service (no timer: started by ../upstreamwatch), writes HOST_LABEL into
 #       /etc/pft-vulnscan.env (validator by default; use --host sentry on a sentry),
@@ -12,6 +12,7 @@
 #   sudo ./install.sh --uninstall | --pull --uninstall   disables the timer and removes that host's textfile (keeps
 #       the feed cache, the script and OpenSCAP); --uninstall also stops, disables and removes pft-vulnscan-heal.service.
 # Alert rules: copy ../alerts/vulnscan.rules.yml to /etc/pft-alerts/ and list it in prometheus.yml (../alerts).
+#   ./install.sh --oscap-package       prints the package that ships oscap on this release and exits (no root, no change).
 # Afterwards: sudo pft-integrity accept --reason "<why>" (new binary + units).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,6 +21,17 @@ LIBDIR=/usr/local/lib/pft-vulnscan
 CONF=/etc/pft-vulnscan.env
 label=""; uninstall=false; pull=false
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
+# oscap_package: the first of libopenscap8 (jammy) / openscap-scanner (noble: libopenscap8 is gone) with an install
+# candidate in the apt cache; rc 1 if neither has one. PFT_VS_APT_CACHE is a test hook (tests/test-install-pkg.sh).
+oscap_package() {
+  local p out
+  for p in libopenscap8 openscap-scanner; do
+    out="$("${PFT_VS_APT_CACHE:-apt-cache}" policy "$p" 2>/dev/null)" || true   # captured: `| grep -q` = SIGPIPE under pipefail
+    if grep -Eq '^ *Candidate: [0-9]' <<<"$out"; then echo "$p"; return 0; fi
+  done
+  return 1
+}
+if [ "${1:-}" = --oscap-package ] && [ $# = 1 ]; then oscap_package || { echo "no OpenSCAP package (libopenscap8 / openscap-scanner) in the apt cache" >&2; exit 4; }; exit 0; fi
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 3; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -84,8 +96,9 @@ if $uninstall; then
 fi
 command -v python3 >/dev/null || { echo "python3 missing" >&2; exit 3; }
 if ! command -v oscap >/dev/null; then
-  log "installing libopenscap8 (OpenSCAP, Ubuntu archive)"
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends libopenscap8 >/dev/null
+  pkg="$(oscap_package)" || { log "ERROR: no OpenSCAP package (libopenscap8 / openscap-scanner) in the apt cache (apt-get update?)"; exit 4; }
+  log "installing $pkg (OpenSCAP, Ubuntu archive)"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "$pkg" >/dev/null
 fi
 log "$(oscap --version | head -1)"
 install_bin
