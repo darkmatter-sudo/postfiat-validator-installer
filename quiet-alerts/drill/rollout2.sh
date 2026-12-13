@@ -20,6 +20,12 @@
 #      TV and TS must hold exactly one message each, TR the two RECOVERED messages.
 #   4. window end, envs restored, integrity PASS + full on both hosts, fleet skew rc 0, keyescrow drift 0, drain,
 #      silence expired, operator topics read back (0 messages).
+#   Re-runnable: when an earlier run already installed pft-push (state dirs, /etc/pft-digest.env), the preflight
+#   requires the installed helper == TO on both hosts, step 2 re-syncs (no-op for CURRENT files) and re-applies only
+#   unitguard drop-ins that differ from their profile (pft-integrity accept right after each apply, so the next
+#   unit's check sees no unaccepted drop-in). A pft-integrity.service drop-in that differs stops the run in the
+#   preflight: its own check treats a changed own drop-in as FAIL by design, so it is applied outside this runner.
+#   With pft-push installed, pft-maint's [MAINT] start goes to the digest spool: the throwaway [MAINT] topic must stay empty.
 #   TO=<sha> RUN=01 bash quiet-alerts/drill/rollout2.sh 2>&1 | tee LOG     (from a clean checkout of TO, not the live one)
 #   DRY=1 RUN=dry1 ...   installs nothing: pft-fleet/pft-unitguard print plans, the drill runs this copy's pft-push with
 #                        a scratch state dir on both hosts, the preview reads the validator's scratch spool only.
@@ -54,7 +60,8 @@ HAD=0; MADE=0; MSTART=0; SIL=""; DDIR_V=0; DDIR_S=0; UGS_MADE=0
 since="$(date -u +%s)"
 OPS="$(mktemp -p "$HOME/.cache")"; chmod 600 "$OPS"
 SIL_MIN="${SIL_MIN:-90}"; TTL_MIN="${TTL_MIN:-60}"; DRAIN_MAX_S="${DRAIN_MAX_S:-900}"
-ADDONS="fleet quiet-alerts integrity maint monitor alertpath watchdog authwatch valwatch upstreamwatch digest"
+ADDONS="fleet aptrust quiet-alerts integrity maint monitor alertpath watchdog authwatch valwatch upstreamwatch digest"
+# aptrust ships a copy of fleet/manifest.tsv (the pft-push line), so it is re-synced with the manifest
 # units whose unitguard profile gained /var/lib/pft-push, per host
 UG_V="postfiat-monitor.service pft-integrity.service pft-maint-tick.service"
 UG_S="pft-integrity.service pft-maint-tick.service pft-watchdog.service"
@@ -62,6 +69,15 @@ UG_S="pft-integrity.service pft-maint-tick.service pft-watchdog.service"
 RUN_V="postfiat-monitor.service pft-integrity.service"
 RUN_S="pft-watchdog.service pft-alertpath-check.service pft-integrity.service"
 
+UGD=/etc/systemd/system; PRE=0
+ug_want() { sudo -n bash unitguard/pft-unitguard.sh plan "$1" | sed -n '/^--- drop-in content$/,$p' | tail -n +2 | sha256sum | cut -c1-64; }
+ug_have() { # HOST UNIT -> sha256 of the live drop-in ("none" when absent)
+  local o
+  if [ "$1" = validator ]; then o="$(sudo -n cat "$UGD/$2.d/50-unitguard.conf" 2>/dev/null | sha256sum | cut -c1-64)"; sudo -n test -f "$UGD/$2.d/50-unitguard.conf" || o=none
+  else o="$(R "sudo -n cat $UGD/$2.d/50-unitguard.conf 2>/dev/null" | sha256sum | cut -c1-64)"; R "sudo -n test -f $UGD/$2.d/50-unitguard.conf" || o=none; fi
+  echo "$o"; }
+ug_state() { # HOST UNIT -> "HOST UNIT same|differs"
+  [ "$(ug_have "$1" "$2")" = "$(ug_want "$2")" ] && echo "$1 $2 same" || echo "$1 $2 differs"; }
 state_v() { curl -s -m 10 -d '{"method":"server_info"}' "$RPC" | jq -r '.result.info.server_state // "?"'; }
 state_s() { # sentry state from Prometheus (pft-statewatch), never by exec into the node container
   curl -s -m 10 "$PROM/api/v1/query" --data-urlencode 'query=pft_statewatch_server_state{container="postfiatd-sentry"} == 1' \
@@ -156,7 +172,15 @@ check "no page-set alert firing" "$(ok "$([ -z "$XOUT" ] && echo 0)")"
 x "curl -s -m 10 $AM/api/v2/silences | jq -r '.[] | select(.status.state == \"active\") | \"\(.id[0:8]) until \(.endsAt) \(.comment)\"'"
 x "curl -s -m 10 $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\(.state) \(.labels.alertname) \(.labels.host // .labels.instance // \"-\") page=\(.labels.page // \"-\")\"' | sort"
 x "command -v pft-push; R 'command -v pft-push'; sudo -n test -d /var/lib/pft-push && echo validator state dir present; R 'sudo -n test -d /var/lib/pft-push && echo sentry state dir present'; sudo -n test -e $DE && echo $DE present; true"
-[ "$DRY" = 1 ] || check "pft-push not installed yet, no state dir, no $DE" "$(ok "$([ -z "$XOUT" ] && echo 0)")"
+if [ -z "$XOUT" ]; then echo "fresh install: pft-push not installed yet, no state dir, no $DE"
+else
+  PRE=1; INST="$XOUT"
+  x "sha256sum quiet-alerts/pft-push.sh | cut -c1-64; sudo -n sha256sum /usr/local/bin/pft-push | cut -c1-64; R 'sha256sum /usr/local/bin/pft-push' | cut -c1-64"
+  check "re-run: pft-push, both state dirs and $DE present, installed pft-push == TO on both hosts" "$(ok "$([ "$(grep -c . <<<"$INST")" = 5 ] && [ "$(grep -cE '^[0-9a-f]{64}$' <<<"$XOUT")" = 3 ] && [ "$(sort -u <<<"$XOUT" | grep -c .)" = 1 ] && echo 0)")"
+fi
+x "for u in $UG_V; do ug_state validator \$u; done; for u in $UG_S; do ug_state sentry \$u; done"
+UGST="$XOUT"
+check "pft-integrity.service drop-in == profile on both hosts (a changed one cannot pass its own check in this runner)" "$(ok "$(! grep -q 'pft-integrity.service differs' <<<"$UGST" && echo 0)")"
 { for f in /etc/postfiat-monitor.env /etc/pft-integrity.env; do sudo -n sed -n 's/^NTFY_TOPIC=//p' "$f" 2>/dev/null; done
   R 'for f in /etc/pft-watchdog/ntfy.env /etc/pft-integrity.env /etc/pft-alertpath/ntfy.env /etc/postfiat-monitor.env; do sudo -n sed -n "s/^NTFY_TOPIC=//p" $f 2>/dev/null; done'
   sed -n 's|^NTFY_URL=.*/||p' "$HOME/.config/pft-alerts/ntfy.env" 2>/dev/null; sed -n 's/^NTFY_TOPIC=//p' /opt/pft-agent/config.env 2>/dev/null
@@ -205,8 +229,18 @@ else
   check "/var/lib/pft-push 750 root on both hosts" "$(ok "$([ "$(grep -c '^750 root /var/lib/pft-push$' <<<"$XOUT")" = 2 ] && echo 0)")"; gate
   x "sudo -n sed -n 's/^PULL_SSH=//p' /etc/pft-statewatch.env | { read -r s; printf 'SPOOL_PULL_SSH=%s\nSPOOL_PEER_LABEL=sentry\n' \"\$s\"; } | sudo -n tee $DE >/dev/null && sudo -n chmod 600 $DE && sudo -n stat -c '%a %U %n' $DE && sudo -n cat $DE"
   check "$DE written (the statewatch pull's ssh command, root 0600)" "$(ok "$(grep -q "^600 root $DE$" <<<"$XOUT" && grep -q '^SPOOL_PULL_SSH=.*ssh ' <<<"$XOUT" && echo 0)")"; gate
-  for u in $UG_V; do x "sudo -n bash unitguard/pft-unitguard.sh apply $u 2>&1 | tail -4"; check "unitguard apply $u (validator)" "$XRC"; gate; done
-  for u in $UG_S; do x "R 'set -o pipefail; cd ~/$UGS && sudo -n bash pft-unitguard.sh apply $u 2>&1 | tail -4'"; check "unitguard apply $u (sentry)" "$XRC"; gate; done
+  ugacc() { if [ "$1" = validator ]; then sudo -n pft-integrity accept --reason "$TASK: unitguard drop-in $2 (rollout $RUN)" | tail -1
+    else R "sudo -n pft-integrity accept --reason '$TASK: unitguard drop-in $2 (rollout $RUN)' | tail -1"; fi; }
+  for u in $UG_V; do
+    if grep -qx "validator $u same" <<<"$UGST"; then echo "unitguard $u (validator): drop-in == profile, not re-applied"; continue; fi
+    x "set -o pipefail; sudo -n bash unitguard/pft-unitguard.sh apply $u 2>&1 | tail -4 && ugacc validator $u"; check "unitguard apply $u + integrity accept (validator)" "$XRC"; gate
+  done
+  for u in $UG_S; do
+    if grep -qx "sentry $u same" <<<"$UGST"; then echo "unitguard $u (sentry): drop-in == profile, not re-applied"; continue; fi
+    x "R 'set -o pipefail; cd ~/$UGS && sudo -n bash pft-unitguard.sh apply $u 2>&1 | tail -4' && ugacc sentry $u"; check "unitguard apply $u + integrity accept (sentry)" "$XRC"; gate
+  done
+  x "for u in $UG_V; do ug_state validator \$u; done; for u in $UG_S; do ug_state sentry \$u; done"
+  check "all 6 unitguard drop-ins == their profile" "$(ok "$([ "$(grep -c ' same$' <<<"$XOUT")" = 6 ] && echo 0)")"; gate
   x "for u in $UG_V; do echo \"\$u \$(systemctl show \$u -p ReadWritePaths --value)\"; done; R 'for u in $UG_S; do echo \"\$u \$(systemctl show \$u -p ReadWritePaths --value)\"; done'"
   check "the 6 unit sandboxes may write /var/lib/pft-push" "$(ok "$([ "$(grep -c '/var/lib/pft-push' <<<"$XOUT")" = 6 ] && echo 0)")"; gate
   x "for u in $RUN_V; do sudo -n systemctl start \$u; echo \"\$u start rc=\$? \$(systemctl is-failed \$u)\"; done; R 'for u in $RUN_S; do sudo -n systemctl start \$u; echo \"\$u start rc=\$? \$(systemctl is-failed \$u)\"; done'"
@@ -290,7 +324,8 @@ if [ -z "$o" ]; then
 else check "drained within ${DRAIN_MAX_S}s" 1; fi
 sleep 90
 x "titles $TM"
-check "[MAINT] start reached the throwaway [MAINT] topic (installed pft-maint before the sync)" "$(ok "$([ "$(grep -c '^\[MAINT\]' <<<"$XOUT")" -ge 1 ] && echo 0)")"
+if [ "$PRE" = 1 ]; then check "throwaway [MAINT] topic empty (installed pft-maint already sends start/end to the digest spool)" "$(ok "$([ -z "$XOUT" ] && echo 0)")"
+else check "[MAINT] start reached the throwaway [MAINT] topic (installed pft-maint before the sync)" "$(ok "$([ "$(grep -c '^\[MAINT\]' <<<"$XOUT")" -ge 1 ] && echo 0)")"; fi
 x "for t in $TV $TS $TR; do titles \$t; done | sort"
 check "drill topics unchanged after the restore" "$(ok "$([ "$XOUT" = "$TTALL" ] && echo 0)")"
 i=0; OPN=0
