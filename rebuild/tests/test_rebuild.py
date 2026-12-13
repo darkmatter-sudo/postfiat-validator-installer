@@ -200,6 +200,41 @@ check(
     manifest_addons <= set(names),
     sorted(manifest_addons - set(names)),
 )
+
+
+# quiet-alerts: legacy digest installs need LEGACY_DIGEST=1, pft-digest replaces their timers, and pft-push's state
+# dir exists before unitguard applies the profiles that write it (task_2b903 run 01: steps 315/316 rc 3, 336 rc 1)
+def _cmd(n):
+    return real[idx(n)]["cmd"] if idx(n) >= 0 else ""
+
+
+check(
+    "stack.list (repo): upstreamwatch/valwatch --digest run with LEGACY_DIGEST=1 (task_2b903 run 01 rc 3)",
+    all(
+        f"LEGACY_DIGEST=1 bash {a}/install.sh --digest" in _cmd(a)
+        and _cmd(a).count("--digest") == 1
+        for a in ("upstreamwatch", "valwatch")
+    ),
+    [_cmd(a) for a in ("upstreamwatch", "valwatch")],
+)
+check(
+    "stack.list (repo): digest runs digest/install.sh after authwatch, valwatch and upstreamwatch",
+    _cmd("digest") == "bash digest/install.sh"
+    and all(
+        0 <= idx(a) < idx("digest") for a in ("authwatch", "valwatch", "upstreamwatch")
+    ),
+    _cmd("digest"),
+)
+check(
+    "stack.list (repo): quiet-alerts creates /var/lib/pft-push + installs pft-push before unitguard (run 01 226/NAMESPACE)",
+    _cmd("quiet-alerts").startswith(
+        "install -d -m 750 -o root -g root /var/lib/pft-push && "
+    )
+    and "rb-manifest quiet-alerts" in _cmd("quiet-alerts")
+    and "quiet-alerts"
+    in (real[idx("unitguard")]["after"] if idx("unitguard") >= 0 else []),
+    _cmd("quiet-alerts"),
+)
 rc, out, _ = run("stack", os.path.join(RB, "stack.list"), "--json")
 check(
     "cli stack --json: exit 0 + JSON list",

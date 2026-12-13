@@ -38,6 +38,11 @@
 # itself is not used: its gate needs alert delivery to a real NTFY_TEST_URL topic, which the sandbox blackholes.
 # A digest pull leaves the image untagged (monupgrade README step 3 / tag-failed), so the step then tags both refs
 # REPO@DIGEST -> REPO:TAG like monupgrade did on live (rebuild dev 03: both tags were the 2 open MISSING items).
+# quiet-alerts (2026-12-12) replaced the per-add-on digest timers with pft-digest and routes script pushes through
+# pft-push: upstreamwatch/valwatch `--digest` now refuse without LEGACY_DIGEST=1 (task_2b903 run 01, steps 315/316 rc 3),
+# so they install the legacy units as live has them and `digest` (digest/install.sh) disables those timers again.
+# unitguard's monitor/maint-tick profiles write /var/lib/pft-push, which `rb-manifest monitor` does not create (run 01
+# step 336: 226/NAMESPACE, rolled back): the quiet-alerts step creates it and installs pft-push first.
 # unitguard runs after `firstrun`: a unit's ReadWritePaths dirs (/var/backups/postfiat, /var/lib/pft-integrity) only exist
 # after its first run, and a drop-in naming a missing dir fails with 226/NAMESPACE (run 11). Its drop-ins are then
 # accepted into the sandbox's integrity baseline, as on the live host.
@@ -48,6 +53,7 @@
 40  integrity     base            rb-manifest integrity
 50  backup        restore         rb-manifest backup
 60  monitor       base            rb-manifest monitor
+65  quiet-alerts  monitor         install -d -m 750 -o root -g root /var/lib/pft-push && rb-manifest quiet-alerts
 70  maint         base            bash maint/install.sh install --label validator --ntfy-env /etc/pft-rebuild/ntfy.env
 80  retention     exporter        rb-manifest retention
 90  resources     exporter        bash resources/install.sh --container postfiatd
@@ -98,14 +104,15 @@
 312 roundwatch    exporter        bash roundwatch/install.sh --container postfiatd
 313 schedaudit    exporter        bash schedaudit/install.sh --host validator --reason "rebuild sandbox: first install"
 314 selfheal      exporter        bash selfheal/install.sh --container postfiatd
-315 upstreamwatch exporter        bash upstreamwatch/install.sh --host validator --container postfiatd && bash upstreamwatch/install.sh --digest
-316 valwatch      exporter        bash valwatch/install.sh --container postfiatd && bash valwatch/install.sh --digest
+315 upstreamwatch exporter        bash upstreamwatch/install.sh --host validator --container postfiatd && LEGACY_DIGEST=1 bash upstreamwatch/install.sh --digest
+316 valwatch      exporter        bash valwatch/install.sh --container postfiatd && LEGACY_DIGEST=1 bash valwatch/install.sh --digest
+317 digest        authwatch,valwatch,upstreamwatch  bash digest/install.sh
 318 monimages     alerts,alertpath,valwatch,upstreamwatch  PROM_IMAGE=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 AM_IMAGE=prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c bash alerts/run-stack.sh up && docker tag prom/prometheus@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 prom/prometheus:v3.16.0 && docker tag prom/alertmanager@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c prom/alertmanager:v0.35.0
 320 watchdog      base            rb-manifest watchdog
 330 fleet         base            rb-fleet-conf && bash fleet/install.sh
 332 baseline      integrity       pft-integrity baseline
 334 firstrun      backup,baseline  systemctl start pft-backup.service pft-integrity.service
-336 unitguard     firstrun,egress,logship,watchdog,fleet  bash unitguard/pft-unitguard.sh apply --all --skip pft-heartbeat.service
+336 unitguard     firstrun,egress,logship,watchdog,fleet,quiet-alerts  bash unitguard/pft-unitguard.sh apply --all --skip pft-heartbeat.service
 340 rebaseline    unitguard       pft-integrity accept --reason "rebuild: unitguard drop-ins"
 342 aaapply       rebaseline,apparmor,maint,egresswait  pft-maint start --ttl 40m --reason rebuild-apparmor --no-sentry && { rb-limit apparmor-nested pft-apparmor apply --profile-file apparmor/profile/pft-postfiatd --yes; rc=$?; pft-maint end --reason rebuild-apparmor; exit $rc; }
 344 scapply       aaapply,seccomp,maint      pft-maint start --ttl 40m --reason rebuild-seccomp --no-sentry && { rb-limit kernel-audit pft-seccomp apply --profile-file seccomp/profile/pft-postfiatd.json --yes; rc=$?; pft-maint end --reason rebuild-seccomp; exit $rc; }
