@@ -133,7 +133,7 @@ directly. Part 2 sends every one of them through one helper, `pft-push.sh` (inst
 | 2 | `pft-push page\|digest\|deliver\|spool`, every call site migrated, `lint_raw_ntfy.py` (no raw ntfy send outside the helper and the part-1 bridge) | done in the repo |
 | 3 | Offline tests: helper, raw-ntfy lint red/green, one or more named cases per inventory row (`tests/callsite-map.tsv`) | done |
 | 4 | Two-host install + drill on throwaway topics (page, digest, sub-15-min blip), restore, rebaseline, integrity PASS: `drill/rollout2.sh`, [logs/11-rollout2-run02.log](logs/11-rollout2-run02.log) | done |
-| 5 | SHA256SUMS, recorded PASS run log, anonymous fresh-clone transcript | to do |
+| 5 | [SHA256SUMS](SHA256SUMS) (every other file in this folder), recorded PASS run log (step 4), anonymous fresh-clone transcript of every part-2 check: `drill/fresh-clone2.sh`, [logs/12-fresh-clone2.log](logs/12-fresh-clone2.log) | done |
 
 What the helper does (full usage in the header of `pft-push.sh`):
 
@@ -175,3 +175,11 @@ The other rows are tested in their add-on's own suite (`watchdog/test-watchdog.s
 `valwatch`/`upstreamwatch`/`digest` pytest, `digest/tests/test-legacy-guards.sh`). `tests/callsite-map.tsv` names
 the exact case for each row, and `tests/test_callsite_map.py` fails if a row has no case or a named case is missing
 or not unique.
+
+Fresh-clone check of everything above from an anonymous clone (SHA256SUMS, lint, raw-ntfy lint red at the
+pre-migration commit and green at the pin, every offline suite with counts, installed helper == clone and integrity PASS
++ full on both hosts; read-only, sends nothing):
+
+```
+bash quiet-alerts/drill/fresh-clone2.sh <sha> 2>&1 | tee LOG
+```
