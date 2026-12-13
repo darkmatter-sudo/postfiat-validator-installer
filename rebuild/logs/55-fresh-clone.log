@@ -1,0 +1,206 @@
+== fresh public clone 2026-12-13T22:47:21Z (anonymous https, scratch dir under ~/.cache, removed at the end)
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git pvi
+(rc 0)
+== 1. code pin
+$ git checkout -q 7e42d46bf1bc56e828f8b039029b8d3a288706e0
+(rc 0)
+$ git rev-parse HEAD
+7e42d46bf1bc56e828f8b039029b8d3a288706e0
+(rc 0)
+$ git log --format='%h %s' c8ed1b4..7e42d46bf1bc56e828f8b039029b8d3a288706e0
+7e42d46 rebuild drill 5c: start failed timer-driven oneshots once with the node full before grading unit health (task_2b903)
+5a68446 rebuild: release-scoped exceptions-24.04.list, sshharden effective-value check, review build images excepted (task_2b903)
+631beec rebuild/compat.py: build COMPAT.md (one row per stack.list step, per release) from recorded drill logs (task_2b903)
+258fc7c rebuild/stack.list: quiet-alerts steps - LEGACY_DIGEST=1 for the legacy digest units, pft-digest step, pft-push + its state dir before unitguard (task_2b903)
+8d9483c sshharden (stack.list 194): work on socket-activated sshd (Ubuntu 24.04) (task_2b903)
+79fa94a vulnscan: Ubuntu 24.04 support - OpenSCAP package and USN feed follow the release (task_2b903)
+(rc 0)
+$ sha256sum vulnscan/install.sh vulnscan/pft-vulnscan.sh rebuild/stack.list rebuild/exceptions.list rebuild/exceptions-24.04.list rebuild/pft-rebuild-drill.sh rebuild/rebuild_lib.py rebuild/compat.py rebuild/probes/sshharden-release.stack audit/fixes/40-pft-hardening.conf
+f363345b483a31de034aff8e08db4dcc20af8d72cba46a3c349c4f267e833a9a  vulnscan/install.sh
+6ed7fd0662b0aa0e2dca01e903b59c14367b885b4e8b06e75761483ac6008f60  vulnscan/pft-vulnscan.sh
+c4b67b09c67472bbc0d8965483ba2868b32309bd66483859139f2c9ad8217907  rebuild/stack.list
+e15f03a573df7f1821aeea1f3802d88f1947e33cceef24e4adda9e4a068e73ee  rebuild/exceptions.list
+17e48c7a2bc2cfe303737567b1e8ad35f60dc8eb2b2916019a71d2702371f39c  rebuild/exceptions-24.04.list
+474a2e20f739d919ccef484d7cb8860fd70cdf53c6f6cca70279228b9498e419  rebuild/pft-rebuild-drill.sh
+d60b5f9fcbb05520b6cdf61ff78403b26135342d8be38448547995a3ead11e62  rebuild/rebuild_lib.py
+34639d392240981ac06fded63bdf73d3407c97a3b534aad5fc4a01e2754b02d4  rebuild/compat.py
+1e86a4f6ca3631f571a58f7f0a3d0c9f95536a8777f4e6fabfdfbcc96f787cb9  rebuild/probes/sshharden-release.stack
+e45010096d186fde4fecf206da8b7856da5322fe6b51342e33d2ce9c0200ada9  audit/fixes/40-pft-hardening.conf
+(rc 0)
+$ python3 -B rebuild/tests/test_rebuild.py | grep -E '^(FAIL|RESULT)'
+RESULT: PASS (197 checks, 0 failed)
+(rc 0)
+$ python3 -B rebuild/tests/test_compat.py | grep -E '^(FAIL|RESULT)'
+RESULT: PASS (13 checks, 0 failed)
+(rc 0)
+$ bash vulnscan/tests/run-tests.sh | grep -E '^(FAIL|RESULT)'
+grep: /etc/pft-vulnscan.env: Permission denied
+grep: /etc/pft-vulnscan.env: Permission denied
+grep: /etc/pft-vulnscan.env: Permission denied
+grep: /etc/pft-vulnscan.env: Permission denied
+grep: /etc/pft-vulnscan.env: Permission denied
+RESULT: 159/159 passed
+(rc 0)
+$ bash vulnscan/tests/test-install-pkg.sh | grep -E '^(FAIL|RESULT)'
+RESULT: 7/7 passed
+(rc 0)
+$ git diff --name-only c8ed1b4 7e42d46bf1bc56e828f8b039029b8d3a288706e0 -- '*.sh' | xargs shellcheck
+(rc 0)
+$ git diff --name-only c8ed1b4 7e42d46bf1bc56e828f8b039029b8d3a288706e0 -- '*.py' | xargs ruff check
+All checks passed!
+(rc 0)
+== 2. red: each fix's tests against the base file(s), green: restored
+$ git show c8ed1b4:vulnscan/pft-vulnscan.sh > vulnscan/pft-vulnscan.sh && bash vulnscan/tests/run-tests.sh | grep -E '^(FAIL|RESULT)'
+grep: /etc/pft-vulnscan.env: Permission denied
+grep: /etc/pft-vulnscan.env: Permission denied
+grep: /etc/pft-vulnscan.env: Permission denied
+grep: /etc/pft-vulnscan.env: Permission denied
+grep: /etc/pft-vulnscan.env: Permission denied
+FAIL noble host (24.04): one request for the noble feed
+RESULT: 158/159 passed
+(rc 1)
+$ git show c8ed1b4:vulnscan/install.sh > vulnscan/install.sh && bash vulnscan/tests/test-install-pkg.sh | grep -E '^RESULT'
+RESULT: 1/7 passed
+(rc 1)
+$ git checkout -q -- vulnscan
+(rc 0)
+$ git show c8ed1b4:rebuild/stack.list > rebuild/stack.list && python3 -B rebuild/tests/test_rebuild.py | grep -E '^RESULT'
+RESULT: FAIL (197 checks, 5 failed)
+(rc 1)
+$ git checkout -q -- rebuild/stack.list
+(rc 0)
+$ git show 5a68446:rebuild/rebuild_lib.py > rebuild/rebuild_lib.py && git show 5a68446:rebuild/pft-rebuild-drill.sh > rebuild/pft-rebuild-drill.sh && python3 -B rebuild/tests/test_rebuild.py 2>&1 | grep -E '^(FAIL|RESULT)|Error' | cut -c1-160
+AttributeError: module 'rebuild_lib' has no attribute 'rerun_candidates'
+(rc 1)
+$ git checkout -q -- rebuild
+(rc 0)
+$ python3 -B rebuild/tests/test_rebuild.py | grep -E '^RESULT'
+RESULT: PASS (197 checks, 0 failed)
+(rc 0)
+$ git status --porcelain
+(rc 0)
+== 3. publication commit: only docs + logs on top of the pin; COMPAT.md table rebuilt from the logs
+$ git checkout -q 71444bf542d264441cbb1269cb2867af2ec2f4a0
+(rc 0)
+$ git log -1 --format='%H parent=%P %s'
+71444bf542d264441cbb1269cb2867af2ec2f4a0 parent=7e42d46bf1bc56e828f8b039029b8d3a288706e0 rebuild: COMPAT.md for Ubuntu 22.04 + 24.04 and redacted task_2b903 logs 42-54 (final runs 53/54 PASS at 7e42d46)
+(rc 0)
+$ git diff --name-status 7e42d46bf1bc56e828f8b039029b8d3a288706e0 71444bf542d264441cbb1269cb2867af2ec2f4a0
+M	README.md
+A	rebuild/COMPAT.md
+M	rebuild/README.md
+A	rebuild/compat-notes.tsv
+A	rebuild/logs/42-run-2404-base-preflight.log
+A	rebuild/logs/42-run-2404-base.log
+A	rebuild/logs/43-vulnscan-redgreen.log
+A	rebuild/logs/44-vulnscan-install-pkg-redgreen.log
+A	rebuild/logs/45-stack-redgreen.log
+A	rebuild/logs/46-base-replay.log
+A	rebuild/logs/47-probe-sshharden-2404-preflight.log
+A	rebuild/logs/47-probe-sshharden-2404.log
+A	rebuild/logs/48-probe-sshharden-2204-preflight.log
+A	rebuild/logs/48-probe-sshharden-2204.log
+A	rebuild/logs/49-operator-readback.log
+A	rebuild/logs/50-live-vulnscan-deploy.log
+A	rebuild/logs/51-run-2404-5a68446-preflight.log
+A	rebuild/logs/51-run-2404-5a68446.log
+A	rebuild/logs/52-drill-5c-redgreen.log
+A	rebuild/logs/53-run-2404-final-preflight.log
+A	rebuild/logs/53-run-2404-final.log
+A	rebuild/logs/54-run-2204-final-preflight.log
+A	rebuild/logs/54-run-2204-final.log
+(rc 0)
+$ git diff --name-status 7e42d46bf1bc56e828f8b039029b8d3a288706e0 71444bf542d264441cbb1269cb2867af2ec2f4a0 | grep -vcE '\s(README\.md|rebuild/(README\.md|COMPAT\.md|compat-notes\.tsv|logs/[0-9]+-[a-z0-9-]+\.log))$'
+0
+(rc 1)
+$ python3 -B rebuild/compat.py --stack rebuild/stack.list --notes rebuild/compat-notes.tsv --log '24.04 @ c8ed1b4 (base)=rebuild/logs/42-run-2404-base.log' --log '22.04 @ 7e42d46=rebuild/logs/54-run-2204-final.log' --log '24.04 @ 7e42d46=rebuild/logs/53-run-2404-final.log' > ../table.md
+(rc 0)
+$ awk '/^\| Order /{p=1} p&&/^$/{exit} p' rebuild/COMPAT.md | cmp - ../table.md && echo COMPAT table identical
+COMPAT table identical
+(rc 0)
+$ grep -cE '^\| [0-9]+ ' ../table.md; grep -cE '^STEP ' rebuild/logs/53-run-2404-final.log rebuild/logs/54-run-2204-final.log; grep -oE '\| (SUPPORTED|FIXED|UNSUPPORTED) \|' ../table.md | sort | uniq -c
+72
+rebuild/logs/53-run-2404-final.log:72
+rebuild/logs/54-run-2204-final.log:72
+      5 | FIXED |
+     67 | SUPPORTED |
+(rc 0)
+$ sha256sum rebuild/logs/42-run-2404-base.log rebuild/logs/53-run-2404-final.log rebuild/logs/54-run-2204-final.log rebuild/logs/43-vulnscan-redgreen.log rebuild/logs/44-vulnscan-install-pkg-redgreen.log rebuild/logs/45-stack-redgreen.log rebuild/logs/47-probe-sshharden-2404.log rebuild/logs/48-probe-sshharden-2204.log rebuild/logs/52-drill-5c-redgreen.log rebuild/COMPAT.md
+afbafa237afc935b260722d194d7ef49a8e56a000e3dbc5ddce77da069b710d3  rebuild/logs/42-run-2404-base.log
+d6881564af1361fe72a8319b9f15594751496829832bc4fd7b23073ea35df229  rebuild/logs/53-run-2404-final.log
+756a566b3556c61a8fe00d62f39903ac4928d5cc6c5b099da8386d799c57bffd  rebuild/logs/54-run-2204-final.log
+6927a1e124b0810119312f83707b81abe54a511b34f761ac76c5354ae261cb39  rebuild/logs/43-vulnscan-redgreen.log
+417ba3c8e1c142d0478e8f685fdc615c426b89c4f17f944fa200855757d94147  rebuild/logs/44-vulnscan-install-pkg-redgreen.log
+9e02642d52c8b734801bd51bb26b47dcd2784326959d968b45c63cb1ee5bf534  rebuild/logs/45-stack-redgreen.log
+edf6090f9957fb252ad084246734727dbb12dcefaca1725406a3ed39469dcf3d  rebuild/logs/47-probe-sshharden-2404.log
+7ba3b4334295d5f19a3a835fff6ed972b9469327f63a4aac0215b3f9aaecad22  rebuild/logs/48-probe-sshharden-2204.log
+7710e1b913575273b68fff0e1415306779932804dc4ff1769303b802909c44ed  rebuild/logs/52-drill-5c-redgreen.log
+8801f1dd25f8a768836d17de70fd0131acee24c50a440ba93e3a67f77259e759  rebuild/COMPAT.md
+(rc 0)
+$ grep -nE '^run |CHECK ok   live (node postfiatd )?server_state full|live pft-integrity verify (still )?PASS|^SUMMARY|^TIME_TO_FULL|TEARDOWN|operator ntfy topics|^RESULT' rebuild/logs/53-run-2404-final.log
+2:run 20261213T202042Z commit 7e42d46bf1bc56e828f8b039029b8d3a288706e0 sandbox pftrb-sbx cpu=2 mem=3GiB disk=25GiB procs=6000 image=ubuntu:24.04
+8:CHECK ok   live node postfiatd server_state full
+9:CHECK ok   live pft-integrity verify PASS
+22:CHECK ok   operator ntfy topics found (2, not printed)
+32:CHECK ok   live pft-integrity verify still PASS with the sandbox infrastructure up
+133:TIME_TO_FULL 60 s (restore step start -> server_state full, cap 3600 s)
+470:SUMMARY: REPRODUCED=568 MISSING=169 EXTRA=2 DIFFERENT=117 excepted=288 open=0
+492:  TEARDOWN: CLEAN (0 leftovers)
+496:CHECK ok   live server_state full
+498:CHECK ok   live pft-integrity verify PASS
+502:CHECK ok   operator ntfy topics: 0 messages since run start
+505:RESULT: PASS (diff rc 0)
+(rc 0)
+$ grep -E '^STEP' rebuild/logs/53-run-2404-final.log | grep -vc ' rc=0 '
+0
+(rc 1)
+$ grep -nE '^run |CHECK ok   live (node postfiatd )?server_state full|live pft-integrity verify (still )?PASS|^SUMMARY|^TIME_TO_FULL|TEARDOWN|operator ntfy topics|^RESULT' rebuild/logs/54-run-2204-final.log
+2:run 20261213T212139Z commit 7e42d46bf1bc56e828f8b039029b8d3a288706e0 sandbox pftrb-sbx cpu=2 mem=3GiB disk=25GiB procs=6000 image=ubuntu:22.04
+8:CHECK ok   live node postfiatd server_state full
+9:CHECK ok   live pft-integrity verify PASS
+22:CHECK ok   operator ntfy topics found (2, not printed)
+32:CHECK ok   live pft-integrity verify still PASS with the sandbox infrastructure up
+125:TIME_TO_FULL 57 s (restore step start -> server_state full, cap 3600 s)
+458:SUMMARY: REPRODUCED=572 MISSING=169 EXTRA=0 DIFFERENT=113 excepted=282 open=0
+480:  TEARDOWN: CLEAN (0 leftovers)
+484:CHECK ok   live server_state full
+486:CHECK ok   live pft-integrity verify PASS
+490:CHECK ok   operator ntfy topics: 0 messages since run start
+493:RESULT: PASS (diff rc 0)
+(rc 0)
+$ grep -E '^STEP' rebuild/logs/54-run-2204-final.log | grep -vc ' rc=0 '
+0
+(rc 1)
+$ grep -nE '^STEP' rebuild/logs/42-run-2404-base.log | grep -v ' rc=0 ' | cut -c1-40
+78:STEP 170 vulnscan      rc=100     2s 
+84:STEP 194 sshharden     rc=255     1s 
+123:STEP 315 upstreamwatch rc=3      25s
+133:STEP 316 valwatch      rc=3      23s
+157:STEP 336 unitguard     rc=1      53s
+(rc 0)
+$ grep -nE 'PROBE (release|ssh\.socket|/run/sshd|old-line|new-line)' rebuild/logs/47-probe-sshharden-2404.log rebuild/logs/48-probe-sshharden-2204.log
+rebuild/logs/47-probe-sshharden-2404.log:61:STEP  10 base          rc=0       1s  $ . /etc/os-release; echo "PROBE release $VERSION_ID $VERSION_CODENAME"; echo "PROBE ssh.socket $(systemctl is-active ssh.socket) ssh.service $(systemctl is-active ssh.service)"; if [ -d /run/sshd ]; then echo "PROBE /run/sshd present"; else echo "PROBE /run/sshd absent"; fi; dpkg-query -W -f 'PROBE pkg ${Package} ${Version} ${db:Status-Abbrev}\n' sysstat man-db cron openssh-server 2>&1; for f in /etc/cron.d/sysstat /etc/cron.daily/sysstat /etc/cron.daily/man-db /etc/cron.weekly/man-db /etc/crontab; do if [ -e "$f" ]; then echo "PROBE file $f $(sha256sum "$f" | cut -c1-64)"; else echo "PROBE file $f absent"; fi; done
+rebuild/logs/47-probe-sshharden-2404.log:62:STEP  20 oldline       rc=0       1s  $ ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && sshd -t && systemctl reload ssh ); echo "PROBE old-line rc=$?"
+rebuild/logs/47-probe-sshharden-2404.log:64:STEP  40 newline       rc=0       0s  $ ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && install -d -m 0755 /run/sshd && sshd -t && systemctl try-reload-or-restart ssh ); echo "PROBE new-line rc=$?"
+rebuild/logs/47-probe-sshharden-2404.log:65:STEP  50 effective     rc=0       1s  $ sshd -T 2>&1 | grep -E '^(x11forwarding|maxauthtries|permitrootlogin) ' | sed 's/^/PROBE sshd -T: /'; systemctl start ssh.service; echo "PROBE ssh.service start rc=$? now $(systemctl is-active ssh.service); new-line rerun:"; ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && install -d -m 0755 /run/sshd && sshd -t && systemctl try-reload-or-restart ssh ); echo "PROBE new-line on a running sshd rc=$?"
+rebuild/logs/47-probe-sshharden-2404.log:119:PROBE release 24.04 noble
+rebuild/logs/47-probe-sshharden-2404.log:120:PROBE ssh.socket active ssh.service inactive
+rebuild/logs/47-probe-sshharden-2404.log:121:PROBE /run/sshd absent
+rebuild/logs/47-probe-sshharden-2404.log:133:PROBE old-line rc=255
+rebuild/logs/47-probe-sshharden-2404.log:137:PROBE new-line rc=0
+rebuild/logs/47-probe-sshharden-2404.log:143:PROBE new-line on a running sshd rc=0
+rebuild/logs/48-probe-sshharden-2204.log:53:STEP  10 base          rc=0       1s  $ . /etc/os-release; echo "PROBE release $VERSION_ID $VERSION_CODENAME"; echo "PROBE ssh.socket $(systemctl is-active ssh.socket) ssh.service $(systemctl is-active ssh.service)"; if [ -d /run/sshd ]; then echo "PROBE /run/sshd present"; else echo "PROBE /run/sshd absent"; fi; dpkg-query -W -f 'PROBE pkg ${Package} ${Version} ${db:Status-Abbrev}\n' sysstat man-db cron openssh-server 2>&1; for f in /etc/cron.d/sysstat /etc/cron.daily/sysstat /etc/cron.daily/man-db /etc/cron.weekly/man-db /etc/crontab; do if [ -e "$f" ]; then echo "PROBE file $f $(sha256sum "$f" | cut -c1-64)"; else echo "PROBE file $f absent"; fi; done
+rebuild/logs/48-probe-sshharden-2204.log:54:STEP  20 oldline       rc=0       0s  $ ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && sshd -t && systemctl reload ssh ); echo "PROBE old-line rc=$?"
+rebuild/logs/48-probe-sshharden-2204.log:56:STEP  40 newline       rc=0       0s  $ ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && install -d -m 0755 /run/sshd && sshd -t && systemctl try-reload-or-restart ssh ); echo "PROBE new-line rc=$?"
+rebuild/logs/48-probe-sshharden-2204.log:57:STEP  50 effective     rc=0       1s  $ sshd -T 2>&1 | grep -E '^(x11forwarding|maxauthtries|permitrootlogin) ' | sed 's/^/PROBE sshd -T: /'; systemctl start ssh.service; echo "PROBE ssh.service start rc=$? now $(systemctl is-active ssh.service); new-line rerun:"; ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && install -d -m 0755 /run/sshd && sshd -t && systemctl try-reload-or-restart ssh ); echo "PROBE new-line on a running sshd rc=$?"
+rebuild/logs/48-probe-sshharden-2204.log:111:PROBE release 22.04 jammy
+rebuild/logs/48-probe-sshharden-2204.log:112:PROBE ssh.socket inactive ssh.service active
+rebuild/logs/48-probe-sshharden-2204.log:113:PROBE /run/sshd present
+rebuild/logs/48-probe-sshharden-2204.log:124:PROBE old-line rc=0
+rebuild/logs/48-probe-sshharden-2204.log:128:PROBE new-line rc=0
+rebuild/logs/48-probe-sshharden-2204.log:134:PROBE new-line on a running sshd rc=0
+(rc 0)
+$ grep -rnE '([0-9]{1,3}\.){3}[0-9]{1,3}' rebuild/logs/4[2-9]-*.log rebuild/logs/5[0-4]-*.log | grep -cvE '10\.209\.77\.|127\.0\.0\.1|192\.0\.2\.'
+0
+(rc 1)
+fails=0
