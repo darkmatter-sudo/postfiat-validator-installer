@@ -1,0 +1,12 @@
+# rebuild/exceptions-24.04.list: read IN ADDITION to exceptions.list only when the sandbox runs ubuntu:24.04
+# (RB_IMAGE=ubuntu:24.04; pft-rebuild-drill.sh section 6). The live host is 22.04, so stock files of the 24.04 base
+# image and of 24.04's package versions differ from it although no repo step touches them. Each line names the
+# source; the evidence is the task_2b903 24.04 run 01 diff (c8ed1b4), where these were the only open items not
+# caused by a repo step. Same format as exceptions.list.
+sched:/etc/cron.d/sysstat         *   sysstat is installed in the bare ubuntu:24.04 image (probe step 10, before any repo step); no repo file names it and the live 22.04 host has no sysstat package
+sched:/etc/cron.daily/sysstat     *   sysstat is installed in the bare ubuntu:24.04 image (probe step 10, before any repo step); no repo file names it and the live 22.04 host has no sysstat package
+sched:/etc/cron.daily             listing   the listing differs by exactly the 24.04 image's sysstat script above
+sched:/etc/cron.daily/man-db      sha256   stock script of 24.04's man-db package differs from 22.04's 2.10.2 (bare-image hash: probe step 10); no repo step edits it
+sched:/etc/cron.weekly/man-db     sha256   stock script of 24.04's man-db package differs from 22.04's 2.10.2 (bare-image hash: probe step 10); no repo step edits it
+sched:/etc/crontab                sha256   stock /etc/crontab of 24.04's cron package differs from 22.04's (bare-image hash: probe step 10); no repo step edits it
+sshd:effective                    sha256   `sshd -T` of 24.04's OpenSSH (version: probe step 10) lists other options/defaults than the live 8.9p1; step 194 checks the three hardened values in the sandbox's own `sshd -T`

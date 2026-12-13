@@ -235,6 +235,40 @@ check(
     in (real[idx("unitguard")]["after"] if idx("unitguard") >= 0 else []),
     _cmd("quiet-alerts"),
 )
+# release-scoped exceptions (task_2b903 24.04 run 01): read only for a non-22.04 image, only stock-file/sshd keys
+check(
+    "drill: exceptions-<release>.list is added only when the image is not ubuntu:22.04",
+    'if [ "$IMAGE" != ubuntu:22.04 ] && [ -f "$HERE/exceptions-$rel.list" ]; then'
+    in _drill
+    and '--exceptions "$exc" --json' in _drill
+    and '--exceptions "$EXC"' not in _drill,
+)
+with open(os.path.join(RB, "exceptions-24.04.list"), encoding="utf-8") as fh:
+    _rel_exc = safe(rl.parse_exceptions, fh.read(), default=[])
+check(
+    "exceptions-24.04.list: parses, >= 1 line, every line a reason, keys only stock sched:/sshd:effective items",
+    len(_rel_exc) >= 1
+    and all(why.strip() for _, _, why in _rel_exc)
+    and all(
+        k.startswith("sched:/etc/cron") or k in ("sched:/etc/crontab", "sshd:effective")
+        for k, _, _ in _rel_exc
+    ),
+    _rel_exc,
+)
+_ssh = _cmd("sshharden")
+check(
+    "stack.list (repo): sshharden checks the 3 hardened values in sshd -T via here-strings (no grep -q pipe)",
+    all(
+        v in _ssh
+        for v in (
+            "grep -qx 'x11forwarding no' <<<\"$e\"",
+            "grep -qx 'maxauthtries 4' <<<\"$e\"",
+            "permitrootlogin (prohibit-password|without-password)",
+        )
+    )
+    and "| grep -q" not in _ssh,
+    _ssh,
+)
 rc, out, _ = run("stack", os.path.join(RB, "stack.list"), "--json")
 check(
     "cli stack --json: exit 0 + JSON list",

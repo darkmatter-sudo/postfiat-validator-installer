@@ -397,10 +397,16 @@ cmd_run() {
      && jq -e .addons "$W/sandbox-fleet.json" >/dev/null 2>&1; then
     fargs=(--live-fleet "$W/live-fleet.json" --sandbox-fleet "$W/sandbox-fleet.json")
   else echo "  sandbox pft-fleet inventory unavailable: diff uses pft-integrity items only"; fi
-  local drc=3
+  local drc=3 exc="$EXC" rel="${IMAGE#ubuntu:}"
+  # a sandbox on another Ubuntu release than the live 22.04 host also reads exceptions-<release>.list: stock files of
+  # that release's base image and packages that differ from the live host's (task_2b903, 24.04 run 01)
+  if [ "$IMAGE" != ubuntu:22.04 ] && [ -f "$HERE/exceptions-$rel.list" ]; then
+    cat "$EXC" "$HERE/exceptions-$rel.list" > "$W/exceptions.effective"; exc="$W/exceptions.effective"
+    echo "  exceptions: exceptions.list + exceptions-$rel.list ($(grep -cv '^[[:space:]]*\(#\|$\)' "$HERE/exceptions-$rel.list") lines, image $IMAGE)"
+  else echo "  exceptions: exceptions.list only (image $IMAGE)"; fi
   if [ -s "$W/sandbox-manifest.tsv" ]; then
-    python3 "$LIB" diff "$W/live-manifest.tsv" "$W/sandbox-manifest.tsv" "${fargs[@]}" --exceptions "$EXC" --json > "$W/diff.json"
-    python3 "$LIB" diff "$W/live-manifest.tsv" "$W/sandbox-manifest.tsv" "${fargs[@]}" --exceptions "$EXC"; drc=$?
+    python3 "$LIB" diff "$W/live-manifest.tsv" "$W/sandbox-manifest.tsv" "${fargs[@]}" --exceptions "$exc" --json > "$W/diff.json"
+    python3 "$LIB" diff "$W/live-manifest.tsv" "$W/sandbox-manifest.tsv" "${fargs[@]}" --exceptions "$exc"; drc=$?
     [ -n "$jsonout" ] && cp "$W/diff.json" "$jsonout"
   else echo "  no sandbox baseline (baseline step not reached)"; FAILS=$((FAILS + 1)); fi
 

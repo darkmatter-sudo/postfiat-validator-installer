@@ -2,8 +2,9 @@
 # Run: RB_STACK=rebuild/probes/sshharden-release.stack RB_IMAGE=ubuntu:24.04 (and ubuntu:22.04) pft-rebuild-drill.sh run
 # --continue. Question: does the c8ed1b4 line fail on a fresh host where sshd is socket-activated (24.04: no
 # /run/sshd, ssh.service inactive until the first connection), and does the fixed line pass on both releases?
+# Step 10 also records the bare image's packages and stock cron files behind exceptions-<release>.list.
 # Each step prints its evidence and exits 0 so the next one runs; the PROBE lines are the result.
-10 base       -      . /etc/os-release; echo "PROBE release $VERSION_ID $VERSION_CODENAME"; echo "PROBE ssh.socket $(systemctl is-active ssh.socket) ssh.service $(systemctl is-active ssh.service)"; if [ -d /run/sshd ]; then echo "PROBE /run/sshd present"; else echo "PROBE /run/sshd absent"; fi
+10 base       -      . /etc/os-release; echo "PROBE release $VERSION_ID $VERSION_CODENAME"; echo "PROBE ssh.socket $(systemctl is-active ssh.socket) ssh.service $(systemctl is-active ssh.service)"; if [ -d /run/sshd ]; then echo "PROBE /run/sshd present"; else echo "PROBE /run/sshd absent"; fi; dpkg-query -W -f 'PROBE pkg ${Package} ${Version} ${db:Status-Abbrev}\n' sysstat man-db cron openssh-server 2>&1; for f in /etc/cron.d/sysstat /etc/cron.daily/sysstat /etc/cron.daily/man-db /etc/cron.weekly/man-db /etc/crontab; do if [ -e "$f" ]; then echo "PROBE file $f $(sha256sum "$f" | cut -c1-64)"; else echo "PROBE file $f absent"; fi; done
 20 oldline    base   ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && sshd -t && systemctl reload ssh ); echo "PROBE old-line rc=$?"
 30 reset      oldline  rm -f /etc/ssh/sshd_config.d/40-pft-hardening.conf; echo "PROBE drop-in removed: $([ -e /etc/ssh/sshd_config.d/40-pft-hardening.conf ] && echo no || echo yes)"
 40 newline    reset  ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && install -d -m 0755 /run/sshd && sshd -t && systemctl try-reload-or-restart ssh ); echo "PROBE new-line rc=$?"
