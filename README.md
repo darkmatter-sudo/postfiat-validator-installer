@@ -34,7 +34,8 @@ equals `install.sh` on `main`, and that every file `install.sh` downloads is pin
 
 ## Prerequisites
 
-- Ubuntu Server 22.04 LTS or newer
+- Ubuntu Server 22.04 LTS or 24.04 LTS (both rebuilt from this repo by the full drill; per-step results in
+  [`rebuild/COMPAT.md`](rebuild/COMPAT.md))
 - 2 CPU cores, 4 GB RAM, 100 GB storage (official minimum)
 - Root / sudo access
 - Inbound TCP 2559 reachable from the internet (check your provider's cloud firewall too)

@@ -1,0 +1,143 @@
+OS: Ubuntu 22.04.5 LTS | kernel <redacted> | lxd 5.0.13
+run 20261213T180403Z commit 5a68446a9bc2056593a8883ed87de228570c4c0e sandbox pftrb-sbx cpu=2 mem=3GiB disk=10GiB procs=6000 image=ubuntu:24.04
+stack: probes/sshharden-release.stack sha256 1e86a4f6ca3631f571a58f7f0a3d0c9f95536a8777f4e6fabfdfbcc96f787cb9
+
+== 0. preflight
+[2026-12-13T18:04:03Z] preflight (read-only), commit 5a68446a9bc2056593a8883ed87de228570c4c0e
+CHECK ok   LXD available
+CHECK ok   live node postfiatd server_state full
+CHECK ok   live pft-integrity verify PASS
+CHECK ok   no leftover instance pftrb-sbx
+CHECK ok   no leftover network pftrb0
+CHECK ok   no leftover pool pftrb
+CHECK ok   no leftover chain PFT-REBUILD
+CHECK ok   subnet 10.209.77.1/24 unused on the host
+CHECK ok   RB_MEM=3GiB and RB_DISK=10GiB parse as sizes
+CHECK ok   MemAvailable 5117 MiB >= sandbox cap + 1 GiB
+CHECK ok   free disk 34 GiB >= RB_DISK + 10 GiB
+CHECK ok   nightly backup archive present in /var/backups/postfiat
+CHECK ok   commit is a full 40-hex SHA
+CHECK ok   commit public on GitHub (HTTP 200)
+CHECK ok   stack.list valid
+CHECK ok   operator ntfy topics found (2, not printed)
+  host snapshot: 187 items; live baseline: 1276 rows
+
+== 1. sandbox infrastructure
+CHECK ok   pool pftrb (lvm loop, size 10GiB)
+CHECK ok   bridge pftrb0 NAT-only IPv4 10.209.77.1/24
+CHECK ok   firewall chains PFT-REBUILD (forward) / PFT-REBUILD-IN (input) for pftrb0 only
+CHECK ok   instance pftrb-sbx created (not started)
+CHECK ok   custom volume rb-docker (4GiB) on pftrb at /var/lib/docker
+CHECK ok   custom volume rb-containerd (16GiB) on pftrb at /var/lib/containerd
+CHECK ok   live pft-integrity verify still PASS with the sandbox infrastructure up
+
+== 2. sandbox isolation preflight
+CHECK ok   backup sanitized (keys refused, peering stripped)
+  PREFLIGHT: ISOLATED (0 refusals)
+CHECK ok   no sandbox device exposes 2559 5005 51235
+
+== 3. start + network
+CHECK ok   sandbox started
+CHECK ok   sandbox DNS + IPv4 up (9 s)
+CHECK ok   cloud-init finished
+CHECK ok   sandbox eth0: static nameserver 10.209.77.1, DHCP DNS off (live netplan shape)
+CHECK ok   sandbox cannot reach host admin port 5005 via the bridge
+CHECK ok   sandbox cannot reach host sshd via the bridge
+
+== 4. checkout pinned commit inside the sandbox
+
+No services need to be restarted.
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+CHECK ok   git + jq installed
+CHECK ok   sandbox HEAD = 5a68446a9bc2056593a8883ed87de228570c4c0e
+CHECK ok   sanitized backup + blackhole ntfy.env pushed
+
+== 5. install steps (rebuild/stack.list @ 5a68446a9bc2056593a8883ed87de228570c4c0e)
+STEP  10 base          rc=0       1s  $ . /etc/os-release; echo "PROBE release $VERSION_ID $VERSION_CODENAME"; echo "PROBE ssh.socket $(systemctl is-active ssh.socket) ssh.service $(systemctl is-active ssh.service)"; if [ -d /run/sshd ]; then echo "PROBE /run/sshd present"; else echo "PROBE /run/sshd absent"; fi; dpkg-query -W -f 'PROBE pkg ${Package} ${Version} ${db:Status-Abbrev}\n' sysstat man-db cron openssh-server 2>&1; for f in /etc/cron.d/sysstat /etc/cron.daily/sysstat /etc/cron.daily/man-db /etc/cron.weekly/man-db /etc/crontab; do if [ -e "$f" ]; then echo "PROBE file $f $(sha256sum "$f" | cut -c1-64)"; else echo "PROBE file $f absent"; fi; done
+STEP  20 oldline       rc=0       1s  $ ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && sshd -t && systemctl reload ssh ); echo "PROBE old-line rc=$?"
+STEP  30 reset         rc=0       1s  $ rm -f /etc/ssh/sshd_config.d/40-pft-hardening.conf; echo "PROBE drop-in removed: $([ -e /etc/ssh/sshd_config.d/40-pft-hardening.conf ] && echo no || echo yes)"
+STEP  40 newline       rc=0       0s  $ ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && install -d -m 0755 /run/sshd && sshd -t && systemctl try-reload-or-restart ssh ); echo "PROBE new-line rc=$?"
+STEP  50 effective     rc=0       1s  $ sshd -T 2>&1 | grep -E '^(x11forwarding|maxauthtries|permitrootlogin) ' | sed 's/^/PROBE sshd -T: /'; systemctl start ssh.service; echo "PROBE ssh.service start rc=$? now $(systemctl is-active ssh.service); new-line rerun:"; ( install -m 0644 -o root -g root audit/fixes/40-pft-hardening.conf /etc/ssh/sshd_config.d/ && install -d -m 0755 /run/sshd && sshd -t && systemctl try-reload-or-restart ssh ); echo "PROBE new-line on a running sshd rc=$?"
+TIME_TO_FULL n/a s (restore step start -> server_state full, cap 3600 s)
+sandbox server_state now: down
+
+== 5b. sandbox limits vs the live host
+  0 SANDBOX_LIMIT line(s)
+
+== 5c. sandbox unit health
+  settle 120s, then a second sample
+  UNITHEALTH: PASS (154 services, 0 bad, 0 excepted)
+CHECK ok   sandbox unit health: no unexcepted failed unit, no restarts while settled, none > 10 restarts
+
+== 6. diff sandbox vs live
+CHECK FAIL sandbox manifest re-collected after the last step (pft-integrity accept in the sandbox)
+  sandbox pft-fleet inventory unavailable: diff uses pft-integrity items only
+  exceptions: exceptions.list + exceptions-24.04.list (7 lines, image ubuntu:24.04)
+  no sandbox baseline (baseline step not reached)
+
+== 7. teardown
+[2026-12-13T18:11:21Z] teardown: instance pftrb-sbx, network pftrb0, pool pftrb, image cache, chains PFT-REBUILD/PFT-REBUILD-IN
+  instance deleted
+  cached image deleted
+Network pftrb0 deleted
+  network deleted
+Storage volume rb-docker deleted
+  volume rb-docker deleted
+Storage volume rb-containerd deleted
+  volume rb-containerd deleted
+Storage pool pftrb deleted
+  pool deleted
+  removed jump: FORWARD -i pftrb0 -j PFT-REBUILD
+  removed jump: FORWARD -o pftrb0 -j PFT-REBUILD
+  removed jump: INPUT -i pftrb0 -j PFT-REBUILD-IN
+  removed chain PFT-REBUILD
+  removed chain PFT-REBUILD-IN
+  removed empty nft table inet lxd
+  teardown complete: no sandbox resource left
+CHECK ok   teardown removed every sandbox resource
+  TEARDOWN: CLEAN (0 leftovers)
+CHECK ok   teardown complete (host snapshot identical)
+
+== 8. live host after
+CHECK ok   live server_state full
+  RESULT: PASS - 328 unchanged, 0 warn, 0 fail -> exit 0
+CHECK ok   live pft-integrity verify PASS
+  [PASS] denials            0 DENIED events in the last 86401s; 24 record(s) from a nested AppArmor namespace not counted
+  RESULT: PASS
+CHECK ok   live pft-apparmor audit PASS
+CHECK ok   operator ntfy topics: 0 messages since run start
+
+per-step timings: /var/lib/pft-rebuild/20261213T180403Z/timings.tsv; per-step logs: /var/lib/pft-rebuild/20261213T180403Z/steps/
+RESULT: FAIL (2 checks/steps failed, diff rc 3)
+== per-step logs (/var/lib/pft-rebuild/20261213T180403Z/steps)
+--- 010-base.log
+PROBE release 24.04 noble
+PROBE ssh.socket active ssh.service inactive
+PROBE /run/sshd absent
+PROBE pkg cron 3.0pl1-184ubuntu2 ii 
+PROBE pkg man-db 2.12.0-4build2 ii 
+PROBE pkg openssh-server 1:9.6p1-3ubuntu13.20 ii 
+PROBE pkg sysstat 12.6.1-2 ii 
+PROBE file /etc/cron.d/sysstat 47a67deba0d029d43209e6e512399543a945172f2a640021a6c21422a66adb1a
+PROBE file /etc/cron.daily/sysstat bf4e40f5cbe6a073dbd2b7148a8f4c574e33729426d44b0ef852d78f12c8a0c9
+PROBE file /etc/cron.daily/man-db 8436d3109f24a1a4e221e765c42b3cc34a455bd30478ad3a09d793c736a8a2e7
+PROBE file /etc/cron.weekly/man-db 292aa5e844ae053ede690e31806c0a1f0451789555b3655a1a93221f7df4bfd5
+PROBE file /etc/crontab ffb48ad57868ed639fad049d11ef4b9bcdd3d2d3e556754ce69b4d6b016969a3
+--- 020-oldline.log
+Missing privilege separation directory: /run/sshd
+PROBE old-line rc=255
+--- 030-reset.log
+PROBE drop-in removed: yes
+--- 040-newline.log
+PROBE new-line rc=0
+--- 050-effective.log
+PROBE sshd -T: maxauthtries 4
+PROBE sshd -T: permitrootlogin without-password
+PROBE sshd -T: x11forwarding no
+PROBE ssh.service start rc=0 now active; new-line rerun:
+PROBE new-line on a running sshd rc=0

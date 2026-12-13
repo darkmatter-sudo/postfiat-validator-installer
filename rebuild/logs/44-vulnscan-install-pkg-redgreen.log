@@ -1,0 +1,33 @@
+$ bash vulnscan/tests/test-install-pkg.sh <c8ed1b4 install.sh>  (RED: no --oscap-package, hardcoded libopenscap8)
+FAIL 22.04 (libopenscap8 only): libopenscap8
+FAIL 24.04 (openscap-scanner only): openscap-scanner
+FAIL libopenscap8 listed with Candidate: (none): openscap-scanner
+FAIL both available: libopenscap8 first (the 22.04 package, unchanged)
+FAIL long version table after Candidate (real apt-cache shape, > 64 KiB): still libopenscap8 (no SIGPIPE under pipefail)
+FAIL control: neither available -> exit 4 with the reason, nothing on stdout
+PASS control: --oscap-package with other arguments is not the query mode (refused before any change: not root)
+RESULT: 1/7 passed
+rc=1
+$ bash vulnscan/tests/test-install-pkg.sh <first draft: apt-cache | grep -q under pipefail>  (RED: SIGPIPE case)
+FAIL 22.04 (libopenscap8 only): libopenscap8
+PASS 24.04 (openscap-scanner only): openscap-scanner
+PASS libopenscap8 listed with Candidate: (none): openscap-scanner
+PASS both available: libopenscap8 first (the 22.04 package, unchanged)
+FAIL long version table after Candidate (real apt-cache shape, > 64 KiB): still libopenscap8 (no SIGPIPE under pipefail)
+PASS control: neither available -> exit 4 with the reason, nothing on stdout
+PASS control: --oscap-package with other arguments is not the query mode (refused before any change: not root)
+RESULT: 5/7 passed
+rc=1
+$ bash vulnscan/tests/test-install-pkg.sh  (GREEN)
+PASS 22.04 (libopenscap8 only): libopenscap8
+PASS 24.04 (openscap-scanner only): openscap-scanner
+PASS libopenscap8 listed with Candidate: (none): openscap-scanner
+PASS both available: libopenscap8 first (the 22.04 package, unchanged)
+PASS long version table after Candidate (real apt-cache shape, > 64 KiB): still libopenscap8 (no SIGPIPE under pipefail)
+PASS control: neither available -> exit 4 with the reason, nothing on stdout
+PASS control: --oscap-package with other arguments is not the query mode (refused before any change: not root)
+RESULT: 7/7 passed
+rc=0
+$ bash vulnscan/install.sh --oscap-package   (live Ubuntu 22.04 apt cache, no root)
+libopenscap8
+rc=0
