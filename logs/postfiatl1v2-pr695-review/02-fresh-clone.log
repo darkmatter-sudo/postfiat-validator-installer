@@ -1,0 +1,473 @@
+# task_cfb28 fresh public clone start 2026-12-13T01:45:20Z
+## a. clone at the pin
+$ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+# exit=0
+$ git -c advice.detachedHead=false checkout -q e3b16dc8120eac327657282f7e7bf82fff18a9c5
+# exit=0
+CHECK ok   HEAD = pin e3b16dc8120eac327657282f7e7bf82fff18a9c5
+$ git log -1 --format=%H\ parent=%P\ %cI\ %s
+e3b16dc8120eac327657282f7e7bf82fff18a9c5 parent=7155916f9c65451e16ccdc5d55a7b2631a338bcd 2026-12-13T01:45:13+00:00 PR #695 review: recorded run 01 log (PASS fails=0), README, SHA256SUMS (task_cfb28)
+# exit=0
+$ git ls-tree -r --name-only HEAD -- logs/postfiatl1v2-pr695-review
+logs/postfiatl1v2-pr695-review/01-review-run.log
+logs/postfiatl1v2-pr695-review/README.md
+logs/postfiatl1v2-pr695-review/SHA256SUMS
+logs/postfiatl1v2-pr695-review/devnet.sh
+logs/postfiatl1v2-pr695-review/fresh-clone.sh
+logs/postfiatl1v2-pr695-review/pr695-cargo.sh
+logs/postfiatl1v2-pr695-review/probe/pr695_probe.rs
+logs/postfiatl1v2-pr695-review/review-run.sh
+# exit=0
+$ sha256sum -c SHA256SUMS
+01-review-run.log: OK
+devnet.sh: OK
+fresh-clone.sh: OK
+pr695-cargo.sh: OK
+README.md: OK
+review-run.sh: OK
+probe/pr695_probe.rs: OK
+# exit=0
+$ bash -n review-run.sh
+# exit=0
+$ bash -n pr695-cargo.sh
+# exit=0
+$ bash -n devnet.sh
+# exit=0
+$ bash -n fresh-clone.sh
+# exit=0
+## b. QUICK rerun of the cloned review-run.sh (steps 1-6 in full, step 7 on a sample)
+rerun| # task_cfb28 PR #695 review run start 2026-12-13T01:45:26Z QUICK=1
+rerun| # script sha256 36d3ebb83fc143cbf0035bd450057fb1173080e3217fdb408de5eec28e197eaf review-run.sh
+rerun| # script sha256 6d7d3171196fccde5bd13587e9bb3d8f3f3e8b7a675b003b182c967da47147cf pr695-cargo.sh
+rerun| # script sha256 b4b7b423c3fc4015e8a4fab4dbc93387b17ce4065d1cd48991074b5536ba311a devnet.sh
+rerun| # script sha256 b4d102295bbb71992d69f413525dd094244d12cdd04133969f0dff8dd6172396 probe/pr695_probe.rs
+rerun| $ uname -srm
+rerun| Linux <redacted-kernel> x86_64
+rerun| # exit=0
+rerun| $ grep PRETTY_NAME /etc/os-release
+rerun| PRETTY_NAME="Ubuntu 22.04.5 LTS"
+rerun| # exit=0
+rerun| $ nproc
+rerun| 4
+rerun| # exit=0
+rerun| $ docker image inspect -f \{\{.Id\}\}\ \{\{index\ .RepoDigests\ 0\}\} rust:1.95.0-bookworm
+rerun| sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1 rust@sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1
+rerun| # exit=0
+rerun| CHECK ok   no other rust:1.95.0-bookworm container running (one build/test container at a time)
+rerun| ## 1. live-node guard (before), anonymous clone, pins, PR state
+rerun| # live node containers (before): read-only docker inspect (no exec, stop or restart)
+rerun| /postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-10T05:45:51.657792938Z restarts=0 running=true
+rerun| /postfiatd-sentry id=765c07c596a0ca5a829a956b0b221259c41d281008a3c63d29ba515005c1b7dc started=2026-12-10T04:45:18.206129449Z restarts=0 running=true
+rerun| $ env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/postfiatorg/postfiatl1v2.git $HOME/.cache/pr695rec.Qld035/src
+rerun| # exit=0
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/src fetch -q origin pull/695/head:pr695
+rerun| # exit=0
+rerun| # PR #695 branch tip now: 5b14547c74b64faeea2269c396fff714c4b1a562
+rerun| CHECK ok   pinned head 5b14547c74b64faeea2269c396fff714c4b1a562 is the PR tip or in its history
+rerun| CHECK ok   base c845b063211e3fe728813d6d34cfa17b9f028632 = merge-base(head, origin/main)
+rerun| # anonymous api.github.com pulls/695: state=open merged=False head=5b14547c74b64faeea2269c396fff714c4b1a562 base_ref=main user=bradsbots updated=2026-12-12T00:33:25Z
+rerun| CHECK ok   PR #695 open, not merged
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/src log --format=%H\ %cI\ %an\ %s c845b063211e3fe728813d6d34cfa17b9f028632..5b14547c74b64faeea2269c396fff714c4b1a562
+rerun| 5b14547c74b64faeea2269c396fff714c4b1a562 2026-12-11T17:50:52<redacted-tz> bradsbots Validate history checkpoints with the v2 root after the storage activation
+rerun| # exit=0
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/src diff --stat c845b063211e3fe728813d6d34cfa17b9f028632 5b14547c74b64faeea2269c396fff714c4b1a562
+rerun|  crates/node/src/history.rs                         |  39 +++++-
+rerun|  .../node/src/tests/replicated_state_activation.rs  | 154 +++++++++++++++++++++
+rerun|  2 files changed, 187 insertions(+), 6 deletions(-)
+rerun| # exit=0
+rerun| CHECK ok   the PR changes exactly crates/node/src/history.rs and crates/node/src/tests/replicated_state_activation.rs
+rerun| ## 2. trees
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/src worktree add -q --detach $HOME/.cache/pr695rec.Qld035/head 5b14547c74b64faeea2269c396fff714c4b1a562
+rerun| # exit=0
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/src worktree add -q --detach $HOME/.cache/pr695rec.Qld035/base c845b063211e3fe728813d6d34cfa17b9f028632
+rerun| # exit=0
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/src worktree add -q --detach $HOME/.cache/pr695rec.Qld035/red c845b063211e3fe728813d6d34cfa17b9f028632
+rerun| # exit=0
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/src worktree add -q --detach $HOME/.cache/pr695rec.Qld035/headp 5b14547c74b64faeea2269c396fff714c4b1a562
+rerun| # exit=0
+rerun| # red = base + only the PR's test file (the fix in crates/node/src/history.rs stays at base)
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/red checkout 5b14547c74b64faeea2269c396fff714c4b1a562 -- crates/node/src/tests/replicated_state_activation.rs
+rerun| # exit=0
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/red status --short
+rerun| M  crates/node/src/tests/replicated_state_activation.rs
+rerun| # exit=0
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/red diff --cached --numstat c845b063211e3fe728813d6d34cfa17b9f028632
+rerun| 154	0	crates/node/src/tests/replicated_state_activation.rs
+rerun| # exit=0
+rerun| # red: crates/node/src/tests/replicated_state_activation.rs blob c1d17d5e5a21730c3f43106dac8c1843f40a2405, head blob c1d17d5e5a21730c3f43106dac8c1843f40a2405
+rerun| # red: crates/node/src/history.rs blob 91d295099bc07f05adf715fe18cd438273be73aa, base blob 91d295099bc07f05adf715fe18cd438273be73aa
+rerun| CHECK ok   red differs from base only in crates/node/src/tests/replicated_state_activation.rs
+rerun| CHECK ok   red crates/node/src/tests/replicated_state_activation.rs == head blob
+rerun| CHECK ok   red crates/node/src/history.rs == base blob (fix absent)
+rerun| # headp = head + the scratch probe appended to crates/node/src/tests/replicated_state_activation.rs (unpushed)
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/headp diff --numstat
+rerun| 241	0	crates/node/src/tests/replicated_state_activation.rs
+rerun| # exit=0
+rerun| CHECK ok   probe is a pure append (241 lines, 0 deletions)
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/head status --short
+rerun| # exit=0
+rerun| $ git -C $HOME/.cache/pr695rec.Qld035/base status --short
+rerun| # exit=0
+rerun| $ cat $HOME/.cache/pr695rec.Qld035/head/rust-toolchain.toml
+rerun| [toolchain]
+rerun| channel = "1.95.0"
+rerun| profile = "minimal"
+rerun| components = ["clippy", "rustfmt"]
+rerun| # exit=0
+rerun| CHECK ok   rust-toolchain.toml identical at base and head
+rerun| ## 3. sealed builds: dependency fetch (network), then every test target offline in an EMPTY target dir, head then base
+rerun| CHECK ok   target dir for head does not exist yet
+rerun| CHECK ok   target dir for base does not exist yet
+rerun| CHECK ok   target dir for red does not exist yet
+rerun| CHECK ok   target dir for headp does not exist yet
+rerun| $ [container, mounted rustup home, cwd = head tree] rustc -Vv; cargo -V
+rerun| rustc 1.95.0 (59807616e 2026-04-14)
+rerun| binary: rustc
+rerun| commit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860
+rerun| commit-date: 2026-04-14
+rerun| host: x86_64-unknown-linux-gnu
+rerun| release: 1.95.0
+rerun| LLVM version: 22.1.2
+rerun| cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+rerun| # exit=0
+rerun| $ pr695-cargo.sh head pr695-rec-20261213T014526Z-head fetch --locked
+rerun| # exit=0
+rerun| $ pr695-cargo.sh base pr695-rec-20261213T014526Z-base fetch --locked
+rerun| # exit=0
+rerun| $ PF_NET=none pr695-cargo.sh head pr695-rec-20261213T014526Z-head test --locked -p postfiat-node --no-run --lib --test wallet_test_vector_redaction
+rerun|    Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+rerun|    Compiling postfiat-types v0.1.0 (/src/crates/types)
+rerun|    Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+rerun|    Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+rerun|    Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+rerun|    Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+rerun|    Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+rerun|    Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+rerun|    Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+rerun|    Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|    Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+rerun|    Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+rerun|    Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+rerun|    Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+rerun|    Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+rerun|    Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+rerun|    Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+rerun|    Compiling postfiat-network v0.1.0 (/src/crates/network)
+rerun|     Finished `test` profile [unoptimized] target(s) in 16m 35s
+rerun|   Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-4b7b6cebdd5d786a)
+rerun|   Executable tests/wallet_test_vector_redaction.rs (/target/debug/deps/wallet_test_vector_redaction-beefca8ef4746e1e)
+rerun| # exit=0 seconds=997
+rerun| # head test executables: 2
+rerun| CHECK ok   head: cargo compiled postfiat-node in this target dir
+rerun| CHECK ok   head: lib test executable present
+rerun| CHECK ok   head: postfiat-node binary built
+rerun| # head postfiat-node binary sha256 ec410a748c980ec6c7925c76941f6c3fa4730366a09afbf54fd20a0044887aeb
+rerun| $ PF_NET=none pr695-cargo.sh base pr695-rec-20261213T014526Z-base test --locked -p postfiat-node --no-run --lib --test wallet_test_vector_redaction
+rerun|    Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+rerun|    Compiling postfiat-types v0.1.0 (/src/crates/types)
+rerun|    Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+rerun|    Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+rerun|    Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+rerun|    Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+rerun|    Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+rerun|    Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+rerun|    Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+rerun|    Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|    Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+rerun|    Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+rerun|    Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+rerun|    Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+rerun|    Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+rerun|    Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+rerun|    Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+rerun|    Compiling postfiat-network v0.1.0 (/src/crates/network)
+rerun|     Finished `test` profile [unoptimized] target(s) in 16m 08s
+rerun|   Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-4b7b6cebdd5d786a)
+rerun|   Executable tests/wallet_test_vector_redaction.rs (/target/debug/deps/wallet_test_vector_redaction-beefca8ef4746e1e)
+rerun| # exit=0 seconds=969
+rerun| # base test executables: 2
+rerun| CHECK ok   base: cargo compiled postfiat-node in this target dir
+rerun| CHECK ok   base: lib test executable present
+rerun| CHECK ok   base: postfiat-node binary built
+rerun| # base postfiat-node binary sha256 c6f4372555a6f5c3a761ef563eb39e5bd1a96bf2ddfbb279b042e12d2b072460
+rerun| $ diff <(cut -f1 exes-head.tsv) <(cut -f1 exes-base.tsv)   (same test targets at head and base)
+rerun| # exit=0
+rerun| CHECK ok   head and base build the same set of test targets
+rerun| ## 4. RED/GREEN: tests::replicated_state_activation::history_prune_after_storage_activation_keeps_the_checkpoint_readable
+rerun| # green: exit=0 seconds=20
+rerun| test tests::replicated_state_activation::history_prune_after_storage_activation_keeps_the_checkpoint_readable ... ok
+rerun| test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1141 filtered out; finished in 19.44s
+rerun| CHECK ok   GREEN: head exit 0, 1 passed, 0 failed
+rerun| $ PF_NET=none pr695-cargo.sh red pr695-rec-20261213T014526Z-red test --locked -p postfiat-node --lib --no-run
+rerun|    Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+rerun|    Compiling postfiat-types v0.1.0 (/src/crates/types)
+rerun|    Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+rerun|    Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+rerun|    Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+rerun|    Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+rerun|    Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+rerun|    Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+rerun|    Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+rerun|    Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|    Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+rerun|    Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+rerun|    Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+rerun|    Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+rerun|    Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+rerun|    Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+rerun|    Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+rerun|    Compiling postfiat-network v0.1.0 (/src/crates/network)
+rerun|     Finished `test` profile [unoptimized] target(s) in 11m 26s
+rerun|   Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-4b7b6cebdd5d786a)
+rerun| # exit=0 seconds=689
+rerun| CHECK ok   red: cargo compiled postfiat-node in its own target dir
+rerun| # red: exit=101 seconds=13
+rerun| test tests::replicated_state_activation::history_prune_after_storage_activation_keeps_the_checkpoint_readable ... FAILED
+rerun| thread 'tests::replicated_state_activation::history_prune_after_storage_activation_keeps_the_checkpoint_readable' (6) panicked at crates/node/src/tests/replicated_state_activation.rs:4371:46:
+rerun| prune after storage activation: Custom { kind: InvalidData, error: "history checkpoint state root mismatch" }
+rerun| test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1141 filtered out; finished in 12.28s
+rerun| CHECK ok   RED: base + test file exit 101, 0 passed, 1 failed
+rerun| CHECK ok   RED fails at runtime inside the PR test (panic at crates/node/src/tests/replicated_state_activation.rs:4371, .expect("prune after storage activation") on 'history checkpoint state root mismatch'), not a compile error
+rerun| ## 5. throwaway one-validator devnet (real CLI), base binary then head binary
+rerun| $ [container --network none, binary + this folder read-only] devnet.sh base
+rerun| [base] # devnet base start 2026-12-13T02:31:10Z
+rerun| [base] $ postfiat-node init --data-dir seed --validators 1 --chain-id pr695-review --faucet-key-output seed-faucet.json
+rerun| [base] # exit=0
+rerun| [base] # seed genesis.json: JSON object + trailer line(s) dropped: 'pftmac1:'
+rerun| [base] # genesis.json: ordered_history_v2_activation_height = 1
+rerun| [base] $ postfiat-node init --data-dir v --genesis-file genesis.json --faucet-key-output faucet.json
+rerun| [base] # exit=0
+rerun| [base] $ postfiat-node batch-transfer --data-dir v --key-file faucet.json --to pfprunereview695x1000000000000000 --amount 1000000 --batch-file b1.json
+rerun| [base] # exit=0
+rerun| [base] $ postfiat-node apply-batch --data-dir v --batch-file b1.json
+rerun| [base] # exit=0
+rerun| [base] $ postfiat-node batch-transfer --data-dir v --key-file faucet.json --to pfprunereview695x2000000000000000 --amount 1000000 --batch-file b2.json
+rerun| [base] # exit=0
+rerun| [base] $ postfiat-node apply-batch --data-dir v --batch-file b2.json
+rerun| [base] # exit=0
+rerun| [base] $ postfiat-node batch-transfer --data-dir v --key-file faucet.json --to pfprunereview695x3000000000000000 --amount 1000000 --batch-file b3.json
+rerun| [base] # exit=0
+rerun| [base] $ postfiat-node apply-batch --data-dir v --batch-file b3.json
+rerun| [base] # exit=0
+rerun| [base] $ postfiat-node status --data-dir v
+rerun| [base] # exit=0
+rerun| [base] # before prune: block_height=3 backend=redb transactional_active=True
+rerun| [base] $ postfiat-node history-archive-handoff-create --data-dir v --from-height 1 --to-height 2 --output handoff-1-2.json
+rerun| [base] # exit=0
+rerun| [base] $ postfiat-node history-can-prune --data-dir v --up-to-height 2 --archive-handoff-file handoff-1-2.json --retain-recent-blocks 1 --minimum-replay-window-blocks 1
+rerun| [base] # exit=0
+rerun| [base] # prune_allowed=True eligible_block_count=2
+rerun| [base] $ postfiat-node history-prune --data-dir v --up-to-height 2 --archive-handoff-file handoff-1-2.json --retain-recent-blocks 1 --minimum-replay-window-blocks 1
+rerun| [base] # exit=1  stderr: error: history-prune failed: history checkpoint state root mismatch
+rerun| [base] $ postfiat-node status --data-dir v
+rerun| [base] # exit=1  stderr: error: status failed: history checkpoint state root mismatch
+rerun| [base] $ postfiat-node verify-blocks --data-dir v
+rerun| [base] # exit=1  stderr: error: verify-blocks failed: history checkpoint state root mismatch
+rerun| [base] $ postfiat-node metrics --data-dir v
+rerun| [base] # exit=1  stderr: error: metrics failed: history checkpoint state root mismatch
+rerun| [base] # rows
+rerun| [base] label	command	exit	first_stderr_line
+rerun| [base] base	init0	0	-
+rerun| [base] base	init	0	-
+rerun| [base] base	transfer1	0	-
+rerun| [base] base	apply1	0	-
+rerun| [base] base	transfer2	0	-
+rerun| [base] base	apply2	0	-
+rerun| [base] base	transfer3	0	-
+rerun| [base] base	apply3	0	-
+rerun| [base] base	status-pre	0	-
+rerun| [base] base	handoff	0	-
+rerun| [base] base	can-prune	0	-
+rerun| [base] base	history-prune	1	error: history-prune failed: history checkpoint state root mismatch
+rerun| [base] base	status	1	error: status failed: history checkpoint state root mismatch
+rerun| [base] base	verify-blocks	1	error: verify-blocks failed: history checkpoint state root mismatch
+rerun| [base] base	metrics	1	error: metrics failed: history checkpoint state root mismatch
+rerun| # devnet base exit=0
+rerun| $ [container --network none, binary + this folder read-only] devnet.sh head
+rerun| [head] # devnet head start 2026-12-13T02:31:26Z
+rerun| [head] $ postfiat-node init --data-dir seed --validators 1 --chain-id pr695-review --faucet-key-output seed-faucet.json
+rerun| [head] # exit=0
+rerun| [head] # seed genesis.json: JSON object + trailer line(s) dropped: 'pftmac1:'
+rerun| [head] # genesis.json: ordered_history_v2_activation_height = 1
+rerun| [head] $ postfiat-node init --data-dir v --genesis-file genesis.json --faucet-key-output faucet.json
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node batch-transfer --data-dir v --key-file faucet.json --to pfprunereview695x1000000000000000 --amount 1000000 --batch-file b1.json
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node apply-batch --data-dir v --batch-file b1.json
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node batch-transfer --data-dir v --key-file faucet.json --to pfprunereview695x2000000000000000 --amount 1000000 --batch-file b2.json
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node apply-batch --data-dir v --batch-file b2.json
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node batch-transfer --data-dir v --key-file faucet.json --to pfprunereview695x3000000000000000 --amount 1000000 --batch-file b3.json
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node apply-batch --data-dir v --batch-file b3.json
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node status --data-dir v
+rerun| [head] # exit=0
+rerun| [head] # before prune: block_height=3 backend=redb transactional_active=True
+rerun| [head] $ postfiat-node history-archive-handoff-create --data-dir v --from-height 1 --to-height 2 --output handoff-1-2.json
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node history-can-prune --data-dir v --up-to-height 2 --archive-handoff-file handoff-1-2.json --retain-recent-blocks 1 --minimum-replay-window-blocks 1
+rerun| [head] # exit=0
+rerun| [head] # prune_allowed=True eligible_block_count=2
+rerun| [head] $ postfiat-node history-prune --data-dir v --up-to-height 2 --archive-handoff-file handoff-1-2.json --retain-recent-blocks 1 --minimum-replay-window-blocks 1
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node status --data-dir v
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node verify-blocks --data-dir v
+rerun| [head] # exit=0
+rerun| [head] $ postfiat-node metrics --data-dir v
+rerun| [head] # exit=0
+rerun| [head] # after prune: block_height=3 state_root_equal_before=True
+rerun| [head] # rows
+rerun| [head] label	command	exit	first_stderr_line
+rerun| [head] head	init0	0	-
+rerun| [head] head	init	0	-
+rerun| [head] head	transfer1	0	-
+rerun| [head] head	apply1	0	-
+rerun| [head] head	transfer2	0	-
+rerun| [head] head	apply2	0	-
+rerun| [head] head	transfer3	0	-
+rerun| [head] head	apply3	0	-
+rerun| [head] head	status-pre	0	-
+rerun| [head] head	handoff	0	-
+rerun| [head] head	can-prune	0	-
+rerun| [head] head	history-prune	0	-
+rerun| [head] head	status	0	-
+rerun| [head] head	verify-blocks	0	-
+rerun| [head] head	metrics	0	-
+rerun| # devnet head exit=0
+rerun| DEVNET history-prune base_exit=1 head_exit=0
+rerun| CHECK ok   devnet history-prune: base exit 1, head exit 0
+rerun| DEVNET status base_exit=1 head_exit=0
+rerun| CHECK ok   devnet status: base exit 1, head exit 0
+rerun| DEVNET verify-blocks base_exit=1 head_exit=0
+rerun| CHECK ok   devnet verify-blocks: base exit 1, head exit 0
+rerun| DEVNET metrics base_exit=1 head_exit=0
+rerun| CHECK ok   devnet metrics: base exit 1, head exit 0
+rerun| CHECK ok   devnet base: the 4 failing calls (and only they) name 'history checkpoint state root mismatch'
+rerun| CHECK ok   devnet setup (init x2, 3 transfer + apply, status-pre, handoff, can-prune) exit 0 on base and head, 15 rows each
+rerun| CHECK ok   devnet head: block height 3 and state root unchanged by the prune
+rerun| ## 6. head probes (probe/pr695_probe.rs appended to crates/node/src/tests/replicated_state_activation.rs in the headp tree)
+rerun| $ PF_NET=none pr695-cargo.sh headp pr695-rec-20261213T014526Z-headp test --locked -p postfiat-node --lib --no-run
+rerun|    Compiling postfiat-crypto-provider v0.1.0 (/src/crates/crypto_provider)
+rerun|    Compiling postfiat-types v0.1.0 (/src/crates/types)
+rerun|    Compiling postfiat-mempool-dag v0.1.0 (/src/crates/mempool_dag)
+rerun|    Compiling postfiat-ordering-fast v0.1.0 (/src/crates/ordering_fast)
+rerun|    Compiling postfiat-consensus-cobalt v0.1.0 (/src/crates/consensus_cobalt)
+rerun|    Compiling postfiat-pfusdc-proofs v0.1.0 (/src/crates/pfusdc_proofs)
+rerun|    Compiling postfiat-bridge v0.1.0 (/src/crates/bridge)
+rerun|    Compiling postfiat-nav-reserve-protocol v0.1.0 (/src/crates/nav_reserve_protocol)
+rerun|    Compiling postfiat-execution v0.1.0 (/src/crates/execution)
+rerun|    Compiling postfiat-proofs v0.1.0 (/src/crates/proofs)
+rerun|    Compiling postfiat-node v0.1.0 (/src/crates/node)
+rerun|    Compiling postfiat-privacy v0.1.0 (/src/crates/privacy)
+rerun|    Compiling postfiat-storage v0.1.0 (/src/crates/storage)
+rerun|    Compiling postfiat-rpc-sdk v0.1.0 (/src/crates/rpc_sdk)
+rerun|    Compiling postfiat-privacy-binius v0.1.0 (/src/crates/privacy_binius)
+rerun|    Compiling postfiat-privacy-orchard v0.1.0 (/src/crates/privacy_orchard)
+rerun|    Compiling postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+rerun|    Compiling postfiat-pft-lane-proofs v0.1.0 (/src/crates/pft_lane_proofs)
+rerun|    Compiling postfiat-network v0.1.0 (/src/crates/network)
+rerun|     Finished `test` profile [unoptimized] target(s) in 11m 07s
+rerun|   Executable unittests src/lib.rs (/target/debug/deps/postfiat_node-4b7b6cebdd5d786a)
+rerun| # exit=0 seconds=669
+rerun| CHECK ok   headp: cargo compiled postfiat-node in its own target dir
+rerun| # probe: exit=0 seconds=52
+rerun| PROBE P1-prune(act=2,to=2) expected=pruned=true actual=pruned=true ok
+rerun| PROBE P1-readable expected=ok h=3 root=same verify=true actual=ok h=3 root=same verify=true metrics=ok ok
+rerun| PROBE P2-prune(act=3,to=2) expected=pruned=true actual=pruned=true ok
+rerun| PROBE P2-readable expected=ok h=3 root=same verify=true actual=ok h=3 root=same verify=true metrics=ok ok
+rerun| PROBE P3-6-setup-prune(act=1,to=2) expected=pruned=true actual=pruned=true ok
+rerun| PROBE P3-5-control-unmodified expected=imported h=3 actual=imported h=3 ok
+rerun| PROBE P3-v1-root-above-activation expected=refused:history checkpoint state root mismatch actual=refused:history checkpoint state root mismatch ok
+rerun| PROBE P4-empty-ordered-batches expected=refused:history checkpoint ordered batch prefix length does not match pruned height actual=refused:history checkpoint ordered batch prefix length does not match pruned height ok
+rerun| PROBE P5-tampered-root expected=refused:history checkpoint state root mismatch actual=refused:history checkpoint state root mismatch ok
+rerun| PROBE P6-second-prune-result refused:history prune refused: archive handoff proof is required but invalid: archive handoff block range is not contiguous in local history
+rerun| PROBE P6-reprune-removes-nothing expected=true actual=true ok
+rerun| PROBE P6-checkpoint-unchanged expected=true actual=true ok
+rerun| PROBE P6-readable expected=ok h=3 root=same verify=true actual=ok h=3 root=same verify=true metrics=ok ok
+rerun| PROBE RESULT failures=0
+rerun| test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1142 filtered out; finished in 51.99s
+rerun| CHECK ok   probe: exit 0, 1 passed
+rerun| CHECK ok   probe P1-prune(act=2,to=2): one line, expected = actual
+rerun| CHECK ok   probe P1-readable: one line, expected = actual
+rerun| CHECK ok   probe P2-prune(act=3,to=2): one line, expected = actual
+rerun| CHECK ok   probe P2-readable: one line, expected = actual
+rerun| CHECK ok   probe P3-6-setup-prune(act=1,to=2): one line, expected = actual
+rerun| CHECK ok   probe P3-5-control-unmodified: one line, expected = actual
+rerun| CHECK ok   probe P3-v1-root-above-activation: one line, expected = actual
+rerun| CHECK ok   probe P4-empty-ordered-batches: one line, expected = actual
+rerun| CHECK ok   probe P5-tampered-root: one line, expected = actual
+rerun| CHECK ok   probe P6-reprune-removes-nothing: one line, expected = actual
+rerun| CHECK ok   probe P6-checkpoint-unchanged: one line, expected = actual
+rerun| CHECK ok   probe P6-readable: one line, expected = actual
+rerun| CHECK ok   probe: 12 graded lines, failures=0
+rerun| ## 7. full postfiat-node test suite at head and at base (chunks of 50, 2 test threads, --cpus 3, 4 GB, --network none)
+rerun| # skipped at head AND base (OOM-killed alone at 4 GB in the PR #618 review): tests::asset_orchard_sound_circuits_cutover_tests::builders_batch_wrappers_and_real_proof_differential_switch_at_cutover_height
+rerun| $ [container --network none] /target/debug/deps/postfiat_node-4b7b6cebdd5d786a --list --format terse   (src/lib.rs)
+rerun| # head src/lib.rs: 9 tests listed
+rerun| $ [fresh process] /target/debug/deps/postfiat_node-4b7b6cebdd5d786a <9 names of src/lib.rs chunk 00> --exact --test-threads 2
+rerun| # src_lib.rs-00-head: exit=0 seconds=22
+rerun| $ [container --network none] /target/debug/deps/wallet_test_vector_redaction-beefca8ef4746e1e --list --format terse   (tests/wallet_test_vector_redaction.rs)
+rerun| # head tests/wallet_test_vector_redaction.rs: 1 tests listed
+rerun| $ [fresh process] /target/debug/deps/wallet_test_vector_redaction-beefca8ef4746e1e <1 names of tests/wallet_test_vector_redaction.rs chunk 00> --exact --test-threads 2
+rerun| # tests_wallet_test_vector_redaction.rs-00-head: exit=0 seconds=0
+rerun| # head results: ok=10 FAILED=0 ignored=0 total=10
+rerun| CHECK ok   head: every test process exited 0 or 101 (a killed chunk's unreported tests were re-run alone; those runs exited 0 or 101)
+rerun| CHECK ok   head: every listed test of every target has a result (10 listed)
+rerun| CHECK ok   head: doc tests exit 0 or 101
+rerun| CHECK ok   head: the suite ran tests (ok > 0)
+rerun| $ [container --network none] /target/debug/deps/postfiat_node-4b7b6cebdd5d786a --list --format terse   (src/lib.rs)
+rerun| # base src/lib.rs: 8 tests listed
+rerun| $ [fresh process] /target/debug/deps/postfiat_node-4b7b6cebdd5d786a <8 names of src/lib.rs chunk 00> --exact --test-threads 2
+rerun| # src_lib.rs-00-base: exit=0 seconds=2
+rerun| $ [container --network none] /target/debug/deps/wallet_test_vector_redaction-beefca8ef4746e1e --list --format terse   (tests/wallet_test_vector_redaction.rs)
+rerun| # base tests/wallet_test_vector_redaction.rs: 1 tests listed
+rerun| $ [fresh process] /target/debug/deps/wallet_test_vector_redaction-beefca8ef4746e1e <1 names of tests/wallet_test_vector_redaction.rs chunk 00> --exact --test-threads 2
+rerun| # tests_wallet_test_vector_redaction.rs-00-base: exit=0 seconds=1
+rerun| # base results: ok=9 FAILED=0 ignored=0 total=9
+rerun| CHECK ok   base: every test process exited 0 or 101 (a killed chunk's unreported tests were re-run alone; those runs exited 0 or 101)
+rerun| CHECK ok   base: every listed test of every target has a result (9 listed)
+rerun| CHECK ok   base: doc tests exit 0 or 101
+rerun| CHECK ok   base: the suite ran tests (ok > 0)
+rerun| CHECK ok   the PR test passed inside the head suite
+rerun| ### failure-set diff (head vs base) and isolated re-runs of every difference
+rerun| DIFF failing head=0 base=0 both=0 head_only=0 base_only=0
+rerun| $ cat isolated-reruns.tsv   (target, name, tree, isolated passes)
+rerun| CHECK ok   no failure introduced by the PR: no test fails 3/3 alone at head while passing 3/3 alone at base
+rerun| ## 8. live-node guard (after), cleanup
+rerun| # live node containers (after): read-only docker inspect (no exec, stop or restart)
+rerun| /postfiatd id=c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe started=2026-12-10T05:45:51.657792938Z restarts=0 running=true
+rerun| /postfiatd-sentry id=765c07c596a0ca5a829a956b0b221259c41d281008a3c63d29ba515005c1b7dc started=2026-12-10T04:45:18.206129449Z restarts=0 running=true
+rerun| CHECK ok   postfiatd not restarted/recreated during the run
+rerun| CHECK ok   postfiatd-sentry not restarted/recreated during the run
+rerun| # artifacts in the out dir:
+rerun| base-only-failures.tsv
+rerun| devnet-base.tsv
+rerun| devnet-head.tsv
+rerun| exes-base.tsv
+rerun| exes-head.tsv
+rerun| failed-base.tsv
+rerun| failed-head.tsv
+rerun| groups-base.tsv
+rerun| groups-head.tsv
+rerun| head-only-failures.tsv
+rerun| isolated-reruns.tsv
+rerun| listed-base.tsv
+rerun| listed-head.tsv
+rerun| results-base.tsv
+rerun| results-head.tsv
+rerun| # task_cfb28 PR #695 review run end 2026-12-13T02:44:22Z fails=0
+# rerun exit=0
+CHECK ok   rerun ends fails=0
+## c. steps 1-6: same CHECK and DEVNET lines as 01-review-run.log
+# steps 1-6 lines: rerun 47, recorded 47
+$ diff $HOME/.cache/pr695fc.iDEib9/early-rec.txt $HOME/.cache/pr695fc.iDEib9/early-rerun.txt
+# exit=0
+CHECK ok   rerun printed the same 47 steps 1-6 CHECK/DEVNET lines as 01-review-run.log
+# task_cfb28 fresh public clone end 2026-12-13T02:44:22Z fails=0
