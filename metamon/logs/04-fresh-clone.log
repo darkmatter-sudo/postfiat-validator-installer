@@ -1,0 +1,341 @@
+OS: Ubuntu 22.04.5 LTS | 2026-12-14T05:03:44Z | metamon fresh-clone verification at 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c | shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1
+(work dir: a new mktemp dir under ~/.cache, mode 755; /tmp is noexec on this host)
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+(exit 0)
+$ git checkout -q 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c && git rev-parse HEAD && git rev-parse origin/main
+81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c
+81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c
+(exit 0)
+$ git merge-base --is-ancestor 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c origin/main && echo 'pin is on origin/main'
+pin is on origin/main
+(exit 0)
+$ test "$(git status --short | wc -l)" = 0 && echo 'clean tree'
+clean tree
+(exit 0)
+
+== 1. the pin vs the recorded runs and the live copies
+$ grep -nE 'repo HEAD|^metamon drill done|^EXIT ' metamon/logs/01-drill.log; grep -nE 'repo HEAD|^install-run done' metamon/logs/03-install.log
+1:metamon drill 7ea84927 - 2026-12-14T02:48:57Z - Ubuntu 22.04.5 LTS - repo HEAD e418a8e22ff9450ac19dd89054ecf794b9986da1 (clean: yes)
+247:metamon drill done 2026-12-14T04:05:02Z (+76m05s): 0 check(s) failed -> RESULT: PASS fails=0
+248:EXIT 0
+1:metamon live install - 2026-12-14T04:33:44Z - Ubuntu 22.04.5 LTS - repo HEAD d5350c1c13ae5e727d9002cb94626eb885f2b487 (clean: yes) - mode: upgrade
+430:install-run done 2026-12-14T04:51:20Z: 0 check(s) failed -> PASS fails=0
+(exit 0)
+metamon/logs/01-drill.log ran at repo HEAD e418a8e22ff9450ac19dd89054ecf794b9986da1
+$ [ -n 'e418a8e22ff9450ac19dd89054ecf794b9986da1' ] && git cat-file -t e418a8e22ff9450ac19dd89054ecf794b9986da1 && git merge-base --is-ancestor e418a8e22ff9450ac19dd89054ecf794b9986da1 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c && echo 'run HEAD is an ancestor of the pin'
+commit
+run HEAD is an ancestor of the pin
+(exit 0)
+$ git diff --name-status e418a8e22ff9450ac19dd89054ecf794b9986da1 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c
+A	metamon/EVIDENCE.md
+M	metamon/README.md
+A	metamon/drill/fresh-clone.sh
+M	metamon/drill/install-run.sh
+M	metamon/install.sh
+A	metamon/logs/01-drill.log
+A	metamon/logs/02-install.log
+A	metamon/logs/03-install.log
+(exit 0)
+$ [ -z "$(git diff --name-only e418a8e22ff9450ac19dd89054ecf794b9986da1 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c -- metamon/drill/drill.sh metamon/drill/httprec.py alerts quiet-alerts)" ] && echo 'no change to metamon/drill/drill.sh metamon/drill/httprec.py alerts quiet-alerts between this run HEAD and the pin'
+no change to metamon/drill/drill.sh metamon/drill/httprec.py alerts quiet-alerts between this run HEAD and the pin
+(exit 0)
+metamon/logs/03-install.log ran at repo HEAD d5350c1c13ae5e727d9002cb94626eb885f2b487
+$ [ -n 'd5350c1c13ae5e727d9002cb94626eb885f2b487' ] && git cat-file -t d5350c1c13ae5e727d9002cb94626eb885f2b487 && git merge-base --is-ancestor d5350c1c13ae5e727d9002cb94626eb885f2b487 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c && echo 'run HEAD is an ancestor of the pin'
+commit
+run HEAD is an ancestor of the pin
+(exit 0)
+$ git diff --name-status d5350c1c13ae5e727d9002cb94626eb885f2b487 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c
+A	metamon/EVIDENCE.md
+M	metamon/drill/fresh-clone.sh
+A	metamon/logs/03-install.log
+(exit 0)
+$ [ -z "$(git diff --name-only d5350c1c13ae5e727d9002cb94626eb885f2b487 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c -- metamon/pft-metamon.sh metamon/install.sh metamon/drill/drill.sh metamon/drill/httprec.py metamon/drill/install-run.sh metamon/tests alerts fleet quiet-alerts)" ] && echo 'no change to metamon/pft-metamon.sh metamon/install.sh metamon/drill/drill.sh metamon/drill/httprec.py metamon/drill/install-run.sh metamon/tests alerts fleet quiet-alerts between this run HEAD and the pin'
+no change to metamon/pft-metamon.sh metamon/install.sh metamon/drill/drill.sh metamon/drill/httprec.py metamon/drill/install-run.sh metamon/tests alerts fleet quiet-alerts between this run HEAD and the pin
+(exit 0)
+8fdbca0d3574b1fae691fd83ecc3c72482b820631de23f6373a44e50faab75d6  metamon/pft-metamon.sh
+b4b49262ddfc5e817e82a99258777bed6a060241b6108beddcacda67779ccc91  metamon/install.sh
+90491622061ad45e080c51f360fe7adfd261ebe6b647242c22cdb7c601d153c0  metamon/drill/install-run.sh
+17c9078949b7b33b0802fa5c9c415012e3ff64c4d9c76a9e613e0cc1114eaeee  alerts/metamon.rules.yml
+dc11e81e11ff5a33e118faeebd819255fa599a8d6adbd2c2b09ffe87f6bd2201  alerts/metamon.tests.yml
+2f2b3bebd563bc8a9f5d0592abc01b81b7a3da06f8920a4aaae6296fe4844d8c  alerts/prometheus.yml
+83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c  alerts/alertmanager.yml
+0db4a4c2808706ef58b8a28cd993663353268416b05a6e3575bbf878a9a8afea  quiet-alerts/page-set.txt
+a7de4da848e90965a610c360690bf8dc78823ed550aea715e02007acb77f3555  fleet/manifest.tsv
+$ h=$(sha256sum metamon/pft-metamon.sh | cut -c1-64); grep -nE "^  $h  metamon/pft-metamon.sh$" metamon/logs/03-install.log
+5:  8fdbca0d3574b1fae691fd83ecc3c72482b820631de23f6373a44e50faab75d6  metamon/pft-metamon.sh
+(exit 0)
+$ h=$(sha256sum metamon/install.sh | cut -c1-64); grep -nE "^  $h  metamon/install.sh$" metamon/logs/03-install.log
+6:  b4b49262ddfc5e817e82a99258777bed6a060241b6108beddcacda67779ccc91  metamon/install.sh
+(exit 0)
+$ h=$(sha256sum metamon/drill/install-run.sh | cut -c1-64); grep -nE "^  $h  metamon/drill/install-run.sh$" metamon/logs/03-install.log
+7:  90491622061ad45e080c51f360fe7adfd261ebe6b647242c22cdb7c601d153c0  metamon/drill/install-run.sh
+(exit 0)
+$ h=$(sha256sum alerts/metamon.rules.yml | cut -c1-64); grep -nE "^  $h  alerts/metamon.rules.yml$" metamon/logs/03-install.log
+8:  17c9078949b7b33b0802fa5c9c415012e3ff64c4d9c76a9e613e0cc1114eaeee  alerts/metamon.rules.yml
+(exit 0)
+$ h=$(sha256sum alerts/metamon.tests.yml | cut -c1-64); grep -nE "^  $h  alerts/metamon.tests.yml$" metamon/logs/03-install.log
+9:  dc11e81e11ff5a33e118faeebd819255fa599a8d6adbd2c2b09ffe87f6bd2201  alerts/metamon.tests.yml
+(exit 0)
+$ h=$(sha256sum alerts/prometheus.yml | cut -c1-64); grep -nE "^  $h  alerts/prometheus.yml$" metamon/logs/03-install.log
+10:  2f2b3bebd563bc8a9f5d0592abc01b81b7a3da06f8920a4aaae6296fe4844d8c  alerts/prometheus.yml
+(exit 0)
+$ h=$(sha256sum alerts/alertmanager.yml | cut -c1-64); grep -nE "^  $h  alerts/alertmanager.yml$" metamon/logs/03-install.log
+11:  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c  alerts/alertmanager.yml
+(exit 0)
+$ h=$(sha256sum quiet-alerts/page-set.txt | cut -c1-64); grep -nE "^  $h  quiet-alerts/page-set.txt$" metamon/logs/03-install.log
+12:  0db4a4c2808706ef58b8a28cd993663353268416b05a6e3575bbf878a9a8afea  quiet-alerts/page-set.txt
+(exit 0)
+$ h=$(sha256sum fleet/manifest.tsv | cut -c1-64); grep -nE "^  $h  fleet/manifest.tsv$" metamon/logs/03-install.log
+13:  a7de4da848e90965a610c360690bf8dc78823ed550aea715e02007acb77f3555  fleet/manifest.tsv
+(exit 0)
+$ a=$(sha256sum < metamon/pft-metamon.sh | cut -c1-64); b=$(sudo -n sha256sum /usr/local/bin/pft-metamon | cut -c1-64); echo "metamon/pft-metamon.sh clone=$a installed=$b"; [ "$a" = "$b" ]
+metamon/pft-metamon.sh clone=8fdbca0d3574b1fae691fd83ecc3c72482b820631de23f6373a44e50faab75d6 installed=8fdbca0d3574b1fae691fd83ecc3c72482b820631de23f6373a44e50faab75d6
+(exit 0)
+$ live_cmp pft-prometheus alerts/metamon.rules.yml
+alerts/metamon.rules.yml clone=17c9078949b7b33b0802fa5c9c415012e3ff64c4d9c76a9e613e0cc1114eaeee pft-prometheus=17c9078949b7b33b0802fa5c9c415012e3ff64c4d9c76a9e613e0cc1114eaeee
+(exit 0)
+$ live_cmp pft-prometheus alerts/prometheus.yml
+alerts/prometheus.yml clone=2f2b3bebd563bc8a9f5d0592abc01b81b7a3da06f8920a4aaae6296fe4844d8c pft-prometheus=2f2b3bebd563bc8a9f5d0592abc01b81b7a3da06f8920a4aaae6296fe4844d8c
+(exit 0)
+$ live_cmp pft-alertmanager alerts/alertmanager.yml
+alerts/alertmanager.yml clone=83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c pft-alertmanager=83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c
+(exit 0)
+
+== 2. offline suite from the clone
+$ TMPDIR=~/.cache/tmp.XEcp8Pd8cC bash metamon/tests/run-tests.sh </dev/null 2>&1 | grep -vE '^ *$'
+shellcheck: OK
+All checks passed!
+5 files already formatted
+.............                                                            [100%]
+13 passed in 11.82s
+Checking metamon.rules.yml
+  SUCCESS: 10 rules found
+Processing test file: metamon.tests.yml
+  SUCCESS
+Checking /etc/pft-alerts/prometheus.yml
+  SUCCESS: 45 rule files found
+ SUCCESS: /etc/pft-alerts/prometheus.yml is valid prometheus config file syntax
+Checking /etc/pft-alerts/postfiat.rules.yml
+  SUCCESS: 16 rules found
+Checking /etc/pft-alerts/divergence.rules.yml
+  SUCCESS: 2 rules found
+Checking /etc/pft-alerts/logship.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/resources.rules.yml
+  SUCCESS: 10 rules found
+Checking /etc/pft-alerts/alertpath.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/timesync.rules.yml
+  SUCCESS: 5 rules found
+Checking /etc/pft-alerts/statewatch.rules.yml
+  SUCCESS: 8 rules found
+Checking /etc/pft-alerts/peerwatch.rules.yml
+  SUCCESS: 3 rules found
+Checking /etc/pft-alerts/internals.rules.yml
+  SUCCESS: 6 rules found
+Checking /etc/pft-alerts/selfheal.rules.yml
+  SUCCESS: 2 rules found
+Checking /etc/pft-alerts/fwaudit.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/vulnscan.rules.yml
+  SUCCESS: 5 rules found
+Checking /etc/pft-alerts/fleet.rules.yml
+  SUCCESS: 3 rules found
+Checking /etc/pft-alerts/rulecheck.rules.yml
+  SUCCESS: 3 rules found
+Checking /etc/pft-alerts/sshcrypto.rules.yml
+  SUCCESS: 6 rules found
+Checking /etc/pft-alerts/authwatch.rules.yml
+  SUCCESS: 3 rules found
+Checking /etc/pft-alerts/feewatch.rules.yml
+  SUCCESS: 4 rules found
+Checking /etc/pft-alerts/privesc.rules.yml
+  SUCCESS: 4 rules found
+Checking /etc/pft-alerts/peertls.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/mounts.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/upgradewatch.rules.yml
+  SUCCESS: 5 rules found
+Checking /etc/pft-alerts/apparmor.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/cluster.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/backfill.rules.yml
+  SUCCESS: 2 rules found
+Checking /etc/pft-alerts/keyescrow.rules.yml
+  SUCCESS: 4 rules found
+Checking /etc/pft-alerts/kernwatch.rules.yml
+  SUCCESS: 3 rules found
+Checking /etc/pft-alerts/seccomp.rules.yml
+  SUCCESS: 2 rules found
+Checking /etc/pft-alerts/jobwatch.rules.yml
+  SUCCESS: 4 rules found
+Checking /etc/pft-alerts/schedaudit.rules.yml
+  SUCCESS: 2 rules found
+Checking /etc/pft-alerts/backupwatch.rules.yml
+  SUCCESS: 5 rules found
+Checking /etc/pft-alerts/kmod.rules.yml
+  SUCCESS: 2 rules found
+Checking /etc/pft-alerts/histarchive.rules.yml
+  SUCCESS: 4 rules found
+Checking /etc/pft-alerts/aptrust.rules.yml
+  SUCCESS: 2 rules found
+Checking /etc/pft-alerts/alertstats.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/budget.rules.yml
+  SUCCESS: 2 rules found
+Checking /etc/pft-alerts/valwatch.rules.yml
+  SUCCESS: 8 rules found
+Checking /etc/pft-alerts/imagescan.rules.yml
+  SUCCESS: 6 rules found
+Checking /etc/pft-alerts/upstreamwatch.rules.yml
+  SUCCESS: 7 rules found
+Checking /etc/pft-alerts/dnsaudit.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/roundwatch.rules.yml
+  SUCCESS: 3 rules found
+Checking /etc/pft-alerts/memtrend.rules.yml
+  SUCCESS: 3 rules found
+Checking /etc/pft-alerts/rollbackgc.rules.yml
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/dockerdisk.rules.yml
+  SUCCESS: 6 rules found
+Checking /etc/pft-alerts/metamon.rules.yml
+  SUCCESS: 10 rules found
+Checking /etc/pft-slo/slo.rules.yml
+  SUCCESS: 17 rules found
+rules file: alerts/metamon.rules.yml (10 alerts), tests: alerts/metamon.tests.yml, image prom/prometheus:v3.16.0
+mutants: 25; alerts without a mutant: none
+CONTROL unmutated copy: promtool exit 0
+CAUGHT      R01 PFTMetamonTargetDown: hold 5m -> 4m -> exit 1, 2 failing eval(s): PFTMetamonTargetDown@4m, PFTMetamonTargetDown@9m
+CAUGHT      R02 PFTMetamonTargetDown: absent() branch for a removed alertmanager job dropped -> exit 1, 1 failing eval(s): PFTMetamonTargetDown@5m
+CAUGHT      R03 PFTMetamonTargetDown: job selector dropped (any target down fires) -> exit 1, 1 failing eval(s): PFTMetamonTargetDown@30m
+CAUGHT      R04 PFTMetamonRuleEvalFailures: increase window 10m -> 5m -> exit 1, 1 failing eval(s): PFTMetamonRuleEvalFailures@38m
+CAUGHT      R05 PFTMetamonRuleEvalFailures: per-group aggregation lost -> exit 1, 2 failing eval(s): PFTMetamonRuleEvalFailures@16m, PFTMetamonRuleEvalFailures@38m
+CAUGHT      R06 PFTMetamonRuleEvalFailures: hold 5m -> 6m -> exit 1, 1 failing eval(s): PFTMetamonRuleEvalFailures@16m
+CAUGHT      R07 PFTMetamonPrometheusReloadFailed: == 0 -> < 0 (never fires) -> exit 1, 2 failing eval(s): PFTMetamonPrometheusReloadFailed@10m, PFTMetamonPrometheusReloadFailed@14m
+CAUGHT      R08 PFTMetamonPrometheusReloadFailed: hold 5m -> 10m -> exit 1, 2 failing eval(s): PFTMetamonPrometheusReloadFailed@10m, PFTMetamonPrometheusReloadFailed@14m
+CAUGHT      R09 PFTMetamonAlertmanagerReloadFailed: hold 5m -> 4m -> exit 1, 1 failing eval(s): PFTMetamonAlertmanagerReloadFailed@9m
+CAUGHT      R10 PFTMetamonAlertmanagerReloadFailed: job selector typo (no data) -> exit 1, 2 failing eval(s): PFTMetamonAlertmanagerReloadFailed@10m, PFTMetamonAlertmanagerReloadFailed@14m
+CAUGHT      R11 PFTMetamonNotificationsDropped: aggregation label alertmanager -> instance -> exit 1, 2 failing eval(s): PFTMetamonNotificationsDropped@16m, PFTMetamonNotificationsDropped@38m
+CAUGHT      R12 PFTMetamonNotificationsDropped: threshold > 0 -> > 100 -> exit 1, 2 failing eval(s): PFTMetamonNotificationsDropped@16m, PFTMetamonNotificationsDropped@38m
+CAUGHT      R13 PFTMetamonNotificationErrors: increase window 10m -> 20m -> exit 1, 1 failing eval(s): PFTMetamonNotificationErrors@39m
+CAUGHT      R14 PFTMetamonNotificationErrors: hold 5m -> 15m -> exit 1, 1 failing eval(s): PFTMetamonNotificationErrors@16m
+CAUGHT      R15 PFTMetamonNoAlertmanager: < 1 -> < 0 (never fires) -> exit 1, 2 failing eval(s): PFTMetamonNoAlertmanager@10m, PFTMetamonNoAlertmanager@14m
+CAUGHT      R16 PFTMetamonNoAlertmanager: hold 5m -> 6m -> exit 1, 1 failing eval(s): PFTMetamonNoAlertmanager@10m
+CAUGHT      R17 PFTMetamonTSDBFailures: wal_write branch dropped -> exit 1, 2 failing eval(s): PFTMetamonTSDBFailures@10m, PFTMetamonTSDBFailures@3h8m
+CAUGHT      R18 PFTMetamonTSDBFailures: compaction window 3h -> 1h -> exit 1, 1 failing eval(s): PFTMetamonTSDBFailures@3h8m
+CAUGHT      R19 PFTMetamonTSDBFailures: checkpoint deletions watched instead of creations -> exit 1, 2 failing eval(s): PFTMetamonTSDBFailures@10m, PFTMetamonTSDBFailures@3h
+CAUGHT      R20 PFTMetamonAlertmanagerNotifyFailing: hold 10m -> 5m -> exit 1, 1 failing eval(s): PFTMetamonAlertmanagerNotifyFailing@19m
+CAUGHT      R21 PFTMetamonAlertmanagerNotifyFailing: window 15m -> 10m (digest rule only) -> exit 1, 1 failing eval(s): PFTMetamonAlertmanagerNotifyFailing@1h53m
+CAUGHT      R22 PFTMetamonAlertmanagerNotifyFailingPersistent: page hold 1h -> 50m -> exit 1, 2 failing eval(s): PFTMetamonAlertmanagerNotifyFailingPersistent@1h2m, PFTMetamonAlertmanagerNotifyFailingPersistent@1h9m
+CAUGHT      R23 PFTMetamonAlertmanagerNotifyFailingPersistent: page label dropped (would never reach the phone) -> exit 1, 2 failing eval(s): PFTMetamonAlertmanagerNotifyFailingPersistent@1h10m, PFTMetamonAlertmanagerNotifyFailingPersistent@1h53m
+CAUGHT      R24 PFTMetamonAlertmanagerNotifyFailingPersistent: severity critical -> warning -> exit 1, 2 failing eval(s): PFTMetamonAlertmanagerNotifyFailingPersistent@1h10m, PFTMetamonAlertmanagerNotifyFailingPersistent@1h53m
+CAUGHT      R25 PFTMetamonAlertmanagerNotifyFailingPersistent: per-integration aggregation lost -> exit 1, 2 failing eval(s): PFTMetamonAlertmanagerNotifyFailingPersistent@1h10m, PFTMetamonAlertmanagerNotifyFailingPersistent@1h53m
+SUMMARY mutants=25 caught=25 other=0
+metamon tests: OK
+(exit 0)
+$ shellcheck metamon/drill/install-run.sh metamon/drill/fresh-clone.sh && echo 'shellcheck runners + fresh-clone: OK'
+shellcheck runners + fresh-clone: OK
+(exit 0)
+$ pubscan/pft-pubscan --summary files metamon alerts/metamon.rules.yml alerts/metamon.tests.yml
+count public-ip          0
+count host-name          0
+count user-name          0
+count home-path          0
+count ntfy               0
+count validator-token    0
+count secret-key         0
+count utc-offset         0
+count redaction-padding  0
+RESULT: CLEAN - 0 finding(s) in 18 file(s) skipped: none -> exit 0
+(exit 0)
+$ timeout 900 python3 -I alertcov/check_alertcov.py --rows > ~/.cache/tmp.XEcp8Pd8cC/cov 2>&1; grep -E 'Metamon|^SUMMARY|^open=' ~/.cache/tmp.XEcp8Pd8cC/cov; [ "$(grep -c '^PFTMetamon' ~/.cache/tmp.XEcp8Pd8cC/cov)" = 10 ] && grep -q '^open=0 ' ~/.cache/tmp.XEcp8Pd8cC/cov
+PFTMetamonTargetDown	alerts/metamon.rules.yml:20	300	3 firing	7 quiet	held	3 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonRuleEvalFailures	alerts/metamon.rules.yml:32	300	2 firing	5 quiet	held	2 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonPrometheusReloadFailed	alerts/metamon.rules.yml:42	300	2 firing	4 quiet	held	2 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonAlertmanagerReloadFailed	alerts/metamon.rules.yml:51	300	2 firing	4 quiet	held	2 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonNotificationsDropped	alerts/metamon.rules.yml:60	300	2 firing	4 quiet	held	2 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonNotificationErrors	alerts/metamon.rules.yml:70	300	2 firing	4 quiet	held	2 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonNoAlertmanager	alerts/metamon.rules.yml:80	300	2 firing	4 quiet	held	2 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonTSDBFailures	alerts/metamon.rules.yml:89	0	2 firing	4 quiet	n/a (no for:)	8 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonAlertmanagerNotifyFailing	alerts/metamon.rules.yml:104	600	3 firing	5 quiet	held	2 set(s) ok	alerts/metamon.tests.yml
+PFTMetamonAlertmanagerNotifyFailingPersistent	alerts/metamon.rules.yml:114	3600	2 firing	7 quiet	held	2 set(s) ok	alerts/metamon.tests.yml
+SUMMARY rules_files=46 tests_files=46 alerts=175 holds=157 C1=0 C2=0 C3=0 C4=0 C5=0
+open=0 allowed=1
+(exit 0)
+
+== 3. live, read-only
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=up{job=~"pft-prometheus|pft-alertmanager"}' | jq -r '.data.result[] | "up{job=\"\(.metric.job)\",instance=\"\(.metric.instance)\"} \(.value[1])"' | sort | tee ~/.cache/tmp.XEcp8Pd8cC/up; [ "$(grep -c ' 1$' ~/.cache/tmp.XEcp8Pd8cC/up)" = 2 ]
+up{job="pft-alertmanager",instance="127.0.0.1:9093"} 1
+up{job="pft-prometheus",instance="127.0.0.1:9090"} 1
+(exit 0)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-metamon") | .rules[] | "\(.name) state=\(.state) health=\(.health)"' | tee ~/.cache/tmp.XEcp8Pd8cC/rules; [ "$(grep -c 'state=inactive health=ok$' ~/.cache/tmp.XEcp8Pd8cC/rules)" = 10 ]
+PFTMetamonTargetDown state=inactive health=ok
+PFTMetamonRuleEvalFailures state=inactive health=ok
+PFTMetamonPrometheusReloadFailed state=inactive health=ok
+PFTMetamonAlertmanagerReloadFailed state=inactive health=ok
+PFTMetamonNotificationsDropped state=inactive health=ok
+PFTMetamonNotificationErrors state=inactive health=ok
+PFTMetamonNoAlertmanager state=inactive health=ok
+PFTMetamonTSDBFailures state=inactive health=ok
+PFTMetamonAlertmanagerNotifyFailing state=inactive health=ok
+PFTMetamonAlertmanagerNotifyFailingPersistent state=inactive health=ok
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonTargetDown severity=warning); echo "PFTMetamonTargetDown -> $r"; [ "$r" = digest ]
+PFTMetamonTargetDown -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonRuleEvalFailures severity=warning); echo "PFTMetamonRuleEvalFailures -> $r"; [ "$r" = digest ]
+PFTMetamonRuleEvalFailures -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonPrometheusReloadFailed severity=warning); echo "PFTMetamonPrometheusReloadFailed -> $r"; [ "$r" = digest ]
+PFTMetamonPrometheusReloadFailed -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonAlertmanagerReloadFailed severity=warning); echo "PFTMetamonAlertmanagerReloadFailed -> $r"; [ "$r" = digest ]
+PFTMetamonAlertmanagerReloadFailed -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonNotificationsDropped severity=warning); echo "PFTMetamonNotificationsDropped -> $r"; [ "$r" = digest ]
+PFTMetamonNotificationsDropped -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonNotificationErrors severity=warning); echo "PFTMetamonNotificationErrors -> $r"; [ "$r" = digest ]
+PFTMetamonNotificationErrors -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonNoAlertmanager severity=warning); echo "PFTMetamonNoAlertmanager -> $r"; [ "$r" = digest ]
+PFTMetamonNoAlertmanager -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonTSDBFailures severity=warning); echo "PFTMetamonTSDBFailures -> $r"; [ "$r" = digest ]
+PFTMetamonTSDBFailures -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonAlertmanagerNotifyFailing severity=warning); echo "PFTMetamonAlertmanagerNotifyFailing -> $r"; [ "$r" = digest ]
+PFTMetamonAlertmanagerNotifyFailing -> digest
+(exit 0)
+$ r=$(sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonAlertmanagerNotifyFailingPersistent severity=critical page=yes integration=webhook); echo "PFTMetamonAlertmanagerNotifyFailingPersistent page=yes -> $r"; [ "$r" = page ]
+PFTMetamonAlertmanagerNotifyFailingPersistent page=yes -> page
+(exit 0)
+$ [ 0 = 0 ] && echo 'routes: 9 digest-only alerts -> digest, the persistent notify failure -> page'
+routes: 9 digest-only alerts -> digest, the persistent notify failure -> page
+(exit 0)
+$ pft-metamon status
+pft-metamon 1.0.0 status: OK
+  self-scrape up: pft-prometheus=1 pft-alertmanager=1
+  last reload successful: prometheus=1 alertmanager=1; alertmanagers discovered: 1
+  rule group pft-metamon: 10 rules, unhealthy: 0, last evaluation 2026-12-14T05:05:24.179478303Z
+  metamon alerts pending/firing: none
+(exit 0)
+$ sudo -n pft-integrity verify | tail -n 1; R 'sudo -n pft-integrity verify | tail -n 1'; [ "$( (sudo -n pft-integrity verify; R 'sudo -n pft-integrity verify') | grep -c 'RESULT: PASS')" = 2 ]
+RESULT: PASS - 329 unchanged, 0 warn, 0 fail -> exit 0
+RESULT: PASS - 192 unchanged, 0 warn, 0 fail -> exit 0
+(exit 0)
+$ sudo -n pft-fleet skew | grep -E 'metamon|SUMMARY'; sudo -n pft-fleet skew >/dev/null
+validator  metamon     CURRENT    
+SUMMARY CURRENT=109 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+(exit 0)
+log-03 install window: 2026-12-14T04:33:44Z .. 2026-12-14T04:51:20Z; operator topics: 2 (not printed)
+  operator #1 topic: 0 message(s) in the log-03 window
+  operator #2 topic: 0 message(s) in the log-03 window
+$ [ 2 -ge 1 ] && [ 0 = 0 ] && echo 'operator topics: 2 read, 0 with messages in the log-03 window'
+operator topics: 2 read, 0 with messages in the log-03 window
+(exit 0)
+
+fresh-clone done 2026-12-14T05:08:42Z: 0 check(s) failed -> fails=0
