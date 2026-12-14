@@ -11,7 +11,10 @@ Type=simple
 # last archived ledger + 1); a clean stop (SIGTERM) stays stopped.
 User=pft-histarchive
 Group=pft-histarchive
-ExecStart=/usr/bin/python3 -u /usr/local/lib/pft-histarchive/histarchive.py follow --dir /var/lib/pft-histarchive/archive --rpc http://127.0.0.1:5005/ --rate 4 --progress 3600
+# --poll 3: when caught up, ask server_info every 3 s, not every 1 s. Host callers share one charged entry on the node
+# (the Docker gateway address), and a poll on every clock second kept it above the 5000 warning threshold through
+# postfiatd's feeWarning feedback (see rpcbudget/README.md). New ledgers close every ~3 s; the archive window is 512.
+ExecStart=/usr/bin/python3 -u /usr/local/lib/pft-histarchive/histarchive.py follow --dir /var/lib/pft-histarchive/archive --rpc http://127.0.0.1:5005/ --rate 4 --poll 3 --progress 3600
 Restart=on-failure
 RestartSec=10
 UMask=0022
