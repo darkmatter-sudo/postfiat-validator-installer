@@ -1,0 +1,248 @@
+metamon drill 7ea84927 - 2026-12-14T02:48:57Z - Ubuntu 22.04.5 LTS - repo HEAD e418a8e22ff9450ac19dd89054ecf794b9986da1 (clean: yes)
+images: prometheus prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 | alertmanager prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c | python python:3.12-alpine (= the live stack's images)
+
+== 0. preflight + BEFORE snapshot (read-only)
+$ sha256sum alerts/metamon.rules.yml alerts/metamon.tests.yml alerts/alertpath.rules.yml alerts/alertmanager.yml alerts/prometheus.yml alerts/ntfy_bridge.py metamon/drill/drill.sh metamon/drill/httprec.py
+  17c9078949b7b33b0802fa5c9c415012e3ff64c4d9c76a9e613e0cc1114eaeee  alerts/metamon.rules.yml
+  dc11e81e11ff5a33e118faeebd819255fa599a8d6adbd2c2b09ffe87f6bd2201  alerts/metamon.tests.yml
+  b9f0b6bef62c861e0b01fd927c1c880818c7ecfe395c71949d3a368ec1891ffe  alerts/alertpath.rules.yml
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c  alerts/alertmanager.yml
+  2f2b3bebd563bc8a9f5d0592abc01b81b7a3da06f8920a4aaae6296fe4844d8c  alerts/prometheus.yml
+  0aafcff31d22e6ac5f9361eb502b686e9c2444379ba2da66319401feed989661  alerts/ntfy_bridge.py
+  69d62ae4bf7e2cccc6729cd833e4f011d679b9b628b1c9be0c6b7cb4e9d6e7d5  metamon/drill/drill.sh
+  ef8cbd1232553cce79bc0388e30913a49295b965f8afb24fec19f6488273940e  metamon/drill/httprec.py
+  (exit 0)
+$ docker run --rm --network none -v "~/.cache/mm-drill-e418a8e/alerts:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 test rules metamon.tests.yml
+  Processing test file: metamon.tests.yml
+    SUCCESS
+  (exit 0)
+CHECK ok   promtool test rules metamon.tests.yml (drill's image)
+$ docker image inspect -f '{{.Id}}' prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c python:3.12-alpine | cut -c1-19
+  sha256:e04987641b57
+  sha256:e638797febd0
+  sha256:1b668429b351
+  (exit 0)
+CHECK ok   all three images present locally (nothing pulled)
+$ docker ps -a --format '{{.Names}}' | grep -c '^mmd-' || true
+  0
+  (exit 0)
+CHECK ok   no leftover mmd-* drill containers
+operator topics to read back at the end: 2 (not printed)
+CHECK ok   operator topics found
+$ live_snap
+  /pft-prometheu20cd524bc610f48 started=2026-11-26T03:25:54.012890207Z restarts=0
+  /pft-alertmana12693fae5fe84f901 started=2026-12-12T04:57:53.132891251Z restarts=0
+  /pft-alert-bric33ed95fda3e460f4 started=2026-12-12T05:09:11.198609737Z restarts=0
+  host listeners: ff09e7da0911aaca (16)
+  docker volumes: b1c3028567a23755 (169)
+  docker containers (not mmd-*): d733ed1381c0c3f6
+  live Prometheus reload: true
+  (exit 0)
+CHECK ok   live stack answers (reload true) before the drill
+drill prometheus.yml: global/alerting/2 scrape jobs copied verbatim from alerts/prometheus.yml; rule_files: /etc/pft-alerts/metamon.rules.yml, /etc/pft-alerts/alertpath.rules.yml, /drill/fault.rules.yml
+CHECK ok   drill prometheus.yml generated from the real one
+$ cat $W/conf/fault.rules.yml
+  groups:
+    - name: drill-fault
+      rules:
+        - record: drill:fault
+          expr: vector(1) * on() group_left() up
+  (exit 0)
+
+== 1. start the throwaway stack in one --network none namespace (no published ports)
+$ docker run -d --name mmd-ns-7ea84927 --network none --security-opt no-new-privileges --cap-drop ALL python:3.12-alpine sleep 14400 | cut -c1-12
+  4be9bc9448a7
+  (exit 0)
+$ docker run -d --name mmd-ntfy-7ea84927 --network container:mmd-ns-7ea84927 --security-opt no-new-privileges --cap-drop ALL --user 1001:1001 -v $W/conf/httprec.py:/app/httprec.py:ro -v $W/out:/out python:3.12-alpine python3 -u /app/httprec.py ntfy 8080 /out/ntfy.jsonl | cut -c1-12
+  ca66eb71b7f6
+  (exit 0)
+$ docker run -d --name mmd-bridge-7ea84927 --network container:mmd-ns-7ea84927 --security-opt no-new-privileges --cap-drop ALL --read-only --user 65534:65534 -e PAGE_ONLY=1 -e NTFY_URL=http://127.0.0.1:8080/mmd-7ea84927 -v "~/.cache/mm-drill-e418a8e/alerts/ntfy_bridge.py:/app/ntfy_bridge.py:ro" python:3.12-alpine python3 -u /app/ntfy_bridge.py | cut -c1-12
+  8c44b60c7b20
+  (exit 0)
+$ docker run -d --name mmd-am-7ea84927 --network container:mmd-ns-7ea84927 --security-opt no-new-privileges --cap-drop ALL -v "~/.cache/mm-drill-e418a8e/alerts/alertmanager.yml:/etc/pft-alerts/alertmanager.yml:ro" prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c --config.file=/etc/pft-alerts/alertmanager.yml --web.listen-address=127.0.0.1:9093 --cluster.listen-address= --storage.path=/alertmanager | cut -c1-12
+  74582bcbf08e
+  (exit 0)
+$ docker run -d --name mmd-prom-7ea84927 --network container:mmd-ns-7ea84927 --security-opt no-new-privileges --cap-drop ALL -v "~/.cache/mm-drill-e418a8e/alerts:/etc/pft-alerts:ro"  -v $W/conf:/drill:ro prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 --config.file=/drill/prometheus.yml --web.listen-address=127.0.0.1:9090 --storage.tsdb.path=/prometheus | cut -c1-12
+  8d46da03e652
+  (exit 0)
+  +0m27s Prometheus + Alertmanager ready: yes after 16s
+CHECK ok   drill Prometheus and Alertmanager ready
+$ for c in mmd-ns-7ea84927 mmd-ntfy-7ea84927 mmd-bridge-7ea84927 mmd-am-7ea84927 mmd-prom-7ea84927; do docker inspect -f '{{.Name}} net={{.HostConfig.NetworkMode}} ports={{json .NetworkSettings.Ports}} state={{.State.Status}}' $c; done
+  /mmd-ns-7ea84927 net=none ports={} state=running
+  /mmd-ntfy-7ea84927 net=container:4be9bc9448a7e3f3186c048abd98f78c8b7d518d72fcf40f7dd0f1c7429e4f43 ports={} state=running
+  /mmd-bridge-7ea84927 net=container:4be9bc9448a7e3f3186c048abd98f78c8b7d518d72fcf40f7dd0f1c7429e4f43 ports={} state=running
+  /mmd-am-7ea84927 net=container:4be9bc9448a7e3f3186c048abd98f78c8b7d518d72fcf40f7dd0f1c7429e4f43 ports={} state=running
+  /mmd-prom-7ea84927 net=container:4be9bc9448a7e3f3186c048abd98f78c8b7d518d72fcf40f7dd0f1c7429e4f43 ports={} state=running
+  (exit 0)
+CHECK ok   5 drill containers running, namespace net=none, every other container joined it, no published ports
+  +0m43s both self-scrapes up: yes after 16s
+$ pq 'up'
+  instance=127.0.0.1:9090,job=pft-prometheus 1
+  instance=127.0.0.1:9093,job=pft-alertmanager 1
+  (exit 0)
+CHECK ok   up{job=pft-prometheus} 1 and up{job=pft-alertmanager} 1 (loopback scrapes from the real jobs), no other target
+$ pq 'prometheus_notifications_alertmanagers_discovered'; pq 'prometheus_config_last_reload_successful'; pq 'alertmanager_config_last_reload_successful'
+  instance=127.0.0.1:9090,job=pft-prometheus 1
+  instance=127.0.0.1:9090,job=pft-prometheus 1
+  instance=127.0.0.1:9093,job=pft-alertmanager 1
+  (exit 0)
+CHECK ok   Alertmanager discovered 1, both last reloads successful
+$ q 9090/api/v1/rules | jq -r '.data.groups[] | "\(.name) rules=\(.rules | length) file=\(.file)"'
+  drill-fault rules=1 file=/drill/fault.rules.yml
+  alertpath rules=1 file=/etc/pft-alerts/alertpath.rules.yml
+  pft-metamon rules=10 file=/etc/pft-alerts/metamon.rules.yml
+  (exit 0)
+CHECK ok   3 rule groups loaded: pft-metamon (10 rules), alertpath, drill-fault
+$ pq 'count by (job) ({job=~"pft-.*"})'
+  job=pft-prometheus 23
+  job=pft-alertmanager 259
+  (exit 0)
+  (series kept per job after metric_relabel_configs keep: shown above)
+$ live_snap | grep 'host listeners'
+  host listeners: ff09e7da0911aaca (16)
+  (exit 0)
+CHECK ok   host listener set unchanged by the drill stack (nothing opened on the host)
+
+== 2. REAL rule evaluation failure -> PFTMetamonRuleEvalFailures FIRING (digest only)
+  +0m45s drill:fault evaluation failing (both up series present): yes after 0s
+$ q 9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "drill-fault") | .rules[] | "\(.name) health=\(.health) lastError=\(.lastError)"'
+  drill:fault health=err lastError=found duplicate series for the match group {} on the right hand-side of the operation: [{__name__="up", instance="127.0.0.1:9090", job="pft-prometheus"}, {__name__="up", instance="127.0.0.1:9093", job="pft-alertmanager"}];many-to-many matching not allowed: matching labels must be unique on one side
+  (exit 0)
+CHECK ok   drill:fault evaluation really fails (health err)
+  +6m07s PFTMetamonRuleEvalFailures firing: yes after 321s
+CHECK ok   PFTMetamonRuleEvalFailures FIRING
+$ alerts; pq 'prometheus_rule_evaluation_failures_total{rule_group=~".*drill-fault"}'
+  PFTMetamonAlertmanagerNotifyFailing pending integration=webhook,severity=warning
+  PFTMetamonAlertmanagerNotifyFailingPersistent pending integration=webhook,page=yes,severity=critical
+  PFTMetamonRuleEvalFailures firing rule_group=/drill/fault.rules.yml;drill-fault,severity=warning
+  instance=127.0.0.1:9090,job=pft-prometheus,rule_group=/drill/fault.rules.yml;drill-fault 21
+  (exit 0)
+CHECK ok   fired for rule_group=/drill/fault.rules.yml;drill-fault
+  +6m09s Alertmanager holds PFTMetamonRuleEvalFailures: yes after 1s
+$ am_alerts
+  PFTMetamonRuleEvalFailures active receivers=digest
+  (exit 0)
+CHECK ok   Alertmanager routed it to receiver digest only (never pushed)
+
+== 3. fix the fault rule + SIGHUP -> PFTMetamonRuleEvalFailures RESOLVED
+$ cat $W/conf/fault.rules.yml; docker kill -s HUP mmd-prom-7ea84927 >/dev/null && echo HUP sent
+  groups:
+    - name: drill-fault
+      rules:
+        - record: drill:fault
+          expr: vector(1)
+  HUP sent
+  (exit 0)
+  +6m25s reload applied (drill:fault health ok): yes after 16s
+$ pq 'prometheus_config_last_reload_successful'; q 9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "drill-fault") | .rules[] | "\(.name) health=\(.health) query=\(.query)"'
+  instance=127.0.0.1:9090,job=pft-prometheus 1
+  drill:fault health=ok query=vector(1)
+  (exit 0)
+CHECK ok   reload successful, drill:fault now evaluates (health ok)
+  +16m03s PFTMetamonRuleEvalFailures resolved: yes after 578s
+CHECK ok   PFTMetamonRuleEvalFailures RESOLVED (no longer pending/firing)
+$ alerts
+  PFTMetamonAlertmanagerNotifyFailing firing integration=webhook,severity=warning
+  PFTMetamonAlertmanagerNotifyFailingPersistent pending integration=webhook,page=yes,severity=critical
+  (exit 0)
+
+== 4. REAL Alertmanager notification failure (nothing listens on the alertpath sink :9096)
+$ docker logs mmd-am-7ea84927 2>&1 | grep -m 3 -E 'Notify (attempt )?failed|connection refused' | sed -E 's/ts=[^ ]+ //'
+  time=2026-12-14T02:49:11.947Z level=WARN source=retry_stage.go:174 msg="Notify attempt failed, will retry later" component=dispatcher receiver=alertpath integration=webhook[0] aggrGroup="{}/{alertname=\"PFTAlertPipelineWatchdog\"}:{alertname=\"PFTAlertPipelineWatchdog\"}" attempreason=other err="Post \"<redacted>\": dial tcp 127.0.0.1:9096: connect: connection refused"
+  time=2026-12-14T02:49:41.943Z level=ERROR source=retry_stage.go:88 msg="Notify failed" component=dispatcher receiver=alertpath integration=webhook[0] aggrGroup="{}/{alertname=\"PFTAlertPipelineWatchdog\"}:{alertname=\"PFTAlertPipelineWatchdog\"}" reason=other err="alertpath/webhook[0]: notify retry canceled after 9 attempts: Post \"<redacted>\": dial tcp 127.0.0.1:9096: connect: connection refused"
+  time=2026-12-14T02:49:41.945Z level=ERROR source=dispatch.go:642 msg="Notify for alerts failed" component=dispatcher aggrGroup="{}/{alertname=\"PFTAlertPipelineWatchdog\"}:{alertname=\"PFTAlertPipelineWatchdog\"}" num_alerreceiver=alertpath err="alertpath/webhook[0]: notify retry canceled after 9 attempts: Post \"<redacted>\": dial tcp 127.0.0.1:9096: connect: connection refused"
+  (exit 141)
+CHECK ok   Alertmanager really fails to deliver (connection refused in its log)
+$ pq 'alertmanager_notifications_failed_total{integration="webhook"} > 0'
+  instance=127.0.0.1:9093,integration=webhook,job=pft-alertmanager,reason=other 31
+  (exit 0)
+  +16m05s PFTMetamonAlertmanagerNotifyFailing firing: yes after 1s
+CHECK ok   PFTMetamonAlertmanagerNotifyFailing FIRING (digest-only stage)
+  +16m06s Alertmanager holds PFTMetamonAlertmanagerNotifyFailing: yes after 1s
+$ alerts; am_alerts; echo fake-ntfy messages: $(ntfy_count)
+  PFTMetamonAlertmanagerNotifyFailing firing integration=webhook,severity=warning
+  PFTMetamonAlertmanagerNotifyFailingPersistent pending integration=webhook,page=yes,severity=critical
+  PFTMetamonAlertmanagerNotifyFailing active receivers=digest
+  fake-ntfy messages: 0
+  (exit 0)
+CHECK ok   NotifyFailing routed to digest; Persistent still pending; fake ntfy got nothing yet
+  waiting out the page rule's 1 h hold (for: 1h)
+  +61m00s PFTMetamonAlertmanagerNotifyFailingPersistent firing: yes after 2693s
+CHECK ok   PFTMetamonAlertmanagerNotifyFailingPersistent FIRING after its hold (1h; REHEARSAL_PAGE_HOLD only in rehearsals)
+  +61m00s fake ntfy got the [FIRING] page: yes after 0s
+CHECK ok   the real bridge pushed the page to the fake ntfy
+$ alerts; am_alerts; jq -c '{ts, title, priority}' $W/out/ntfy.jsonl
+  PFTMetamonAlertmanagerNotifyFailing firing integration=webhook,severity=warning
+  PFTMetamonAlertmanagerNotifyFailingPersistent firing integration=webhook,page=yes,severity=critical
+  PFTMetamonAlertmanagerNotifyFailing active receivers=digest
+  PFTMetamonAlertmanagerNotifyFailingPersistent active receivers=page
+  {"ts":"2026-12-14T03:49:54Z","title":"[FIRING] PFTMetamonAlertmanagerNotifyFailingPersistent","priority":"high"}
+  (exit 0)
+CHECK ok   Alertmanager routed Persistent to receiver page
+
+== 5. start the sink on :9096 -> deliveries succeed -> both notify alerts RESOLVED
+$ docker run -d --name mmd-sink-7ea84927 --network container:mmd-ns-7ea84927 --security-opt no-new-privileges --cap-drop ALL --read-only --user 65534:65534 -v $W/conf/httprec.py:/app/httprec.py:ro python:3.12-alpine python3 -u /app/httprec.py sink 9096 | cut -c1-12
+  37a0c293879b
+  (exit 0)
+  +61m16s sink receiving watchdog deliveries: yes after 15s
+CHECK ok   Alertmanager delivers to the sink again
+$ pq 'sum by (integration) (alertmanager_notifications_failed_total{integration="webhook"})'
+  integration=webhook 121
+  (exit 0)
+  +75m44s PFTMetamonAlertmanagerNotifyFailing resolved: yes after 868s
+CHECK ok   PFTMetamonAlertmanagerNotifyFailing RESOLVED
+  +75m44s PFTMetamonAlertmanagerNotifyFailingPersistent resolved: yes after 0s
+CHECK ok   PFTMetamonAlertmanagerNotifyFailingPersistent RESOLVED
+  +75m59s fake ntfy got the [RESOLVED] page: yes after 15s
+CHECK ok   the real bridge pushed the RESOLVED to the fake ntfy
+$ alerts; echo metamon alerts pending/firing: $(alerts | grep -c .)
+  metamon alerts pending/firing: 0
+  (exit 0)
+
+== 6. fake-ntfy audit + ALERTS timeline
+$ jq -c '{ts, path, title, priority}' $W/out/ntfy.jsonl
+  {"ts":"2026-12-14T03:49:54Z","path":"/mmd-7ea84927","title":"[FIRING] PFTMetamonAlertmanagerNotifyFailingPersistent","priority":"high"}
+  {"ts":"2026-12-14T04:04:54Z","path":"/mmd-7ea84927","title":"[RESOLVED] PFTMetamonAlertmanagerNotifyFailingPersistent","priority":"low"}
+  (exit 0)
+CHECK ok   fake ntfy got exactly 2 messages: [FIRING] then [RESOLVED] PFTMetamonAlertmanagerNotifyFailingPersistent, nothing else
+$ docker logs mmd-bridge-7ea84927 2>&1 | grep -E '^(ntfy|skip)' | sed -E 's#http://127.0.0.1:8080/[^ ]*#<fake-ntfy>#'
+  ntfy [FIRING] PFTMetamonAlertmanagerNotifyFailingPersistent -> HTTP 200
+  ntfy [RESOLVED] PFTMetamonAlertmanagerNotifyFailingPersistent -> HTTP 200
+  (exit 0)
+CHECK ok   bridge log: 2 ntfy sends, both HTTP 200
+$ docker exec mmd-ns-7ea84927 wget -qO- -T 10 'http://127.0.0.1:9090/api/v1/query_range?query=ALERTS%7Balertname%3D~%22PFTMetamon.*%22%7D&start=1797216537&end=1797221097&step=15' | jq -r '.data.result[] | "\(.metric.alertname) \(.metric.alertstate) first=\(.values[0][0] | todate) last=\(.values[-1][0] | todate) samples=\(.values | length)"' | sort -k3
+  PFTMetamonRuleEvalFailures pending first=2026-12-14T02:49:57Z last=2026-12-14T02:54:42Z samples=20
+  PFTMetamonAlertmanagerNotifyFailing pending first=2026-12-14T02:49:57Z last=2026-12-14T02:59:42Z samples=40
+  PFTMetamonAlertmanagerNotifyFailingPersistent pending first=2026-12-14T02:49:57Z last=2026-12-14T03:49:42Z samples=240
+  PFTMetamonRuleEvalFailures firing first=2026-12-14T02:54:57Z last=2026-12-14T03:04:42Z samples=40
+  PFTMetamonAlertmanagerNotifyFailing firing first=2026-12-14T02:59:57Z last=2026-12-14T04:04:27Z samples=259
+  PFTMetamonAlertmanagerNotifyFailingPersistent firing first=2026-12-14T03:49:57Z last=2026-12-14T04:04:27Z samples=59
+  (exit 0)
+CHECK ok   ALERTS history: pending then firing for RuleEvalFailures, NotifyFailing and Persistent
+
+== 7. teardown, AFTER snapshot = BEFORE, operator topics
+$ docker ps -a --format '{{.Names}}' | grep -c '^mmd-' || true
+  0
+  (exit 0)
+CHECK ok   every drill container removed (with its anonymous volumes)
+$ live_snap
+  /pft-prometheu20cd524bc610f48 started=2026-11-26T03:25:54.012890207Z restarts=0
+  /pft-alertmana12693fae5fe84f901 started=2026-12-12T04:57:53.132891251Z restarts=0
+  /pft-alert-bric33ed95fda3e460f4 started=2026-12-12T05:09:11.198609737Z restarts=0
+  host listeners: ff09e7da0911aaca (16)
+  docker volumes: b1c3028567a23755 (169)
+  docker containers (not mmd-*): d733ed1381c0c3f6
+  live Prometheus reload: true
+  (exit 0)
+CHECK ok   AFTER = BEFORE: live Prometheus/Alertmanager/bridge same container + StartedAt, host listeners, volumes, containers
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | startswith("PFTMetamon"))] | length'
+  0
+  (exit 0)
+  (the live Prometheus has its own metamon alerts only once metamon is installed; the drill never touched it)
+operator topic read-back since 2026-12-14T02:49:08Z (started +76m02s ago)
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the drill (2 topic(s), 0 with messages)
+
+metamon drill done 2026-12-14T04:05:02Z (+76m05s): 0 check(s) failed -> RESULT: PASS fails=0
+EXIT 0
