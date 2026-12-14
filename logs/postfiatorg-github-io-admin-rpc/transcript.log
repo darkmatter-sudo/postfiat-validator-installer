@@ -1,0 +1,62 @@
+transcript start 2026-12-14T22:19:59Z | Ubuntu 22.04.5 LTS | rootful docker: yes
+
+== a. guide text at the pinned base 5f2fe569a84397135701a15121d0a99c54d0140d (both copies)
+content/validator-setup.md: 188:- Local admin RPC still reachable from the server through `http://localhost:5005/`
+static/agents/validator-setup.md: 167:- Local admin RPC still reachable from the server through `http://localhost:5005/`
+
+== b. running image (guide-built node, unchanged)
+$ docker inspect -f image_id={{.Image}} tag={{.Config.Image}} postfiatd
+image_id=sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e tag=agtipft/postfiatd:testnet-light-latest
+(exit 0)
+$ docker image inspect -f repo_digests={{json .RepoDigests}} sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e
+repo_digests=["agtipft/postfiatd@sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e"]
+(exit 0)
+$ docker port postfiatd 5005
+127.0.0.1:5005
+(exit 0)
+network=postfiatd_default bridge_gateway=172.18.0.1
+
+== c. pristine image configuration (throwaway container, --network none, removed on exit)
+$ docker run --rm --network none --entrypoint /bin/sh sha256:cc139becfe5033fe9dadcbe94124a030d8d0c4c31de50ea01b18ba0bb638d97e -c sha256sum /etc/postfiatd/postfiatd.cfg; grep -n -A4 "^\[port_rpc_admin_local\]" /etc/postfiatd/postfiatd.cfg
+624f549982d6648e209ef9b78c81867881e09a1f50e38bb8d8096198fb7b54b2  /etc/postfiatd/postfiatd.cfg
+1421:[port_rpc_admin_local]
+1422-port = 5005
+1423-ip = 0.0.0.0
+1424-admin = 127.0.0.1
+1425-protocol = http
+(exit 0)
+
+== d. host call, admin method: peers (expect Forbidden)
+$ curl -s -w \nhttp_code=%{http_code}\n http://localhost:5005/ -X POST -H Content-Type: application/json -d {"method": "peers", "params": [{}]}
+Forbidden
+
+http_code=403
+(exit 0)
+
+== e. host call, public method: server_info (expect success)
+{"status":"success","server_state":"full","build_version":"1.0.9"}
+
+== f. host IPv6 loopback (expect no listener: the mapping is IPv4 127.0.0.1 only)
+$ curl -s -m 3 -o /dev/null -w http_code=%{http_code}\n http://[::1]:5005/
+http_code=000
+(exit 7)
+
+== g. the documented command, extracted from the patched guide and run exactly as written (output summarised, no addresses)
+guide file: content/validator-setup.md sha256 aac09a1266372463306a0fef440a400e3c78db5c549849b8764f52165cd72d9a
+  | docker exec postfiatd curl -s http://localhost:5005/ -X POST \
+  |   -H "Content-Type: application/json" \
+  |   -d '{"method": "peers", "params": [{}]}'
+  command sha256: 371fac6bcd3db9f0ac77b7cc82da03e7be35f82c77db0fd20abe58c52d173425
+{"status":"success","peers":15}
+
+== g. the documented command, extracted from the patched guide and run exactly as written (output summarised, no addresses)
+guide file: agents/validator-setup.md sha256 581a8b844e55e2ce112f06e89a5713a486bb0124334092e3c4347d80cd53c6c1
+  | docker exec postfiatd curl -s http://localhost:5005/ -X POST \
+  |   -H "Content-Type: application/json" \
+  |   -d '{"method": "peers", "params": [{}]}'
+  command sha256: 371fac6bcd3db9f0ac77b7cc82da03e7be35f82c77db0fd20abe58c52d173425
+{"status":"success","peers":15}
+
+== h. admin blacklist (threshold 0, from inside the container): the entry for the bridge gateway
+{"status":"success","entries":17,"gateway_entry":{"172.18.0.1":{"local":34,"remote":0,"type":"inbound"}}}
+transcript end 2026-12-14T22:20:10Z
