@@ -1,0 +1,15 @@
+[Unit]
+Description=pft-limitwatch: TCP 2559 rate-limit rule counters (read-only, writes textfile metrics)
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/limitwatch
+
+[Service]
+Type=oneshot
+# exit 1 = an expected limit rule is missing/duplicated/out of order or a family is unreadable: reported in the
+# metrics (PFTLimitwatchRuleMissing / PFTLimitwatchCollectorError), not a unit failure. 2 = tool/usage/render error.
+SuccessExitStatus=1
+ExecStart=/usr/local/bin/pft-limitwatch collect --textfile
+StateDirectory=pft-limitwatch
+StateDirectoryMode=0755
+Nice=10
+TimeoutStartSec=90
+# sandbox: ../unitguard/profiles/pft-limitwatch.service.conf (drop-in 50-unitguard.conf, applied by install.sh)

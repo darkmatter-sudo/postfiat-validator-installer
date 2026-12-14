@@ -1,0 +1,21 @@
+*filter
+:INPUT DROP [2145786:110141798]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [4187:273745]
+:DOCKER - [0:0]
+:DOCKER-USER - [0:0]
+:ufw-user-input - [0:0]
+:ufw-user-limit - [0:0]
+:ufw-user-limit-accept - [0:0]
+[0:0] -A DOCKER -d 172.18.0.2/32 ! -i br-0 -o br-0 -p tcp -m tcp --dport 2559 -j ACCEPT
+[397240383:244109564849] -A DOCKER-USER -p tcp -m tcp --dport 2559 -m state --state RELATED,ESTABLISHED -j ACCEPT
+[0:0] -A DOCKER-USER -p tcp -m tcp --dport 2559 -m connlimit --connlimit-above 50 --connlimit-mask 32 --connlimit-saddr -j DROP
+[39317:2416420] -A DOCKER-USER -p tcp -m tcp --dport 2559 -m state --state NEW -m limit --limit 100/sec --limit-burst 50 -j ACCEPT
+[0:0] -A DOCKER-USER -p tcp -m tcp --dport 2559 -m state --state NEW -j DROP
+[38:2280] -A ufw-user-input -p tcp -m tcp --dport 2559 -m conntrack --ctstate NEW -m recent --set --name DEFAULT --mask 255.255.255.255 --rsource 
+[0:0] -A ufw-user-input -p tcp -m tcp --dport 2559 -m conntrack --ctstate NEW -m recent --update --seconds 30 --hitcount 6 --name DEFAULT --mask 255.255.255.255 --rsource -j ufw-user-limit
+[38:2280] -A ufw-user-input -p tcp -m tcp --dport 2559 -j ufw-user-limit-accept
+[0:0] -A ufw-user-limit -m limit --limit 3/min -j LOG --log-prefix "[UFW LIMIT BLOCK] "
+[0:0] -A ufw-user-limit -j REJECT --reject-with icmp-port-unreachable
+[38:2280] -A ufw-user-limit-accept -j ACCEPT
+COMMIT

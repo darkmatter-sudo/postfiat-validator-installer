@@ -1,0 +1,51 @@
+# Alert rules for pft-limitwatch (../limitwatch). On each host, pft-limitwatch.timer (every 5 min) runs
+# `pft-limitwatch collect --textfile`, which writes pft_limitwatch_HOST.prom: per family (v4/v6) and layer
+# (docker_user = DOCKER-USER connlimit/limit rules, ufw = the `ufw limit 2559/tcp` rule) whether the layer must carry
+# the 2559 limit (layer_expected), whether every rule of it is present once and in order (layer_ok), and each rule's
+# packet/byte counters with action="drop" on the three rules that drop peer traffic (connlimit_drop, new_drop,
+# recent_limit). The sentry runs no Prometheus: the validator's pft-limitwatch-pull.timer copies its textfile here.
+# A stopped timer or a failing pull leaves the textfile old: pft-rulecheck grades it (textfile pft_limitwatch_*.prom
+# 20m -> PFTTextfileStale), so staleness is not a limitwatch alert.
+# Tests: limitwatch.tests.yml (promtool test rules limitwatch.tests.yml), 1m sample interval.
+groups:
+  - name: pft-limitwatch
+    rules:
+      - alert: PFTLimitwatchRuleMissing
+        expr: |
+          label_replace(
+            max by (host, family, layer) (pft_limitwatch_layer_ok == 0 and pft_limitwatch_layer_expected == 1),
+            "page", "yes", "", "")
+        # page policy item 5 (security-critical): the peer port is published/allowed on this family but its rate
+        # limit is gone, duplicated or out of order (a NEW DROP above the limit ACCEPT drops every peer). 15m hold:
+        # a ufw reload or DOCKER-USER re-apply that restores the rules within 15 min never pages.
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.host }}: TCP 2559 rate limit missing on {{ $labels.family }} {{ $labels.layer }}"
+          description: "The 2559 peer port is reachable on {{ $labels.family }} through {{ $labels.layer }} but its rate-limit rules are not all present exactly once and in order. Run `sudo pft-limitwatch status` (matches= per rule), then restore them: docker_user with `sudo systemctl restart postfiat-docker-user` (../dockeruser), ufw with `sudo ufw limit 2559/tcp`."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/limitwatch/README.md#alerts"
+      - alert: PFTLimitwatchCollectorError
+        expr: max by (host, family) (pft_limitwatch_up) == 0
+        # digest-only: the counters of this family are unknown; the limits themselves are unaffected.
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }}: pft-limitwatch cannot read the {{ $labels.family }} filter table"
+          description: "`{ip,ip6}tables-save -c -t filter` failed or printed no counters. Run `sudo pft-limitwatch status` and `journalctl --utc -u pft-limitwatch`."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/limitwatch/README.md#alerts"
+      - alert: PFTLimitwatchDropping
+        expr: |
+          sum by (host, family, layer) (increase(pft_limitwatch_rule_packets_total{action="drop"}[30m])) > 30
+        # digest-only WARN: a rate limit dropped more than 30 packets (about one a minute) in the last 30 min, for
+        # 15 min in a row. That is either a burst from one source (expected, the limit works) or a limit too tight for
+        # legitimate peers / the validator<->sentry link; `pft-limitwatch status` and the per-rule series tell which
+        # rule. increase() handles counter resets (ufw reload, rule re-add) itself.
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }}: TCP 2559 {{ $labels.family }} {{ $labels.layer }} limit dropped {{ $value | humanize }} packets in 30 min"
+          description: "Check whether the drops hit known peers (validator<->sentry link, peer count in postfiat-health) or one noisy source. Per rule: pft_limitwatch_rule_packets_total{action=\"drop\"}."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/limitwatch/README.md#alerts"

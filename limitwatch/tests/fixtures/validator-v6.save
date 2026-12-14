@@ -1,0 +1,16 @@
+*filter
+:INPUT DROP [4745:350012]
+:FORWARD DROP [0:0]
+:OUTPUT ACCEPT [2101:163596]
+:DOCKER - [0:0]
+:DOCKER-USER - [0:0]
+:ufw6-user-input - [0:0]
+:ufw6-user-limit - [0:0]
+:ufw6-user-limit-accept - [0:0]
+[0:0] -A ufw6-user-input -p tcp -m tcp --dport 2559 -m conntrack --ctstate NEW -m recent --set --name DEFAULT --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource 
+[0:0] -A ufw6-user-input -p tcp -m tcp --dport 2559 -m conntrack --ctstate NEW -m recent --update --seconds 30 --hitcount 6 --name DEFAULT --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource -j ufw6-user-limit
+[0:0] -A ufw6-user-input -p tcp -m tcp --dport 2559 -j ufw6-user-limit-accept
+[0:0] -A ufw6-user-limit -m limit --limit 3/min -j LOG --log-prefix "[UFW LIMIT BLOCK] "
+[0:0] -A ufw6-user-limit -j REJECT --reject-with icmp6-port-unreachable
+[0:0] -A ufw6-user-limit-accept -j ACCEPT
+COMMIT
