@@ -69,10 +69,10 @@ must xs "live_cmp pft-prometheus alerts/prometheus.yml"
 must xs "live_cmp pft-alertmanager alerts/alertmanager.yml"
 
 echo; echo "== 2. offline suite from the clone"
-must xs "TMPDIR=$W bash metamon/tests/run-tests.sh </dev/null 2>&1 | grep -vE '^ *$' | tail -n 40"
+must xs "TMPDIR=$W bash metamon/tests/run-tests.sh </dev/null 2>&1 | grep -vE '^ *$'"
 must xs "shellcheck metamon/drill/install-run.sh metamon/drill/fresh-clone.sh && echo 'shellcheck runners + fresh-clone: OK'"
 must xs "pubscan/pft-pubscan --summary files metamon alerts/metamon.rules.yml alerts/metamon.tests.yml"
-must xs "timeout 900 python3 -I alertcov/check_alertcov.py 2>&1 | grep -E 'Metamon|^open=' | tail -n 14; timeout 900 python3 -I alertcov/check_alertcov.py 2>&1 | grep -q '^open=0 '"
+must xs "timeout 900 python3 -I alertcov/check_alertcov.py --rows > $W/cov 2>&1; grep -E 'Metamon|^SUMMARY|^open=' $W/cov; [ \"\$(grep -c '^PFTMetamon' $W/cov)\" = 10 ] && grep -q '^open=0 ' $W/cov"
 
 echo; echo "== 3. live, read-only"
 must xs "curl -s -m 10 $PROM/api/v1/query --data-urlencode 'query=up{job=~\"pft-prometheus|pft-alertmanager\"}' | jq -r '.data.result[] | \"up{job=\\\"\\(.metric.job)\\\",instance=\\\"\\(.metric.instance)\\\"} \\(.value[1])\"' | sort | tee $W/up; [ \"\$(grep -c ' 1\$' $W/up)\" = 2 ]"
