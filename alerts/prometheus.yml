@@ -46,6 +46,7 @@ rule_files:
   - /etc/pft-alerts/memtrend.rules.yml     # ../memtrend (anon-memory 24 h forecast: limit within 48 h warning, within 12 h critical; stale collector)
   - /etc/pft-alerts/rollbackgc.rules.yml   # ../rollbackgc (stale/unsafe node rollback containers sharing live volumes, digest-only)
   - /etc/pft-alerts/dockerdisk.rules.yml   # ../dockerdisk (Docker storage breakdown: growth, reclaimable, node volume baseline, stale, failing; digest-only)
+  - /etc/pft-alerts/metamon.rules.yml     # ../metamon (Prometheus/Alertmanager self-metrics: eval failures, reloads, dropped/failed notifications, TSDB; page only AM notify failing > 1 h)
   - /etc/pft-slo/*.rules.yml    # ../slo (availability SLO + burn-rate alerts); run-stack.sh mounts it
 alerting:
   alertmanagers:
@@ -55,3 +56,17 @@ scrape_configs:
   - job_name: postfiat
     static_configs:
       - targets: ["127.0.0.1:9877"]
+  # ../metamon: the alerting pipeline's own metrics. Both listeners already exist on loopback (run-stack.sh
+  # verify_loopback); these jobs open nothing new. Only the series metamon.rules.yml and pft-metamon read are kept
+  # (up and scrape_* are not affected by metric_relabel_configs).
+  - job_name: pft-prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+    metric_relabel_configs: &metamon_keep
+      - source_labels: [__name__]
+        regex: "prometheus_(rule_evaluation_failures_total|config_last_reload_successful|config_last_reload_success_timestamp_seconds|notifications_(dropped|errors)_total|notifications_alertmanagers_discovered|notifications_queue_(length|capacity)|tsdb_(compactions_failed|wal_corruptions|wal_writes_failed|wal_truncations_failed|head_truncations_failed|checkpoint_creations_failed|checkpoint_deletions_failed)_total|tsdb_reloads_failures_total)|alertmanager_(config_last_reload_successful|config_last_reload_success_timestamp_seconds|notifications_failed_total|notifications_total)"
+        action: keep
+  - job_name: pft-alertmanager
+    static_configs:
+      - targets: ["127.0.0.1:9093"]
+    metric_relabel_configs: *metamon_keep

@@ -1,0 +1,441 @@
+# promtool unit tests for metamon.rules.yml. 1m samples, 1m rule evaluation. Hand-computed edges, using promtool's
+# series notation ('a xN' = N+1 samples, one per minute from 0m) and Prometheus v3 left-open range windows
+# ((t-w, t]): a counter that last rose at sample T stops counting in increase(...[w]) at t = T - 1m + w.
+# Run: promtool test rules metamon.tests.yml   (red controls: ../metamon/tests/mutate.py)
+rule_files:
+  - metamon.rules.yml
+evaluation_interval: 1m
+tests:
+  # ---------------------------------------------------------------- PFTMetamonTargetDown
+  - name: "target down: alertmanager up 0 at 5m..14m -> pending 5m, quiet 9m, firing 10m..14m, resolved 15m"
+    interval: 1m
+    input_series:
+      - series: up{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "1x45"
+      - series: up{job="pft-alertmanager", instance="127.0.0.1:9093"}
+        values: "1x4 0x9 1x30"
+    alert_rule_test:
+      - {eval_time: 4m, alertname: PFTMetamonTargetDown, exp_alerts: []}
+      - {eval_time: 9m, alertname: PFTMetamonTargetDown, exp_alerts: []}
+      - eval_time: 10m
+        alertname: PFTMetamonTargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-alertmanager, instance: "127.0.0.1:9093"}
+            exp_annotations:
+              summary: "metamon: self-scrape target pft-alertmanager down or missing"
+              description: "Prometheus cannot scrape pft-alertmanager on loopback (up == 0), or the scrape job is gone from prometheus.yml (no up series), for 5 min. Every other metamon alert for that component is blind until it is back (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 14m
+        alertname: PFTMetamonTargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-alertmanager, instance: "127.0.0.1:9093"}
+            exp_annotations:
+              summary: "metamon: self-scrape target pft-alertmanager down or missing"
+              description: "Prometheus cannot scrape pft-alertmanager on loopback (up == 0), or the scrape job is gone from prometheus.yml (no up series), for 5 min. Every other metamon alert for that component is blind until it is back (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 15m, alertname: PFTMetamonTargetDown, exp_alerts: []}
+  - name: "target down below threshold: up 0 for 4 samples (5m..8m) never fires"
+    interval: 1m
+    input_series:
+      - series: up{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "1x45"
+      - series: up{job="pft-alertmanager", instance="127.0.0.1:9093"}
+        values: "1x4 0x3 1x30"
+    alert_rule_test:
+      - {eval_time: 8m, alertname: PFTMetamonTargetDown, exp_alerts: []}
+      - {eval_time: 20m, alertname: PFTMetamonTargetDown, exp_alerts: []}
+  - name: "scrape job removed: no up{job=pft-alertmanager} at all -> absent() pending 0m, quiet 4m, firing 5m"
+    interval: 1m
+    input_series:
+      - series: up{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "1x30"
+    alert_rule_test:
+      - {eval_time: 4m, alertname: PFTMetamonTargetDown, exp_alerts: []}
+      - eval_time: 5m
+        alertname: PFTMetamonTargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-alertmanager}
+            exp_annotations:
+              summary: "metamon: self-scrape target pft-alertmanager down or missing"
+              description: "Prometheus cannot scrape pft-alertmanager on loopback (up == 0), or the scrape job is gone from prometheus.yml (no up series), for 5 min. Every other metamon alert for that component is blind until it is back (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+  - name: "both self-scrapes up for 30m: nothing fires"
+    interval: 1m
+    input_series:
+      - series: up{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "1x30"
+      - series: up{job="pft-alertmanager", instance="127.0.0.1:9093"}
+        values: "1x30"
+      - series: up{job="postfiat", instance="127.0.0.1:9877"}
+        values: "0x30"
+    alert_rule_test:
+      - {eval_time: 30m, alertname: PFTMetamonTargetDown, exp_alerts: []}
+
+  # ---------------------------------------------------------------- PFTMetamonRuleEvalFailures
+  # group A fails once a minute from 11m to 30m (values 1..20), flat 20 after; group B never fails.
+  # increase[10m] > 0 from 11m -> fires at 16m; last rise at 30m -> expr empty from 39m (window (29m,39m]).
+  - name: "rule eval failures: group A rising 11m..30m -> quiet 15m, firing 16m..38m (A only), resolved 39m"
+    interval: 1m
+    input_series:
+      - series: prometheus_rule_evaluation_failures_total{job="pft-prometheus", instance="127.0.0.1:9090", rule_group="/etc/pft-alerts/a.rules.yml;a"}
+        values: "0x10 1+1x19 20x39"
+      - series: prometheus_rule_evaluation_failures_total{job="pft-prometheus", instance="127.0.0.1:9090", rule_group="/etc/pft-alerts/b.rules.yml;b"}
+        values: "0x70"
+    alert_rule_test:
+      - {eval_time: 10m, alertname: PFTMetamonRuleEvalFailures, exp_alerts: []}
+      - {eval_time: 15m, alertname: PFTMetamonRuleEvalFailures, exp_alerts: []}
+      - eval_time: 16m
+        alertname: PFTMetamonRuleEvalFailures
+        exp_alerts:
+          - exp_labels: {severity: warning, rule_group: "/etc/pft-alerts/a.rules.yml;a"}
+            exp_annotations:
+              summary: "metamon: rule group /etc/pft-alerts/a.rules.yml;a has evaluation failures"
+              description: "prometheus_rule_evaluation_failures_total for /etc/pft-alerts/a.rules.yml;a rose in 10 min, for 5 min: some alert in that group cannot be evaluated and will never fire (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 38m
+        alertname: PFTMetamonRuleEvalFailures
+        exp_alerts:
+          - exp_labels: {severity: warning, rule_group: "/etc/pft-alerts/a.rules.yml;a"}
+            exp_annotations:
+              summary: "metamon: rule group /etc/pft-alerts/a.rules.yml;a has evaluation failures"
+              description: "prometheus_rule_evaluation_failures_total for /etc/pft-alerts/a.rules.yml;a rose in 10 min, for 5 min: some alert in that group cannot be evaluated and will never fire (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 39m, alertname: PFTMetamonRuleEvalFailures, exp_alerts: []}
+  - name: "rule eval failures below threshold: flat non-zero counter and a restart reset to 0 never fire"
+    interval: 1m
+    input_series:
+      - series: prometheus_rule_evaluation_failures_total{job="pft-prometheus", instance="127.0.0.1:9090", rule_group="/etc/pft-alerts/a.rules.yml;a"}
+        values: "7x20 0x40"
+    alert_rule_test:
+      - {eval_time: 20m, alertname: PFTMetamonRuleEvalFailures, exp_alerts: []}
+      - {eval_time: 30m, alertname: PFTMetamonRuleEvalFailures, exp_alerts: []}
+
+  # ---------------------------------------------------------------- PFTMetamonPrometheusReloadFailed
+  - name: "prometheus reload failed at 5m..14m -> quiet 9m, firing 10m..14m, resolved 15m"
+    interval: 1m
+    input_series:
+      - series: prometheus_config_last_reload_successful{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "1x4 0x9 1x20"
+    alert_rule_test:
+      - {eval_time: 9m, alertname: PFTMetamonPrometheusReloadFailed, exp_alerts: []}
+      - eval_time: 10m
+        alertname: PFTMetamonPrometheusReloadFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090"}
+            exp_annotations:
+              summary: "metamon: Prometheus rejected its last config reload"
+              description: "prometheus_config_last_reload_successful is 0 for 5 min: Prometheus still runs the previous config and rules; the edit that was meant to load is not active (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 14m
+        alertname: PFTMetamonPrometheusReloadFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090"}
+            exp_annotations:
+              summary: "metamon: Prometheus rejected its last config reload"
+              description: "prometheus_config_last_reload_successful is 0 for 5 min: Prometheus still runs the previous config and rules; the edit that was meant to load is not active (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 15m, alertname: PFTMetamonPrometheusReloadFailed, exp_alerts: []}
+  - name: "prometheus reload failed below threshold: 4 failed samples (5m..8m) then a good reload"
+    interval: 1m
+    input_series:
+      - series: prometheus_config_last_reload_successful{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "1x4 0x3 1x20"
+    alert_rule_test:
+      - {eval_time: 8m, alertname: PFTMetamonPrometheusReloadFailed, exp_alerts: []}
+      - {eval_time: 20m, alertname: PFTMetamonPrometheusReloadFailed, exp_alerts: []}
+
+  # ---------------------------------------------------------------- PFTMetamonAlertmanagerReloadFailed
+  - name: "alertmanager reload failed at 5m..14m -> quiet 9m, firing 10m..14m, resolved 15m"
+    interval: 1m
+    input_series:
+      - series: alertmanager_config_last_reload_successful{job="pft-alertmanager", instance="127.0.0.1:9093"}
+        values: "1x4 0x9 1x20"
+    alert_rule_test:
+      - {eval_time: 9m, alertname: PFTMetamonAlertmanagerReloadFailed, exp_alerts: []}
+      - eval_time: 10m
+        alertname: PFTMetamonAlertmanagerReloadFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-alertmanager, instance: "127.0.0.1:9093"}
+            exp_annotations:
+              summary: "metamon: Alertmanager rejected its last config reload"
+              description: "alertmanager_config_last_reload_successful is 0 for 5 min: Alertmanager still routes with the previous alertmanager.yml (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 14m
+        alertname: PFTMetamonAlertmanagerReloadFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-alertmanager, instance: "127.0.0.1:9093"}
+            exp_annotations:
+              summary: "metamon: Alertmanager rejected its last config reload"
+              description: "alertmanager_config_last_reload_successful is 0 for 5 min: Alertmanager still routes with the previous alertmanager.yml (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 15m, alertname: PFTMetamonAlertmanagerReloadFailed, exp_alerts: []}
+  - name: "alertmanager reload failed below threshold: 4 failed samples then a good reload"
+    interval: 1m
+    input_series:
+      - series: alertmanager_config_last_reload_successful{job="pft-alertmanager", instance="127.0.0.1:9093"}
+        values: "1x4 0x3 1x20"
+    alert_rule_test:
+      - {eval_time: 8m, alertname: PFTMetamonAlertmanagerReloadFailed, exp_alerts: []}
+      - {eval_time: 20m, alertname: PFTMetamonAlertmanagerReloadFailed, exp_alerts: []}
+
+  # ---------------------------------------------------------------- PFTMetamonNotificationsDropped / Errors
+  # Same counter shape as the rule-eval case: rising 11m..30m -> quiet 15m, firing 16m..38m, resolved 39m.
+  - name: "prometheus notifications dropped + send errors rising 11m..30m"
+    interval: 1m
+    input_series:
+      - series: prometheus_notifications_dropped_total{job="pft-prometheus", instance="127.0.0.1:9090", alertmanager="http://127.0.0.1:9093/api/v2/alerts"}
+        values: "0x10 1+1x19 20x39"
+      - series: prometheus_notifications_errors_total{job="pft-prometheus", instance="127.0.0.1:9090", alertmanager="http://127.0.0.1:9093/api/v2/alerts"}
+        values: "0x10 1+1x19 20x39"
+    alert_rule_test:
+      - {eval_time: 15m, alertname: PFTMetamonNotificationsDropped, exp_alerts: []}
+      - eval_time: 16m
+        alertname: PFTMetamonNotificationsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, alertmanager: "http://127.0.0.1:9093/api/v2/alerts"}
+            exp_annotations:
+              summary: "metamon: Prometheus dropped alert notifications"
+              description: "prometheus_notifications_dropped_total rose in 10 min, for 5 min: alerts were discarded before reaching Alertmanager (queue full or send errors) (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 38m
+        alertname: PFTMetamonNotificationsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, alertmanager: "http://127.0.0.1:9093/api/v2/alerts"}
+            exp_annotations:
+              summary: "metamon: Prometheus dropped alert notifications"
+              description: "prometheus_notifications_dropped_total rose in 10 min, for 5 min: alerts were discarded before reaching Alertmanager (queue full or send errors) (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 39m, alertname: PFTMetamonNotificationsDropped, exp_alerts: []}
+      - {eval_time: 15m, alertname: PFTMetamonNotificationErrors, exp_alerts: []}
+      - eval_time: 16m
+        alertname: PFTMetamonNotificationErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, alertmanager: "http://127.0.0.1:9093/api/v2/alerts"}
+            exp_annotations:
+              summary: "metamon: Prometheus cannot send alerts to Alertmanager"
+              description: "prometheus_notifications_errors_total rose in 10 min, for 5 min: Prometheus -> Alertmanager sends are failing (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 38m
+        alertname: PFTMetamonNotificationErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, alertmanager: "http://127.0.0.1:9093/api/v2/alerts"}
+            exp_annotations:
+              summary: "metamon: Prometheus cannot send alerts to Alertmanager"
+              description: "prometheus_notifications_errors_total rose in 10 min, for 5 min: Prometheus -> Alertmanager sends are failing (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 39m, alertname: PFTMetamonNotificationErrors, exp_alerts: []}
+  # a single rise is a real event (it fires after the 5m hold); below threshold = no rise at all
+  - name: "notifications below threshold: flat non-zero counters never fire"
+    interval: 1m
+    input_series:
+      - series: prometheus_notifications_dropped_total{job="pft-prometheus", instance="127.0.0.1:9090", alertmanager="http://127.0.0.1:9093/api/v2/alerts"}
+        values: "4x60"
+      - series: prometheus_notifications_errors_total{job="pft-prometheus", instance="127.0.0.1:9090", alertmanager="http://127.0.0.1:9093/api/v2/alerts"}
+        values: "4x60"
+    alert_rule_test:
+      - {eval_time: 30m, alertname: PFTMetamonNotificationsDropped, exp_alerts: []}
+      - {eval_time: 60m, alertname: PFTMetamonNotificationsDropped, exp_alerts: []}
+      - {eval_time: 30m, alertname: PFTMetamonNotificationErrors, exp_alerts: []}
+      - {eval_time: 60m, alertname: PFTMetamonNotificationErrors, exp_alerts: []}
+
+  # ---------------------------------------------------------------- PFTMetamonNoAlertmanager
+  - name: "no alertmanager discovered at 5m..14m -> quiet 9m, firing 10m..14m, resolved 15m"
+    interval: 1m
+    input_series:
+      - series: prometheus_notifications_alertmanagers_discovered{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "1x4 0x9 1x20"
+    alert_rule_test:
+      - {eval_time: 9m, alertname: PFTMetamonNoAlertmanager, exp_alerts: []}
+      - eval_time: 10m
+        alertname: PFTMetamonNoAlertmanager
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090"}
+            exp_annotations:
+              summary: "metamon: Prometheus has no Alertmanager"
+              description: "prometheus_notifications_alertmanagers_discovered is 0 for 5 min: firing alerts have nowhere to go (daily digest only; the alertpath sentry check goes STALE in this case too)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 14m
+        alertname: PFTMetamonNoAlertmanager
+        exp_alerts:
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090"}
+            exp_annotations:
+              summary: "metamon: Prometheus has no Alertmanager"
+              description: "prometheus_notifications_alertmanagers_discovered is 0 for 5 min: firing alerts have nowhere to go (daily digest only; the alertpath sentry check goes STALE in this case too)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 15m, alertname: PFTMetamonNoAlertmanager, exp_alerts: []}
+  - name: "no alertmanager below threshold: 0 discovered for 4 samples then 1"
+    interval: 1m
+    input_series:
+      - series: prometheus_notifications_alertmanagers_discovered{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "1x4 0x3 1x20"
+    alert_rule_test:
+      - {eval_time: 8m, alertname: PFTMetamonNoAlertmanager, exp_alerts: []}
+      - {eval_time: 20m, alertname: PFTMetamonNoAlertmanager, exp_alerts: []}
+
+  # ---------------------------------------------------------------- PFTMetamonTSDBFailures
+  # every failure counter steps 0 -> 1 at 10m (last 0 at 9m). No hold: firing 10m; the 9m sample leaves the 3 h
+  # window at t = 189m -> firing 188m, resolved 189m. The checkpoint-deletion counter is NOT watched (harmless retry).
+  - name: "tsdb: each failure counter steps 0->1 at 10m -> one alert per reason 10m..188m, resolved 189m"
+    interval: 1m
+    input_series:
+      - series: prometheus_tsdb_compactions_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x9 1x200"
+      - series: prometheus_tsdb_wal_corruptions_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x9 1x200"
+      - series: prometheus_tsdb_wal_writes_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x9 1x200"
+      - series: prometheus_tsdb_wal_truncations_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x9 1x200"
+      - series: prometheus_tsdb_head_truncations_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x9 1x200"
+      - series: prometheus_tsdb_checkpoint_creations_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x9 1x200"
+      - series: prometheus_tsdb_reloads_failures_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x9 1x200"
+      - series: prometheus_tsdb_checkpoint_deletions_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x9 1x200"
+    alert_rule_test:
+      - {eval_time: 9m, alertname: PFTMetamonTSDBFailures, exp_alerts: []}
+      - eval_time: 10m
+        alertname: PFTMetamonTSDBFailures
+        exp_alerts: &tsdb_all
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090", reason: compaction}
+            exp_annotations:
+              summary: "metamon: Prometheus TSDB failure (compaction)"
+              description: "A Prometheus TSDB failure counter (compaction) rose in the last 3 h: alert history or new samples may be lost; check disk space and the container log (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090", reason: wal_corruption}
+            exp_annotations:
+              summary: "metamon: Prometheus TSDB failure (wal_corruption)"
+              description: "A Prometheus TSDB failure counter (wal_corruption) rose in the last 3 h: alert history or new samples may be lost; check disk space and the container log (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090", reason: wal_write}
+            exp_annotations:
+              summary: "metamon: Prometheus TSDB failure (wal_write)"
+              description: "A Prometheus TSDB failure counter (wal_write) rose in the last 3 h: alert history or new samples may be lost; check disk space and the container log (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090", reason: wal_truncation}
+            exp_annotations:
+              summary: "metamon: Prometheus TSDB failure (wal_truncation)"
+              description: "A Prometheus TSDB failure counter (wal_truncation) rose in the last 3 h: alert history or new samples may be lost; check disk space and the container log (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090", reason: head_truncation}
+            exp_annotations:
+              summary: "metamon: Prometheus TSDB failure (head_truncation)"
+              description: "A Prometheus TSDB failure counter (head_truncation) rose in the last 3 h: alert history or new samples may be lost; check disk space and the container log (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090", reason: checkpoint}
+            exp_annotations:
+              summary: "metamon: Prometheus TSDB failure (checkpoint)"
+              description: "A Prometheus TSDB failure counter (checkpoint) rose in the last 3 h: alert history or new samples may be lost; check disk space and the container log (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+          - exp_labels: {severity: warning, job: pft-prometheus, instance: "127.0.0.1:9090", reason: block_reload}
+            exp_annotations:
+              summary: "metamon: Prometheus TSDB failure (block_reload)"
+              description: "A Prometheus TSDB failure counter (block_reload) rose in the last 3 h: alert history or new samples may be lost; check disk space and the container log (daily digest only)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 188m, alertname: PFTMetamonTSDBFailures, exp_alerts: *tsdb_all}
+      - {eval_time: 189m, alertname: PFTMetamonTSDBFailures, exp_alerts: []}
+  - name: "tsdb below threshold: counters flat at their boot values (and only checkpoint deletions rising) never fire"
+    interval: 1m
+    input_series:
+      - series: prometheus_tsdb_compactions_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "2x200"
+      - series: prometheus_tsdb_wal_corruptions_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x200"
+      - series: prometheus_tsdb_wal_writes_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x200"
+      - series: prometheus_tsdb_wal_truncations_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x200"
+      - series: prometheus_tsdb_head_truncations_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x200"
+      - series: prometheus_tsdb_checkpoint_creations_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x200"
+      - series: prometheus_tsdb_reloads_failures_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0x200"
+      - series: prometheus_tsdb_checkpoint_deletions_failed_total{job="pft-prometheus", instance="127.0.0.1:9090"}
+        values: "0+1x200"
+    alert_rule_test:
+      - {eval_time: 10m, alertname: PFTMetamonTSDBFailures, exp_alerts: []}
+      - {eval_time: 3h, alertname: PFTMetamonTSDBFailures, exp_alerts: []}
+
+  # ---------------------------------------------------------------- PFTMetamonAlertmanagerNotifyFailing(+Persistent)
+  # webhook/clientError rises 1/min 10m..100m (values 1..91), flat 91 after; webhook/other and email stay 0.
+  # increase[15m] > 0 from 10m; last rise at 100m -> expr empty from 114m (window (99m,114m]).
+  # NotifyFailing (for 10m): quiet 19m, firing 20m..113m.  Persistent (for 1h): quiet 69m, firing 70m..113m.
+  - name: "am notify failing 10m..100m -> digest alert at 20m, page at 70m, both resolved 114m"
+    interval: 1m
+    input_series:
+      - series: alertmanager_notifications_failed_total{job="pft-alertmanager", instance="127.0.0.1:9093", integration="webhook", reason="clientError"}
+        values: "0x9 1+1x90 91x100"
+      - series: alertmanager_notifications_failed_total{job="pft-alertmanager", instance="127.0.0.1:9093", integration="webhook", reason="other"}
+        values: "0x200"
+      - series: alertmanager_notifications_failed_total{job="pft-alertmanager", instance="127.0.0.1:9093", integration="email", reason="other"}
+        values: "0x200"
+    alert_rule_test:
+      - {eval_time: 19m, alertname: PFTMetamonAlertmanagerNotifyFailing, exp_alerts: []}
+      - eval_time: 20m
+        alertname: PFTMetamonAlertmanagerNotifyFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, integration: webhook}
+            exp_annotations:
+              summary: "metamon: Alertmanager webhook notifications failing"
+              description: "alertmanager_notifications_failed_total for integration webhook rose in 15 min, for 10 min: a receiver (bridge :9095 or alertpath sink :9096) is not taking deliveries (daily digest; pages after 1 h as PFTMetamonAlertmanagerNotifyFailingPersistent)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 113m
+        alertname: PFTMetamonAlertmanagerNotifyFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, integration: webhook}
+            exp_annotations:
+              summary: "metamon: Alertmanager webhook notifications failing"
+              description: "alertmanager_notifications_failed_total for integration webhook rose in 15 min, for 10 min: a receiver (bridge :9095 or alertpath sink :9096) is not taking deliveries (daily digest; pages after 1 h as PFTMetamonAlertmanagerNotifyFailingPersistent)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 114m, alertname: PFTMetamonAlertmanagerNotifyFailing, exp_alerts: []}
+      - {eval_time: 20m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+      - {eval_time: 69m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+      - eval_time: 70m
+        alertname: PFTMetamonAlertmanagerNotifyFailingPersistent
+        exp_alerts:
+          - exp_labels: {severity: critical, page: "yes", integration: webhook}
+            exp_annotations:
+              summary: "metamon: Alertmanager webhook notifications failing for over 1 h"
+              description: "alertmanager_notifications_failed_total for integration webhook has kept rising for over 1 h: alerts are not being delivered to at least one receiver (quiet-alerts policy item 4: pipeline down > 1 h)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - eval_time: 113m
+        alertname: PFTMetamonAlertmanagerNotifyFailingPersistent
+        exp_alerts:
+          - exp_labels: {severity: critical, page: "yes", integration: webhook}
+            exp_annotations:
+              summary: "metamon: Alertmanager webhook notifications failing for over 1 h"
+              description: "alertmanager_notifications_failed_total for integration webhook has kept rising for over 1 h: alerts are not being delivered to at least one receiver (quiet-alerts policy item 4: pipeline down > 1 h)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 114m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+  # 40-minute outage: rises 10m..49m (values 1..40); expr empty from 63m (window (48m,63m]); pending 10m..62m =
+  # 53 min < 1 h -> the page never fires, the digest alert does (20m..62m).
+  - name: "am notify failing below the page threshold: 40-minute outage -> digest alert only, never the page"
+    interval: 1m
+    input_series:
+      - series: alertmanager_notifications_failed_total{job="pft-alertmanager", instance="127.0.0.1:9093", integration="webhook", reason="clientError"}
+        values: "0x9 1+1x39 40x100"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PFTMetamonAlertmanagerNotifyFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, integration: webhook}
+            exp_annotations:
+              summary: "metamon: Alertmanager webhook notifications failing"
+              description: "alertmanager_notifications_failed_total for integration webhook rose in 15 min, for 10 min: a receiver (bridge :9095 or alertpath sink :9096) is not taking deliveries (daily digest; pages after 1 h as PFTMetamonAlertmanagerNotifyFailingPersistent)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+      - {eval_time: 63m, alertname: PFTMetamonAlertmanagerNotifyFailing, exp_alerts: []}
+      - {eval_time: 62m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+      - {eval_time: 70m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+      - {eval_time: 120m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+  - name: "am notify: flat counters and an Alertmanager restart (reset to 0) never fire"
+    interval: 1m
+    input_series:
+      - series: alertmanager_notifications_failed_total{job="pft-alertmanager", instance="127.0.0.1:9093", integration="webhook", reason="clientError"}
+        values: "12x30 0x60"
+    alert_rule_test:
+      - {eval_time: 30m, alertname: PFTMetamonAlertmanagerNotifyFailing, exp_alerts: []}
+      - {eval_time: 45m, alertname: PFTMetamonAlertmanagerNotifyFailing, exp_alerts: []}
+      - {eval_time: 90m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
