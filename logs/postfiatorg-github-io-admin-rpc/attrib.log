@@ -1,0 +1,14 @@
+attrib start 2026-12-14T22:40:11Z | bridge_gateway=172.18.0.1
+host sockets to 127.0.0.1:5005 (other host callers, count only): 0
+22:40:11Z B0 baseline (no call from this script yet) {"gateway":{"local":30,"remote":0,"type":"inbound"},"loopback_or_admin":{"127.0.0.1":{"local":0,"remote":0,"type":"inbound"},"127.0.0.1:1":{"local":0,"remote":0,"type":"admin"}},"types":{"admin":1,"inbound":5,"outbound":11}}
+22:40:15Z B1 +3s idle (decay / other host pollers only) {"gateway":{"local":29,"remote":0,"type":"inbound"},"loopback_or_admin":{"127.0.0.1":{"local":0,"remote":0,"type":"inbound"},"127.0.0.1:1":{"local":0,"remote":0,"type":"admin"}},"types":{"admin":1,"inbound":5,"outbound":11}}
+$ curl -s http://localhost:5005/ -X POST -H "Content-Type: application/json" -d {"method": "server_info", ...}   (host side)
+{"status":"success"}
+22:40:18Z B2 after 1 host server_info {"gateway":{"local":30,"remote":0,"type":"inbound"},"loopback_or_admin":{"127.0.0.1":{"local":0,"remote":0,"type":"inbound"},"127.0.0.1:1":{"local":0,"remote":0,"type":"admin"}},"types":{"admin":1,"inbound":5,"outbound":11}}
+$ curl -s -w %{http_code} http://localhost:5005/ ... {"method": "peers"}   (host side, admin method)
+http_code=403
+22:40:21Z B3 after 1 host peers (Forbidden) {"gateway":{"local":33,"remote":0,"type":"inbound"},"loopback_or_admin":{"127.0.0.1":{"local":0,"remote":0,"type":"inbound"},"127.0.0.1:1":{"local":0,"remote":0,"type":"admin"}},"types":{"admin":1,"inbound":5,"outbound":11}}
+$ docker exec postfiatd curl -s http://localhost:5005/ -X POST -H "Content-Type: application/json" -d {"method": "peers", "params": [{}]}   (documented form)
+{"status":"success","peers":15}
+22:40:25Z B4 after 1 docker exec peers {"gateway":{"local":32,"remote":0,"type":"inbound"},"loopback_or_admin":{"127.0.0.1":{"local":0,"remote":0,"type":"inbound"},"127.0.0.1:1":{"local":0,"remote":0,"type":"admin"}},"types":{"admin":1,"inbound":5,"outbound":11}}
+attrib end 2026-12-14T22:40:26Z
