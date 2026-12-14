@@ -1,0 +1,105 @@
+# task_41d42 verification run 2026-12-14T06:09:03Z (UTC)
+$ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+  (exit 0)
+$ git checkout -q 81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c && git rev-parse HEAD
+81a3a1c8a32ba2894f8c3a604d0fb28d3e3ea83c
+  (exit 0)
+$ sha256sum alerts/metamon.rules.yml alerts/metamon.tests.yml
+17c9078949b7b33b0802fa5c9c415012e3ff64c4d9c76a9e613e0cc1114eaeee  alerts/metamon.rules.yml
+dc11e81e11ff5a33e118faeebd819255fa599a8d6adbd2c2b09ffe87f6bd2201  alerts/metamon.tests.yml
+  (exit 0)
+$ grep -n '' alerts/metamon.rules.yml | sed -n '114,124p'
+114:      - alert: PFTMetamonAlertmanagerNotifyFailingPersistent
+115:        expr: >-
+116:          sum by (integration) (increase(alertmanager_notifications_failed_total{job="pft-alertmanager"}[15m])) > 0
+117:        for: 1h
+118:        labels:
+119:          severity: critical
+120:          page: "yes"
+121:        annotations:
+122:          summary: "metamon: Alertmanager {{ $labels.integration }} notifications failing for over 1 h"
+123:          description: "alertmanager_notifications_failed_total for integration {{ $labels.integration }} has kept rising for over 1 h: alerts are not being delivered to at least one receiver (quiet-alerts policy item 4: pipeline down > 1 h)."
+124:          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+  (exit 0)
+## A. committed promtool tests at the pin (case lines 362-412: counter rises from 10m, so the 1h hold starts at 10m)
+$ grep -n '' alerts/metamon.tests.yml | sed -n '394,399p'
+394:      - {eval_time: 20m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+395:      - {eval_time: 69m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+396:      - eval_time: 70m
+397:        alertname: PFTMetamonAlertmanagerNotifyFailingPersistent
+398:        exp_alerts:
+399:          - exp_labels: {severity: critical, page: "yes", integration: webhook}
+  (exit 0)
+$ docker run --rm --network none -v "$PWD/alerts:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.16.0 test rules metamon.tests.yml
+Processing test file: metamon.tests.yml
+  SUCCESS
+
+  (exit 0)
+## B. supplementary edge test (not committed; rules file = pinned file): hold starts at 10m -> 69m = 59 min held, 71m = 61 min held
+$ cmp alerts/metamon.rules.yml ~/.cache/tmp.UoucCE4TsU/edge/metamon.rules.yml && echo identical-to-pinned-rules
+identical-to-pinned-rules
+  (exit 0)
+$ cat -n ~/.cache/tmp.UoucCE4TsU/edge/edge.tests.yml
+     1	rule_files:
+     2	  - metamon.rules.yml
+     3	evaluation_interval: 1m
+     4	tests:
+     5	  - name: "persistent: 59 min into the hold -> no alert (pending), 61 min -> firing with page=yes"
+     6	    interval: 1m
+     7	    input_series:
+     8	      - series: alertmanager_notifications_failed_total{job="pft-alertmanager", instance="127.0.0.1:9093", integration="webhook", reason="clientError"}
+     9	        values: "0x9 1+1x90 91x100"
+    10	    alert_rule_test:
+    11	      - {eval_time: 69m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+    12	      - eval_time: 71m
+    13	        alertname: PFTMetamonAlertmanagerNotifyFailingPersistent
+    14	        exp_alerts:
+    15	          - exp_labels: {severity: critical, page: "yes", integration: webhook}
+    16	            exp_annotations:
+    17	              summary: "metamon: Alertmanager webhook notifications failing for over 1 h"
+    18	              description: "alertmanager_notifications_failed_total for integration webhook has kept rising for over 1 h: alerts are not being delivered to at least one receiver (quiet-alerts policy item 4: pipeline down > 1 h)."
+    19	              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts"
+  (exit 0)
+$ docker run --rm --network none -v ~/.cache/tmp.UoucCE4TsU/edge:/w:ro -w /w --entrypoint promtool prom/prometheus:v3.16.0 test rules edge.tests.yml
+Processing test file: edge.tests.yml
+  SUCCESS
+
+  (exit 0)
+## C. red controls (must FAIL; promtool prints the actual state it got)
+## C1 expects FIRING at 69m (59 min held):
+$ grep -n '69m' ~/.cache/tmp.UoucCE4TsU/edge/red59.tests.yml
+11:      - {eval_time: 69m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: [{exp_labels: {severity: critical, page: "yes", integration: webhook}}]}
+  (exit 0)
+$ docker run --rm --network none -v ~/.cache/tmp.UoucCE4TsU/edge:/w:ro -w /w --entrypoint promtool prom/prometheus:v3.16.0 test rules red59.tests.yml
+Processing test file: red59.tests.yml
+  FAILED:
+    name: persistent: 59 min into the hold -> no alert (pending), 61 min -> firing with page=yes,
+    alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, time: 1h9m, 
+        exp:[
+            0:
+              Labels:{alertname="PFTMetamonAlertmanagerNotifyFailingPersistent", integration="webhook", page="yes", severity="critical"}
+              Annotations:{}
+            ], 
+        got:[]
+
+
+  (exit 1)
+## C2 expects NO alert at 71m (61 min held):
+$ grep -n '71m' ~/.cache/tmp.UoucCE4TsU/edge/red61.tests.yml
+11:      - {eval_time: 71m, alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, exp_alerts: []}
+  (exit 0)
+$ docker run --rm --network none -v ~/.cache/tmp.UoucCE4TsU/edge:/w:ro -w /w --entrypoint promtool prom/prometheus:v3.16.0 test rules red61.tests.yml
+Processing test file: red61.tests.yml
+  FAILED:
+    name: persistent: 59 min into the hold -> no alert (pending), 61 min -> firing with page=yes,
+    alertname: PFTMetamonAlertmanagerNotifyFailingPersistent, time: 1h11m, 
+        exp:[], 
+        got:[
+            0:
+              Labels:{alertname="PFTMetamonAlertmanagerNotifyFailingPersistent", integration="webhook", page="yes", severity="critical"}
+              Annotations:{description="alertmanager_notifications_failed_total for integration webhook has kept rising for over 1 h: alerts are not being delivered to at least one receiver (quiet-alerts policy item 4: pipeline down > 1 h).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/metamon/README.md#alerts", summary="metamon: Alertmanager webhook notifications failing for over 1 h"}
+            ]
+
+
+  (exit 1)
+# end 2026-12-14T06:09:16Z
