@@ -1,0 +1,466 @@
+metamon live install - 2026-12-14T04:07:59Z - Ubuntu 22.04.5 LTS - repo HEAD 9259b4ec947ec4facee647ca14a89e1f3c141f96 (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum metamon/pft-metamon.sh metamon/install.sh metamon/drill/install-run.sh alerts/metamon.rules.yml alerts/metamon.tests.yml alerts/prometheus.yml alerts/alertmanager.yml quiet-alerts/page-set.txt fleet/manifest.tsv
+  8fdbca0d3574b1fae691fd83ecc3c72482b820631de23f6373a44e50faab75d6  metamon/pft-metamon.sh
+  c0c39cb3cd7ab824bfe5ed8088d2180157b6ed2b4052f6197724352fdda153ea  metamon/install.sh
+  a4b074bfe5afb560227b1e11f317ca4d14886b7b62b0f75d05d8704716648f18  metamon/drill/install-run.sh
+  17c9078949b7b33b0802fa5c9c415012e3ff64c4d9c76a9e613e0cc1114eaeee  alerts/metamon.rules.yml
+  dc11e81e11ff5a33e118faeebd819255fa599a8d6adbd2c2b09ffe87f6bd2201  alerts/metamon.tests.yml
+  2f2b3bebd563bc8a9f5d0592abc01b81b7a3da06f8920a4aaae6296fe4844d8c  alerts/prometheus.yml
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c  alerts/alertmanager.yml
+  0db4a4c2808706ef58b8a28cd993663353268416b05a6e3575bbf878a9a8afea  quiet-alerts/page-set.txt
+  a7de4da848e90965a610c360690bf8dc78823ed550aea715e02007acb77f3555  fleet/manifest.tsv
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 328 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 192 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts before install
+$ srv_state
+  validator-rpc full
+  prometheus postfiatd full
+  prometheus postfiatd-sentry full
+  (exit 0)
+CHECK ok   both nodes full (validator host RPC + Prometheus for both containers)
+$ ls /usr/local/bin/pft-metamon 2>&1
+  ls: cannot access '/usr/local/bin/pft-metamon': No such file or directory
+  (exit 2)
+CHECK ok   pft-metamon not installed yet
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/targets | jq -r '.data.activeTargets[].labels.job' | sort | uniq -c; curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '[.data.groups[] | select(.name == "pft-metamon")] | length'
+        1 postfiat
+  0
+  (exit 0)
+CHECK ok   live Prometheus: only job postfiat scraped, no pft-metamon group yet
+$ grep -c '^metamon ' fleet/manifest.tsv; grep -c '/etc/pft-alerts/metamon.rules.yml' alerts/prometheus.yml; grep -cE '^  - job_name: pft-(prometheus|alertmanager)$' alerts/prometheus.yml; grep -cx PFTMetamonAlertmanagerNotifyFailingPersistent quiet-alerts/page-set.txt
+  1
+  1
+  2
+  1
+  (exit 0)
+CHECK ok   HEAD has 1 manifest row, the rules line, 2 scrape jobs and the page-set entry
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'; curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.state)"' | sort | uniq -c
+  0
+        1 PFTAlertPipelineWatchdog firing
+        2 PFTImagescanFixableHighCritical firing
+        2 PFTUpstreamFeedLagging firing
+        1 PFTVulnHighCriticalPersistent firing
+        1 PFTVulnRebootOwed pending
+  (exit 0)
+known pending/firing before the run (accepted by the preflight): PFTImagescanFixableHighCritical PFTUpstreamFeedLagging PFTVulnHighCriticalPersistent PFTVulnRebootOwed
+CHECK ok   no active silence; only the watchdog (+ KNOWN_PENDING) pending/firing
+$ snap
+  /postfiatd c28f9e6ae717 started=2026-12-10T05:45:51.657792938Z restarts=0 status=running
+  /pft-prometheus f794da429121 started=2026-11-26T03:25:54.012890207Z restarts=0 status=running
+  /pft-alertmanager db6601c4df40 started=2026-12-12T04:57:53.132891251Z restarts=0 status=running
+  /pft-alert-bridge 29694ad26fb9 started=2026-12-12T05:09:11.198609737Z restarts=0 status=running
+  sentry: 765c07c596a0 started=2026-12-10T04:45:18.206129449Z restarts=0
+  host listeners: ff09e7da0911aaca (16)
+  (exit 0)
+CHECK ok   BEFORE snapshot (4 validator containers running, sentry node, listeners)
+
+== 1. rollout silence (metamon rules are new; fleet/aptrust/integrity/rulecheck see a new file; not the watchdog)
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silence/e6bfd101-ece2-4b8a-b1dd-fa30777f5613 | jq -r '"\(.id[0:8]) \(.status.state) ends \(.endsAt)"'
+  e6bfd101 active ends 2026-12-14T04:53:58.000Z
+  (exit 0)
+CHECK ok   Alertmanager silence created and active until 2026-12-14T04:53:58Z (read back)
+
+== 2. pft-maint window (start/end go to the daily digest, never the phone)
+$ sudo -n pft-maint start --ttl 40m --reason 'task_41d42bb9 metamon install'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1797221338-3836983 until 2026-12-14T04:48:58Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window (via the watchdog channel) after 50s
+
+== 3. pft-fleet: manifest (fleet add-on), metamon, then aptrust's allowlist copy
+$ sudo -n pft-fleet sync --addon fleet --to 9259b4ec947ec4facee647ca14a89e1f3c141f96 --apply --reason 'task_41d42bb9 metamon manifest row'
+  [2026-12-14T04:10:46Z] sync fleet to 9259b4ec947ec4facee647ca14a89e1f3c141f96 (2026-12-14T04:05:50+00:00) REF main=9259b4ec947ec4facee647ca14a89e1f3c141f96
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/sbin/pft-fleet 0755 CURRENT 61cafcfcdaa9 61cafcfcdaa9 keep
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 BEHIND a13e2a34d913 a7de4da848e9 write
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2026-12-14T04:10:46Z] order: sentry validator
+  [2026-12-14T04:10:46Z] sentry: every fleet file already at 9259b4ec947e - nothing to do
+  [2026-12-14T04:10:46Z] validator: 1 file(s) to write
+  PRE validator pft-maint window active PASS
+  PRE validator node server_state=full PASS
+  PRE validator pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP validator /usr/local/lib/pft-fleet/manifest.tsv sha256 a13e2a34d913 -> /var/lib/pft-fleet/backup/20261214T041046Z-fleet-validator
+  WRITE validator /usr/local/lib/pft-fleet/manifest.tsv a13e2a34d913 -> a7de4da848e9 mode 0644
+  GATE validator sha256 /usr/local/lib/pft-fleet/manifest.tsv = target a7de4da848e9 PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync fleet@9259b4ec947e (manifest.tsv)
+  [2026-12-14T04:11:20Z] SYNCED validator fleet -> 9259b4ec947e
+  [2026-12-14T04:11:20Z] sync complete
+  (exit 0)
+CHECK ok   fleet manifest sync exit 0
+$ sudo -n pft-fleet sync --addon metamon --to 9259b4ec947ec4facee647ca14a89e1f3c141f96 --apply --reason 'task_41d42bb9 metamon 9259b4e first install'
+  [2026-12-14T04:11:56Z] sync metamon to 9259b4ec947ec4facee647ca14a89e1f3c141f96 (2026-12-14T04:05:50+00:00) REF main=9259b4ec947ec4facee647ca14a89e1f3c141f96
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/bin/pft-metamon 0755 MISSING - 8fdbca0d3574 write
+  [2026-12-14T04:11:56Z] order: sentry validator
+  [2026-12-14T04:11:56Z] sentry: every metamon file already at 9259b4ec947e - nothing to do
+  [2026-12-14T04:11:56Z] validator: 1 file(s) to write
+  PRE validator pft-maint window active PASS
+  PRE validator node server_state=full PASS
+  PRE validator pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP validator /usr/local/bin/pft-metamon absent before sync (rollback removes it)
+  WRITE validator /usr/local/bin/pft-metamon - -> 8fdbca0d3574 mode 0755
+  GATE validator sha256 /usr/local/bin/pft-metamon = target 8fdbca0d3574 PASS
+  GATE validator syntax /usr/local/bin/pft-metamon bash -n PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync metamon@9259b4ec947e (pft-metamon)
+  [2026-12-14T04:12:29Z] SYNCED validator metamon -> 9259b4ec947e
+  [2026-12-14T04:12:29Z] sync complete
+  (exit 0)
+CHECK ok   metamon sync exit 0 (CLI written + integrity accepted by pft-fleet)
+$ sudo -n pft-fleet sync --addon aptrust --to 9259b4ec947ec4facee647ca14a89e1f3c141f96 --apply --reason 'task_41d42bb9 aptrust allowlist copy += metamon row'
+  [2026-12-14T04:13:04Z] sync aptrust to 9259b4ec947ec4facee647ca14a89e1f3c141f96 (2026-12-14T04:05:50+00:00) REF main=9259b4ec947ec4facee647ca14a89e1f3c141f96
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-aptrust 0755 CURRENT 03984f8d084e 03984f8d084e keep
+  PLAN sentry sentry /usr/local/lib/pft-aptrust/manifest.tsv 0644 BEHIND a13e2a34d913 a7de4da848e9 write
+  PLAN sentry sentry /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN sentry sentry /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /usr/local/bin/pft-aptrust 0755 CURRENT 03984f8d084e 03984f8d084e keep
+  PLAN validator validator /usr/local/lib/pft-aptrust/manifest.tsv 0644 BEHIND a13e2a34d913 a7de4da848e9 write
+  PLAN validator validator /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.service 0644 CURRENT 25f018e00e72 25f018e00e72 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.timer 0644 CURRENT edf767945c09 edf767945c09 keep
+  [2026-12-14T04:13:04Z] order: sentry validator
+  [2026-12-14T04:13:04Z] sentry: 1 file(s) to write
+  PRE sentry pft-maint window active PASS
+  PRE sentry node server_state=full PASS
+  PRE sentry pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP sentry /usr/local/lib/pft-aptrust/manifest.tsv sha256 a13e2a34d913 -> /var/lib/pft-fleet/backup/20261214T041304Z-aptrust-sentry
+  WRITE sentry /usr/local/lib/pft-aptrust/manifest.tsv a13e2a34d913 -> a7de4da848e9 mode 0644
+  GATE sentry sha256 /usr/local/lib/pft-aptrust/manifest.tsv = target a7de4da848e9 PASS
+  GATE sentry addon units failed=none PASS
+  GATE sentry node server_state=full PASS
+  ACCEPT sentry pft-integrity baseline updated: pft-fleet sync aptrust@9259b4ec947e (manifest.tsv)
+  [2026-12-14T04:13:54Z] SYNCED sentry aptrust -> 9259b4ec947e
+  [2026-12-14T04:13:54Z] validator: 1 file(s) to write
+  PRE validator pft-maint window active PASS
+  PRE validator node server_state=full PASS
+  PRE validator pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP validator /usr/local/lib/pft-aptrust/manifest.tsv sha256 a13e2a34d913 -> /var/lib/pft-fleet/backup/20261214T041304Z-aptrust-validator
+  WRITE validator /usr/local/lib/pft-aptrust/manifest.tsv a13e2a34d913 -> a7de4da848e9 mode 0644
+  GATE validator sha256 /usr/local/lib/pft-aptrust/manifest.tsv = target a7de4da848e9 PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync aptrust@9259b4ec947e (manifest.tsv)
+  [2026-12-14T04:14:30Z] SYNCED validator aptrust -> 9259b4ec947e
+  [2026-12-14T04:14:30Z] sync complete
+  (exit 0)
+CHECK ok   aptrust sync exit 0
+$ sha256sum metamon/pft-metamon.sh | cut -c1-64; sha256sum /usr/local/bin/pft-metamon | cut -c1-64; R 'ls /usr/local/bin/pft-metamon 2>&1'
+  8fdbca0d3574b1fae691fd83ecc3c72482b820631de23f6373a44e50faab75d6
+  8fdbca0d3574b1fae691fd83ecc3c72482b820631de23f6373a44e50faab75d6
+  ls: cannot access '/usr/local/bin/pft-metamon': No such file or directory
+  (exit 2)
+CHECK ok   installed CLI = repo bytes on the validator, absent on the sentry (role validator)
+
+== 4. install.sh: CLI (same bytes) + SIGHUP pft-prometheus + verify
+$ sudo -n bash metamon/install.sh
+  2026-12-14T04:14:31Z installed /usr/local/bin/pft-metamon (pft-metamon 1.0.0)
+  2026-12-14T04:14:31Z SIGHUP sent to pft-prometheus (last config time before: 2026-12-12T05:06:46Z)
+  2026-12-14T04:14:33Z reload successful (last config time now: 2026-12-14T04:14:31Z)
+  2026-12-14T04:14:48Z both self-scrape targets up
+  pft-metamon 1.0.0 status: WARN
+    self-scrape up: pft-prometheus=1 pft-alertmanager=1
+    last reload successful: prometheus=1 alertmanager=1; alertmanagers discovered: 1
+    rule group pft-metamon: 10 rules, unhealthy: 0, last evaluation 2026-12-14T04:14:39.171661114Z
+    metamon alerts pending/firing: PFTMetamonTargetDown[pending] PFTMetamonTargetDown[pending]
+    reason: PFTMetamonTargetDown pending, PFTMetamonTargetDown pending
+  2026-12-14T04:14:49Z metamon installed
+  (exit 0)
+CHECK ok   install.sh exit 0 (reload successful, both self-scrape targets up, pft-metamon status OK/WARN)
+
+== 5. VERIFIED: reload, targets, rule group, kept series, no new listener
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -c '.data | {reloadConfigSuccess, lastConfigTime}'
+  {"reloadConfigSuccess":true,"lastConfigTime":"2026-12-14T04:14:31Z"}
+  (exit 0)
+CHECK ok   reloadConfigSuccess true, lastConfigTime after the HUP
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job) \(.scrapeUrl) \(.health) lastError=\(.lastError)"' | sort
+  pft-alertmanager http://127.0.0.1:9093/metrics up lastError=
+  pft-prometheus http://127.0.0.1:9090/metrics up lastError=
+  postfiat http://127.0.0.1:9877/metrics up lastError=
+  (exit 0)
+CHECK ok   targets: pft-prometheus http://127.0.0.1:9090/metrics up, pft-alertmanager http://127.0.0.1:9093/metrics up
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=up{job=~"pft-prometheus|pft-alertmanager"}' | jq -r '.data.result[] | "up{job=\"\(.metric.job)\"} \(.value[1])"' | sort
+  up{job="pft-alertmanager"} 1
+  up{job="pft-prometheus"} 1
+  (exit 0)
+CHECK ok   up{job=pft-prometheus} == 1 and up{job=pft-alertmanager} == 1
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-metamon") | "\(.file) rules=\(.rules | length) unhealthy=([.rules[] | select(.health != "ok")] | length)"'
+  jq: error: syntax error, unexpected IDENT, expecting $end (Unix shell quoting issues?) at <top-level>, line 1:
+  .data.groups[] | select(.name == "pft-metamon") | "\(.file) rules=\(.rules | length) unhealthy=([.rules[] | select(.health != "ok")] | length)"                                                                                                                               
+  jq: 1 compile error
+  (exit 3)
+CHECK FAIL rule group pft-metamon loaded: 10 rules, 0 unhealthy
+$ sleep 20; curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count by (job) ({job=~"pft-prometheus|pft-alertmanager"})' | jq -r '.data.result[] | "\(.metric.job) \(.value[1]) series"' | sort
+  pft-alertmanager 259 series
+  pft-prometheus 71 series
+  (exit 0)
+$ snap | grep 'host listeners'
+  host listeners: ff09e7da0911aaca (16)
+  (exit 0)
+CHECK ok   host listener set unchanged (the scrapes use the existing loopback listeners)
+
+== 6. routing: amtool in the live Alertmanager (its mounted alertmanager.yml) per alert, then alertcov
+$ sha256sum alerts/alertmanager.yml | cut -c1-64; sudo -n docker exec pft-alertmanager sha256sum /etc/pft-alerts/alertmanager.yml | cut -c1-64
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c
+  (exit 0)
+CHECK ok   live Alertmanager config = repo alerts/alertmanager.yml
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonTargetDown severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonRuleEvalFailures severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonPrometheusReloadFailed severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonAlertmanagerReloadFailed severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonNotificationsDropped severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonNotificationErrors severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonNoAlertmanager severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonTSDBFailures severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonAlertmanagerNotifyFailing severity=warning
+  digest
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonAlertmanagerNotifyFailingPersistent severity=critical page=yes integration=webhook
+  page
+  (exit 0)
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTMetamonAlertmanagerNotifyFailingPersistent severity=critical integration=webhook
+  digest
+  (exit 0)
+CHECK ok   9 digest-only alerts -> receiver digest; Persistent (page=yes) -> page; control: Persistent WITHOUT page=yes -> digest
+$ timeout 900 python3 -I alertcov/check_alertcov.py | tail -2
+  SUMMARY rules_files=46 tests_files=46 alerts=175 holds=157 C1=0 C2=0 C3=0 C4=0 C5=0
+  open=0 allowed=1
+  (exit 0)
+CHECK ok   alertcov open=0 (every alert fires, stays quiet, holds and routes to its intended receiver)
+
+== 7. metamon alerts inactive: right after the reload and after the longest digest hold (10 min)
+$ mm_alerts | sort | uniq -c; echo pending/firing: $(mm_alerts | grep -c .)
+  pending/firing: 0
+  (exit 0)
+CHECK ok   no metamon alert pending or firing after the reload
+  waiting 605s (reload + 11 min)
+$ mm_alerts | sort | uniq -c; echo pending/firing: $(mm_alerts | grep -c .); curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-metamon") | .rules[] | "\(.name) state=\(.state) health=\(.health)"'
+  pending/firing: 0
+  PFTMetamonTargetDown state=inactive health=ok
+  PFTMetamonRuleEvalFailures state=inactive health=ok
+  PFTMetamonPrometheusReloadFailed state=inactive health=ok
+  PFTMetamonAlertmanagerReloadFailed state=inactive health=ok
+  PFTMetamonNotificationsDropped state=inactive health=ok
+  PFTMetamonNotificationErrors state=inactive health=ok
+  PFTMetamonNoAlertmanager state=inactive health=ok
+  PFTMetamonTSDBFailures state=inactive health=ok
+  PFTMetamonAlertmanagerNotifyFailing state=inactive health=ok
+  PFTMetamonAlertmanagerNotifyFailingPersistent state=inactive health=ok
+  (exit 0)
+CHECK ok   reload + 11 min: all 10 metamon rules state=inactive health=ok, nothing pending/firing
+
+== 8. integrity, fleet skew, rulecheck, pft-metamon status
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: WARN - 328 unchanged, 1 warn, 0 fail -> exit 1
+  RESULT: PASS - 192 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK FAIL pft-integrity PASS on both hosts
+$ sudo -n pft-fleet skew
+  ref main = 9259b4ec947ec4facee647ca14a89e1f3c141f96
+  host sentry     role sentry    ok
+  host validator  role validator ok
+  HOST       ADDON       STATE      DETAIL
+  sentry     acctpolicy  CURRENT    
+  sentry     alertpath   CURRENT    
+  sentry     apparmor    CURRENT    
+  sentry     aptrust     CURRENT    
+  sentry     audittrail  CURRENT    
+  sentry     authwatch   CURRENT    
+  sentry     backfill    CURRENT    
+  sentry     backupwatch CURRENT    
+  sentry     budget      CURRENT    
+  sentry     cluster     CURRENT    
+  sentry     coredump    CURRENT    
+  sentry     divergence  CURRENT    
+  sentry     dnsaudit    CURRENT    
+  sentry     dockerdisk  CURRENT    
+  sentry     egress      CURRENT    
+  sentry     feewatch    CURRENT    
+  sentry     fwaudit     CURRENT    
+  sentry     histarchive CURRENT    
+  sentry     imagescan   CURRENT    
+  sentry     integrity   CURRENT    
+  sentry     internals   CURRENT    
+  sentry     jobwatch    CURRENT    
+  sentry     kernwatch   CURRENT    
+  sentry     keyescrow   CURRENT    
+  sentry     kmod        CURRENT    
+  sentry     logship     CURRENT    
+  sentry     maint       CURRENT    
+  sentry     mounts      CURRENT    
+  sentry     patch       CURRENT    
+  sentry     peertls     CURRENT    
+  sentry     peerwatch   CURRENT    
+  sentry     privesc     CURRENT    
+  sentry     quiet-alerts CURRENT    
+  sentry     resolvers   CURRENT    
+  sentry     resources   CURRENT    
+  sentry     rollbackgc  CURRENT    
+  sentry     roundwatch  CURRENT    
+  sentry     rulecheck   CURRENT    
+  sentry     schedaudit  CURRENT    
+  sentry     seccomp     CURRENT    
+  sentry     selfheal    CURRENT    
+  sentry     sshcrypto   CURRENT    
+  sentry     statewatch  CURRENT    
+  sentry     sysctl      CURRENT    
+  sentry     timesync    CURRENT    
+  sentry     upgradewatch CURRENT    
+  sentry     upstreamwatch CURRENT    
+  sentry     valwatch    CURRENT    
+  sentry     vulnscan    CURRENT    
+  sentry     watchdog    CURRENT    
+  validator  acctpolicy  CURRENT    
+  validator  alertpath   CURRENT    
+  validator  alertstats  CURRENT    
+  validator  apparmor    CURRENT    
+  validator  aptrust     CURRENT    
+  validator  audittrail  CURRENT    
+  validator  authwatch   CURRENT    
+  validator  backfill    CURRENT    
+  validator  backup      CURRENT    
+  validator  backupwatch CURRENT    
+  validator  budget      CURRENT    
+  validator  cluster     CURRENT    
+  validator  coredump    CURRENT    
+  validator  digest      CURRENT    
+  validator  divergence  CURRENT    
+  validator  dnsaudit    CURRENT    
+  validator  dockerdisk  CURRENT    
+  validator  egress      CURRENT    
+  validator  exporter    CURRENT    
+  validator  feewatch    CURRENT    
+  validator  fleet       CURRENT    
+  validator  fwaudit     CURRENT    
+  validator  histarchive CURRENT    
+  validator  imagescan   CURRENT    
+  validator  integrity   CURRENT    
+  validator  internals   CURRENT    
+  validator  jobwatch    CURRENT    
+  validator  kernwatch   CURRENT    
+  validator  keyescrow   CURRENT    
+  validator  kmod        CURRENT    
+  validator  logship     CURRENT    
+  validator  maint       CURRENT    
+  validator  memtrend    CURRENT    
+  validator  metamon     CURRENT    
+  validator  monitor     CURRENT    
+  validator  mounts      CURRENT    
+  validator  patch       CURRENT    
+  validator  peertls     CURRENT    
+  validator  peerwatch   CURRENT    
+  validator  privesc     CURRENT    
+  validator  quiet-alerts CURRENT    
+  validator  resolvers   CURRENT    
+  validator  resources   CURRENT    
+  validator  retention   CURRENT    
+  validator  rollbackgc  CURRENT    
+  validator  roundwatch  CURRENT    
+  validator  rulecheck   CURRENT    
+  validator  schedaudit  CURRENT    
+  validator  seccomp     CURRENT    
+  validator  selfheal    CURRENT    
+  validator  sshcrypto   CURRENT    
+  validator  statewatch  CURRENT    
+  validator  sysctl      CURRENT    
+  validator  timesync    CURRENT    
+  validator  upgradewatch CURRENT    
+  validator  upstreamwatch CURRENT    
+  validator  valwatch    CURRENT    
+  validator  vulnscan    CURRENT    
+  validator  watchdog    CURRENT    
+  SUMMARY CURRENT=109 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  (exit 0)
+CHECK ok   pft-fleet skew exit 0, metamon CURRENT on the validator, nothing BEHIND/MODIFIED/MISSING/UNEXPECTED/DIVERGED
+$ s=$(date +%s); sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since @$s --no-pager -o cat | grep -E '^RESULT |[Mm]etamon'
+  LIVE     pft-metamon/PFTMetamonTargetDown                               1/1
+  LIVE     pft-metamon/PFTMetamonRuleEvalFailures                         1/1
+  LIVE     pft-metamon/PFTMetamonPrometheusReloadFailed                   1/1
+  LIVE     pft-metamon/PFTMetamonAlertmanagerReloadFailed                 1/1
+  LIVE     pft-metamon/PFTMetamonNotificationsDropped                     1/1
+  LIVE     pft-metamon/PFTMetamonNotificationErrors                       1/1
+  LIVE     pft-metamon/PFTMetamonNoAlertmanager                           1/1
+  LIVE     pft-metamon/PFTMetamonTSDBFailures                             7/7
+  LIVE     pft-metamon/PFTMetamonAlertmanagerNotifyFailing                1/1
+  LIVE     pft-metamon/PFTMetamonAlertmanagerNotifyFailingPersistent      1/1
+  RESULT OK - rules: LIVE 187 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 81 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   validator pft-rulecheck RESULT OK (every metamon selector has data)
+$ pft-metamon status
+  pft-metamon 1.0.0 status: OK
+    self-scrape up: pft-prometheus=1 pft-alertmanager=1
+    last reload successful: prometheus=1 alertmanager=1; alertmanagers discovered: 1
+    rule group pft-metamon: 10 rules, unhealthy: 0, last evaluation 2026-12-14T04:26:54.172415385Z
+    metamon alerts pending/firing: none
+  (exit 0)
+CHECK ok   pft-metamon status OK (exit 0)
+
+== 9. AFTER = BEFORE: no node / Prometheus / Alertmanager / bridge restart, no new listener
+$ snap
+  /postfiatd c28f9e6ae717 started=2026-12-10T05:45:51.657792938Z restarts=0 status=running
+  /pft-prometheus f794da429121 started=2026-11-26T03:25:54.012890207Z restarts=0 status=running
+  /pft-alertmanager db6601c4df40 started=2026-12-12T04:57:53.132891251Z restarts=0 status=running
+  /pft-alert-bridge 29694ad26fb9 started=2026-12-12T05:09:11.198609737Z restarts=0 status=running
+  sentry: 765c07c596a0 started=2026-12-10T04:45:18.206129449Z restarts=0
+  host listeners: ff09e7da0911aaca (16)
+  (exit 0)
+CHECK ok   AFTER container ids, StartedAt, restart counts and host listeners identical to BEFORE
+$ srv_state
+  validator-rpc full
+  prometheus postfiatd full
+  prometheus postfiatd-sentry full
+  (exit 0)
+CHECK ok   both nodes full after the install
+
+== 10. end window, expire the rollout silence, read back every operator topic
+$ sudo -n pft-maint end
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ curl -s -m 10 -X DELETE http://127.0.0.1:9093/api/v2/silence/e6bfd101-ece2-4b8a-b1dd-fa30777f5613 -o /dev/null -w '%{http_code}\n'; curl -s -m 10 http://127.0.0.1:9093/api/v2/silence/e6bfd101-ece2-4b8a-b1dd-fa30777f5613 | jq -r .status.state
+  200
+  expired
+  (exit 0)
+CHECK ok   rollout silence expired (metamon alerts all inactive, nothing left to hide)
+$ systemctl list-units --all --no-legend 'run-u*.service' 'run-u*.timer' | wc -l
+  0
+  (exit 0)
+CHECK ok   no transient run-u units
+operator topic read-back waits 90 s
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the install (2 topic(s), 0 with messages)
+
+install-run done 2026-12-14T04:28:42Z: 2 check(s) failed -> FAIL fails=2
+EXIT 1

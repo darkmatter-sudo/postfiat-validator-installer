@@ -84,6 +84,13 @@ sudo pft-fleet skew                     # metamon CURRENT on the validator
 `install.sh` refuses to run if `alerts/prometheus.yml` lacks the scrape jobs or the rules line, or if
 `pft-prometheus` mounts a different checkout. Prometheus has no lifecycle API here; the reload is
 `docker kill -s HUP pft-prometheus`, and a failed reload keeps the previous config (install exits 1).
+If the CLI at `/usr/local/bin/pft-metamon` already has the same bytes and mode 0755 (for example written by
+`pft-fleet sync --addon metamon`, which also accepts it into pft-integrity), `install.sh` leaves it untouched, so
+re-running the install never makes pft-integrity report a changed mtime.
+
+The recorded runner `drill/install-run.sh` does the guarded live install (rollout silence, pft-maint window,
+pft-fleet sync, install.sh, health/routing/coverage/integrity/fleet checks, operator-topic read-back);
+`UPGRADE=1` re-runs it on a host where metamon is already installed.
 
 ## Uninstall
 

@@ -16,6 +16,8 @@
 #   8. integrity, fleet skew, rulecheck, pft-metamon status.  9. AFTER = BEFORE.  10. end window, operator topics 0.
 #   bash metamon/drill/install-run.sh 2>&1 | tee LOG      (live checkout root, as the agent user)
 #   PREFLIGHT_ONLY=1 bash metamon/drill/install-run.sh    (step 0 only; changes nothing; any checkout)
+#   UPGRADE=1 bash metamon/drill/install-run.sh           (re-run on a host where metamon is already installed: the
+#      preflight expects the CLI, both self-scrape jobs and the rule group present; every later step is the same)
 # KNOWN_PENDING: alert names already pending/firing before the run that the preflight accepts (each is printed).
 set -uo pipefail
 REPO="$(git rev-parse --show-toplevel)"; cd "$REPO" || exit 3
@@ -25,6 +27,7 @@ AM=http://127.0.0.1:9093; PROM=http://127.0.0.1:9090
 ME="$(id -un)"; HN="$(hostname)"
 TASK=task_41d42bb9
 KNOWN_PENDING="${KNOWN_PENDING:-}"
+UPGRADE="${UPGRADE:-0}"; MODE=$([ "$UPGRADE" = 1 ] && echo upgrade || echo "first install")
 R() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@"; }
 RHN="$(R hostname 2>/dev/null)"; RHN="${RHN:-$HN}"
 red() { sed -E "s#$HOME#~#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<ip:&>#g; s#<ip:(127\.[0-9.]+)>#\1#g; s#<ip:[^>]*>#<redacted-ip>#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g"; }
@@ -51,7 +54,7 @@ snap() { # node + live alert stack containers (id, StartedAt, restarts), host li
 }
 mm_alerts() { curl -s -m 10 "$PROM/api/v1/alerts" | jq -r '.data.alerts[] | select(.labels.alertname | startswith("PFTMetamon")) | "\(.labels.alertname) \(.state)"'; }
 
-echo "metamon live install - $(date -u +%FT%TZ) - $(. /etc/os-release; echo "$PRETTY_NAME") - repo HEAD $SHA (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO))"
+echo "metamon live install - $(date -u +%FT%TZ) - $(. /etc/os-release; echo "$PRETTY_NAME") - repo HEAD $SHA (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO)) - mode: $MODE"
 [ -z "$(git status --short)" ] || { echo "dirty tree - stopping"; exit 3; }
 git fetch -q origin
 if [ "${PREFLIGHT_ONLY:-0}" != 1 ]; then
@@ -66,9 +69,17 @@ check "pft-integrity PASS on both hosts before install" "$([ "$(grep -c 'RESULT:
 x "srv_state"
 check "both nodes full (validator host RPC + Prometheus for both containers)" "$([ "$(grep -cE "$STATE_OK" <<<"$XOUT")" = 3 ] && echo 0 || echo 1)"
 x "ls /usr/local/bin/pft-metamon 2>&1"
-check "pft-metamon not installed yet" "$(grep -q 'No such file' <<<"$XOUT" && echo 0 || echo 1)"
+if [ "$UPGRADE" = 1 ]; then
+  check "upgrade: pft-metamon installed" "$(grep -qx /usr/local/bin/pft-metamon <<<"$XOUT" && echo 0 || echo 1)"
+else
+  check "pft-metamon not installed yet" "$(grep -q 'No such file' <<<"$XOUT" && echo 0 || echo 1)"
+fi
 x "curl -s -m 10 $PROM/api/v1/targets | jq -r '.data.activeTargets[].labels.job' | sort | uniq -c; curl -s -m 10 $PROM/api/v1/rules | jq -r '[.data.groups[] | select(.name == \"pft-metamon\")] | length'"
-check "live Prometheus: only job postfiat scraped, no pft-metamon group yet" "$([ "$(head -1 <<<"$XOUT" | awk '{print $2}')" = postfiat ] && [ "$(grep -c . <<<"$XOUT")" = 2 ] && [ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
+if [ "$UPGRADE" = 1 ]; then
+  check "upgrade: live Prometheus scrapes postfiat + pft-prometheus + pft-alertmanager, pft-metamon group loaded" "$([ "$(head -n -1 <<<"$XOUT" | awk '{print $2}' | sort | tr '\n' ' ')" = "pft-alertmanager pft-prometheus postfiat " ] && [ "$(tail -1 <<<"$XOUT")" = 1 ] && echo 0 || echo 1)"
+else
+  check "live Prometheus: only job postfiat scraped, no pft-metamon group yet" "$([ "$(head -1 <<<"$XOUT" | awk '{print $2}')" = postfiat ] && [ "$(grep -c . <<<"$XOUT")" = 2 ] && [ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
+fi
 x "grep -c '^metamon ' fleet/manifest.tsv; grep -c '/etc/pft-alerts/metamon.rules.yml' alerts/prometheus.yml; grep -cE '^  - job_name: pft-(prometheus|alertmanager)$' alerts/prometheus.yml; grep -cx PFTMetamonAlertmanagerNotifyFailingPersistent quiet-alerts/page-set.txt"
 check "HEAD has 1 manifest row, the rules line, 2 scrape jobs and the page-set entry" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "1 1 2 1 " ] && echo 0 || echo 1)"
 { for f in /etc/postfiat-monitor.env /etc/pft-integrity.env; do sudo -n sed -n 's/^NTFY_TOPIC=//p' "$f" 2>/dev/null; done
@@ -116,9 +127,13 @@ check "installed CLI = repo bytes on the validator, absent on the sentry (role v
 [ "$FAILS" = 0 ] || { echo "a step failed - stopping before the Prometheus reload (restore runs)"; exit 1; }
 
 echo; echo "== 4. install.sh: CLI (same bytes) + SIGHUP pft-prometheus + verify"
+x "stat -c '%Y %a %s' /usr/local/bin/pft-metamon"
+M_BEFORE="$XOUT"
 T_RELOAD="$(date -u +%s)"
 x "sudo -n bash metamon/install.sh"
 check "install.sh exit 0 (reload successful, both self-scrape targets up, pft-metamon status OK/WARN)" "$XRC"
+x "stat -c '%Y %a %s' /usr/local/bin/pft-metamon"
+check "install.sh left the CLI pft-fleet installed + accepted untouched (same mtime/mode/size: no integrity drift)" "$([ -n "$XOUT" ] && [ "$XOUT" = "$M_BEFORE" ] && echo 0 || echo 1)"
 
 echo; echo "== 5. VERIFIED: reload, targets, rule group, kept series, no new listener"
 x "curl -s -m 10 $PROM/api/v1/status/runtimeinfo | jq -c '.data | {reloadConfigSuccess, lastConfigTime}'"
@@ -127,7 +142,7 @@ x "curl -s -m 10 $PROM/api/v1/targets | jq -r '.data.activeTargets[] | \"\(.labe
 check "targets: pft-prometheus http://127.0.0.1:9090/metrics up, pft-alertmanager http://127.0.0.1:9093/metrics up" "$(grep -q '^pft-prometheus http://127.0.0.1:9090/metrics up lastError=$' <<<"$XOUT" && grep -q '^pft-alertmanager http://127.0.0.1:9093/metrics up lastError=$' <<<"$XOUT" && echo 0 || echo 1)"
 x "curl -s -m 10 $PROM/api/v1/query --data-urlencode 'query=up{job=~\"pft-prometheus|pft-alertmanager\"}' | jq -r '.data.result[] | \"up{job=\\\"\(.metric.job)\\\"} \(.value[1])\"' | sort"
 check "up{job=pft-prometheus} == 1 and up{job=pft-alertmanager} == 1" "$([ "$(grep -c ' 1$' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
-x "curl -s -m 10 $PROM/api/v1/rules | jq -r '.data.groups[] | select(.name == \"pft-metamon\") | \"\(.file) rules=\(.rules | length) unhealthy=([.rules[] | select(.health != \"ok\")] | length)\"'"
+x "curl -s -m 10 $PROM/api/v1/rules | jq -r '.data.groups[] | select(.name == \"pft-metamon\") | \"\(.file) rules=\(.rules | length) unhealthy=\\([.rules[] | select(.health != \"ok\")] | length)\"'"
 check "rule group pft-metamon loaded: 10 rules, 0 unhealthy" "$(grep -q 'rules=10 unhealthy=0$' <<<"$XOUT" && echo 0 || echo 1)"
 x "sleep 20; curl -s -m 10 $PROM/api/v1/query --data-urlencode 'query=count by (job) ({job=~\"pft-prometheus|pft-alertmanager\"})' | jq -r '.data.result[] | \"\(.metric.job) \(.value[1]) series\"' | sort"
 x "snap | grep 'host listeners'"

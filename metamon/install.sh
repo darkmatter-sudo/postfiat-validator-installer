@@ -33,8 +33,14 @@ src="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/pft-alerts
   || die "pft-prometheus container not found"
 [ "$(readlink -f "$src")" = "$ALERTS" ] || die "pft-prometheus mounts $src, not this checkout's $ALERTS"
 
-install -m 0755 "$HERE/pft-metamon.sh" "$BIN"
-log "installed $BIN ($("$BIN" version))"
+# Same bytes already installed (e.g. by pft-fleet sync, which accepts them into pft-integrity): leave the file and its
+# mtime alone, else pft-integrity WARNs "changed mtime" on an identical binary.
+if cmp -s "$HERE/pft-metamon.sh" "$BIN" && [ "$(stat -c %a "$BIN")" = 755 ]; then
+  log "$BIN already current ($("$BIN" version)), not rewritten"
+else
+  install -m 0755 "$HERE/pft-metamon.sh" "$BIN"
+  log "installed $BIN ($("$BIN" version))"
+fi
 before="$(curl -fsS --max-time 10 "$PROM/api/v1/status/runtimeinfo" | jq -r .data.lastConfigTime)"
 docker kill -s HUP pft-prometheus >/dev/null
 log "SIGHUP sent to pft-prometheus (last config time before: $before)"
