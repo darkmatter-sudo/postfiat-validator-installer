@@ -153,3 +153,40 @@ shapes: v4 through a DOCKER-USER chain (plus a DOCKER ACCEPT for 2559, so the la
 
 It also checks that no textfile contains an address or interface name, and that the host's own ruleset (without
 counters and fail2ban's ban list) hashes the same before and after, and that both namespaces and every process in them (the listener) are gone.
+
+## Proof (recorded runs)
+
+All three logs ran at commit `a1abc28e6114070c5f6b371be3afd4129547a459` (named in each log's first line, `clean:
+yes`). Later commits change only this README, `fresh-clone.sh` and `logs/`; `fresh-clone.sh` checks exactly that on
+an anonymous clone, re-checks the hashes below, runs pubscan on the logs, re-runs the full offline suite and (with
+`DRILL=1`) the netns drill from the clone:
+
+```bash
+DRILL=1 bash limitwatch/fresh-clone.sh <PIN> a1abc28e6114070c5f6b371be3afd4129547a459   # exit 0 = fails=0
+```
+
+| log | what ran | result | sha256 |
+|---|---|---|---|
+| [`logs/01-tests.log`](logs/01-tests.log) | `bash limitwatch/tests/run-tests.sh` | L8 `52 passed`, L11/L14 promtool `SUCCESS`, L58 `40/40 CAUGHT`, L60 `exit 0` | `36007eb10f332b85945ba824c68d52178f9f62b3375e53427d88152a5b5e1b38` |
+| [`logs/02-netns-drill.log`](logs/02-netns-drill.log) | `sudo bash limitwatch/drill/netns-drill.sh` | L147 `RESULT: PASS`, L148 `exit 0` | `31336605af50ab168679d9befdc6ee422531101b3910f41a337bcaa7fe5459f7` |
+| [`logs/03-install.log`](logs/03-install.log) | `limitwatch/drill/install-run.sh` (two hosts, mode upgrade) | 65 `CHECK ok`, 0 `CHECK FAIL`, L825 `PASS fails=0`, L826 `RUNNER_EXIT 0` | `5f48ffad4644d8cb497dff934a07decadae9e12815c673ada6b12739ccd4d4a5` |
+
+| claim (card step) | code (file:line) | proof (log:line) |
+|---|---|---|
+| 1 v4/v6 collector, both `-save -c` families | `pft-limitwatch.sh` collect; `limitwatch_lib.py:168` read_family | 03-install L325, L346 status exit 0 both hosts; L380, L417 `up 1 x2` |
+| 1 shape-based 2559 matching, not by position | `limitwatch_lib.py:77-107` classify, `:110` parse | 01-tests L8 (`test_inserted_rule_above_does_not_shift_counters`, `test_wrong_shape_*`, `test_reordered_layer_fails`) |
+| 1 per-rule counters, presence, reset, health | `limitwatch_lib.py:195` render (up, matches, packets/bytes, resets) | 02-drill L46, L69, L91, L112 counters; L137-140 resets; 03-install L533, L543 |
+| 1 no IP labels | fixed label vocabulary, `limitwatch_lib.py:43-46` | 02-drill L141; 03-install L422 |
+| 1 output below 64 KiB | `limitwatch_lib.py:38`, `:271-272` refuse (exit 2) | 03-install L510; test `test_output_over_64k_refused` (01-tests L8), mutant M19 L36 |
+| 2 systemd timers | `systemd/pft-limitwatch.timer:6`, `systemd/pft-limitwatch-pull.timer:6` | 03-install L741, L752 |
+| 2 unitguard sandbox | `../unitguard/profiles/pft-limitwatch.service.conf`, `pft-limitwatch-pull.service.conf` | 03-install L252, L280, L591 |
+| 2 integrity / fleet / jobwatch / rulecheck | `../fleet/manifest.tsv:298-303`; `../rulecheck/pft-rulecheck.conf.example:128-131`, `pft-rulecheck.sentry.conf.example:75-77` | integrity L494, L814; fleet L182, L712; jobwatch L464, L762; rulecheck L724, L729 |
+| 2 Dropping WARN (digest), RuleMissing CRITICAL (page) | `../alerts/limitwatch.rules.yml:13-47`; `../quiet-alerts/page-set.txt:14` | 03-install L446, L549, L562 (amtool routes), L566 |
+| 3 redacted fixtures, both hosts | `tests/fixtures/{validator,sentry}-v{4,6}.save`, `tests/redact_fixture.py` | 01-tests L8 (`test_real_captures_all_expected_present`) |
+| 3 absent / duplicate rule, missing tool exit 2 | `tests/test_limitwatch.py:164`, `:175`, `:437`; `pft-limitwatch.sh:49` | 01-tests L8; mutants M17 L34, M23 L40 |
+| 3 mutation coverage | `tests/mutate.py` (30 code + 10 rule mutants) | 01-tests L58 `40/40 CAUGHT` |
+| 3 promtool rate / reset / recovery | `tests/gen_promtool_tests.py:171` rate, `:186`/`:192` reset, `:142` recovery | 01-tests L9 (file = generator output), L14 `SUCCESS` |
+| 4 netns burst + no-burst control | `drill/netns-drill.sh` | 02-drill L42-48 control (drops 0), L69 burst, L91 hold, L112 v6 burst, L143 host ruleset unchanged |
+| 4 install both hosts, textfiles, Prometheus series, amtool routes | `install.sh`, `drill/install-run.sh` | 03-install L252, L280, L302; textfiles L304-422; series L439, L533, L543; routes L562 |
+| 4 no production traffic changed | read-only collector | 03-install L775 node/config/ruleset/listener hashes = BEFORE, L781 full, L823 operator topics 0 |
+| 5 operate / uninstall docs | this README: Alerts, Install, Uninstall, Exit codes | 03-install L182 (fleet sync), L252/L280 (install.sh) |
