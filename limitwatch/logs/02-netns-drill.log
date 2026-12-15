@@ -1,0 +1,149 @@
+limitwatch netns drill - 2026-12-15T01:26:34Z - Ubuntu 22.04.5 LTS - repo HEAD a1abc28e6114070c5f6b371be3afd4129547a459 (clean: yes)
+sha256: 022a25de6e6e1df5b250b9a1931f20982a950c616aa7086926805264d34fb895  limitwatch/drill/netns-drill.sh
+$ sudo bash limitwatch/drill/netns-drill.sh
+2026-12-15T01:26:34Z limitwatch netns drill; limitwatch sha256: 82d63818b1fe5547d599fdf42d7a4b8e48488003e5cd2cc601e2be873825c263 (sh) 5f71e24feaff49d387f95105de3d87c1a7de9420245d2922c748ac4f6268b2c7 (lib)
+2026-12-15T01:26:34Z host ruleset (no counters) sha256 before: 1b57bafab209e5bec41e5f10b823df0128d61f740f8e7ed6daf82fb3a38f515e
+2026-12-15T01:26:34Z lw-srv rules (2559 only):
+    -A INPUT -p tcp -m tcp --dport 2559 -j DOCKER-USER
+    -A DOCKER -d 10.59.59.1/32 -p tcp -m tcp --dport 2559 -j ACCEPT
+    -A DOCKER-USER -p tcp -m tcp --dport 2559 -m state --state RELATED,ESTABLISHED -j ACCEPT
+    -A DOCKER-USER -p tcp -m tcp --dport 2559 -m connlimit --connlimit-above 50 --connlimit-mask 32 --connlimit-saddr -j DROP
+    -A DOCKER-USER -p tcp -m tcp --dport 2559 -m state --state NEW -m limit --limit 100/sec --limit-burst 50 -j ACCEPT
+    -A DOCKER-USER -p tcp -m tcp --dport 2559 -m state --state NEW -j DROP
+    :ufw6-user-limit - [0:0]
+    :ufw6-user-limit-accept - [0:0]
+    -A INPUT -p tcp -m tcp --dport 2559 -m conntrack --ctstate NEW -j ufw6-user-input
+    -A ufw6-user-input -p tcp -m tcp --dport 2559 -m conntrack --ctstate NEW -m recent --set --name DEFAULT --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource 
+    -A ufw6-user-input -p tcp -m tcp --dport 2559 -m conntrack --ctstate NEW -m recent --update --seconds 30 --hitcount 6 --name DEFAULT --mask ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff --rsource -j ufw6-user-limit
+    -A ufw6-user-input -p tcp -m tcp --dport 2559 -j ufw6-user-limit-accept
+    -A ufw6-user-limit -j REJECT --reject-with icmp6-port-unreachable
+    -A ufw6-user-limit-accept -j ACCEPT
+2026-12-15T01:26:35Z == phase 0 control: 5 v4 + 3 v6 connections, 2 s apart
+connect 10.59.59.1 n=5 spacing=2.0 hold=0: ok=5 failed=0
+connect fd59::1 n=3 spacing=2.0 hold=0: ok=3 failed=0
+2026-12-15T01:26:51Z collect after phase 0: exit 0
+    pft_limitwatch_up{host="drill",family="v4"} 1
+    pft_limitwatch_up{host="drill",family="v6"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="established",action="accept"} 15
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="connlimit_drop",action="drop"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_accept",action="accept"} 5
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_drop",action="drop"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_set",action="accept"} 3
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_limit",action="drop"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="limit_accept",action="accept"} 3
+2026-12-15T01:26:51Z CHECK ok   control: collect exit 0
+2026-12-15T01:26:51Z CHECK ok   control: v4 connlimit_drop = 0
+2026-12-15T01:26:51Z CHECK ok   control: v4 new_drop = 0
+2026-12-15T01:26:51Z CHECK ok   control: v6 recent_limit = 0
+2026-12-15T01:26:51Z CHECK ok   control: v4 new_accept = 5 (each control SYN counted once)
+2026-12-15T01:26:51Z CHECK ok   control: family="v4",layer="docker_user" expected 1 ok 1
+2026-12-15T01:26:51Z CHECK ok   control: family="v6",layer="ufw" expected 1 ok 1
+2026-12-15T01:27:22Z == phase 1 v4 burst: 600 SYNs as fast as possible
+connect 10.59.59.1 n=600 spacing=0.0 hold=0: ok=589 failed=11
+2026-12-15T01:27:28Z collect after phase 1: exit 0
+    pft_limitwatch_up{host="drill",family="v4"} 1
+    pft_limitwatch_up{host="drill",family="v6"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="established",action="accept"} 1784
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="connlimit_drop",action="drop"} 4
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_accept",action="accept"} 594
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_drop",action="drop"} 7
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_set",action="accept"} 3
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_limit",action="drop"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="limit_accept",action="accept"} 3
+2026-12-15T01:27:28Z CHECK ok   burst: v4 new_drop = 7 > 0
+2026-12-15T01:27:28Z CHECK ok   burst: v6 recent_limit still 0 (v4-only burst)
+2026-12-15T01:27:30Z == phase 2 v4 hold: 70 concurrent connections, 0.05 s apart (under the NEW rate)
+connect 10.59.59.1 n=70 spacing=0.05 hold=1: ok=50 failed=20
+2026-12-15T01:28:16Z collect after phase 2: exit 0
+    pft_limitwatch_up{host="drill",family="v4"} 1
+    pft_limitwatch_up{host="drill",family="v6"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="established",action="accept"} 1936
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="connlimit_drop",action="drop"} 44
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_accept",action="accept"} 644
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_drop",action="drop"} 7
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_set",action="accept"} 3
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_limit",action="drop"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="limit_accept",action="accept"} 3
+2026-12-15T01:28:16Z CHECK ok   hold: v4 connlimit_drop 4 -> 44
+2026-12-15T01:28:16Z == phase 3 v6 burst: 20 connections 0.2 s apart (within 30 s, hitcount 6)
+connect fd59::1 n=20 spacing=0.2 hold=0: ok=5 failed=15
+2026-12-15T01:28:36Z collect after phase 3: exit 0
+    pft_limitwatch_up{host="drill",family="v4"} 1
+    pft_limitwatch_up{host="drill",family="v6"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="established",action="accept"} 1936
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="connlimit_drop",action="drop"} 44
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_accept",action="accept"} 644
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_drop",action="drop"} 7
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_set",action="accept"} 38
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_limit",action="drop"} 30
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="limit_accept",action="accept"} 8
+2026-12-15T01:28:36Z CHECK ok   v6 burst: ufw recent_limit = 30 > 0
+2026-12-15T01:28:36Z CHECK ok   v6 burst: collect exit 0 (all rules still present)
+2026-12-15T01:28:36Z == phase 4 reset: flush and re-add the v4 DOCKER-USER chain (counters restart at 0)
+2026-12-15T01:28:36Z collect after phase 4: exit 0
+    pft_limitwatch_up{host="drill",family="v4"} 1
+    pft_limitwatch_up{host="drill",family="v6"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_expected{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_expected{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="docker_user"} 1
+    pft_limitwatch_layer_ok{host="drill",family="v4",layer="ufw"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="docker_user"} 0
+    pft_limitwatch_layer_ok{host="drill",family="v6",layer="ufw"} 1
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="established",action="accept"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="connlimit_drop",action="drop"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_accept",action="accept"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v4",layer="docker_user",rule="new_drop",action="drop"} 0
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_set",action="accept"} 38
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="recent_limit",action="drop"} 30
+    pft_limitwatch_rule_packets_total{host="drill",family="v6",layer="ufw",rule="limit_accept",action="accept"} 8
+    pft_limitwatch_counter_resets_total{host="drill",family="v4",layer="docker_user",rule="established",action="accept"} 1
+    pft_limitwatch_counter_resets_total{host="drill",family="v4",layer="docker_user",rule="connlimit_drop",action="drop"} 1
+    pft_limitwatch_counter_resets_total{host="drill",family="v4",layer="docker_user",rule="new_accept",action="accept"} 1
+    pft_limitwatch_counter_resets_total{host="drill",family="v4",layer="docker_user",rule="new_drop",action="drop"} 1
+2026-12-15T01:28:36Z CHECK ok   reset: v4 new_accept counter_resets_total = 1
+2026-12-15T01:28:36Z CHECK ok   reset: v4 new_drop counter_resets_total = 1
+2026-12-15T01:28:36Z CHECK ok   reset: v4 connlimit_drop counter_resets_total = 1
+2026-12-15T01:28:36Z CHECK ok   reset: v6 recent_limit counter_resets_total = 0 (not flushed)
+2026-12-15T01:28:36Z CHECK ok   no address or interface text in any of the 5 textfiles
+2026-12-15T01:28:37Z host ruleset (no counters) sha256 after:  1b57bafab209e5bec41e5f10b823df0128d61f740f8e7ed6daf82fb3a38f515e
+2026-12-15T01:28:37Z CHECK ok   host ruleset unchanged
+2026-12-15T01:28:37Z CHECK ok   namespaces removed
+2026-12-15T01:28:37Z CHECK ok   no process left in the namespaces
+2026-12-15T01:28:37Z CHECK ok   drill listener gone
+2026-12-15T01:28:37Z RESULT: PASS
+exit 0
+RECORDER_DONE
