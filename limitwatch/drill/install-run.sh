@@ -21,6 +21,10 @@
 # the pipeline watchdog) and is left to run out.
 #   bash limitwatch/drill/install-run.sh 2>&1 | tee LOG    (from the live checkout's root, as the agent user)
 #   PREFLIGHT_ONLY=1 bash limitwatch/drill/install-run.sh  (step 0 only; changes nothing; any checkout)
+#   UPGRADE=1 bash limitwatch/drill/install-run.sh         (re-run on hosts where limitwatch is already installed: the
+#      preflight expects the files and the rule group present; every later step is the same and idempotent)
+# pft-maint's [MAINT] start/end lines go through pft-push into the daily digest spool (quiet-alerts part 2), never to
+# ntfy: step 13 reads them from /var/lib/pft-push/spool.tsv and requires 0 messages on the throwaway topic.
 # KNOWN_PENDING: alert names already pending/firing before the run that the preflight accepts (each is printed).
 set -uo pipefail
 REPO="$(git rev-parse --show-toplevel)"; cd "$REPO" || exit 3
@@ -30,6 +34,7 @@ AM=http://127.0.0.1:9093; PROM=http://127.0.0.1:9090
 ME="$(id -un)"; HN="$(hostname)"
 TASK=task_f4e79d1c
 KNOWN_PENDING="${KNOWN_PENDING:-}"
+UPGRADE="${UPGRADE:-0}"; MODE=$([ "$UPGRADE" = 1 ] && echo upgrade || echo "first install")
 TT="pft-drill-lw-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 TF=/var/lib/pft-exporter/textfile
 R() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@"; }
@@ -87,7 +92,7 @@ prom_check() { # layer_expected / layer_ok / up per host, as Prometheus scraped 
     | jq -r '.data.result[] | "\(.metric.host) \(.metric.__name__){\(.metric | del(.__name__, .host, .job, .instance) | to_entries | map("\(.key)=\(.value)") | join(","))} \(.value[1])"' | sort
 }
 lw_alerts() { curl -s -m 10 "$PROM/api/v1/alerts" | jq -r '.data.alerts[] | select(.labels.alertname | startswith("PFTLimitwatch")) | "\(.labels.alertname) \(.state)"'; }
-echo "limitwatch two-host install - $(date -u +%FT%TZ) - $(. /etc/os-release; echo "$PRETTY_NAME") - repo HEAD $SHA (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO))"
+echo "limitwatch two-host install - $(date -u +%FT%TZ) - $(. /etc/os-release; echo "$PRETTY_NAME") - repo HEAD $SHA (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO)) - mode: $MODE"
 [ -z "$(git status --short)" ] || { echo "dirty tree - stopping"; exit 3; }
 git fetch -q origin
 if [ "${PREFLIGHT_ONLY:-0}" != 1 ]; then
@@ -102,9 +107,17 @@ check "pft-integrity PASS on both hosts before install" "$([ "$(grep -c 'RESULT:
 x "srv_state"
 check "both nodes full (validator host RPC + Prometheus for both containers)" "$([ "$(grep -cE "$STATE_OK" <<<"$XOUT")" = 3 ] && echo 0 || echo 1)"
 x "ls /usr/local/bin/pft-limitwatch /etc/pft-limitwatch.env /usr/local/lib/pft-limitwatch 2>&1; R 'ls /usr/local/bin/pft-limitwatch /etc/pft-limitwatch.env /usr/local/lib/pft-limitwatch 2>&1'"
-check "not installed yet on either host" "$([ "$(grep -c 'No such file' <<<"$XOUT")" = 6 ] && echo 0 || echo 1)"
+if [ "$UPGRADE" = 1 ]; then
+  check "upgrade: script, conf and library present on both hosts" "$([ "$(grep -c 'No such file' <<<"$XOUT")" = 0 ] && [ "$(grep -cx '/usr/local/bin/pft-limitwatch' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+else
+  check "not installed yet on either host" "$([ "$(grep -c 'No such file' <<<"$XOUT")" = 6 ] && echo 0 || echo 1)"
+fi
 x "curl -s -m 10 $PROM/api/v1/rules | jq -r '[.data.groups[] | select(.name == \"pft-limitwatch\")] | length'"
-check "live Prometheus has no pft-limitwatch rule group yet" "$([ "$XOUT" = 0 ] && echo 0 || echo 1)"
+if [ "$UPGRADE" = 1 ]; then
+  check "upgrade: live Prometheus has the pft-limitwatch rule group" "$([ "$XOUT" = 1 ] && echo 0 || echo 1)"
+else
+  check "live Prometheus has no pft-limitwatch rule group yet" "$([ "$XOUT" = 0 ] && echo 0 || echo 1)"
+fi
 x "grep -c '^limitwatch ' fleet/manifest.tsv; grep -c limitwatch.rules.yml alerts/prometheus.yml; grep -c pft_limitwatch rulecheck/pft-rulecheck.conf.example; grep -c pft_limitwatch rulecheck/pft-rulecheck.sentry.conf.example; grep -cx PFTLimitwatchRuleMissing quiet-alerts/page-set.txt"
 check "HEAD lists 6 limitwatch manifest lines, the rule file, 3 + 2 rulecheck lines and the page-set entry" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "6 1 3 2 1 " ] && echo 0 || echo 1)"
 TOOLS='for c in python3 iptables-save ip6tables-save timeout systemd-analyze; do command -v $c >/dev/null && echo y; done | wc -l; sudo -n test -f /etc/pft-rulecheck.conf && echo rc-conf'
@@ -291,8 +304,10 @@ check "pft-maint target back to its pre-run state ($NE: $([ "$HAD" = 1 ] && echo
 x "sudo -n test ! -e \$BK && echo backup gone"
 x "sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node=\"validator\"}' $TF/pft_keyescrow.prom"
 check "pft-keyescrow re-run after the ntfy.env restore: validator drift_items 0" "$(grep -q '} 0$' <<<"$XOUT" && echo 0 || echo 1)"
-x "sleep 5; curl -s --max-time 15 \"https://ntfy.sh/\$TT/json?poll=1&since=$since\" | jq -r '.title'"
-check "the [MAINT] start and end messages reached the throwaway topic" "$([ "$(grep -c '^\[MAINT\]' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+x "sudo -n awk -F '\t' -v s=$since '\$1 >= s && \$3 == \"maint\" {print \$1, \$2, \$4}' /var/lib/pft-push/spool.tsv"
+check "the [MAINT] start and end lines of this window are in the digest spool (pft-push, no push)" "$(grep -q ' \[MAINT\] start validator$' <<<"$XOUT" && grep -q ' \[MAINT\] end validator$' <<<"$XOUT" && echo 0 || echo 1)"
+x "sleep 5; curl -s --max-time 15 \"https://ntfy.sh/\$TT/json?poll=1&since=$since\" | jq -c 'select(.event == \"message\")' | wc -l"
+check "the throwaway topic received no message either (pft-maint pushes nothing)" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 x "for i in \$(seq 0 15 150); do n=\$(curl -s $PROM/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test(\"Limitwatch|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity|AppArmor|Seccomp|Privesc\"))] | length'); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname | test(\"Limitwatch|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity|AppArmor|Seccomp|Privesc\")) | \"still: \\(.labels.alertname) \\(.labels.host // .labels.instance) \\(.state)\"'; echo \$n"
 check "no limitwatch/rulecheck/fleet/aptrust/schedaudit/jobwatch/keyescrow/confinement/privesc alert pending or firing (silence left to run out)" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
