@@ -152,4 +152,4 @@ shapes: v4 through a DOCKER-USER chain (plus a DOCKER ACCEPT for 2559, so the la
 | 4 reset | DOCKER-USER flushed and re-added | `counter_resets_total` = 1 for the v4 rules that had counted, 0 for v6 |
 
 It also checks that no textfile contains an address or interface name, and that the host's own ruleset (without
-counters and fail2ban's ban list) hashes the same before and after, and that both namespaces are gone.
+counters and fail2ban's ban list) hashes the same before and after, and that both namespaces and every process in them (the listener) are gone.

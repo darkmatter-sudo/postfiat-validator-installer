@@ -36,10 +36,16 @@ host_rules() {
   { iptables-save; ip6tables-save; } 2>/dev/null | sed -E 's/\[[0-9]+:[0-9]+\]//g' | grep -vE '^#|^-A f2b-' \
     | sha256sum | cut -c1-64
 }
+stop_ns_procs() { # every process still inside lw-srv/lw-cli (the listener), so nothing outlives the drill
+  local ns pid
+  for ns in "$SRV" "$CLI"; do
+    for pid in $(ip netns pids "$ns" 2>/dev/null); do kill "$pid" 2>/dev/null; done
+  done
+}
 cleanup() {
+  stop_ns_procs
   ip netns del "$SRV" 2>/dev/null
   ip netns del "$CLI" 2>/dev/null
-  [ -n "${LPID:-}" ] && kill "$LPID" 2>/dev/null
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -81,7 +87,7 @@ say "lw-srv rules (2559 only):"
 
 # listener: one thread per connection that waits for the client's EOF, then closes. A connection the client holds
 # stays ESTABLISHED (connlimit counts it); one the client closes is closed on both sides (connlimit does not).
-in_srv python3 -I -c '
+ip netns exec "$SRV" python3 -I -c '
 import socket, threading
 def serve(c):
     try:
@@ -189,11 +195,15 @@ for p in 0 1 2 3 4; do
   if grep -qE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|fd59|lw-[sc]' "$WORK/$p.prom"; then bad "phase $p textfile has an address/interface"; leak=1; fi
 done
 [ "$leak" = 0 ] && ok "no address or interface text in any of the 5 textfiles"
-kill "$LPID" 2>/dev/null; wait "$LPID" 2>/dev/null; LPID=""
+kill "$LPID" 2>/dev/null; wait "$LPID" 2>/dev/null
+stop_ns_procs; sleep 1
+left="$(ip netns pids "$SRV" 2>/dev/null | wc -l)"
 ip netns del "$SRV"; ip netns del "$CLI"
 after="$(host_rules)"
 say "host ruleset (no counters) sha256 after:  $after"
 [ "$before" = "$after" ] && ok "host ruleset unchanged" || bad "host ruleset changed"
 ip netns list | grep -qE "^($SRV|$CLI)( |$)" && bad "namespaces left behind" || ok "namespaces removed"
+[ "$left" = 0 ] && ok "no process left in the namespaces" || bad "$left process(es) left in $SRV"
+pgrep -f 'bind\(\("::", 2559\)\)' >/dev/null && bad "drill listener still running" || ok "drill listener gone"
 if [ "$fails" = 0 ]; then say "RESULT: PASS"; exit 0; fi
 say "RESULT: FAIL ($fails check(s))"; exit 1
