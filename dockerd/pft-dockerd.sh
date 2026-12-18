@@ -213,8 +213,13 @@ rules_text() { # missing watches only
 }
 
 snapshot() { # container StartedAt list + DOCKER-USER rules + peer listener; one line each
+  # --rm (AutoRemove) containers are left out: they exit and vanish on their own, so a throwaway that ends
+  # during the gate is not a restart. A container that vanishes between ps and inspect prints nothing; a
+  # long-lived one that is really gone still drops its line, so the gate still sees CHANGED.
   local c
-  for c in $("$DOCKER" ps -q 2>/dev/null); do "$DOCKER" inspect -f '{{.Name}} {{.State.StartedAt}}' "$c"; done | sort
+  for c in $("$DOCKER" ps -q 2>/dev/null); do
+    "$DOCKER" inspect -f '{{if not .HostConfig.AutoRemove}}{{.Name}} {{.State.StartedAt}}{{end}}' "$c" 2>/dev/null
+  done | sed '/^$/d' | sort
   "$IPT" -S DOCKER-USER 2>/dev/null | sed 's/^/ipt /'
 }
 server_state() {

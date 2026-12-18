@@ -40,6 +40,29 @@ that no longer exists, so that add-on cannot roll back) and `live_missing`.
 
 Referenced copies are an add-on's rollback path and are **always kept**; retire them through that add-on.
 
+## Containers that vanish between `docker ps` and `docker inspect`
+
+`collect` lists every container with `docker ps -a` and then inspects the listed IDs in one call. A short-lived
+container (for example `docker run --rm` test containers) can be removed in between. Docker 29 then prints the
+other containers as JSON, writes `error: no such object: <ID>` to stderr and exits 1, which used to fail the whole
+collect (up 0, stale textfile). `load_inspect()` now accepts that partial result only when:
+
+- every stderr line is a case-insensitive `no such object` error (Docker 2x/29 wording) for an ID that the same
+  `docker ps` returned, and
+- the JSON plus the vanished IDs account for every listed ID exactly once.
+
+Anything else still fails closed (up 0): daemon or permission errors, an unknown ID, a mix of vanished and other
+errors, malformed JSON, or a count that does not add up. Vanished IDs are not copies (they no longer exist), so they
+never become findings. They are counted in `pft_rollbackgc_vanished_containers` and listed as `VANISHED` by `list`.
+
+Related list-then-inspect code in this repo:
+
+| Add-on | Code | Result |
+|--------|------|--------|
+| `dockerd/` | `pft-dockerd.sh` `snapshot()` (health gate) | fixed: `--rm` (AutoRemove) containers are left out of the StartedAt snapshot and inspect errors of a vanished ID are discarded, so a throwaway that exits during the gate is no longer read as a restart (which rolled the apply back). A long-lived container that is removed still shows as CHANGED. Tests in `dockerd/tests/run-tests.sh` |
+| `secrets/` | `pft-secrets-check.sh` `leak.docker_env` | justified: a vanished container gives empty inspect output, so it adds no WARN/FAIL hit, and its env can no longer be read by anyone |
+| `audit/` | `pft-audit.sh` `fw.docker_bypass` | justified: `xargs docker inspect` still prints the other containers (stderr discarded); a vanished container publishes no port, so it cannot cause a false FAIL or hide a real one |
+
 ## Commands
 
 ```
@@ -77,7 +100,7 @@ Afterwards run `pft-integrity accept`, `pft-schedaudit accept` and `pft-jobwatch
 ## Metrics
 
 `pft_rollbackgc_{up, live_present, copies, eligible_copies, unsafe_copies, referenced_copies,
-oldest_copy_age_seconds, findings{kind}, report_timestamp_seconds}`, every sample labelled `host` first
+oldest_copy_age_seconds, findings{kind}, vanished_containers, report_timestamp_seconds}`, every sample labelled `host` first
 (the pull validates that).
 
 ## Alert
@@ -96,4 +119,6 @@ bash rollbackgc/tests/run-tests.sh      # shellcheck, ruff, pytest (fake docker,
 The fake docker (`tests/fake_docker.py`) accepts only `ps`, `inspect`, `volume ls`, `exec … curl` and `rm NAME`;
 anything else is logged as FORBIDDEN and fails the test. Negative controls cover a running copy, a restart policy,
 a referenced copy, a young copy, a live node not `full`, a copy changed between plan and removal, a failing `rm`, and
-an `rm` that loses a shared volume (the assertion must catch it).
+an `rm` that loses a shared volume (the assertion must catch it). `TestVanishedRace` drives the fake docker in its
+Docker 29 shape (rc 1, partial JSON, `error: no such object: ID`): surviving, all-vanished, case-variant, mixed
+vanished + permission error, daemon error, unlisted ID and malformed JSON.

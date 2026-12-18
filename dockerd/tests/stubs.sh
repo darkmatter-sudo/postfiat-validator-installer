@@ -43,8 +43,12 @@ S="$STUB_S"; echo "docker $*" >> "$S/calls"
 case "$1" in
   info) [ -f "$S/down" ] && exit 1
         jq -c --slurpfile l "$S/loaded.json" '.LiveRestoreEnabled = ($l[0]["live-restore"] // false)' "$S/info.json" ;;
-  ps) awk '{print $1}' "$S/containers" ;;
-  inspect) [ "$2" = -f ] && awk -v id="$4" '$1==id{print $2, $3}' "$S/containers" || grep -q " /$2 " "$S/containers" ;;
+  ps) awk '{print $1}' "$S/containers"; cat "$S/vanish" 2>/dev/null ;;
+  inspect) # containers: ID NAME STARTED [rm]; ids only in s/vanish were listed by ps but are gone (docker 29 text)
+    if [ "$2" = -f ]; then
+      awk -v id="$4" '$1==id{f=1} END{exit !f}' "$S/containers" || { echo "error: no such object: $4" >&2; exit 1; }
+      awk -v id="$4" -v t="$3" '$1==id{ if (t ~ /AutoRemove/ && $4 == "rm") print ""; else print $2, $3 }' "$S/containers"
+    else grep -q " /$2 " "$S/containers"; fi ;;
   *) exit 0 ;;
 esac
 B
@@ -67,8 +71,12 @@ case "$1" in
     [ -f "$S/restart_fails" ] && { touch "$S/down"; exit 1; }
     rm -f "$S/down"
     if [ "$(jq -r '."live-restore" // false' "$S/loaded.json")" != true ] || [ -f "$S/kill_on_restart" ]; then
-      awk '{print $1, $2, "2099-01-01T00:00:00Z"}' "$S/containers" > "$S/c.tmp" && mv "$S/c.tmp" "$S/containers"
+      awk '{print $1, $2, "2099-01-01T00:00:00Z", $4}' "$S/containers" > "$S/c.tmp" && mv "$S/c.tmp" "$S/containers"
       rm -f "$S/kill_on_restart"
+    fi
+    # s/drop_on_restart: ids whose container exits and is removed while dockerd restarts (e.g. a --rm throwaway)
+    if [ -f "$S/drop_on_restart" ]; then
+      grep -vwFf "$S/drop_on_restart" "$S/containers" > "$S/c.tmp"; mv "$S/c.tmp" "$S/containers"; rm -f "$S/drop_on_restart"
     fi
     # like the real daemon: a restart rebuilds DOCKER-USER without the egress/ jump (egress_env sets the flag)
     [ -f "$S/egress_drop" ] && sed -i '/PFT-EGRESS/d' "$S/ipt"

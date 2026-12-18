@@ -79,6 +79,8 @@ secrets) are not reported.
 The probe opens one TCP connection per port, with a 3 s timeout, and sends no data. Only point it at hosts you
 operate.
 
+`leak.docker_env` and a container removed between `docker ps` and `docker inspect`: inspect prints nothing for it, so it adds no WARN/FAIL hit, and a container that no longer exists has no env left to leak (Docker prints one `no such object` line on stderr).
+
 ## Found → fixed → verified (this repo's two hosts)
 
 | # | Host | Finding | Fix | Verified |

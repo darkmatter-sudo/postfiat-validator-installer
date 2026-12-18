@@ -79,6 +79,7 @@ the new drop-in when the next connection starts it (24.04).
 
 - `patch.pending_security` uses the cached package lists; run `apt-get update` first for a current answer.
 - Ports are read from `ss`; a firewall rule allowing a port that nothing listens on is not reported.
+- `fw.docker_bypass` and a container removed between `docker ps` and `docker inspect`: `xargs docker inspect` still prints the other containers (stderr discarded), and a removed container publishes no port, so it cannot cause a false FAIL or hide a real one.
 - It does not test reachability from outside. Pair it with a probe from a different host when you change firewall rules.
 
 ## Proof

@@ -71,7 +71,8 @@ Some CIS recommendations break or change a working node. `audit` lists them as `
    restarted yet.
 5. Installs the full candidate and **restarts** dockerd (the other keys are not reloadable). With live-restore on,
    containers keep running. The health gate then requires, within `HEALTH_BUDGET` (300 s): every container's
-   `StartedAt` unchanged, `iptables -S DOCKER-USER` unchanged, the peer port listening, and postfiatd
+   `StartedAt` unchanged (`--rm`/AutoRemove containers are left out: a throwaway that exits on its own is not a
+   restart; a container removed between `docker ps` and `docker inspect` adds no line), `iptables -S DOCKER-USER` unchanged, the peer port listening, and postfiatd
    `server_state` = `full`. Any miss restores the backup (sha256-compared, byte-identical), restarts dockerd again,
    and exits 1. The rollback restart is gated too (DOCKER-USER as before apply, peer port, `full`); if the node is
    still unhealthy after the rollback, apply exits 5.

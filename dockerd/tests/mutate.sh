@@ -103,6 +103,12 @@ mutant M32 "watches emitted earlier in the same file do not count as coverage (s
   'rules+=$'"'"'\n'"'"'"-w $p -p wa -k pft-dockerd"' ':'
 mutant M33 "staged check ignores a staged parent-directory watch" \
   '|| covered_by_dir "$1" "$(cat "$AUDIT_RULES")"; }; }' '; }; }'
+mutant M34 "snapshot keeps --rm (AutoRemove) containers (a throwaway exiting during the gate reads as a restart)" \
+  '{{if not .HostConfig.AutoRemove}}{{.Name}} {{.State.StartedAt}}{{end}}' '{{.Name}} {{.State.StartedAt}}'
+mutant M35 "snapshot lets inspect errors of a vanished container through" \
+  '"$c" 2>/dev/null
+  done' '"$c"
+  done'
 
 echo "RESULT: $CAUGHT/$TOTAL caught, $SURVIVED survived, $NOTAPPLIED not applied"
 [ "$SURVIVED" = 0 ] && [ "$NOTAPPLIED" = 0 ]

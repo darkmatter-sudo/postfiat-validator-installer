@@ -145,6 +145,19 @@ expect "containers restarted by dockerd restart -> rollback" 1 'snapshot CHANGED
 [ ! -e "$PFT_DOCKERD_ROOT/etc/docker/daemon.json" ] && ok "rollback to absent removes daemon.json" || ko "rollback to absent" "$OUT"
 expect "rollback to a file without live-restore warns" 1 'WARNING the restored daemon.json has no live-restore'
 expect "rollback gate: DOCKER-USER as before, StartedAt changed reported" 1 'rollback: health: PASS .*DOCKER-USER as before apply, StartedAt changed'
+# --- containers that vanish on their own (task_a8c8): a --rm throwaway that exits during the gate is no restart,
+# a container listed by ps but gone before inspect adds no line and no error text, a long-lived one that is
+# removed is still a change
+fresh; echo 'c3 /test-rm 2026-12-18T10:00:00Z rm' >> "$STUB_S/containers"; echo c3 > "$STUB_S/drop_on_restart"; run apply --yes
+expect "--rm throwaway exits during apply -> not a snapshot change, apply done" 0 'apply: done'
+expect "--rm throwaway exits during apply -> health PASS" 0 '^[^ ]+ health: PASS'
+fresh; echo c9 > "$STUB_S/vanish"; run apply --yes
+expect "container vanishes between ps and inspect -> apply done" 0 'apply: done'
+grep -qi 'no such object' <<<"$OUT" && ko "vanished container: no inspect error text in the output" "$OUT" || ok "vanished container: no inspect error text in the output"
+fresh; echo c2 > "$STUB_S/drop_on_restart"; run apply --yes
+expect "long-lived container removed during apply -> still CHANGED -> rollback" 1 'snapshot CHANGED'
+fresh; echo 'c3 /test-rm 2026-12-18T10:00:00Z rm' >> "$STUB_S/containers"; touch "$STUB_S/kill_on_restart"; run apply --yes
+expect "--rm container present + real restart of the others -> still CHANGED" 1 'snapshot CHANGED'
 # a node that stays unhealthy after the rollback is a failed rollback (exit 5), not a clean one
 fresh; echo stuck > "$STUB_S/state"; run apply --yes
 expect "server_state not full -> rollback" 5 '^[^ ]+ health: FAIL .*server_state=stuck'
