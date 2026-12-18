@@ -32,10 +32,13 @@ x "sha256sum $S/red/rollbackgc/pft_rollbackgc.py $S/green/rollbackgc/pft_rollbac
 check "red tree carries the base code, green the HEAD code" "$([ "$(sed -n 1p <<<"$XOUT")" = "$(sed -n 5p <<<"$XOUT")" ] && [ "$(sed -n 3p <<<"$XOUT")" = "$(sed -n 6p <<<"$XOUT")" ] && [ "$(sed -n 1p <<<"$XOUT")" != "$(sed -n 2p <<<"$XOUT")" ] && [ "$(sed -n 3p <<<"$XOUT")" != "$(sed -n 4p <<<"$XOUT")" ] && echo 0 || echo 1)"
 
 echo; echo "== 1. RED: HEAD tests against the base code"
-x "cd $S/red/rollbackgc && python3 -m pytest -q -p no:cacheprovider -rfE tests/ 2>&1 | grep -E '^(FAILED|ERROR)|passed|failed'; cd $REPO"
-RED_RB="$(grep -oE '^FAILED tests/test_rollbackgc.py::TestVanishedRace::test_[a-z0-9_]+' <<<"$XOUT" | sed 's/.*:://' | sort)"
-echo "red rollbackgc failures: $(wc -w <<<"$RED_RB") -> $(tr '\n' ' ' <<<"$RED_RB")"
-check "red rollbackgc: pytest fails, every failure is a TestVanishedRace test (old tests still pass on base)" "$(grep -qE '[0-9]+ failed' <<<"$XOUT" && [ "$(grep -cE '^(FAILED|ERROR)' <<<"$XOUT")" = "$(wc -w <<<"$RED_RB")" ] && echo 0 || echo 1)"
+x "cd $S/red/rollbackgc && python3 -m pytest -q -p no:cacheprovider -rA tests/ 2>&1 | grep -E '^(FAILED|SUBFAILED|ERROR)|^[0-9]+ (passed|failed)'; cd $REPO"
+# pytest 9 reports a failed subTest as SUBFAILED(param) and counts it in "N failed" (the parent line says PASSED)
+NFAIL="$(sed -n 's/^\([0-9]*\) failed.*/\1/p' <<<"$XOUT")"
+NVR="$(grep -cE '^(FAILED|SUBFAILED\([^)]*\)) tests/test_rollbackgc.py::TestVanishedRace::test_' <<<"$XOUT")"
+RED_RB="$(grep -oE '^(FAILED|SUBFAILED\([^)]*\)) tests/test_rollbackgc.py::TestVanishedRace::test_[a-z0-9_]+' <<<"$XOUT" | sed 's/.*:://' | sort -u)"
+echo "red rollbackgc: $NFAIL failed (tests + subtests), $NVR of them TestVanishedRace, distinct tests $(wc -w <<<"$RED_RB") -> $(tr '\n' ' ' <<<"$RED_RB")"
+check "red rollbackgc: pytest fails, every failure (incl. subtests) is a TestVanishedRace test (old tests still pass on base)" "$([ "${NFAIL:-0}" -ge 1 ] && [ "$NFAIL" = "$NVR" ] && [ "$(grep -cE '^(FAILED|SUBFAILED|ERROR)' <<<"$XOUT")" = "$NVR" ] && echo 0 || echo 1)"
 for t in test_surviving_containers_are_reported_when_one_vanished test_all_listed_containers_vanished test_case_variants_of_no_such_object test_collect_stays_up_with_vanished_gauge; do
   check "red rollbackgc: $t FAILS on base" "$(grep -qx "$t" <<<"$RED_RB" && echo 0 || echo 1)"
 done
