@@ -55,8 +55,12 @@ x "cd $S/green/rollbackgc && python3 -m pytest -q -p no:cacheprovider tests/ -k 
 check "green: every TestVanishedRace test passes" "$(grep -qE '^[0-9]+ passed, [0-9]+ deselected' <<<"$XOUT" && ! grep -q failed <<<"$XOUT" && echo 0 || echo 1)"
 x "bash $S/green/dockerd/tests/run-tests.sh 2>&1 | grep -E '^FAIL|^RESULT'"
 check "green dockerd full suite: 0 failed" "$(grep -qE '^RESULT: [0-9]+ passed, 0 failed' <<<"$XOUT" && echo 0 || echo 1)"
-x "cd $S/green && shellcheck rollbackgc/drill/*.sh dockerd/pft-dockerd.sh dockerd/tests/*.sh && echo shellcheck-ok; cd $REPO"
-check "shellcheck clean: drill scripts + pft-dockerd.sh + dockerd tests" "$XRC"
+# subshells, so XRC is shellcheck's own exit code; dockerd is checked from its folder as its README says
+# (run-tests.sh's source directive is relative to dockerd/)
+x "(cd $S/green && shellcheck -x rollbackgc/drill/*.sh)"
+check "shellcheck clean: drill scripts" "$XRC"
+x "(cd $S/green/dockerd && shellcheck -x pft-dockerd.sh tests/*.sh)"
+check "shellcheck clean: pft-dockerd.sh + dockerd tests" "$XRC"
 
 echo; echo "RESULT: fails=$FAILS ($(date -u +%FT%TZ))"
 [ "$FAILS" = 0 ]
