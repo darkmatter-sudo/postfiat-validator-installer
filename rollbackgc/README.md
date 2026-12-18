@@ -122,3 +122,19 @@ a referenced copy, a young copy, a live node not `full`, a copy changed between 
 an `rm` that loses a shared volume (the assertion must catch it). `TestVanishedRace` drives the fake docker in its
 Docker 29 shape (rc 1, partial JSON, `error: no such object: ID`): surviving, all-vanished, case-variant, mixed
 vanished + permission error, daemon error, unlisted ID and malformed JSON.
+
+Red/green and the live race drill (task_a8c8):
+
+```
+bash rollbackgc/drill/redgreen.sh   # HEAD tests on the base code (red) and on HEAD (green), rollbackgc + dockerd
+DRY=1 bash rollbackgc/drill/race-run.sh   # both hosts: OLD vs HEAD helper under churn, installs nothing
+bash rollbackgc/drill/race-run.sh         # OLD race, pft-fleet install of HEAD, NEW race, timer collects, alerts
+```
+
+`drill/race-collect.sh` runs on one host as root: N collects into a private scratch textfile dir while CHURN loops
+start `docker run --rm --network none IMAGE true` containers (an image already on the host; nothing is pulled).
+Each collect is graded on exit code, up, `vanished_containers` and a freshly written file; every churn container
+must be gone afterwards. Race phases start only in the gap between the rollbackgc and dockerdisk timer slots, so the
+live textfiles never see the churn. `race-run.sh` expects at least one failed OLD collect per host, zero failed NEW
+collects with at least one that saw vanished containers, successful timer collects after the install, no rollbackgc
+alert, 0 messages on every operator topic, and its `[DRILL]` message read back from a throwaway topic.
