@@ -54,3 +54,27 @@ Code and runners at d0a188b72edbbf9365362ddd046b6b6a16a1ebdf (base 3c4d24f0d7df0
   succeeded; no rollbackgc alert, 0 messages on the operator topics, `[DRILL]` message read back from a throwaway topic.
   One redaction in the published copy: line 340, the sentry's `ExecMainExitTimestamp` was printed in the host's local
   time zone and is replaced by `<redacted: sentry local-time stamp>`. Nothing else differs from the raw log.
+- `logs/task_a8c8-03-redgreen-rerun.log`: `drill/redgreen.sh` re-recorded at a23177e9cc08458902efca6311711a69b192f0b3
+  (2026-12-18T22:44:34Z..22:49:01Z), 19 CHECK ok, RESULT fails=0. Same code under test as log 01 (only the runner
+  changed). Why: log 01 lines 88-97 graded the exit code of the trailing `cd`, not shellcheck's, and shellcheck had
+  printed an SC1091 info note (run from outside `dockerd/`, where `run-tests.sh`'s source directive is relative to
+  `dockerd/`). Found -> fixed in a23177e9 (each shellcheck in a subshell, dockerd checked from its folder as its
+  README says) -> verified in log 03 lines 88-95 (both exit 0).
+
+## Card clauses (task_a8c8)
+
+| Clause | Code / test | Proof |
+|---|---|---|
+| 1 reproduce at base 3c4d24f0 | installed base bytes, `drill/race-run.sh` | log 02 L34 (base bytes), L151-155 (OLD 36/40 + 22/40 failed, `no such object`) |
+| 1 partial inspect JSON only if every stderr line is a case-insensitive docker 2x/29 `no such object` for a listed ID | `pft_rollbackgc.py` L67-68 (regex, IGNORECASE), L117-133 `vanished_ids()`, L136-162 `load_inspect()` (accounting: JSON + vanished = listed IDs) | log 03 L49-56 |
+| 2 fake_docker: surviving, all-vanished, mixed, daemon, case-variant | `tests/fake_docker.py` L8, L45-52; `tests/test_rollbackgc.py` L390-520 (`TestVanishedRace`, 12 tests) | log 03 L36-56 red, L80-83 green |
+| 2 fail closed: daemon, permission, malformed JSON, unknown ID | `test_rollbackgc.py` L464-494 | log 03 L54-56 (pass on base and HEAD) |
+| 2 `pft_rollbackgc_vanished_containers` gauge + README | `pft_rollbackgc.py` L408-413; `README.md` L43-56, L100-103 | log 02 L352, L359 (live series both hosts) |
+| 2 red on base, green on fix; full suite, ruff, shellcheck | `drill/redgreen.sh` | log 03 L49-63 red (11 + 3 failures), L65-95 green (pytest 43 passed, ruff, promtool, dockerd 107/0, shellcheck exit 0) |
+| 3 >= 40 old + 40 fixed collects per host vs `docker run --rm --network none` churn | `drill/race-run.sh`, `drill/race-collect.sh` | log 02 L62-156 OLD, L230-327 NEW (0/40 both; 33 and 29 collects saw vanished IDs) |
+| 3 fresh .prom, no operator alert, non-real ntfy topic | | log 02 L322-327, L352, L361-372 (0 alerts, 0 operator messages, `[DRILL]` on throwaway topic) |
+| 3 install, pft-integrity accepted, successful timer collects | pft-fleet sync | log 02 L158-224, L343 |
+| 4 dockerd snapshot L215-218 | fixed: `dockerd/pft-dockerd.sh` L215-221 + 4 tests in `dockerd/tests/run-tests.sh` | log 03 L57-63 red (3 failed), L84-87 green |
+| 4 secrets `leak.docker_env`, audit L190 | justified one-liners: `secrets/README.md`, `audit/README.md`; table in `README.md` L62-64 | |
+| 5 pinned commit, raw URLs, redaction | | log 02 L340: one disclosed redaction (sentry local-time stamp) |
+| deviations | log 01's shellcheck check mis-graded (see above; re-recorded as log 03). Race log L340 redacted. No other deviation. | |
