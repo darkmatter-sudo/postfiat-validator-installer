@@ -64,6 +64,8 @@ FINDING_KINDS = (
     "live_missing",
 )
 FORBIDDEN_RM_FLAGS = ("-v", "--volumes", "-f", "--force", "-l", "--link")
+# docker 29.x prints `error: no such object: ID`, docker 20-28 `Error: No such object: ID`
+NO_SUCH_OBJECT_RE = re.compile(r"^error: no such object: ([0-9a-f]{12,64})$", re.IGNORECASE)
 
 
 class ConfError(Exception):
@@ -112,21 +114,55 @@ def docker_cmd(conf):
     return shlex.split(os.environ.get("PFT_RBGC_DOCKER") or conf["DOCKER"])
 
 
+def vanished_ids(stderr, listed):
+    """IDs that vanished between `docker ps` and `docker inspect`, or None if stderr holds anything else.
+
+    Accepted only when EVERY non-empty stderr line is Docker's "no such object" error (docker 29: `error: no such
+    object: ID`, docker 20-28: `Error: No such object: ID`; matched case-insensitively) for an ID that the
+    preceding `docker ps` returned. Any other line (daemon down, permission denied, an unknown ID) -> None.
+    """
+    lines = [x.strip() for x in stderr.splitlines() if x.strip()]
+    if not lines:
+        return None
+    found = []
+    for line in lines:
+        m = NO_SUCH_OBJECT_RE.match(line)
+        if not m or m.group(1) not in listed:
+            return None
+        found.append(m.group(1))
+    return sorted(set(found))
+
+
 def load_inspect(conf, inspect_file):
+    """-> (containers, vanished): the `docker inspect` array of every container `docker ps -a` listed, and the IDs
+    that were removed in between (e.g. `docker run --rm` containers that exited). Any other docker error, output
+    that is not a JSON array of objects, or an inspect result that does not account for every listed ID exactly
+    once raises (fail closed: the caller reports up 0)."""
     if inspect_file:
         with open(inspect_file, encoding="utf-8") as fh:
-            return json.load(fh)
+            return json.load(fh), []
     d = docker_cmd(conf)
     ids = subprocess.run(d + ["ps", "-aq", "--no-trunc"], capture_output=True, text=True, timeout=60, check=False)
     if ids.returncode != 0:
         raise OSError(f"docker ps failed: {ids.stderr.strip()[:200]}")
     idl = ids.stdout.split()
     if not idl:
-        return []
+        return [], []
     out = subprocess.run(d + ["inspect", *idl], capture_output=True, text=True, timeout=120, check=False)
+    vanished = []
     if out.returncode != 0:
-        raise OSError(f"docker inspect failed: {out.stderr.strip()[:200]}")
-    return json.loads(out.stdout)
+        vanished = vanished_ids(out.stderr, set(idl))
+        if vanished is None:
+            raise OSError(f"docker inspect failed: {out.stderr.strip()[:200]}")
+    cs = json.loads(out.stdout)
+    if not isinstance(cs, list) or not all(isinstance(c, dict) for c in cs):
+        raise ValueError("docker inspect output is not a JSON array of objects")
+    got = [c.get("Id") for c in cs]
+    if len(set(got)) != len(got) or sorted(got + vanished) != sorted(set(idl)):
+        raise OSError(
+            f"docker inspect returned {len(got)} container(s) + {len(vanished)} vanished for {len(set(idl))} listed ID(s)"
+        )
+    return cs, vanished
 
 
 def mounts_of(c):
@@ -157,7 +193,7 @@ def load_refs(conf, ref_globs=None):
     return refs
 
 
-def analyse(conf, containers, refs, now):
+def analyse(conf, containers, refs, now, vanished=()):
     by_name = {c.get("Name", "").lstrip("/"): c for c in containers}
     keep_max = int(conf["KEEP_MAX"])
     retention = int(conf["RETENTION_DAYS"]) * 86400
@@ -169,6 +205,7 @@ def analyse(conf, containers, refs, now):
         "live": [],
         "copies": [],
         "dangling": [],
+        "vanished": sorted(v[:12] for v in vanished),
     }
     for live in conf["CONTAINERS"].split():
         lc = by_name.get(live)
@@ -306,6 +343,12 @@ def print_list(report, out=sys.stdout):
         f"referenced={s['referenced']} dangling={s['dangling_reference']} live_missing={s['live_missing']}",
         file=out,
     )
+    if report["vanished"]:
+        print(
+            f"VANISHED {len(report['vanished'])} container(s) removed between docker ps and docker inspect: "
+            + " ".join(report["vanished"]),
+            file=out,
+        )
 
 
 def metrics(report):
@@ -362,6 +405,12 @@ def metrics(report):
     )
     s = report["summary"]
     m("findings", "findings by kind", "gauge", [((("kind", k),), s[k]) for k in FINDING_KINDS])
+    m(
+        "vanished_containers",
+        "containers listed by docker ps that were gone at docker inspect (removed in between; not an error)",
+        "gauge",
+        [((), len(report["vanished"]))],
+    )
     m("report_timestamp_seconds", "when the check ran", "gauge", [((), report["now"])])
     return "\n".join(lines) + "\n"
 
@@ -399,7 +448,7 @@ def volume_list(conf):
 
 
 def snapshot(conf, inspect_file):
-    cs = load_inspect(conf, inspect_file)
+    cs, _vanished = load_inspect(conf, inspect_file)
     by = {c.get("Name", "").lstrip("/"): c for c in cs}
     snap = {"volumes": volume_list(conf), "live": {}}
     for live in conf["CONTAINERS"].split():
@@ -539,7 +588,8 @@ def main(argv=None):
             return 4
     now = args.now if args.now is not None else datetime.datetime.now(datetime.timezone.utc).timestamp()
     try:
-        report = analyse(conf, load_inspect(conf, args.inspect_file), load_refs(conf, args.ref_globs), now)
+        containers, vanished = load_inspect(conf, args.inspect_file)
+        report = analyse(conf, containers, load_refs(conf, args.ref_globs), now, vanished)
     except (OSError, subprocess.TimeoutExpired, ValueError) as e:
         print(f"pft-rollbackgc: {e}", file=sys.stderr)
         return 4

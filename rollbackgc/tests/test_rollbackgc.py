@@ -387,6 +387,128 @@ class TestWrapper(Env):
         self.assertEqual(sorted(os.listdir(self.tf)), ["pft_rollbackgc_sentry.prom"])
 
 
+class TestVanishedRace(Env):
+    """Containers that disappear between `docker ps` and `docker inspect` (docker run --rm, re-creates)."""
+
+    GHOST = "a" * 64
+
+    def hook(self, name, text):
+        with open(os.path.join(self.stub, name), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def ids(self):
+        return [c["Id"] for c in self.state()["containers"]]
+
+    def metric(self, text, name):
+        m = re.search(rf"^pft_rollbackgc_{name}\{{[^}}]*\}} (\S+)$", text, re.MULTILINE)
+        return m and m.group(1)
+
+    def test_surviving_containers_are_reported_when_one_vanished(self):
+        self.hook("vanish", self.GHOST)
+        rc, out = self.run_helper("list")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(
+            self.copies(out),
+            {C_SC_NEW: "KEEP-referenced", C_SC_OLD: "RETIRE", C_AA: "KEEP-referenced", C_CONF: "KEEP-referenced"},
+        )
+        self.assertIn("SUMMARY copies=4 eligible=1 unsafe=0 referenced=3 dangling=0 live_missing=0", out)
+        self.assertIn("VANISHED 1 container(s) removed between docker ps and docker inspect: aaaaaaaaaaaa", out)
+        self.assertIn(f"inspect {' '.join(self.ids())} {self.GHOST}\n", self.calls())
+
+    def test_collect_stays_up_with_vanished_gauge(self):
+        self.hook("vanish", self.GHOST)
+        rc, out = self.run_sh("collect")
+        self.assertEqual(rc, 0, out)
+        text = open(os.path.join(self.tf, "pft_rollbackgc_sentry.prom"), encoding="utf-8").read()
+        self.assertIn('pft_rollbackgc_up{host="sentry"} 1\n', text)
+        self.assertIn('pft_rollbackgc_vanished_containers{host="sentry"} 1\n', text)
+        self.assertIn('pft_rollbackgc_copies{host="sentry",container="postfiatd-sentry"} 4\n', text)
+        self.assertEqual(self.run_sh("validate", os.path.join(self.tf, "pft_rollbackgc_sentry.prom"), "sentry")[0], 0)
+
+    def test_vanished_gauge_is_0_without_a_race(self):
+        rc, out = self.run_helper("metrics")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.metric(out, "vanished_containers"), "0")
+        self.assertNotIn("VANISHED", self.run_helper("list")[1])
+
+    def test_all_listed_containers_vanished(self):
+        ids = self.ids()
+        self.hook("vanish", "\n".join(ids))
+        rc, out = self.run_helper("metrics")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.metric(out, "up"), "1")
+        self.assertEqual(self.metric(out, "vanished_containers"), str(len(ids)))
+        self.assertEqual(self.metric(out, "live_present"), "0")
+        self.assertEqual(self.metric(out, "copies"), "0")
+
+    def test_case_variants_of_no_such_object(self):
+        for style in ("29", "2x", "upper"):
+            with self.subTest(style=style):
+                self.hook("vanish", self.GHOST)
+                self.hook("err-style", style)
+                rc, out = self.run_helper("metrics")
+                self.assertEqual(rc, 0, out)
+                self.assertEqual(self.metric(out, "vanished_containers"), "1")
+
+    def assert_fails_closed(self, why):
+        rc, out = self.run_helper("metrics")
+        self.assertEqual(rc, 4, out)
+        self.assertIn(why, out)
+        self.assertNotIn("pft_rollbackgc_up", out)
+        rc, out = self.run_sh("collect")
+        self.assertEqual(rc, 1, out)
+        text = open(os.path.join(self.tf, "pft_rollbackgc_sentry.prom"), encoding="utf-8").read()
+        self.assertIn('pft_rollbackgc_up{host="sentry"} 0\n', text)
+        self.assertNotIn("vanished_containers", text)
+
+    def test_mixed_vanished_and_permission_error_fails_closed(self):
+        self.hook("vanish", self.GHOST)
+        self.hook("inspect-stderr", "permission denied while trying to connect to the docker API at unix:///x.sock")
+        self.assert_fails_closed("docker inspect failed: error: no such object")
+
+    def test_daemon_error_fails_closed(self):
+        self.hook(
+            "inspect-stderr", "Cannot connect to the Docker daemon at unix:///x.sock. Is the docker daemon running?"
+        )
+        self.hook("inspect-stdout", "[]")
+        self.assert_fails_closed("docker inspect failed: Cannot connect to the Docker daemon")
+
+    def test_no_such_object_for_an_unlisted_id_fails_closed(self):
+        self.hook("vanish", self.GHOST)
+        self.hook("inspect-stderr", "error: no such object: " + "b" * 64)
+        self.assert_fails_closed("docker inspect failed")
+
+    def test_malformed_partial_json_fails_closed(self):
+        self.hook("vanish", self.GHOST)
+        self.hook("inspect-stdout", '[{"Id": ')
+        self.assert_fails_closed("pft-rollbackgc: Expecting value")
+
+    def test_non_array_partial_json_fails_closed(self):
+        self.hook("vanish", self.GHOST)
+        self.hook("inspect-stdout", "{}")
+        self.assert_fails_closed("not a JSON array of objects")
+
+    def test_inspect_missing_a_listed_id_without_an_error_fails_closed(self):
+        self.hook("inspect-stdout", "[]")
+        self.assert_fails_closed("docker inspect returned 0 container(s) + 0 vanished for 6 listed ID(s)")
+
+    def test_vanished_ids_parser(self):
+        listed = {"c" * 64, "d" * 64}
+        ok = "error: no such object: " + "c" * 64
+        self.assertEqual(rbgc.vanished_ids(ok + "\n\n", listed), ["c" * 64])
+        self.assertEqual(rbgc.vanished_ids("Error: No such object: " + "c" * 64, listed), ["c" * 64])
+        for bad in (
+            "",
+            "\n",
+            ok + "\nerror: something else",
+            "error: no such object: " + "e" * 64,
+            "error: no such container: " + "c" * 64,
+            ok + " trailing",
+            "warning: " + ok,
+        ):
+            self.assertIsNone(rbgc.vanished_ids(bad, listed), bad)
+
+
 class TestNoDestructiveCommands(unittest.TestCase):
     """Static guard: the code never builds a volume-removing or prune command, and rm never carries a flag."""
 
