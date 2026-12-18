@@ -1,0 +1,99 @@
+rollbackgc vanished-container red/green - 2026-12-18T21:29:36Z - HEAD d0a188b72edbbf9365362ddd046b6b6a16a1ebdf (clean: yes) - base 3c4d24f0d7df080b94084fe848016d7c6dded87e
+$ python3 --version; ruff --version; shellcheck --version | sed -n 2p; docker --version
+  Python 3.10.12
+  ruff 0.17.1
+  version: 0.8.0
+  Docker version 29.1.3, build 29.1.3-0ubuntu3~22.04.2
+  (exit 0)
+
+== 0. trees
+$ mkdir -p ~/.cache/rbgc-redgreen.v7lVDY/red ~/.cache/rbgc-redgreen.v7lVDY/green && git archive HEAD rollbackgc dockerd alerts | tar -x -C ~/.cache/rbgc-redgreen.v7lVDY/green && git archive HEAD rollbackgc dockerd alerts | tar -x -C ~/.cache/rbgc-redgreen.v7lVDY/red && git show 3c4d24f0d7df080b94084fe848016d7c6dded87e:rollbackgc/pft_rollbackgc.py > ~/.cache/rbgc-redgreen.v7lVDY/red/rollbackgc/pft_rollbackgc.py && git show 3c4d24f0d7df080b94084fe848016d7c6dded87e:dockerd/pft-dockerd.sh > ~/.cache/rbgc-redgreen.v7lVDY/red/dockerd/pft-dockerd.sh && echo trees ready
+  trees ready
+  (exit 0)
+$ git diff --stat 3c4d24f0d7df080b94084fe848016d7c6dded87e HEAD -- rollbackgc/pft_rollbackgc.py rollbackgc/tests dockerd/pft-dockerd.sh dockerd/tests
+   dockerd/pft-dockerd.sh              |   7 ++-
+   dockerd/tests/mutate.sh             |   6 ++
+   dockerd/tests/run-tests.sh          |  13 ++++
+   dockerd/tests/stubs.sh              |  14 ++++-
+   rollbackgc/pft_rollbackgc.py        |  64 ++++++++++++++++---
+   rollbackgc/tests/fake_docker.py     |  28 ++++++---
+   rollbackgc/tests/test_rollbackgc.py | 122 ++++++++++++++++++++++++++++++++++++
+   7 files changed, 236 insertions(+), 18 deletions(-)
+  (exit 0)
+$ sha256sum ~/.cache/rbgc-redgreen.v7lVDY/red/rollbackgc/pft_rollbackgc.py ~/.cache/rbgc-redgreen.v7lVDY/green/rollbackgc/pft_rollbackgc.py ~/.cache/rbgc-redgreen.v7lVDY/red/dockerd/pft-dockerd.sh ~/.cache/rbgc-redgreen.v7lVDY/green/dockerd/pft-dockerd.sh | cut -c1-64; git show 3c4d24f0d7df080b94084fe848016d7c6dded87e:rollbackgc/pft_rollbackgc.py | sha256sum | cut -c1-64; git show 3c4d24f0d7df080b94084fe848016d7c6dded87e:dockerd/pft-dockerd.sh | sha256sum | cut -c1-64
+  5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2
+  85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3
+  6532ac65c4bad5350089fd347366f5211101d1134b1ead69d830d5cc3d392dcd
+  f491cb8d33e580c23d30ccdf8713b8eae11547593d696d74c12bd0ea5404726b
+  5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2
+  6532ac65c4bad5350089fd347366f5211101d1134b1ead69d830d5cc3d392dcd
+  (exit 0)
+CHECK ok   red tree carries the base code, green the HEAD code
+
+== 1. RED: HEAD tests against the base code
+$ cd ~/.cache/rbgc-redgreen.v7lVDY/red/rollbackgc && python3 -m pytest -q -p no:cacheprovider -rA tests/ 2>&1 | grep -E '^(FAILED|SUBFAILED|ERROR)|^[0-9]+ (passed|failed)'; cd ~/work/pvi-rbgc
+  FAILED tests/test_rollbackgc.py::TestVanishedRace::test_all_listed_containers_vanished
+  SUBFAILED(style='29') tests/test_rollbackgc.py::TestVanishedRace::test_case_variants_of_no_such_object
+  SUBFAILED(style='2x') tests/test_rollbackgc.py::TestVanishedRace::test_case_variants_of_no_such_object
+  SUBFAILED(style='upper') tests/test_rollbackgc.py::TestVanishedRace::test_case_variants_of_no_such_object
+  FAILED tests/test_rollbackgc.py::TestVanishedRace::test_collect_stays_up_with_vanished_gauge
+  FAILED tests/test_rollbackgc.py::TestVanishedRace::test_inspect_missing_a_listed_id_without_an_error_fails_closed
+  FAILED tests/test_rollbackgc.py::TestVanishedRace::test_malformed_partial_json_fails_closed
+  FAILED tests/test_rollbackgc.py::TestVanishedRace::test_non_array_partial_json_fails_closed
+  FAILED tests/test_rollbackgc.py::TestVanishedRace::test_surviving_containers_are_reported_when_one_vanished
+  FAILED tests/test_rollbackgc.py::TestVanishedRace::test_vanished_gauge_is_0_without_a_race
+  FAILED tests/test_rollbackgc.py::TestVanishedRace::test_vanished_ids_parser
+  11 failed, 35 passed in 16.06s
+  (exit 0)
+red rollbackgc: 11 failed (tests + subtests), 11 of them TestVanishedRace, distinct tests 9 -> test_all_listed_containers_vanished test_case_variants_of_no_such_object test_collect_stays_up_with_vanished_gauge test_inspect_missing_a_listed_id_without_an_error_fails_closed test_malformed_partial_json_fails_closed test_non_array_partial_json_fails_closed test_surviving_containers_are_reported_when_one_vanished test_vanished_gauge_is_0_without_a_race test_vanished_ids_parser 
+CHECK ok   red rollbackgc: pytest fails, every failure (incl. subtests) is a TestVanishedRace test (old tests still pass on base)
+CHECK ok   red rollbackgc: test_surviving_containers_are_reported_when_one_vanished FAILS on base
+CHECK ok   red rollbackgc: test_all_listed_containers_vanished FAILS on base
+CHECK ok   red rollbackgc: test_case_variants_of_no_such_object FAILS on base
+CHECK ok   red rollbackgc: test_collect_stays_up_with_vanished_gauge FAILS on base
+CHECK ok   red rollbackgc: fail-closed control test_mixed_vanished_and_permission_error_fails_closed PASSES on base too (behaviour preserved)
+CHECK ok   red rollbackgc: fail-closed control test_daemon_error_fails_closed PASSES on base too (behaviour preserved)
+CHECK ok   red rollbackgc: fail-closed control test_no_such_object_for_an_unlisted_id_fails_closed PASSES on base too (behaviour preserved)
+$ bash ~/.cache/rbgc-redgreen.v7lVDY/red/dockerd/tests/run-tests.sh 2>&1 | grep -E '^FAIL|^RESULT'
+  FAIL --rm throwaway exits during apply -> not a snapshot change, apply done (rc=1 want 0, /apply: done/)
+  FAIL --rm throwaway exits during apply -> health PASS (rc=1 want 0, /^[^ ]+ health: PASS/)
+  FAIL vanished container: no inspect error text in the output
+  RESULT: 104 passed, 3 failed
+  (exit 1)
+CHECK ok   red dockerd: the vanished/AutoRemove snapshot tests fail on base
+
+== 2. GREEN: HEAD
+$ SKIP_PROMTOOL=0 PROM_IMAGE=prom/prometheus:v3.16.0 DOCKER='docker' bash ~/.cache/rbgc-redgreen.v7lVDY/green/rollbackgc/tests/run-tests.sh 2>&1 | grep -vE '^\.+ *\[' 
+  shellcheck: OK
+  All checks passed!
+  5 files already formatted
+  43 passed, 3 subtests passed in 24.95s
+  Checking rollbackgc.rules.yml
+    SUCCESS: 1 rules found
+  
+  Processing test file: rollbackgc.tests.yml
+    SUCCESS
+  
+  rollbackgc tests: OK
+  (exit 0)
+CHECK ok   green rollbackgc full suite (shellcheck, ruff check + format, pytest, promtool) exit 0
+$ cd ~/.cache/rbgc-redgreen.v7lVDY/green/rollbackgc && python3 -m pytest -q -p no:cacheprovider tests/ -k TestVanishedRace 2>&1 | tail -1; cd ~/work/pvi-rbgc
+  12 passed, 31 deselected, 3 subtests passed in 6.58s
+  (exit 0)
+CHECK ok   green: every TestVanishedRace test passes
+$ bash ~/.cache/rbgc-redgreen.v7lVDY/green/dockerd/tests/run-tests.sh 2>&1 | grep -E '^FAIL|^RESULT'
+  RESULT: 107 passed, 0 failed
+  (exit 0)
+CHECK ok   green dockerd full suite: 0 failed
+$ cd ~/.cache/rbgc-redgreen.v7lVDY/green && shellcheck rollbackgc/drill/*.sh dockerd/pft-dockerd.sh dockerd/tests/*.sh && echo shellcheck-ok; cd ~/work/pvi-rbgc
+  
+  In dockerd/tests/run-tests.sh line 12:
+  . "$HERE/stubs.sh"
+    ^--------------^ SC1091 (info): Not following: tests/stubs.sh was not specified as input (see shellcheck -x).
+  
+  For more information:
+    https://www.shellcheck.net/wiki/SC1091 -- Not following: tests/stubs.sh was...
+  (exit 0)
+CHECK ok   shellcheck clean: drill scripts + pft-dockerd.sh + dockerd tests
+
+RESULT: fails=0 (2026-12-18T21:34:58Z)

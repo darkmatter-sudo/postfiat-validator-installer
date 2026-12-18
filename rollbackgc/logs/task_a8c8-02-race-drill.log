@@ -1,0 +1,382 @@
+rollbackgc vanished-container race drill - 2026-12-18T21:35:10Z - Ubuntu 22.04.5 LTS - repo HEAD d0a188b72edbbf9365362ddd046b6b6a16a1ebdf (clean: yes) - DRY=0 N=40 CHURN=4 IMAGE=python:3.12-slim
+
+== 0. preflight (read-only)
+$ sha256sum rollbackgc/pft-rollbackgc.sh rollbackgc/pft_rollbackgc.py rollbackgc/drill/race-collect.sh rollbackgc/drill/race-run.sh
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a  rollbackgc/pft-rollbackgc.sh
+  85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3  rollbackgc/pft_rollbackgc.py
+  5bc4bf7310a256d5bffaa4c40de40c2e97e5a03fceb58fd25691e8a20252d742  rollbackgc/drill/race-collect.sh
+  2fa1285432c9a4effea648647658247adc29eb76f989f867326af943cdb63152  rollbackgc/drill/race-run.sh
+  (exit 0)
+CHECK ok   HEAD is origin/main (pft-fleet syncs only commits on main)
+$ sudo -n sed -n 's/^REPO=//p' /etc/pft-fleet/fleet.conf | xargs -I{} git -C {} rev-parse main
+  d0a188b72edbbf9365362ddd046b6b6a16a1ebdf
+  (exit 0)
+CHECK ok   pft-fleet's checkout has HEAD on main
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 338 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 198 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ srv_state
+  full
+  full
+  (exit 0)
+CHECK ok   both nodes full or proposing
+$ inst_sha; echo base; repo_sha 3c4d24f0d7df080b94084fe848016d7c6dded87e
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a
+  5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a
+  5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2
+  base
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a
+  5ef1c2d1d90141e28e66801467e84cbbc8c93c3bc165e49333f6150ed91c7dd2
+  (exit 0)
+CHECK ok   installed wrapper + helper = base 3c4d24f0d7df080b94084fe848016d7c6dded87e bytes on both hosts (OLD code)
+$ repo_sha HEAD
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a
+  85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3
+  (exit 0)
+CHECK ok   HEAD helper differs from base (the fix)
+$ sudo -n docker image inspect -f '{{.Id}}' python:3.12-slim | cut -c1-19; R 'sudo -n docker image inspect -f "{{.Id}}" python:3.12-slim | cut -c1-19'
+  sha256:a6e34c598f24
+  sha256:5b5fe805d367
+  (exit 0)
+CHECK ok   churn image python:3.12-slim already present on both hosts (nothing is pulled)
+$ git archive HEAD rollbackgc | R 'rm -rf ~/pft-rbgc-race-d0a188b && mkdir -m 700 ~/pft-rbgc-race-d0a188b && tar -x -C ~/pft-rbgc-race-d0a188b && sha256sum ~/pft-rbgc-race-d0a188b/rollbackgc/drill/race-collect.sh ~/pft-rbgc-race-d0a188b/rollbackgc/pft_rollbackgc.py | cut -c1-64'
+  5bc4bf7310a256d5bffaa4c40de40c2e97e5a03fceb58fd25691e8a20252d742
+  85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3
+  (exit 0)
+CHECK ok   HEAD's rollbackgc/ copied to the sentry (race-collect.sh + helper bytes = HEAD)
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ curl -s --max-time 10 http://<redacted-ip>:9090/api/v1/alerts | jq -r .status; curl -s --max-time 10 http://<redacted-ip>:9093/api/v2/status | jq -r 'if (.uptime // "") != "" then "up" else "down" end'
+  success
+  up
+  (exit 0)
+CHECK ok   Prometheus and Alertmanager answer
+$ curl -s http://<redacted-ip>:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname == "PFTRollbackCopies" or (.labels.alertname == "PFTTextfileStale" and ((.labels.file // "") | test("rollbackgc"))))] | length'
+  0
+  (exit 0)
+CHECK ok   no rollbackgc or rollbackgc-textfile alert pending/firing before the drill
+
+== 1. OLD: installed base code, 40 collects per host under 4 churn loops
+waiting 160s for the next gap between timer slots (need 420s)
+phase start 2026-12-18T21:38:50Z
+$ sudo -n bash rollbackgc/drill/race-collect.sh 40 4 python:3.12-slim 
+  COLLECT 01 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: d6a2df46b4321e21173a991e4659c710449de7052cdfb5b5d120d41f84507d8b error: no such object: ed6e0987a1
+  COLLECT 02 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 096134a94e0905dea7bfb12f0eb0145d1da56627cce92db8647bd4bab3523a70 error: no such object: a91d641065
+  COLLECT 03 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 38b51b3e624a7ad77b1fbdafb4802dcb353c2b631261ad3276cdb3de1f819ae3
+  COLLECT 04 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 018a49beba2a3766bc322a24ec94002dc47329980f443cd5a13c5f9f5efcc1df error: no such object: ffba23cb35
+  COLLECT 05 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 0bde8607586fd2bb7f3e6fd5dcdea7049dd8bb49008c2ede6562012ed2b4eb7f error: no such object: b2d03520da
+  COLLECT 06 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 88dde9c501c2437ec21f2c70548a2835b29c04d936d63a3f6eb5cc90d69bcdf1
+  COLLECT 07 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: bbcbb4cd558c89f2299ff5e9108eca560f8a63412a7ebf251ad29215a79acee8 error: no such object: fe0c5d981c
+  COLLECT 08 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 610204b69d9d968a887813b67bf10f4941add29e4066b2792414253ca82dc025
+  COLLECT 09 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 96b1b068afa706e1fe7b2cde1b1d7244d40e8e1227dd75e2908db9e5ec05ed40
+  COLLECT 10 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 8c1084597ed7b1c073ed9c6eb8d86b1f6b96137911603157a898aefb43568830 error: no such object: 8c2a7deee9
+  COLLECT 11 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 943724393c6d40725bbfa9dffba84ea7497b314d5d918bbb490d61f8a9a786b3 error: no such object: e917f7c629
+  COLLECT 12 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 9632b225aeb3bd16ddca15cb58055322fb53f0717bc0414d31f8573e0d0f2859
+  COLLECT 13 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 0d3c13983790f40caae99611abcf9806c5e2c87f5436c1d29de05f874e4902ac
+  COLLECT 14 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 2f946758dfc4508709756948fe1815e6b1f98bd52fb7a5f6035901bb06937c66 error: no such object: 6f1af339c3
+  COLLECT 15 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: c85304ea80b0f24ffd07b03babf3a7d113f12beb2b97c48e51157c20ebb444ed
+  COLLECT 16 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 98deb67ecc394d3021871bf07fd87c1c124345f261e08037dfd76cfb06a469fa
+  COLLECT 17 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 7dc1b96e9fe64dc6709722d959557f8cca8e44e289dcef4d8591525d1e367b33 error: no such object: 0972c4558c
+  COLLECT 18 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 4fa5f10481c592ca4ad637fff093c679372cc7a5ea85044635bfb7edbdf38c06 error: no such object: e9f5cf4b03
+  COLLECT 19 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 20 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 21 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 22 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 8f6ce3a2117a485dffd08739d29c98c76fa50fe3800868d2f9742de83938c426 error: no such object: e5b5ee4f35
+  COLLECT 23 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: bf5069b1be5873a0e6a3d40bc9d3c4457c9d6813199a1f41324b9b47be2b2722 error: no such object: 0d95503fc1
+  COLLECT 24 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 25 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: c917d4e82de5f5b8e324418b14f82e73496a006ff8065a3b5be09b0e493083d8
+  COLLECT 26 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 8131a8e9f37b3ae2253363a1802f5f7c99fddb0a0651389c953954d7ca72ad78
+  COLLECT 27 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 0d3a7cab7dd0f7575b412c8ac72c2fa4cfa0dc5a7fc19317b77d9d2fe1c9192d
+  COLLECT 28 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: ad4f2384d785cc297500367c641009eba71cafd5e9e6377cd313fb371480e1b0 error: no such object: c0e8093ff3
+  COLLECT 29 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 56c35188b3b031adcf2e183c575d093b7682be984161b22f54714bd05167c8f4
+  COLLECT 30 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 7142f089e361b59fb8b87bdd0d2e11899fe572036ac7e3e61a903c21f09be608
+  COLLECT 31 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 35e6d34713bcf693c4c665746fae2896976cebd299a05fe5360052f78063713e error: no such object: 1ff506c6b1
+  COLLECT 32 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 5cf334bce909e8f0d5961bd97452e84e34b822210bb7df5481d4dd3e5c5070f2
+  COLLECT 33 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 5077a2aa6aaaaaf86dcddd6c6c966996ed24f1e3d75277db2617415084b650cf error: no such object: b9b13c29b7
+  COLLECT 34 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: b014168940ab6d9110c95bdd45484f0e379e02838ff34cf0f4f586e98523704a error: no such object: 2e4af3a749
+  COLLECT 35 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 740505a05fd59f301452f4bc92f536f8c797d70acf314b85856020987e978831 error: no such object: 36e22237a5
+  COLLECT 36 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 663e66e1819a89284984762e7ee468d0075da3af5bcbb732b89189e1bc3cace5 error: no such object: 55ec895a51
+  COLLECT 37 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 69842d67e1a92d482a3b192ebd27f58f1dd42b535cae7ccac6a6633aa30d9119 error: no such object: a8900ab732
+  COLLECT 38 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 4e49e3f972ee1deb35128686e3ca6b8d0d12dd182b6394446ed44ab3794d7795 error: no such object: 496e2d973f
+  COLLECT 39 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 391cc5e913d9e1020d6b5f929b41a3aa8f0b0d9272184c894e4f69c2a0d6a3a4 error: no such object: a3651452ae
+  COLLECT 40 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 731d019662869413d3ba364f3942c89f8b01d4f3eef239d205fd1a1dcbcc72e9 error: no such object: b3559a80f8
+  RACE_SUMMARY collects=40 fails=36 up0=36 stale=0 vanished_collects=0 vanished_total=0 churn_started=141 leftover=0
+  (exit 0)
+$ R 'sudo -n bash ~/pft-rbgc-race-d0a188b/rollbackgc/drill/race-collect.sh 40 4 python:3.12-slim '
+  COLLECT 01 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 99a68c824c222a8e0f0324a9597a967e8b9f6895e0653c0ef6400b52d12d3a09 error: no such object: 3aa5ed0a29
+  COLLECT 02 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 03 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 5e7613957ced69c475604d4a5783846b104ecb6d414df740d427698456f40c3f error: no such object: 687912c91d
+  COLLECT 04 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 5f652b387253a8d0c3434d3305118f85b65ee2b5c0162b229f65aec9a5adcc61
+  COLLECT 05 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 7b3d54be04f16a7ade894fe1dc123809ce273be83ad4c6f0a428feb1fd005335 error: no such object: 89fa402373
+  COLLECT 06 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: e8bf1c5282c98a7c0071668e7683fdef9ada3a0f8ae803436adab3de86ef97aa error: no such object: c18d435247
+  COLLECT 07 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 47a0c4cb1e136285adb0df3b94f550b51c1c64216dd009e068f72036783e88d3
+  COLLECT 08 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 09 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 61ad4dbd58dd2e5fbabfe4a6f10c0990832df213658ee2082014b6f68cf363e3 error: no such object: 245e6fbcea
+  COLLECT 10 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: c9532f163f6eb6057eacbbad6c5d681962b1099e7413ae9cce2ab62db8368798 error: no such object: 17cb6db04e
+  COLLECT 11 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 12 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 13 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 14 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 15 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: b3e357b563667056ca4bc161c84f9d8c0e181f8daa823e08fac21c99ce6bfa5f
+  COLLECT 16 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 71c5648e7ebf82a2134e8e3ad2d11bb199d4890c579a3ce50c37d0eda485c631 error: no such object: 446fbd0872
+  COLLECT 17 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 18 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 5944c697539d4b3d37c4a3786349f4d9f6e4ac1e7042de730d90c76b92e708af error: no such object: 6a76ea4e1b
+  COLLECT 19 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 36b12b456c84547e88982d4f21c64b9c01dfa641248ef097fd6f28141bcffcfb
+  COLLECT 20 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: d1e76aa69323b3fedf038df5338621d04217860499e1568c39ba9d54f5dcb548
+  COLLECT 21 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: ee742379ad652a18a28819f3f2f8058d0529c000d8170d5a9a953fbe3c062cd9 error: no such object: 66d5c469cf
+  COLLECT 22 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 5fb640c124aa45b00b631ffb84b64fa1ca5ba6b00e8f513d1be1bb9ba2c82521
+  COLLECT 23 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 24 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 25 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 094338e909c0a3a4c9464e878fe86ea4295acf579626e63232267cef8c8b8f6c
+  COLLECT 26 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 27 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 926afa603fe5c2b133c86d2622cf076da31001f43f71dd407ad55115128bed87 error: no such object: 7f8a434f9b
+  COLLECT 28 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 29 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 30 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 82fd61567ced2718bf3811eef7983d38f7a2618503268257ad48fe277d2be642 error: no such object: a1ec5583aa
+  COLLECT 31 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 32 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 33 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 34 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 35 rc=0 up=1 vanished=absent fresh=yes
+  COLLECT 36 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 39799a88c29c2e4dd1c51df9969cfec535f7b8710057bc65b341e4e41591ab9f error: no such object: 38ffdc3c78
+  COLLECT 37 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: ceb321517383827c920837f10bc3ae4986c37f9e813b55d8d3dc194a0618d9a9 error: no such object: ec9666bf7b
+  COLLECT 38 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 6643b37b4440a8db3ac5db3b65efde866f14f0395491c1f5f054fce793142477
+  COLLECT 39 rc=1 up=0 vanished=absent fresh=yes err=pft-rollbackgc: docker inspect failed: error: no such object: 69a2adaa2f2fd0ba2249307d981fc075ac011c1f8ea824efd365636628514974
+  COLLECT 40 rc=0 up=1 vanished=absent fresh=yes
+  RACE_SUMMARY collects=40 fails=22 up0=22 stale=0 vanished_collects=0 vanished_total=0 churn_started=119 leftover=0
+  (exit 0)
+CHECK ok   OLD validator: >= 1 failed collect under churn (the race reproduces) (fails=36/40 up0=36)
+CHECK ok   OLD validator: >= 1 failed collect carries docker's 'no such object' error
+CHECK ok   OLD validator: no churn container left over
+CHECK ok   OLD sentry: >= 1 failed collect under churn (the race reproduces) (fails=22/40 up0=22)
+CHECK ok   OLD sentry: >= 1 failed collect carries docker's 'no such object' error
+CHECK ok   OLD sentry: no churn container left over
+
+== 2. install the fix: pft-maint window ([MAINT] to a throwaway topic), pft-fleet sync rollbackgc@d0a188b
+$ { [ $HAD = 0 ] || sudo -n cp -p $NE $BK; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' "$TT" | sudo -n tee $NE >/dev/null && sudo -n chmod 600 $NE && sudo -n stat -c '%a %U' $NE
+  600 root
+  (exit 0)
+CHECK ok   throwaway pft-maint target installed
+$ sudo -n pft-maint start --ttl 30m --reason 'task_a8c87cd5 rollbackgc vanished-container fix install'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1797630044-2266160 until 2026-12-18T22:10:44Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window after 10s
+$ sudo -n pft-fleet sync --addon rollbackgc --to d0a188b72edbbf9365362ddd046b6b6a16a1ebdf --apply --reason 'task_a8c87cd5 vanished-container race fix d0a188b'
+  [2026-12-18T21:41:53Z] sync rollbackgc to d0a188b72edbbf9365362ddd046b6b6a16a1ebdf (2026-12-18T20:56:24+00:00) REF main=d0a188b72edbbf9365362ddd046b6b6a16a1ebdf
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-rollbackgc 0755 CURRENT 8c44b2bf17fc 8c44b2bf17fc keep
+  PLAN sentry sentry /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py 0644 BEHIND 5ef1c2d1d901 85ee0a0fb03c write
+  PLAN sentry sentry /etc/systemd/system/pft-rollbackgc-collect.service 0644 CURRENT 11867f27fa60 11867f27fa60 keep
+  PLAN sentry sentry /etc/systemd/system/pft-rollbackgc-collect.timer 0644 CURRENT 28bd024b3fd8 28bd024b3fd8 keep
+  PLAN validator validator /usr/local/bin/pft-rollbackgc 0755 CURRENT 8c44b2bf17fc 8c44b2bf17fc keep
+  PLAN validator validator /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py 0644 BEHIND 5ef1c2d1d901 85ee0a0fb03c write
+  PLAN validator validator /etc/systemd/system/pft-rollbackgc-collect.service 0644 CURRENT 11867f27fa60 11867f27fa60 keep
+  PLAN validator validator /etc/systemd/system/pft-rollbackgc-collect.timer 0644 CURRENT 28bd024b3fd8 28bd024b3fd8 keep
+  PLAN validator validator /etc/systemd/system/pft-rollbackgc-pull@.service 0644 CURRENT 8ab941e23f6d 8ab941e23f6d keep
+  PLAN validator validator /etc/systemd/system/pft-rollbackgc-pull@.timer 0644 CURRENT 118f8d31f10e 118f8d31f10e keep
+  [2026-12-18T21:41:53Z] order: sentry validator
+  [2026-12-18T21:41:53Z] sentry: 1 file(s) to write
+  PRE sentry pft-maint window active PASS
+  PRE sentry node server_state=full PASS
+  PRE sentry pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP sentry /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py sha256 5ef1c2d1d901 -> /var/lib/pft-fleet/backup/20261218T214153Z-rollbackgc-sentry
+  WRITE sentry /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py 5ef1c2d1d901 -> 85ee0a0fb03c mode 0644
+  GATE sentry sha256 /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py = target 85ee0a0fb03c PASS
+  GATE sentry syntax /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py python PASS
+  GATE sentry addon units failed=none PASS
+  GATE sentry node server_state=full PASS
+  ACCEPT sentry pft-integrity baseline updated: pft-fleet sync rollbackgc@d0a188b72edb (pft_rollbackgc.py)
+  [2026-12-18T21:42:24Z] SYNCED sentry rollbackgc -> d0a188b72edb
+  [2026-12-18T21:42:24Z] validator: 1 file(s) to write
+  PRE validator pft-maint window active PASS
+  PRE validator node server_state=full PASS
+  PRE validator pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP validator /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py sha256 5ef1c2d1d901 -> /var/lib/pft-fleet/backup/20261218T214153Z-rollbackgc-validator
+  WRITE validator /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py 5ef1c2d1d901 -> 85ee0a0fb03c mode 0644
+  GATE validator sha256 /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py = target 85ee0a0fb03c PASS
+  GATE validator syntax /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py python PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync rollbackgc@d0a188b72edb (pft_rollbackgc.py)
+  [2026-12-18T21:43:14Z] SYNCED validator rollbackgc -> d0a188b72edb
+  [2026-12-18T21:43:14Z] sync complete
+  (exit 0)
+CHECK ok   pft-fleet sync rollbackgc exit 0 (both hosts written, gated, pft-integrity accepted)
+$ inst_sha; echo head; repo_sha HEAD
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a
+  85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a
+  85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3
+  head
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a
+  85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3
+  (exit 0)
+CHECK ok   installed wrapper + helper = HEAD bytes on both hosts
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 338 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 198 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts after the install (change accepted)
+$ sudo -n pft-maint end
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before: pft-maint falls back to the real target again)
+
+== 3. NEW: installed fix, 40 collects per host under 4 churn loops
+$ git archive HEAD rollbackgc | R 'rm -rf ~/pft-rbgc-race-d0a188b && mkdir -m 700 ~/pft-rbgc-race-d0a188b && tar -x -C ~/pft-rbgc-race-d0a188b && echo copied'
+  copied
+  (exit 0)
+waiting 590s for the next gap between timer slots (need 420s)
+phase start 2026-12-18T21:53:50Z
+$ sudo -n bash rollbackgc/drill/race-collect.sh 40 4 python:3.12-slim 
+  COLLECT 01 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 02 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 03 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 04 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 05 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 06 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 07 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 08 rc=0 up=1 vanished=3 fresh=yes
+  COLLECT 09 rc=0 up=1 vanished=3 fresh=yes
+  COLLECT 10 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 11 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 12 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 13 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 14 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 15 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 16 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 17 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 18 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 19 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 20 rc=0 up=1 vanished=3 fresh=yes
+  COLLECT 21 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 22 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 23 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 24 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 25 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 26 rc=0 up=1 vanished=3 fresh=yes
+  COLLECT 27 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 28 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 29 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 30 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 31 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 32 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 33 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 34 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 35 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 36 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 37 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 38 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 39 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 40 rc=0 up=1 vanished=1 fresh=yes
+  RACE_SUMMARY collects=40 fails=0 up0=0 stale=0 vanished_collects=33 vanished_total=48 churn_started=130 leftover=0
+  (exit 0)
+$ R 'sudo -n bash ~/pft-rbgc-race-d0a188b/rollbackgc/drill/race-collect.sh 40 4 python:3.12-slim '
+  COLLECT 01 rc=0 up=1 vanished=4 fresh=yes
+  COLLECT 02 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 03 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 04 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 05 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 06 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 07 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 08 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 09 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 10 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 11 rc=0 up=1 vanished=3 fresh=yes
+  COLLECT 12 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 13 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 14 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 15 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 16 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 17 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 18 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 19 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 20 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 21 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 22 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 23 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 24 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 25 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 26 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 27 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 28 rc=0 up=1 vanished=3 fresh=yes
+  COLLECT 29 rc=0 up=1 vanished=3 fresh=yes
+  COLLECT 30 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 31 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 32 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 33 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 34 rc=0 up=1 vanished=0 fresh=yes
+  COLLECT 35 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 36 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 37 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 38 rc=0 up=1 vanished=1 fresh=yes
+  COLLECT 39 rc=0 up=1 vanished=2 fresh=yes
+  COLLECT 40 rc=0 up=1 vanished=1 fresh=yes
+  RACE_SUMMARY collects=40 fails=0 up0=0 stale=0 vanished_collects=29 vanished_total=45 churn_started=117 leftover=0
+  (exit 0)
+CHECK ok   NEW validator: 0 failed collects, 0 up 0, 0 stale textfiles (fails=0/40)
+CHECK ok   NEW validator: race exercised (>= 1 collect reported vanished containers) (vanished_collects=33 vanished_total=48)
+CHECK ok   NEW validator: no churn container left over
+CHECK ok   NEW sentry: 0 failed collects, 0 up 0, 0 stale textfiles (fails=0/40)
+CHECK ok   NEW sentry: race exercised (>= 1 collect reported vanished containers) (vanished_collects=29 vanished_total=45)
+CHECK ok   NEW sentry: no churn container left over
+
+== 4. next timer collects with the installed fix (validator collect + pull of the sentry file, sentry collect)
+timers fired (waited 765s)
+$ systemctl show -p Result -p ExecMainStatus -p ExecMainExitTimestamp pft-rollbackgc-collect.service pft-rollbackgc-pull@sentry.service; R 'systemctl show -p Result -p ExecMainStatus -p ExecMainExitTimestamp pft-rollbackgc-collect.service'
+  Result=success
+  ExecMainExitTimestamp=Fri 2026-12-18 22:07:31 UTC
+  ExecMainStatus=0
+  
+  Result=success
+  ExecMainExitTimestamp=Fri 2026-12-18 22:08:31 UTC
+  ExecMainStatus=0
+  Result=success
+  ExecMainExitTimestamp=<redacted: sentry local-time stamp>
+  ExecMainStatus=0
+  (exit 0)
+CHECK ok   3 timer runs after the install: Result=success, exit 0
+$ for n in validator sentry; do f=/var/lib/pft-exporter/textfile/pft_rollbackgc_$n.prom; echo "$n age_s=$(( $(date +%s) - $(stat -c %Y $f) ))"; grep -E '^pft_rollbackgc_(up|vanished_containers)\{' $f; done
+  validator age_s=98
+  pft_rollbackgc_up{host="validator"} 1
+  pft_rollbackgc_vanished_containers{host="validator"} 0
+  sentry age_s=38
+  pft_rollbackgc_up{host="sentry"} 1
+  pft_rollbackgc_vanished_containers{host="sentry"} 0
+  (exit 0)
+CHECK ok   live textfiles (validator + pulled sentry): fresh (< 900 s), up 1, vanished_containers present
+$ curl -s http://<redacted-ip>:9090/api/v1/query --data-urlencode 'query={__name__=~"pft_rollbackgc_(up|vanished_containers)"}' | jq -r '.data.result[] | "\(.metric.host) \(.metric.__name__) \(.value[1])"' | sort
+  sentry pft_rollbackgc_up 1
+  sentry pft_rollbackgc_vanished_containers 0
+  validator pft_rollbackgc_up 1
+  validator pft_rollbackgc_vanished_containers 0
+  (exit 0)
+CHECK ok   Prometheus: up 1 and vanished_containers series for both hosts
+
+== 5. no operator alert; [DRILL] result to the throwaway topic
+$ curl -s http://<redacted-ip>:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname == "PFTRollbackCopies" or (.labels.alertname == "PFTTextfileStale" and ((.labels.file // "") | test("rollbackgc"))))] | length'
+  0
+  (exit 0)
+CHECK ok   no rollbackgc or rollbackgc-textfile alert pending/firing after the drill
+operator topics: 2 read back, 0 message(s) since 2026-12-18T21:35:10Z
+CHECK ok   every operator topic has 0 messages since the drill started
+$ curl -s --max-time 15 -H 'Title: [DRILL] rollbackgc race d0a188b' -d 'fails so far: 0 (DRY=0)' https://ntfy.sh/<throwaway-topic> | jq -r .event; sleep 3; curl -s --max-time 15 "https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1797629710" | jq -r 'select(.event == "message") | .title'
+  message
+  [DRILL] rollbackgc race d0a188b
+  (exit 0)
+CHECK ok   throwaway topic received the [DRILL] message (read back)
+$ srv_state; sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  full
+  full
+  RESULT: PASS - 338 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 198 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   both nodes still full/proposing, pft-integrity PASS on both hosts
+
+RESULT: fails=0 (2026-12-18T22:11:07Z)
+exit=0

@@ -38,3 +38,19 @@ design, and every other copy is referenced by an add-on state file (KEEP-referen
 | 4 alert loaded and inactive | | log 01 544; log 02 section 4 |
 | 4 zero notifications | | log 01 765; log 02 section 4 (anonymous re-read of the log-01 window) |
 | 5 pinned commit + fresh clone | `drill/fresh-clone.sh` | log 02 |
+
+# Vanished-container race fix (task_a8c87cd5687f32bd59ad8479d2ee1b1c)
+
+Code and runners at d0a188b72edbbf9365362ddd046b6b6a16a1ebdf (base 3c4d24f0d7df080b94084fe848016d7c6dded87e).
+
+- `logs/task_a8c8-01-redgreen.log`: `drill/redgreen.sh` (2026-12-18T21:29Z..21:34:58Z), RESULT fails=0. Red = HEAD
+  tests on the base code: 11 failures (tests + subtests), all in `TestVanishedRace`; the fail-closed controls pass
+  on base too. dockerd red: 3 failed. Green: full rollbackgc suite (shellcheck, ruff, pytest 43 passed, promtool)
+  and dockerd 107 passed, 0 failed.
+- `logs/task_a8c8-02-race-drill.log`: `drill/race-run.sh` on the validator and the sentry
+  (2026-12-18T21:35:10Z..22:11:07Z), 36 CHECK ok, 0 CHECK FAIL, RESULT fails=0. OLD (installed base code) 36/40 and
+  22/40 collects failed under churn; pft-fleet installed HEAD on both hosts (pft-integrity accepted); NEW 0/40 failed
+  on both hosts (33 and 29 collects saw vanished containers); the next timer collects and the validator's pull
+  succeeded; no rollbackgc alert, 0 messages on the operator topics, `[DRILL]` message read back from a throwaway topic.
+  One redaction in the published copy: line 340, the sentry's `ExecMainExitTimestamp` was printed in the host's local
+  time zone and is replaced by `<redacted: sentry local-time stamp>`. Nothing else differs from the raw log.
