@@ -7,7 +7,7 @@ by DRavlic, "Check each FastPay transfer certificate once in a proxy worker". AI
 - head `164e03bf6b2cd43957d85bc1fb7d6e3439841e23`, merge base `e8d0b1ba8c933ae09959cc9acbab994a31cee301` (card pins)
 - Node 20 in `node:20.20.2-bookworm` containers: `--network none`, 2 CPUs, 1.5 GB, `--pids-limit 512`; only `npm ci` uses the network
 - the given postfiatl1v2 clone is never modified: the runner makes its own clone + worktrees in a scratch dir and removes every inserted file (step 9)
-- GitHub review: see `logs/02-review-post.log`
+- GitHub review: https://github.com/postfiatorg/postfiatl1v2/pull/817#pullrequestreview-6420580323 (COMMENT, posted 2026-12-19T01:14:14Z on head `164e03bf`; `logs/02-review-post.log`)
 
 ## Files
 
@@ -45,7 +45,7 @@ Every line number below is in `logs/01-review-run.log` unless another file is na
 | 2. flag unset / false / garbage | step 7: unset, `false`, `0` -> off; `true`, `1`, ` TRUE ` -> on; `garbage`, `yes` -> startup error (L257-275) |
 | 2. expected vs actual + exit codes | every `CASE` line prints `expect=` and `actual=`; exits L228-229 (head exit=1, 3 expected FAILs), L250-251 (fix); asserted by exact match L230-231, L252-253 |
 | 3. checks per stored-and-applied pair, flag off vs on: 2 -> 1 | L258-261 (base and head, unset: 2, all on the main thread), L266-271 (on: 1, in the worker, 0 on the main thread). Only the count is claimed, no speed |
-| 4. one review, first line credits DRavlic + AI disclosure, reproduction per finding | `logs/02-review-post.log` |
+| 4. one review, first line credits DRavlic + AI disclosure, reproduction per finding | `logs/02-review-post.log` L1-2 (posted, rc=0 L3), L6 (review id 6420580323, COMMENTED, on head), L7-33 anonymous API body with line numbers (body L1 = credit + disclosure; reproduction lines body L14 and L18), L35-36 HTTP 200 |
 | 4. revert all review-only changes | L287-295: base, red, head and fix trees clean (0 status lines, 0 diff lines) at their pinned commits |
 | 5. runner, harness, UTC logs, README claim table | this folder; all log stamps are UTC (`TZ=UTC`, `date -u`) |
 | deviations | see "Deviations" below: no `run_tests.js`, no trial merge, review-only fix tree, derived per-signature counts, host-dependent timings |
@@ -68,6 +68,13 @@ request up, or a cap on queued checks.
 `fastpay-verify-once.js` L58 builds the cache key outside the try at L66. Committee responses are parsed with `parseJsonWithBigInts`,
 so a field of 2^53 or more is a BigInt: flag off accepts the certificate, flag on throws `Do not know how to serialize a BigInt`
 (e15, harness L225-233, log L225). Current committee heights are far below 2^53, so this is a divergence, not a live bug.
+
+### Finding -> review line -> harness -> log
+
+| finding | review body line (`logs/02-review-post.log`) | harness | run log (`logs/01-review-run.log`) |
+|---|---|---|---|
+| F1 burst / cold-worker fallback | body L11-14 (log 02 L18-21) | `tests/review_pr817_edge.js` e14 L215-223, e17 L246-257; `tests/review_pr817_burst.js` | head e14 L224, e17 L227, probe L278-280; fix e14 L246, e17 L249, probe L282-284; asserted L231, L253 |
+| F2 BigInt committee value | body L16-18 (log 02 L23-25) | `tests/review_pr817_edge.js` e15 L225-233 | head e15 L225, fix e15 L247; asserted L231, L253 |
 
 **Notes (no change requested):** FIFO eviction, a hit does not refresh (e07); concurrent identical requests are not coalesced (e08);
 `close()` is not terminal (e16).

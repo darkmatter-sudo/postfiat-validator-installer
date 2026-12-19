@@ -1,0 +1,37 @@
+post review 2026-12-19T01:14:13Z on postfiatorg/postfiatl1v2#817 head 164e03bf6b2cd43957d85bc1fb7d6e3439841e23 (head unchanged, 0 comments/reviews before posting)
+$ gh pr review 817 -R postfiatorg/postfiatl1v2 --comment --body-file review-body.md
+rc=0
+
+## anonymous read-back (curl, no token) 2026-12-19T01:14:21Z
+review id=6420580323 state=COMMENTED user=darkmatter-sudo commit_id=164e03bf6b2cd43957d85bc1fb7d6e3439841e23 submitted_at=2026-12-19T01:14:14Z html_url=https://github.com/postfiatorg/postfiatl1v2/pull/817#pullrequestreview-6420580323
+$ curl -s https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/817/reviews/6420580323 | jq -r .body | cat -n
+     1	Thanks @DRavlic for a careful, well-scoped change. Disclosure: this review was written and run by an AI agent (Claude) operating the darkmatter-sudo account; every number below comes from the published runner and logs.
+     2	
+     3	Reviewed head `164e03bf6b2cd43957d85bc1fb7d6e3439841e23` against merge base `e8d0b1ba8c933ae09959cc9acbab994a31cee301` on Linux in `node:20.20.2-bookworm` containers (`--network none`, 2 CPUs, 1.5 GB). Runner, harness and raw logs: https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/a1d9e1d6bad20403907ba94776eb603a9c3489fa/pr817-review (recorded run: `logs/01-review-run.log`, `RESULT fails=0`)
+     4	
+     5	**What I confirmed**
+     6	- `test_fastpay_verify_once.js` and `test_fastpay_durable.js` pass at head; the new test fails at base only because `./fastpay-verify-once` does not exist there.
+     7	- Per-file `wallet-proxy/test_*.js`: base 73/73 and head 74/74 pass, each file run alone; no file failed on its first try, so none needed PR-caused vs pre-existing classification.
+     8	- Certificate checks per stored + applied request pair through `broadcastFastpayMutation`: 2 with the flag unset/`false`/`0` (and at base), 1 with `true`/`1`/` TRUE ` (the one check runs in the worker; 0 on the main thread). `garbage`/`yes` stop the proxy at startup (`must be true or false`). This confirms the 2 -> 1 count only; I make no speed claim.
+     9	- Cache key binding (raw bytes, vote order, roster key order, epoch, window, keys), failed checks never cached and refused with the same message as the flag-off path, TTL boundary, 256 kept / 257th evicts the oldest, 12 concurrent mixed replies, worker crash and hang fallback (invalid certificates still refused), malformed worker reply, and receipts re-verified on a cache hit all behave as described.
+    10	
+    11	**F1 (medium, only with the flag on, under bursts): a burst of queued checks makes the 5 s timer kill the worker and send every pending check back to the main thread**
+    12	`fastpay-verify-once.js` L38 starts each request's 5 s timer when it is posted, so time spent waiting in the single worker's queue counts against it, and L18-21 then terminate the worker and fall back for *all* pending requests. On a cold worker (first use, and after every crash/timeout restart) it is worse: the replies from `fastpay-verification-worker.js` L7 all leave together when the whole queued batch is done (the queued handlers appear to resume together after the first `import('@noble/post-quantum/ml-dsa.js')`). Measured here: 40 queued checks, cold worker -> first reply 2017 ms, last 2021 ms; 200 concurrent distinct valid certificates with default options -> all 200 of 200 re-checked on the main thread after the worker was killed (all results still correct). For such a burst the flag-on path costs the 5 s wait plus the same main-thread work as the flag-off path.
+    13	A one-file change that processes worker messages one at a time (`review-fix-worker-queue.patch` in the evidence folder) makes replies leave as each check finishes (e17 passes, `test_fastpay_verify_once.js` still passes) and lowers the e14 fallbacks to 74 of 200; the rest needs the timer to start when the worker picks the request up (or a cap on queued checks that falls back early instead of killing the worker).
+    14	Reproduce: `bash review-run.sh <postfiatl1v2 clone> <empty dir>` (step 6 e14/e17, step 8 timing), or copy `tests/review_pr817_edge.js` into `wallet-proxy/` at head and run `node review_pr817_edge.js e14 e17` there.
+    15	
+    16	**F2 (low, robustness): a committee value JSON cannot encode makes the flag-on path throw instead of falling back**
+    17	`fastpay-verify-once.js` L58 builds the cache key with `JSON.stringify`, outside the try at L66. Committee responses are parsed with `parseJsonWithBigInts`, so a field of 2^53 or more becomes a BigInt; with such a roster the flag-off path accepts the certificate while the flag-on path throws `Do not know how to serialize a BigInt`. Current committee heights are far below that, so this is a divergence rather than a live bug; converting BigInts in the replacer (or falling back on a key error) keeps both paths equal.
+    18	Reproduce: same harness, `node review_pr817_edge.js e15` (or step 6 of `review-run.sh`).
+    19	
+    20	**Notes (no change needed)**
+    21	- Eviction is insertion order (FIFO): a hit does not refresh an entry (e07).
+    22	- Two concurrent identical requests both miss (no in-flight sharing, e08); the sequential stored -> applied pair the PR targets is reused as described.
+    23	- `close()` is not terminal: a later `verify()` starts a new worker (e16); `stopUpstreamRpc()` is the only caller, so this is fine today.
+    24	
+    25	Not covered: the multi-validator latency setup in the PR description and anything outside `wallet-proxy/`.
+    26	
+body identical to review-body.md: no (2 diff lines)
+200 https://github.com/postfiatorg/postfiatl1v2/pull/817#pullrequestreview-6420580323
+200 https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/817/reviews/6420580323
+note: the only difference is one trailing empty line added by 'jq -r' at the end of the read-back (diff: '26d25 <' empty line); the review text itself is identical
