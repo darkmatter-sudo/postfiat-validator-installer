@@ -1,0 +1,360 @@
+# pr815-review recorded run 01 - review-run.sh from git archive of postfiat-validator-installer 9ebeb7b24a89c9525adf5395efde18f62861e7cf
+
+## 1. guard, pins, environment  (2026-12-19T14:17:08Z)
+# live node containers (before):
+/postfiatd running 2026-12-16T08:11:23.367924252Z restarts=0
+CHECK ok   commit fbc39a3cdec6399b097ab17874debcaf1df3f4fb present
+CHECK ok   commit a74a33d32c7d6a79690d91a2fd215bc37bb442dd present
+CHECK ok   commit 276b64cbdb77b1e8acfc6445669561dc461f0d20 present
+CHECK ok   base fbc39a3cdec6399b097ab17874debcaf1df3f4fb is an ancestor of head (merge-base = fbc39a3cdec6399b097ab17874debcaf1df3f4fb)
+main for the trial merge: 276b64cbdb77b1e8acfc6445669561dc461f0d20 (merge-base with head: fbc39a3cdec6399b097ab17874debcaf1df3f4fb)
+PR head now: a74a33d32c7d6a79690d91a2fd215bc37bb442dd; moved since the card: no
+PR commits (UTC):
+  f51b1c1aa63891e63db9fc51dfd1fd56103975a8 2026-12-18T09:13:42+00:00 DRavlic Add an ignored test showing a FastPay step taken after the next block's vote check is never anchored
+  de15d0cac97b57c531c5d305546844224be90a98 2026-12-18T09:34:45+00:00 DRavlic Let a proposer offer a FastPay step that an earlier certified block left out while it is still valid
+  77f7a5f1b4e05704613848542b4cc038eb5656fd 2026-12-18T09:34:45+00:00 DRavlic Test that a FastPay step left out of a block is anchored later, never demanded, never offered after its input is spent or its window closes, and survives a restart
+  93f3e989ae45285cf0787b22c18cdd27333b277c 2026-12-18T09:34:45+00:00 DRavlic Tracker: cause of the FastPay step that never reaches a block, repair open and waiting for a word
+  1976017d9c2c84215810b5ae9b2bdf1c320ba5dd 2026-12-18T10:08:26+00:00 DRavlic Offer left-out FastPay steps one at a time when the whole list fails, keep the last free lock slot, and test the cheap conditions first
+  02028c6f8b388efb398aab2b4d0e7e3cb92f0473 2026-12-18T10:08:26+00:00 DRavlic Test clashing left-out FastPay steps, a left-out step beside a step of the current tip, and the window boundary through an accepted block
+  9e2e8bc996b8701351e00a0433489f93df647725 2026-12-18T10:15:33+00:00 DRavlic Bring the FastPay step repair up to date with main
+  750ca7cf1113a66307b07e66f6f18a8016eb65c2 2026-12-18T10:38:50+00:00 DRavlic Bring the FastPay step repair up to date with main
+  a74a33d32c7d6a79690d91a2fd215bc37bb442dd 2026-12-18T12:00:55+00:00 DRavlic Bring the FastPay step repair up to date with main
+   crates/node/src/account_block_budget.rs            |  98 +++++-
+   crates/node/src/fastpay_recovery_node.rs           |  54 +++
+   .../node/src/tests/fastpay_fence_status_tests.rs   | 362 +++++++++++++++++++++
+   crates/node/src/tests/fastpay_payment_safety.rs    |  53 ++-
+   docs/status/payment-performance-tracker.md         |   6 +-
+   5 files changed, 553 insertions(+), 20 deletions(-)
+CHECK ok   PR diff touches 5 files (got 5)
+CHECK ok   image rust:1.95.0-bookworm present locally (never pulled by this script)
+image id: sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1
+CHECK ok   checkout head
+  rust-toolchain.toml | [toolchain]
+  rust-toolchain.toml | channel = "1.95.0"
+  rust-toolchain.toml | profile = "minimal"
+  rust-toolchain.toml | components = ["clippy", "rustfmt"]
+CHECK ok   cargo fetch --locked (head lockfile; the only networked step)
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+rustc 1.95.0 (59807616e 2026-04-14)
+sha256 head crates/node/src/account_block_budget.rs 3c10e84f1b52f0157c51790862688682f0c7320be2a02d8335e443fa97e24b0c
+sha256 head crates/node/src/fastpay_recovery_node.rs 263a890b7aea7da88f53ed09e4719cdf8d79395718c30b9aedf1c95076e2d32b
+sha256 head crates/node/src/tests/fastpay_fence_status_tests.rs 52d39fe6a06bb83a211a3f67e2519fbe42d54435b3570f49b8e3b14eb1cf72d4
+sha256 head crates/node/src/tests/fastpay_payment_safety.rs 19ecdb977fda1a3342cfa9647e59ec05137d2dbf12e4154318c000fa7ca8a95c
+sha256 review red-port.py c49f07b5b2f7c1d2c70c98c17f06d7fe5e2c2f95a7ed82e0083a434091aa0c69
+sha256 review scratch.patch 1d12ce81f656cf76c6e8db5e7dbb1b1431eedabe70415a9840bb1f6a30b11580
+limits: --memory 5500m --cpus 2 CARGO_BUILD_JOBS=2 --test-threads 2; host nproc 4
+
+## 2. base and head: both test files (card step 1)  (2026-12-19T14:17:34Z)
+CHECK ok   tree base ready (HEAD fbc39a3cdec6399b097ab17874debcaf1df3f4fb)
+  base include | 4499:include!("fastpay_fence_status_tests.rs");
+cargo test -p postfiat-node --lib -- tests::fastpay_payment_safety:: (base) rc=0
+RUN base passed=32 failed=0 ignored=1 result_lines=1
+COUNT base fastpay_fence_status_tests.rs tests=3 passed=3 failed=0 ignored=0 defined=3
+COUNT base fastpay_payment_safety.rs tests=29 passed=29 failed=0 ignored=0 defined=30
+CHECK ok   base: passed=32 failed=0 ignored=1
+CHECK ok   tree head ready (HEAD a74a33d32c7d6a79690d91a2fd215bc37bb442dd)
+  head include | 4516:include!("fastpay_fence_status_tests.rs");
+cargo test -p postfiat-node --lib -- tests::fastpay_payment_safety:: (head) rc=0
+RUN head passed=40 failed=0 ignored=1 result_lines=1
+COUNT head fastpay_fence_status_tests.rs tests=11 passed=11 failed=0 ignored=0 defined=11
+COUNT head fastpay_payment_safety.rs tests=29 passed=29 failed=0 ignored=0 defined=30
+CHECK ok   head: passed=40 failed=0 ignored=1
+fastpay_fence_status_tests.rs #[test] fns: base=3 head=11 (PR adds 8)
+
+## 3. red/green: the PR's tests ported to base (red) vs head  (2026-12-19T14:57:19Z)
+red-port removed lines: 108 (printed verbatim:)
+  RED-REMOVED 330: fn carried_over_locks(dir: &Path) -> Vec<String> {
+  RED-REMOVED 331:     let store = NodeStore::new(dir);
+  RED-REMOVED 332:     crate::carried_over_fastpay_effects(&store, &read_fastpay_ledger(&store).unwrap())
+  RED-REMOVED 333:         .unwrap()
+  RED-REMOVED 334:         .into_iter()
+  RED-REMOVED 335:         .map(|effect| effect.lock_id)
+  RED-REMOVED 336:         .collect()
+  RED-REMOVED 337: }
+  RED-REMOVED 338: 
+  RED-REMOVED 418: /// The block in between spends the input of a step that missed a block: the
+  RED-REMOVED 419: /// step is never offered again, so the same money cannot move twice.
+  RED-REMOVED 420: #[test]
+  RED-REMOVED 421: fn a_carried_over_fastpay_step_whose_input_was_spent_is_never_offered() {
+  RED-REMOVED 422:     let (root, dirs, owner) = active_fastpay_fixture();
+  RED-REMOVED 423:     let transfer = active_fastpay_transfer(&dirs, &owner);
+  RED-REMOVED 424:     // Signed straight from the keys: a second order on the same input, which
+  RED-REMOVED 425:     // honest signers never certify, lets a block spend that input.
+  RED-REMOVED 426:     let unwrap = active_fastpay_unwrap(&dirs, &owner, &transfer);
+  RED-REMOVED 427:     take_fastpay_step(&dirs[..1], &transfer);
+  RED-REMOVED 428:     owned_unwrap_apply_v3(
+  RED-REMOVED 429:         NodeOptions {
+  RED-REMOVED 430:             data_dir: dirs[1].clone(),
+  RED-REMOVED 431:         },
+  RED-REMOVED 432:         &serde_json::to_string(&unwrap).unwrap(),
+  RED-REMOVED 433:         "validator-1",
+  RED-REMOVED 434:     )
+  RED-REMOVED 435:     .unwrap();
+  RED-REMOVED 436: 
+  RED-REMOVED 437:     let spending = NextBlock::certify(&root, &dirs, 1, "spending");
+  RED-REMOVED 438:     assert_eq!(spending.locks(), vec![unwrap.order.recovery.lock_id.clone()]);
+  RED-REMOVED 439:     spending.commit(&dirs);
+  RED-REMOVED 440:     assert!(carried_over_locks(&dirs[0]).is_empty());
+  RED-REMOVED 441: 
+  RED-REMOVED 442:     let next = NextBlock::certify(&root, &dirs, 0, "next");
+  RED-REMOVED 443:     assert!(next.proposal.fastpay_pre_state_effects.is_empty());
+  RED-REMOVED 444:     next.commit(&dirs);
+  RED-REMOVED 445:     clear_fastpay_fence_status_cache_for_data_dirs(&dirs);
+  RED-REMOVED 446:     let lock_id = &transfer.order.recovery.lock_id;
+  RED-REMOVED 447:     assert_not_terminal(&dirs[0], &fence_status_at(&dirs[0], 0, lock_id), 3);
+  RED-REMOVED 448:     std::fs::remove_dir_all(root).unwrap();
+  RED-REMOVED 449: }
+  RED-REMOVED 450: 
+  RED-REMOVED 451: /// A step that missed a block is offered only while its order window is open,
+  RED-REMOVED 452: /// although the journal keeps it until its recovery window closes.
+  RED-REMOVED 453: #[test]
+  RED-REMOVED 454: fn a_carried_over_fastpay_step_is_not_offered_after_its_order_window_closed() {
+  RED-REMOVED 455:     let (root, dirs, owner) = active_fastpay_fixture();
+  RED-REMOVED 456:     let mut order = active_fastpay_order(&dirs, ACTIVE_INPUT);
+  RED-REMOVED 457:     order.recovery.expires_at_height = 2;
+  RED-REMOVED 458:     let certificate = active_fastpay_transfer_of_order(&dirs, &owner, order);
+  RED-REMOVED 459:     let lock_id = certificate.order.recovery.lock_id.clone();
+  RED-REMOVED 460:     take_fastpay_step(&dirs[..1], &certificate);
+  RED-REMOVED 461: 
+  RED-REMOVED 462:     NextBlock::certify(&root, &dirs, 5, "omitting").commit(&dirs);
+  RED-REMOVED 463:     // Tip 2 is the last parent inside the window.
+  RED-REMOVED 464:     assert_eq!(carried_over_locks(&dirs[0]), vec![lock_id.clone()]);
+  RED-REMOVED 465:     NextBlock::certify(&root, &dirs, 5, "closing").commit(&dirs);
+  RED-REMOVED 466:     assert!(carried_over_locks(&dirs[0]).is_empty());
+  RED-REMOVED 467: 
+  RED-REMOVED 468:     let late = NextBlock::certify(&root, &dirs, 0, "late");
+  RED-REMOVED 469:     assert!(late.proposal.fastpay_pre_state_effects.is_empty());
+  RED-REMOVED 470:     late.commit(&dirs);
+  RED-REMOVED 471:     clear_fastpay_fence_status_cache_for_data_dirs(&dirs);
+  RED-REMOVED 472:     assert_not_terminal(&dirs[0], &fence_status_at(&dirs[0], 0, &lock_id), 4);
+  RED-REMOVED 473:     std::fs::remove_dir_all(root).unwrap();
+  RED-REMOVED 474: }
+  RED-REMOVED 475: 
+  RED-REMOVED 498: /// Two steps that missed a block spend the same input, because the owner
+  RED-REMOVED 499: /// signed twice: together they fail the check every peer runs. The proposer
+  RED-REMOVED 500: /// then offers them one at a time, so the first still reaches a block that
+  RED-REMOVED 501: /// every validator accepts and the second never does.
+  RED-REMOVED 502: #[test]
+  RED-REMOVED 503: fn a_failing_carried_over_fastpay_step_does_not_keep_a_valid_one_out() {
+  RED-REMOVED 504:     let (root, dirs, owner) = active_fastpay_fixture();
+  RED-REMOVED 505:     let transfer = active_fastpay_transfer(&dirs, &owner);
+  RED-REMOVED 506:     let unwrap = active_fastpay_unwrap(&dirs, &owner, &transfer);
+  RED-REMOVED 507:     take_fastpay_step(&dirs[..1], &transfer);
+  RED-REMOVED 508:     NextBlock::certify(&root, &dirs, 5, "omitting-transfer").commit(&dirs);
+  RED-REMOVED 509:     // The view skips the left-out transfer, so its input is free there again.
+  RED-REMOVED 510:     owned_unwrap_apply_v3(
+  RED-REMOVED 511:         NodeOptions {
+  RED-REMOVED 512:             data_dir: dirs[0].clone(),
+  RED-REMOVED 513:         },
+  RED-REMOVED 514:         &serde_json::to_string(&unwrap).unwrap(),
+  RED-REMOVED 515:         "validator-0",
+  RED-REMOVED 516:     )
+  RED-REMOVED 517:     .unwrap();
+  RED-REMOVED 518:     NextBlock::certify(&root, &dirs, 5, "omitting-unwrap").commit(&dirs);
+  RED-REMOVED 519:     let mut locks = vec![
+  RED-REMOVED 520:         transfer.order.recovery.lock_id.clone(),
+  RED-REMOVED 521:         unwrap.order.recovery.lock_id.clone(),
+  RED-REMOVED 522:     ];
+  RED-REMOVED 523:     locks.sort();
+  RED-REMOVED 524:     assert_eq!(carried_over_locks(&dirs[0]), locks);
+  RED-REMOVED 525: 
+  RED-REMOVED 526:     let offering = NextBlock::certify(&root, &dirs, 0, "offering");
+  RED-REMOVED 527:     assert_eq!(offering.locks(), vec![locks[0].clone()]);
+  RED-REMOVED 528:     for dir in &dirs {
+  RED-REMOVED 529:         offering
+  RED-REMOVED 530:             .vote_check(dir)
+  RED-REMOVED 531:             .expect("every validator accepts the step that passes");
+  RED-REMOVED 532:     }
+  RED-REMOVED 533:     offering.commit(&dirs);
+  RED-REMOVED 534:     assert_eq!(anchored_heights(&dirs, &locks[0]), vec![Some(4); SIGNERS]);
+  RED-REMOVED 535:     assert!(carried_over_locks(&dirs[0]).is_empty());
+  RED-REMOVED 536:     std::fs::remove_dir_all(root).unwrap();
+  RED-REMOVED 537: }
+  RED-REMOVED 538: 
+CHECK ok   red tree = base + head crates/node/src/tests/fastpay_fence_status_tests.rs + head crates/node/src/tests/fastpay_payment_safety.rs minus 4 fns that need the PR's code
+RED_TREE  M crates/node/src/tests/fastpay_fence_status_tests.rs
+RED_TREE  M crates/node/src/tests/fastpay_payment_safety.rs
+cargo test -p postfiat-node --lib -- tests::fastpay_payment_safety:: (red) rc=101
+RUN red passed=32 failed=5 ignored=1 result_lines=1
+COUNT red fastpay_fence_status_tests.rs tests=8 passed=3 failed=5 ignored=0 defined=8
+COUNT red fastpay_payment_safety.rs tests=29 passed=29 failed=0 ignored=0 defined=30
+FAILED red a_carried_over_fastpay_step_and_a_step_of_the_current_tip_share_one_block
+  PANIC red thread 'tests::fastpay_payment_safety::a_carried_over_fastpay_step_and_a_step_of_the_current_tip_share_one_block' (45) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:458:5:
+  PANIC red assertion `left == right` failed
+  PANIC red   left: ["4c39abbacd34a616a34c383e8ad46e70f672fd6dfa8a5cd67dce319aaee15be108f1a9da5af8192eec8035f364081d21"]
+  PANIC red  right: ["4c39abbacd34a616a34c383e8ad46e70f672fd6dfa8a5cd67dce319aaee15be108f1a9da5af8192eec8035f364081d21", "bf5abd70c9d7a4b29a819873d17fcacfc7dd44ebc564d25eb67fbb551185439b0d61e5ebd0cf847a3baac9dab918ff22"]
+  PANIC red (55 legacy-format integrity-tag warning lines omitted)
+FAILED red a_carried_over_fastpay_step_is_anchored_on_the_last_parent_inside_its_window
+  PANIC red thread 'tests::fastpay_payment_safety::a_carried_over_fastpay_step_is_anchored_on_the_last_parent_inside_its_window' (46) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:483:5:
+  PANIC red assertion `left == right` failed
+  PANIC red   left: []
+  PANIC red  right: ["68fec3bc544f474c0cb409e89516160301afcce5ca5b6093ddabe71149da07bb141725b20b147fcab2f85248d0f5731b"]
+  PANIC red note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+  PANIC red (55 legacy-format integrity-tag warning lines omitted)
+FAILED red a_carried_over_fastpay_step_stays_a_candidate_across_a_restart
+  PANIC red thread 'tests::fastpay_payment_safety::a_carried_over_fastpay_step_stays_a_candidate_across_a_restart' (47) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:425:5:
+  PANIC red assertion `left == right` failed
+  PANIC red   left: []
+  PANIC red  right: ["4ad87a81ecbebaae0244d216f85e9c3a00e1c43dc283644ec39f3ad5f577093d9108296fcaf1b16a907d09152e796a27"]
+  PANIC red (55 legacy-format integrity-tag warning lines omitted)
+FAILED red a_minority_fastpay_step_is_never_demanded_and_is_anchored_when_a_holder_proposes
+  PANIC red thread 'tests::fastpay_payment_safety::a_minority_fastpay_step_is_never_demanded_and_is_anchored_when_a_holder_proposes' (48) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:400:5:
+  PANIC red assertion `left == right` failed
+  PANIC red   left: []
+  PANIC red  right: ["14fe978a0ad483fcf5f004135bd012fc52fa20fdde473486b13492799ab88436c63c784262174132a165cdbd59977e05"]
+  PANIC red (55 legacy-format integrity-tag warning lines omitted)
+FAILED red fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later
+  PANIC red thread 'tests::fastpay_payment_safety::fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later' (70) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:355:5:
+  PANIC red assertion `left == right` failed: the next block must carry the step every signer took
+  PANIC red   left: []
+  PANIC red  right: ["b9b4cfc57ab5ef68dbf90c2c5f0b7073e4f1a1b0561ea0250c24174063c5c8565f27ee450ada748b2241866c5baccd6e"]
+  PANIC red (55 legacy-format integrity-tag warning lines omitted)
+CHECK ok   red: builds and fails exactly the expected carried-over tests (got [a_carried_over_fastpay_step_and_a_step_of_the_current_tip_share_one_block a_carried_over_fastpay_step_is_anchored_on_the_last_parent_inside_its_window a_carried_over_fastpay_step_stays_a_candidate_across_a_restart a_minority_fastpay_step_is_never_demanded_and_is_anchored_when_a_holder_proposes fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later])
+  HEADLINE red | 1:thread 'tests::fastpay_payment_safety::fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later' (70) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:355:5:
+  HEADLINE red | 2:assertion `left == right` failed: the next block must carry the step every signer took
+  HEADLINE red | 3:  left: []
+  HEADLINE red | 4: right: ["b9b4cfc57ab5ef68dbf90c2c5f0b7073e4f1a1b0561ea0250c24174063c5c8565f27ee450ada748b2241866c5baccd6e"]
+  HEADLINE red | 5:(55 legacy-format integrity-tag warning lines omitted)
+CHECK ok   red: fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later fails for the stated reason ('the next block must carry the step every signer took', left: [])
+REDGREEN fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later red=FAILED head=ok
+CHECK ok   head: fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later passes
+
+## 4. trial merge of the PR head into main 276b64cbdb77b1e8acfc6445669561dc461f0d20, both test files (card step 2)  (2026-12-19T15:15:43Z)
+  merge | Auto-merging crates/node/src/account_block_budget.rs
+  merge | Auto-merging crates/node/src/fastpay_recovery_node.rs
+  merge | Auto-merging docs/status/payment-performance-tracker.md
+conflicts: 0 
+CHECK ok   git merge --no-ff a74a33d32c7d6a79690d91a2fd215bc37bb442dd onto 276b64cbdb77b1e8acfc6445669561dc461f0d20: clean (merge commit 5e8d79a5921ad0af2914d957f23b7f41bc53978e, never pushed)
+main..head files also changed on main since base: crates/node/src/account_block_budget.rs crates/node/src/fastpay_recovery_node.rs docs/status/payment-performance-tracker.md
+cargo test -p postfiat-node --lib -- tests::fastpay_payment_safety:: (merged) rc=0
+RUN merged passed=40 failed=0 ignored=1 result_lines=1
+COUNT merged fastpay_fence_status_tests.rs tests=11 passed=11 failed=0 ignored=0 defined=11
+COUNT merged fastpay_payment_safety.rs tests=29 passed=29 failed=0 ignored=0 defined=30
+CHECK ok   merged: passed=40 failed=0 ignored=1
+
+## 5. review-only edge cases e1-e7 on scratch = head + scratch.patch (card step 3)  (2026-12-19T15:39:15Z)
+CHECK ok   scratch tree = head + scratch.patch (applies cleanly)
+  scratch |  crates/node/src/fastpay_recovery_node.rs           |  11 +
+  scratch |  .../node/src/tests/fastpay_fence_status_tests.rs   | 471 +++++++++++++++++++++
+  scratch |  2 files changed, 482 insertions(+)
+cargo test -p postfiat-node --lib -- tests::fastpay_payment_safety::edge_ --show-output --test-threads 1 rc=0
+EDGE_RUN passed=9 failed=0 ignored=0 result_lines=1
+EDGE_TEST ok edge_d1_anchored_status_after_later_block_and_restart
+EDGE_TEST ok edge_d2_anchored_status_after_restart_then_later_block
+EDGE_TEST ok edge_e1_window_boundary_pair_at_expires_and_expires_plus_one
+EDGE_TEST ok edge_e2_input_spent_before_next_proposal_stays_out_after_restart
+EDGE_TEST ok edge_e3_fence_absent_from_ledger_but_anchored_is_not_offered
+EDGE_TEST ok edge_e4_second_step_on_one_input_never_offered_after_first_anchors
+EDGE_TEST ok edge_e5_per_block_cap_holds_for_carried_over_steps
+EDGE_TEST ok edge_e6_last_free_lock_slot_with_an_owned_deposit
+EDGE_TEST ok edge_e7_all_validators_restart_before_offer_and_after_anchor
+EDGE d1 anchoring locks.len = 1
+EDGE d1 READ after_anchor decision=Some(Confirmed { order_digest: "6c6bbdb93db2701eebdbb39726427d8cb1e940bbdccf6f76de79a2ad0d9ff8f536d4c3bcc8b8153efaafc7ab6b71ecba", certificate_digest: "95f7ec6f6042aa3aff12b44df8648a7b4c9eb7995400cf6939b2578e86d9997146937e18c966a42a9eb6a88328b9d952" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+EDGE d1 READ after_later_block decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+EDGE d1 READ after_restart decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+EDGE d2 READ after_anchor decision=Some(Confirmed { order_digest: "355174a846017a4739867964be22b8299227a2cd25532493ba49ec2240193f72f0a1cb42e79e40bd1f72fd10f84788d5", certificate_digest: "fbe90c3fa427c7e9eea530a005e893cce6ee1ba0274e801bf04ba0f444f4b9aaed4f5843675c9dd2cbe0e7dd6e8d7f3b" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+EDGE d2 READ after_restart decision=Some(Confirmed { order_digest: "355174a846017a4739867964be22b8299227a2cd25532493ba49ec2240193f72f0a1cb42e79e40bd1f72fd10f84788d5", certificate_digest: "fbe90c3fa427c7e9eea530a005e893cce6ee1ba0274e801bf04ba0f444f4b9aaed4f5843675c9dd2cbe0e7dd6e8d7f3b" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+EDGE d2 READ after_later_block decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+EDGE e1 EXPECT tip==expires(3): carried=1, proposal locks=1, all 6 vote ok, anchored Some(4)x5; tip==expires+1(4): carried=0, locks=0, all 6 vote ok, anchored Nonex5
+EDGE e1 ASSERT tip=3 carried_over_locks.len = 1
+EDGE e1 ASSERT tip=3 proposal locks.len = 1
+EDGE e1 ASSERT tip=3 vote_check ok = [true, true, true, true, true, true]
+EDGE e1 ASSERT tip=3 anchored_heights = [Some(4), Some(4), Some(4), Some(4), Some(4)]
+EDGE e1 ASSERT tip=4 carried_over_locks.len = 0
+EDGE e1 ASSERT tip=4 proposal locks.len = 0
+EDGE e1 ASSERT tip=4 vote_check ok = [true, true, true, true, true, true]
+EDGE e1 ASSERT tip=4 anchored_heights = [None, None, None, None, None]
+EDGE e1 RESULT pass
+EDGE e2 EXPECT after spend: carried=0 (also after restart), next locks=0, all 6 vote ok, unwrap anchor index Some(2)x5, transfer anchor index Nonex5
+EDGE e2 ASSERT carried_over_locks.len before restart = 0
+EDGE e2 ASSERT carried_over_locks.len after restart = 0
+EDGE e2 ASSERT next locks.len = 0
+EDGE e2 ASSERT vote_check ok = [true, true, true, true, true, true]
+EDGE e2 ASSERT unwrap anchor_index_heights = [Some(2), Some(2), Some(2), Some(2), Some(2)]
+EDGE e2 ASSERT transfer anchor_index_heights = [None, None, None, None, None]
+EDGE e2 INFO unwrap at tip 3 fence_status(validator-0) anchored=None observed=3 (not asserted: PR #816)
+EDGE e2 RESULT pass
+EDGE e3 EXPECT after anchoring at 3: anchor index Some(3); carried over a pruned-view ledger = 0; next block locks=0
+EDGE e3 ASSERT fence_in_ledger_after_anchor = true
+EDGE e3 ASSERT input version signed=Some(1) after_anchor=None (restored to signed in pruned view)
+EDGE e3 ASSERT journal_has_record_after_anchor = false
+EDGE e3 ASSERT anchor_index_height = Some(3)
+EDGE e3 ASSERT carried over pruned-view ledger .len = 0
+EDGE e3 ASSERT next locks.len = 0
+EDGE e3 RESULT pass
+EDGE e4 EXPECT first lock anchor index Some(4)x5; later blocks 5,6 locks=0 with all 6 vote ok; carried=0 after restart; second lock anchor index Nonex5
+EDGE e4 ASSERT offering locks == [first] = true
+EDGE e4 ASSERT later-1 locks.len = 0 vote_check ok = [true, true, true, true, true, true]
+EDGE e4 ASSERT carried_over_locks.len after restart = 0
+EDGE e4 ASSERT later-2 locks.len = 0 vote_check ok = [true, true, true, true, true, true]
+EDGE e4 ASSERT first anchor_index_heights = [Some(4), Some(4), Some(4), Some(4), Some(4)]
+EDGE e4 ASSERT second anchor_index_heights = [None, None, None, None, None]
+EDGE e4 INFO first lock at tip 6 fence_status(validator-0) anchored=None observed=6 (not asserted: PR #816)
+EDGE e4 RESULT pass
+EDGE e5 EXPECT max=64: 64 steps taken; 65th sign at tip 1 refused WouldBlock 'window is full'; after omitting block carried=64 and 65th sign ok, taken by all 5 signers; block A locks=64 (65th + 63 carried), all 6 vote ok; carried after A=1 (one of the first 64); block B locks = that 1, all 6 vote ok; carried after B=0; anchored A(3) x64, B(4) x1 on all 5 signers
+EDGE e5 ASSERT 65th sign at tip 1 = err kind=WouldBlock msg=FastPay unanchored-effect window is full; wait for the next certified block
+EDGE e5 ASSERT carried_over_locks.len after omitting block = 64
+EDGE e5 ASSERT 65th sign at tip 2 (64 carried) = ok (certificate built)
+EDGE e5 ASSERT block A locks.len = 64 contains_65th = true
+EDGE e5 ASSERT block A vote_check ok = [true, true, true, true, true, true]
+EDGE e5 ASSERT carried_over_locks after A = ["fe5777932e62d7933e362ca0c471dda6f1fcfab49a04a5e74c3b975dcf65b051e75eee863b86662072e19869313b1372"] (in first 64: true)
+EDGE e5 ASSERT block B locks = ["fe5777932e62d7933e362ca0c471dda6f1fcfab49a04a5e74c3b975dcf65b051e75eee863b86662072e19869313b1372"]
+EDGE e5 ASSERT block B vote_check ok = [true, true, true, true, true, true]
+EDGE e5 ASSERT carried_over_locks after B = []
+EDGE e5 ASSERT anchored at A(3) x5 = 64, at B(4) x5 = 1
+EDGE e5 RESULT pass
+EDGE e6 EXPECT control-unpadded-deposit: free_lock_slots=unpadded deposit=true -> selected carried locks=1
+EDGE e6 ASSERT control-unpadded-deposit carried_over_locks = 1
+EDGE e6 ASSERT control-unpadded-deposit batch fastlane_primary_transactions.len = 1
+EDGE e6 ASSERT control-unpadded-deposit fences in selection ledger = 0 (own 0, max 65536)
+EDGE e6 ASSERT control-unpadded-deposit block_effects = ok selected_locks = 1 carried_selected = true fences after selection = 1
+EDGE e6 RESULT control-unpadded-deposit pass
+EDGE e6 EXPECT room2-deposit: free_lock_slots=2 deposit=true -> selected carried locks=1
+EDGE e6 ASSERT room2-deposit carried_over_locks = 1
+EDGE e6 ASSERT room2-deposit batch fastlane_primary_transactions.len = 1
+EDGE e6 ASSERT room2-deposit fences in selection ledger = 65534 (own 0, max 65536)
+EDGE e6 ASSERT room2-deposit block_effects = ok selected_locks = 1 carried_selected = true fences after selection = 65535
+EDGE e6 RESULT room2-deposit pass
+EDGE e6 EXPECT room1-deposit: free_lock_slots=1 deposit=true -> selected carried locks=0
+EDGE e6 ASSERT room1-deposit carried_over_locks = 1
+EDGE e6 ASSERT room1-deposit batch fastlane_primary_transactions.len = 1
+EDGE e6 ASSERT room1-deposit fences in selection ledger = 65535 (own 0, max 65536)
+EDGE e6 ASSERT room1-deposit block_effects = ok selected_locks = 0 carried_selected = false fences after selection = 65535
+EDGE e6 RESULT room1-deposit pass
+EDGE e6 EXPECT room1-no-deposit: free_lock_slots=1 deposit=false -> selected carried locks=0
+EDGE e6 ASSERT room1-no-deposit carried_over_locks = 1
+EDGE e6 ASSERT room1-no-deposit batch fastlane_primary_transactions.len = 0
+EDGE e6 ASSERT room1-no-deposit fences in selection ledger = 65535 (own 0, max 65536)
+EDGE e6 ASSERT room1-no-deposit block_effects = ok selected_locks = 0 carried_selected = false fences after selection = 65535
+EDGE e6 RESULT room1-no-deposit pass
+EDGE e6 EXPECT room0-no-deposit: free_lock_slots=0 deposit=false -> selected carried locks=0
+EDGE e6 ASSERT room0-no-deposit carried_over_locks = 1
+EDGE e6 ASSERT room0-no-deposit batch fastlane_primary_transactions.len = 0
+EDGE e6 ASSERT room0-no-deposit fences in selection ledger = 65536 (own 0, max 65536)
+EDGE e6 ASSERT room0-no-deposit block_effects = ok selected_locks = 0 carried_selected = false fences after selection = 65536
+EDGE e6 RESULT room0-no-deposit pass
+EDGE e7 EXPECT after restart: carried=1, offering locks=1, all 6 vote ok, anchored Some(3)x5; after 2nd restart: carried=0, next locks=0
+EDGE e7 ASSERT carried_over_locks.len after restart = 1
+EDGE e7 ASSERT offering locks.len = 1 vote_check ok = [true, true, true, true, true, true]
+EDGE e7 ASSERT anchored_heights = [Some(3), Some(3), Some(3), Some(3), Some(3)]
+EDGE e7 ASSERT carried_over_locks.len after 2nd restart = 0
+EDGE e7 ASSERT next locks.len = 0
+EDGE e7 RESULT pass
+CHECK ok   edge e1: 1 prestated expectation(s), 1 RESULT pass, test ok
+CHECK ok   edge e2: 1 prestated expectation(s), 1 RESULT pass, test ok
+CHECK ok   edge e3: 1 prestated expectation(s), 1 RESULT pass, test ok
+CHECK ok   edge e4: 1 prestated expectation(s), 1 RESULT pass, test ok
+CHECK ok   edge e5: 1 prestated expectation(s), 1 RESULT pass, test ok
+CHECK ok   edge e6: 5 prestated expectation(s), 5 RESULT pass, test ok
+CHECK ok   edge e7: 1 prestated expectation(s), 1 RESULT pass, test ok
+CHECK ok   edge run: 9 passed (e1-e7 + diagnostics d1 d2, which only print reads), 0 failed
+
+## 6. revert the scratch tree; live nodes untouched  (2026-12-19T16:16:04Z)
+after: HEAD=a74a33d32c7d6a79690d91a2fd215bc37bb442dd status_lines=0 diff_lines=0
+CHECK ok   scratch edits reverted (tree = head, clean)
+# live node containers (after):
+/postfiatd running 2026-12-16T08:11:23.367924252Z restarts=0
+CHECK ok   live node containers unchanged (name, state, start time, restarts)
+
+RESULT fails=0
+exit=0
