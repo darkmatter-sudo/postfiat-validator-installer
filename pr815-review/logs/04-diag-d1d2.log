@@ -1,0 +1,52 @@
+# pr815-review recorded run 04 - diag-d1d2.sh from git archive of postfiat-validator-installer 4af820fbbf630510d144f63be3741adb14a15ada
+## diag-d1d2  (2026-12-19T18:56:14Z)
+CHECK ok   commit fbc39a3cdec6399b097ab17874debcaf1df3f4fb present
+CHECK ok   commit a74a33d32c7d6a79690d91a2fd215bc37bb442dd present
+CHECK ok   image rust:1.95.0-bookworm present locally (never pulled by this script)
+sha256 review red-port.py c49f07b5b2f7c1d2c70c98c17f06d7fe5e2c2f95a7ed82e0083a434091aa0c69
+sha256 review scratch.patch 1d12ce81f656cf76c6e8db5e7dbb1b1431eedabe70415a9840bb1f6a30b11580
+sha256 review diag-d1d2.sh 1b6c14db47eb58c234d3eb17b3f363b6dbf36e67119778af1681e707870efd2b
+
+## tree dbase  (2026-12-19T18:56:15Z)
+CHECK ok   tree dbase ready (HEAD fbc39a3cdec6399b097ab17874debcaf1df3f4fb)
+fns left in crates/node/src/tests/fastpay_fence_status_tests.rs matching edge_: edge_anchor_index_height edge_restart edge_status_line edge_d1_anchored_status_after_later_block_and_restart edge_d2_anchored_status_after_restart_then_later_block 
+sha256 dbase crates/node/src/fastpay_recovery_node.rs 9525dfd6272ae416272f2c53316136e2809c3240c31abb94f3a60200846a5e4b
+sha256 dbase crates/node/src/account_block_budget.rs 7acd59195d63fc8320264ffcdae8cbb17e44a4331c34ffa054e8b14cc33cdc7b
+cargo test -p postfiat-node --lib -- tests::fastpay_payment_safety::edge_d --show-output --test-threads 1 (dbase) rc=0
+  dbase test tests::fastpay_payment_safety::edge_d1_anchored_status_after_later_block_and_restart ... ok
+  dbase test tests::fastpay_payment_safety::edge_d2_anchored_status_after_restart_then_later_block ... ok
+  dbase test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1249 filtered out; finished in 165.57s
+dbase EDGE d1 anchoring locks.len = 1
+dbase EDGE d1 READ after_anchor decision=Some(Confirmed { order_digest: "4624140ec16bea7c9d062804bd91fa6ee4dd5ee42cdf1b13b787cd237f3fadf5e53cc31d7891629eb4a134c2edb64915", certificate_digest: "07b9675330b43a1de0ef96807a71c046dd0607268f77ebe9ee184b20203e4fb7ccef67f9c344c4065a519cdcf5d96ebc" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+dbase EDGE d1 READ after_later_block decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+dbase EDGE d1 READ after_restart decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+dbase EDGE d2 READ after_anchor decision=Some(Confirmed { order_digest: "eb5956edf9e3a2229a9a9a436ee925cc7d300f8aae2a1a1db2a10d87916265889b6be7d668f1f4a366eb51c0bb81b8a9", certificate_digest: "9facac21b2ba9202cacd50572028d381043464a810ad5528e88b9bff65073a2f72206cc5ed35506d93f9d74bf42732fb" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+dbase EDGE d2 READ after_restart decision=Some(Confirmed { order_digest: "eb5956edf9e3a2229a9a9a436ee925cc7d300f8aae2a1a1db2a10d87916265889b6be7d668f1f4a366eb51c0bb81b8a9", certificate_digest: "9facac21b2ba9202cacd50572028d381043464a810ad5528e88b9bff65073a2f72206cc5ed35506d93f9d74bf42732fb" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+dbase EDGE d2 READ after_later_block decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+CHECK ok   dbase: edge_d1 and edge_d2 ran and passed
+CHECK ok   dbase: one block after anchoring, fence-status says not anchored while anchor index = Some(2) (d1 and d2: 2/2)
+
+## tree dhead  (2026-12-19T19:05:06Z)
+CHECK ok   tree dhead ready (HEAD a74a33d32c7d6a79690d91a2fd215bc37bb442dd)
+fns left in crates/node/src/tests/fastpay_fence_status_tests.rs matching edge_: edge_anchor_index_height edge_restart edge_status_line edge_d1_anchored_status_after_later_block_and_restart edge_d2_anchored_status_after_restart_then_later_block 
+sha256 dhead crates/node/src/fastpay_recovery_node.rs 892909b3e7d92a2d4455f11218fdd413f046e58db64cf669e16d9bb026d44833
+sha256 dhead crates/node/src/account_block_budget.rs 3c10e84f1b52f0157c51790862688682f0c7320be2a02d8335e443fa97e24b0c
+cargo test -p postfiat-node --lib -- tests::fastpay_payment_safety::edge_d --show-output --test-threads 1 (dhead) rc=0
+  dhead test tests::fastpay_payment_safety::edge_d1_anchored_status_after_later_block_and_restart ... ok
+  dhead test tests::fastpay_payment_safety::edge_d2_anchored_status_after_restart_then_later_block ... ok
+  dhead test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1252 filtered out; finished in 161.48s
+dhead EDGE d1 anchoring locks.len = 1
+dhead EDGE d1 READ after_anchor decision=Some(Confirmed { order_digest: "bb321616cb634544f7f13a6d9bf4e604d8d24513cc93aa183eaf2054050da7abc0775d0d1a91f43a9d1ebbcf1f342df7", certificate_digest: "4111e1df43fc3f281bd25449a5055dcb9a7852e1359237d3dbf1057564cc2c39dabd786fa5f5cbf994d0c4f59f1e6281" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+dhead EDGE d1 READ after_later_block decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+dhead EDGE d1 READ after_restart decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+dhead EDGE d2 READ after_anchor decision=Some(Confirmed { order_digest: "5a27afcaaa35a83effa95ab04b0e895ea4ba4c201d1bef4acc31493f12ee968fc03bdc5f25dcfa19db1727c041b81405", certificate_digest: "47003332cbebe8263771887b8f8c31d8f298547f5c0a5aa537e2eaf6b86e5783c9fea36e61846a109b4640163bbe2181" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+dhead EDGE d2 READ after_restart decision=Some(Confirmed { order_digest: "5a27afcaaa35a83effa95ab04b0e895ea4ba4c201d1bef4acc31493f12ee968fc03bdc5f25dcfa19db1727c041b81405", certificate_digest: "47003332cbebe8263771887b8f8c31d8f298547f5c0a5aa537e2eaf6b86e5783c9fea36e61846a109b4640163bbe2181" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+dhead EDGE d2 READ after_later_block decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+CHECK ok   dhead: edge_d1 and edge_d2 ran and passed
+CHECK ok   dhead: one block after anchoring, fence-status says not anchored while anchor index = Some(2) (d1 and d2: 2/2)
+
+## base vs head
+CHECK ok   all 6 d1/d2 READ lines identical at base and head once per-run digests are masked (diff rc=0, lines=6)
+
+RESULT fails=0
+exit=0
