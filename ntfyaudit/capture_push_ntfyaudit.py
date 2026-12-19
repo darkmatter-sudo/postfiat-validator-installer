@@ -13,6 +13,9 @@ classify_ntfyaudit.py) per call to NTFYAUDIT_CAPTURE:
 It records the payload at the point it is handed to pft-push, i.e. before any hold/dedup: a page that pft-push
 would hold back is still recorded, so the audit sees every payload a script can produce on that path.
 `spool show|trim`, `status` and `version` print nothing and exit 0 (pft-digest calls spool show/trim).
+Dry-run outputs: `capture_push_ntfyaudit.py dryrun --source NAME --mode digest|deliver < OUT` records the
+`--dry-run` output of a digest sender (first line = title, the rest = message, as pft-digest / pft-authwatch /
+pft-valwatch / pft-upstreamwatch print it) as one record, so their payloads are captured without writing any stamp.
 No network, no ntfy env read, nothing written but the capture file.
 Exit: 0 recorded, 2 usage error or NTFYAUDIT_CAPTURE unset (the caller sees a failed push, as with pft-push).
 """
@@ -64,9 +67,34 @@ def parse(argv):
     }
 
 
+def parse_dryrun(argv, text):
+    opts = {}
+    rest = list(argv)
+    while rest:
+        a = rest.pop(0)
+        if a not in ("--source", "--mode") or not rest:
+            raise ValueError(f"dryrun: bad argument {a}")
+        opts[a] = rest.pop(0)
+    if "--source" not in opts or opts.get("--mode") not in ("digest", "deliver"):
+        raise ValueError("dryrun needs --source NAME and --mode digest|deliver")
+    lines = text.splitlines()
+    if not lines or not lines[0].strip():
+        raise ValueError("dryrun: empty input (no title line)")
+    prio = "-" if opts["--mode"] == "digest" else "low"
+    sender = opts["--source"] if opts["--mode"] == "digest" else "deliver"
+    return {
+        "sender": sender,
+        "mode": opts["--mode"],
+        "fields": {"title": lines[0], "message": "\n".join(lines[1:]), "priority": prio, "tags": ""},
+    }
+
+
 def main(argv):
     try:
-        rec = parse(list(argv))
+        if argv and argv[0] == "dryrun":
+            rec = parse_dryrun(argv[1:], sys.stdin.read())
+        else:
+            rec = parse(list(argv))
     except ValueError as e:
         print(f"capture_push_ntfyaudit: {e}", file=sys.stderr)
         return 2

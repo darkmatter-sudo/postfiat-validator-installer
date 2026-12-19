@@ -124,3 +124,55 @@ def test_real_pusher_through_shim(tmp_path):
     assert [(r["sender"], r["mode"], r["fields"]["title"], r["fields"]["message"]) for r in recs] == [
         ("vlwatch", "digest", "VL title", "VL body")
     ]
+
+
+def run_dry(tmp_path, args, stdin):
+    env = {k: v for k, v in os.environ.items() if k not in ("PFT_PUSH_HOST", "HOST_LABEL", "NTFYAUDIT_HOST")}
+    env["NTFYAUDIT_CAPTURE"] = str(tmp_path / "cap.jsonl")
+    p = subprocess.run(
+        [sys.executable, "-I", str(SHIM), "dryrun", *args],
+        env=env,
+        input=stdin,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    f = tmp_path / "cap.jsonl"
+    recs = [json.loads(x) for x in f.read_text().splitlines()] if f.exists() else []
+    return p.returncode, recs
+
+
+def test_dryrun_digest_record(tmp_path):
+    rc, recs = run_dry(tmp_path, ["--source", "valwatch", "--mode", "digest"], "Valwatch digest\nline 1\nline 2\n")
+    assert rc == 0
+    assert recs == [
+        {
+            "sender": "valwatch",
+            "mode": "digest",
+            "source": "-",
+            "host": "local",
+            "fields": {"title": "Valwatch digest", "message": "line 1\nline 2", "priority": "-", "tags": ""},
+        }
+    ]
+
+
+def test_dryrun_deliver_record(tmp_path):
+    rc, recs = run_dry(tmp_path, ["--source", "digest", "--mode", "deliver"], "Daily digest\nbody\n")
+    assert rc == 0
+    assert recs[0]["sender"] == "deliver" and recs[0]["mode"] == "deliver"
+    assert recs[0]["fields"]["priority"] == "low"
+
+
+@pytest.mark.parametrize(
+    ("args", "stdin"),
+    [
+        pytest.param(["--source", "x", "--mode", "page"], "t\nm\n", id="mode-page"),
+        pytest.param(["--mode", "digest"], "t\nm\n", id="no-source"),
+        pytest.param(["--source", "x", "--mode", "digest"], "", id="empty-input"),
+        pytest.param(["--source", "x", "--mode", "digest"], "\nm\n", id="blank-title"),
+        pytest.param(["--source", "x", "--mode", "digest", "--extra"], "t\n", id="extra-arg"),
+    ],
+)
+def test_dryrun_errors_exit_2(tmp_path, args, stdin):
+    rc, recs = run_dry(tmp_path, args, stdin)
+    assert rc == 2 and recs == []
