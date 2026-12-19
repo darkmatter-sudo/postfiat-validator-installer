@@ -1,0 +1,297 @@
+recorded run 01 from git archive of darkmatter-sudo/postfiat-validator-installer 3b69e18a6e4ad726fd9d791b1b11e81008941a95 (pr817-review/), started $(date -u +%FT%TZ)
+$ bash pr817-review/review-run.sh <postfiatl1v2 clone> <scratch>
+
+## 1. pins, diff, versions  (2026-12-19T01:02:50Z)
+base   e8d0b1ba8c933ae09959cc9acbab994a31cee301
+head   164e03bf6b2cd43957d85bc1fb7d6e3439841e23
+CHECK ok   base e8d0b1ba8c933ae09959cc9acbab994a31cee301 is an ancestor of head (merge-base = e8d0b1ba8c933ae09959cc9acbab994a31cee301)
+PR head now: 164e03bf6b2cd43957d85bc1fb7d6e3439841e23; moved since the card: no
+PR commits (UTC):
+  344ff668ea7103642b4ebcc4427f452a0ad2f1a4 2026-12-18T10:23:10+00:00 DRavlic Check identical FastPay transfer certificates once in an optional proxy worker
+  164e03bf6b2cd43957d85bc1fb7d6e3439841e23 2026-12-18T10:25:03+00:00 DRavlic Bind the worker check and cache key to the same certificate bytes
+   wallet-proxy/fastpay-verification-worker.js |  16 +++++
+   wallet-proxy/fastpay-verification.js        |   6 +-
+   wallet-proxy/fastpay-verify-once.js         |  87 ++++++++++++++++++++++++
+   wallet-proxy/rpc-routing.js                 |  10 ++-
+   wallet-proxy/server.js                      |   1 +
+   wallet-proxy/test_fastpay_durable.js        |  12 ++++
+   wallet-proxy/test_fastpay_verify_once.js    | 101 ++++++++++++++++++++++++++++
+   7 files changed, 231 insertions(+), 2 deletions(-)
+CHECK ok   PR diff touches 7 files (got 7)
+image node:20.20.2-bookworm digest node@sha256:8f693eaa7e0a8e71560c9a82b55fd54c2ae920a2ba5d2cde28bac7d1c01c9ba5
+node v20.20.2 npm 10.8.2
+limits: --memory 1536m --memory-swap 1536m --cpus 2 --pids-limit 512 --network none (tests); host nproc 4
+
+## 2. trees and dependencies  (2026-12-19T01:03:37Z)
+red tree = base + wallet-proxy/test_fastpay_verify_once.js from head; status:
+  ?? wallet-proxy/test_fastpay_verify_once.js
+CHECK ok   fix tree = head + review-fix-worker-queue.patch (review-only, applies cleanly)
+  fix |  wallet-proxy/fastpay-verification-worker.js | 9 +++++++--
+  fix |  1 file changed, 7 insertions(+), 2 deletions(-)
+CHECK ok   wallet-proxy/package-lock.json identical in base and head (cd0949ac7b30ee0a78f50b8c1c898ebe33ebbf5c)
+  npm | 
+  npm | added 5 packages in 3s
+CHECK ok   npm ci --ignore-scripts (the only networked step)
+CHECK ok   base: wallet-proxy/node_modules is git-ignored
+CHECK ok   red: wallet-proxy/node_modules is git-ignored
+CHECK ok   head: wallet-proxy/node_modules is git-ignored
+CHECK ok   fix: wallet-proxy/node_modules is git-ignored
+
+## 3. red/green (card step 1): the PR's test_fastpay_verify_once.js and test_fastpay_durable.js  (2026-12-19T01:03:59Z)
+REDGREEN head test_fastpay_verify_once.js rc=0
+  head | PASS FastPay verify once, evidence changes, receipts, bounds, worker failure and recovery
+CHECK ok   head test_fastpay_verify_once.js passes (rc=0)
+REDGREEN red test_fastpay_verify_once.js rc=1
+  red | Error: Cannot find module './fastpay-verify-once'
+CHECK ok   red (base + PR test only) fails because ./fastpay-verify-once does not exist at base (rc=1)
+REDGREEN head test_fastpay_durable.js rc=0
+  head | PASS forged_vote_and_ack, distinct_committee_quorum and durable async retry
+CHECK ok   head test_fastpay_durable.js passes (flag unset = off path assertions)
+
+## 4. full wallet-proxy suite, every test_*.js alone, at base and head  (2026-12-19T01:04:12Z)
+SUITE base rc=0 test_a666_roundtrip.js
+SUITE base rc=0 test_authenticated_edge_profile.js
+SUITE base rc=0 test_authorization.js
+SUITE base rc=0 test_b23_offer_finality_routing.js
+SUITE base rc=0 test_bridge_destination_config.js
+SUITE base rc=0 test_eth_fast_lane_driver.js
+SUITE base rc=0 test_fastpay_certificate_finality.js
+SUITE base rc=0 test_fastpay_certificate_outbox.js
+SUITE base rc=0 test_fastpay_channel_isolation.js
+SUITE base rc=0 test_fastpay_committee_quorum.js
+SUITE base rc=0 test_fastpay_durable.js
+SUITE base rc=0 test_fastpay_fence_status_admission.js
+SUITE base rc=0 test_fastpay_fence_status_budget.js
+SUITE base rc=0 test_fastpay_fence_status_fanout.js
+SUITE base rc=0 test_fastpay_hot_path.js
+SUITE base rc=0 test_fastpay_instant_push.js
+SUITE base rc=0 test_fastpay_quorum.js
+SUITE base rc=0 test_fastpay_route_warmup.js
+SUITE base rc=0 test_fastpay_rpc_v2.js
+SUITE base rc=0 test_fastpay_v3_certificate_finality.js
+SUITE base rc=0 test_fastpay_v3_held_effect_delivery.js
+SUITE base rc=0 test_fastpay_wal.js
+SUITE base rc=0 test_full_pipeline.js
+SUITE base rc=0 test_gate3.js
+SUITE base rc=0 test_gate4.js
+SUITE base rc=0 test_gate5.js
+SUITE base rc=0 test_gate6_7.js
+SUITE base rc=0 test_gate8.js
+SUITE base rc=0 test_http_route_auth_inventory.js
+SUITE base rc=0 test_ingress_permit_activate.js
+SUITE base rc=0 test_large_supply_json_exactness.js
+SUITE base rc=0 test_legacy_shielded_certification.js
+SUITE base rc=0 test_legacy_shielded_certification_node_binary.js
+SUITE base rc=0 test_live_bridge_wrapper_regression.js
+SUITE base rc=0 test_message_protocol.js
+SUITE base rc=0 test_mutation_admission_queue.js
+SUITE base rc=0 test_native_session.js
+SUITE base rc=0 test_navcoin_export_jobs.js
+SUITE base rc=0 test_navcoin_market_data.js
+SUITE base rc=0 test_navcoin_return_jobs.js
+SUITE base rc=0 test_navcoin_return_relay_driver.js
+SUITE base rc=0 test_navswap_adapter.js
+SUITE base rc=0 test_navswap_atomic.js
+SUITE base rc=0 test_navswap_env.js
+SUITE base rc=0 test_navswap_onoff_settings.js
+SUITE base rc=0 test_navswap_policy_persistence.js
+SUITE base rc=0 test_navswap_request_boolean_config.js
+SUITE base rc=0 test_owned_objects_cursor_passthrough.js
+SUITE base rc=0 test_owned_objects_fleet_agreement.js
+SUITE base rc=0 test_p0_crash_and_resource_caps.js
+SUITE base rc=0 test_partitioned_admission.js
+SUITE base rc=0 test_pftl_private_swap.js
+SUITE base rc=0 test_pfusdc_withdrawal_jobs.js
+SUITE base rc=0 test_pnok_fix_jobs.js
+SUITE base rc=0 test_pnok_worker_timeout_limits.js
+SUITE base rc=0 test_private_actions.js
+SUITE base rc=0 test_proposer_idle.js
+SUITE base rc=0 test_proposer_routing.js
+SUITE base rc=0 test_public_auth_boundary_regression.js
+SUITE base rc=0 test_public_read_cache.js
+SUITE base rc=0 test_read_replica_routing.js
+SUITE base rc=0 test_rpc_connection_lifecycle.js
+SUITE base rc=0 test_security.js
+SUITE base rc=0 test_shielded_round_prewarm.js
+SUITE base rc=0 test_solana_root_recipient_discovery.js
+SUITE base rc=0 test_trustless_bridge_http_v2.js
+SUITE base rc=0 test_trustless_bridge_jobs_v2.js
+SUITE base rc=0 test_wallet_feed_owned_completeness.js
+SUITE base rc=0 test_wallet_feed_revision_notification.js
+SUITE base rc=0 test_wallet_static_security.js
+SUITE base rc=0 test_wallet_upstream_concurrency.js
+SUITE base rc=0 test_wave2_security_hardening.js
+SUITE base rc=0 test_websocket_mutation_concurrency.js
+SUITE_TOTAL base files=73 pass=73 fail=0 failing=[]
+CHECK ok   base: reproducible per-file failures = [] (got [])
+SUITE head rc=0 test_a666_roundtrip.js
+SUITE head rc=0 test_authenticated_edge_profile.js
+SUITE head rc=0 test_authorization.js
+SUITE head rc=0 test_b23_offer_finality_routing.js
+SUITE head rc=0 test_bridge_destination_config.js
+SUITE head rc=0 test_eth_fast_lane_driver.js
+SUITE head rc=0 test_fastpay_certificate_finality.js
+SUITE head rc=0 test_fastpay_certificate_outbox.js
+SUITE head rc=0 test_fastpay_channel_isolation.js
+SUITE head rc=0 test_fastpay_committee_quorum.js
+SUITE head rc=0 test_fastpay_durable.js
+SUITE head rc=0 test_fastpay_fence_status_admission.js
+SUITE head rc=0 test_fastpay_fence_status_budget.js
+SUITE head rc=0 test_fastpay_fence_status_fanout.js
+SUITE head rc=0 test_fastpay_hot_path.js
+SUITE head rc=0 test_fastpay_instant_push.js
+SUITE head rc=0 test_fastpay_quorum.js
+SUITE head rc=0 test_fastpay_route_warmup.js
+SUITE head rc=0 test_fastpay_rpc_v2.js
+SUITE head rc=0 test_fastpay_v3_certificate_finality.js
+SUITE head rc=0 test_fastpay_v3_held_effect_delivery.js
+SUITE head rc=0 test_fastpay_verify_once.js
+SUITE head rc=0 test_fastpay_wal.js
+SUITE head rc=0 test_full_pipeline.js
+SUITE head rc=0 test_gate3.js
+SUITE head rc=0 test_gate4.js
+SUITE head rc=0 test_gate5.js
+SUITE head rc=0 test_gate6_7.js
+SUITE head rc=0 test_gate8.js
+SUITE head rc=0 test_http_route_auth_inventory.js
+SUITE head rc=0 test_ingress_permit_activate.js
+SUITE head rc=0 test_large_supply_json_exactness.js
+SUITE head rc=0 test_legacy_shielded_certification.js
+SUITE head rc=0 test_legacy_shielded_certification_node_binary.js
+SUITE head rc=0 test_live_bridge_wrapper_regression.js
+SUITE head rc=0 test_message_protocol.js
+SUITE head rc=0 test_mutation_admission_queue.js
+SUITE head rc=0 test_native_session.js
+SUITE head rc=0 test_navcoin_export_jobs.js
+SUITE head rc=0 test_navcoin_market_data.js
+SUITE head rc=0 test_navcoin_return_jobs.js
+SUITE head rc=0 test_navcoin_return_relay_driver.js
+SUITE head rc=0 test_navswap_adapter.js
+SUITE head rc=0 test_navswap_atomic.js
+SUITE head rc=0 test_navswap_env.js
+SUITE head rc=0 test_navswap_onoff_settings.js
+SUITE head rc=0 test_navswap_policy_persistence.js
+SUITE head rc=0 test_navswap_request_boolean_config.js
+SUITE head rc=0 test_owned_objects_cursor_passthrough.js
+SUITE head rc=0 test_owned_objects_fleet_agreement.js
+SUITE head rc=0 test_p0_crash_and_resource_caps.js
+SUITE head rc=0 test_partitioned_admission.js
+SUITE head rc=0 test_pftl_private_swap.js
+SUITE head rc=0 test_pfusdc_withdrawal_jobs.js
+SUITE head rc=0 test_pnok_fix_jobs.js
+SUITE head rc=0 test_pnok_worker_timeout_limits.js
+SUITE head rc=0 test_private_actions.js
+SUITE head rc=0 test_proposer_idle.js
+SUITE head rc=0 test_proposer_routing.js
+SUITE head rc=0 test_public_auth_boundary_regression.js
+SUITE head rc=0 test_public_read_cache.js
+SUITE head rc=0 test_read_replica_routing.js
+SUITE head rc=0 test_rpc_connection_lifecycle.js
+SUITE head rc=0 test_security.js
+SUITE head rc=0 test_shielded_round_prewarm.js
+SUITE head rc=0 test_solana_root_recipient_discovery.js
+SUITE head rc=0 test_trustless_bridge_http_v2.js
+SUITE head rc=0 test_trustless_bridge_jobs_v2.js
+SUITE head rc=0 test_wallet_feed_owned_completeness.js
+SUITE head rc=0 test_wallet_feed_revision_notification.js
+SUITE head rc=0 test_wallet_static_security.js
+SUITE head rc=0 test_wallet_upstream_concurrency.js
+SUITE head rc=0 test_wave2_security_hardening.js
+SUITE head rc=0 test_websocket_mutation_concurrency.js
+SUITE_TOTAL head files=74 pass=74 fail=0 failing=[]
+CHECK ok   head: reproducible per-file failures = [] (got [])
+
+## 5. classification: every file with a first-try failure, 5 runs alone on base and head  (2026-12-19T01:10:46Z)
+first-try failures base: []
+first-try failures head: []
+files to classify: []
+
+## 6. review-only edge cases (card step 2) at head and fix (review_pr817_edge.js)  (2026-12-19T01:10:46Z)
+inserted: head ?? wallet-proxy/review_pr817_edge.js 
+EDGE head CASE e01 PASS expect={checks:1,same_digest:true} actual={checks:1,same_digest:true} :: byte-identical cert_json + equal roster are checked once
+EDGE head CASE e02 PASS expect={raw_bytes:1,vote_order:1,roster_key_order:1,committee_epoch:1,window_end:1,validator_key:1} actual={raw_bytes:1,vote_order:1,roster_key_order:1,committee_epoch:1,window_end:1,validator_key:1} :: raw bytes, vote order, roster key order, epoch, window and keys each force exactly one new check
+EDGE head CASE e03 PASS expect=each=2x/same actual={vote:2x/same,owner:2x/same,order:2x/same,dup_vote:2x/same,extra_field:2x/same,short_quorum:2x/same} :: invalid certs: rejected twice, 2 checks (no caching), message identical to flag-off path
+EDGE head CASE e04 PASS expect={first:1,at_150ms:1,after_550ms:2} actual={first:1,at_150ms:1,after_550ms:2} :: TTL: reuse inside, recheck after
+EDGE head CASE e05 PASS expect={checks:3} actual={checks:3} :: ttlMs=0 checks every request
+EDGE head CASE e06 PASS expect={filled:256,hit_oldest_at_256:0,hit_newest:0,add_257th:1,key1_kept:true,key0_evicted:true} actual={filled:256,hit_oldest_at_256:0,hit_newest:0,add_257th:1,key1_kept:true,key0_evicted:true} :: 256 cached, 257th insert evicts exactly the oldest entry
+EDGE head CASE e07 PASS expect={A_rechecked:1} actual={A_rechecked:1} :: INFO: FIFO eviction (recently hit A is evicted by C)
+EDGE head CASE e08 PASS expect={checks:2,digests_ok:true} actual={checks:2,digests_ok:true} :: INFO: two concurrent identical requests both miss (no in-flight sharing); sequential stored->applied is what the PR optimises
+EDGE head CASE e09 PASS expect=valid=digest,invalid=owner actual={valid_ok:8,invalid_rejected:4} :: 12 concurrent mixed requests: 8 valid resolve, 4 invalid reject with owner error
+EDGE head CASE e10 PASS expect={fallbacks:3,valid_ok:true,invalid_rejected:true,new_worker_checks:1,new_worker_main:0} actual={fallbacks:3,valid_ok:true,invalid_rejected:true,new_worker_checks:1,new_worker_main:0} :: crash with 3 in flight -> 3 main-thread checks, invalid still refused; then a fresh worker checks once and caches
+EDGE head CASE e11 PASS expect={fallbacks:2,valid_ok:true,invalid_rejected:true,after:{main:0,worker:1}} actual={fallbacks:2,valid_ok:true,invalid_rejected:true,after:{main:0,worker:1}} :: hung worker: timeout -> fallback, then a fresh worker
+EDGE head CASE e12 PASS expect={main:2,worker:2,digest_ok:true} actual={main:2,worker:2,digest_ok:true} :: reply without domain: falls back to the main thread each time, never cached
+EDGE head CASE e13 PASS expect={good:6,forged_sig:false,wrong_validator:false,wrong_digest:false} actual={good:6,forged_sig:false,wrong_validator:false,wrong_digest:false} :: receipts are always re-verified on a cache hit
+EDGE head CASE e14 FAIL expect={all_ok:true,main_fallbacks:0} actual={burst:200,all_ok:true,main_fallbacks:200,worker_posts:200,wall_ms:14719} :: 200 concurrent distinct valid certificates with default options: none should need the main thread
+EDGE head CASE e15 FAIL expect={flag_on_equals_flag_off:true} actual={flag_off:accepted,flag_on:Do not know how to serialize a BigInt} :: a BigInt committee field: flag-off path accepts, flag-on cache key JSON.stringify throws (no fallback)
+EDGE head CASE e16 PASS expect={pending_ok:true,pending_main:1,after_close_ok:true} actual={pending_ok:true,pending_main:1,after_close_ok:true,worker_posts:2} :: INFO: close() with one request in flight -> main-thread fallback; verify after close() spawns a new worker
+EDGE head CASE e17 FAIL expect={first_reply_ms:< last/2,replies:40} actual={first_reply_ms:2017,last_reply_ms:2021,replies:40} :: cold worker, 40 queued checks (no timeout): first reply should not wait for the whole batch
+EDGE head EDGE_SUMMARY failed=3
+EDGE head exit=1
+CHECK ok   head: all 17 edge cases reported
+CHECK ok   head: failing edge cases = [e14 e15 e17] (got [e14 e15 e17])
+inserted: fix  M wallet-proxy/fastpay-verification-worker.js ?? wallet-proxy/review_pr817_edge.js 
+EDGE fix CASE e01 PASS expect={checks:1,same_digest:true} actual={checks:1,same_digest:true} :: byte-identical cert_json + equal roster are checked once
+EDGE fix CASE e02 PASS expect={raw_bytes:1,vote_order:1,roster_key_order:1,committee_epoch:1,window_end:1,validator_key:1} actual={raw_bytes:1,vote_order:1,roster_key_order:1,committee_epoch:1,window_end:1,validator_key:1} :: raw bytes, vote order, roster key order, epoch, window and keys each force exactly one new check
+EDGE fix CASE e03 PASS expect=each=2x/same actual={vote:2x/same,owner:2x/same,order:2x/same,dup_vote:2x/same,extra_field:2x/same,short_quorum:2x/same} :: invalid certs: rejected twice, 2 checks (no caching), message identical to flag-off path
+EDGE fix CASE e04 PASS expect={first:1,at_150ms:1,after_550ms:2} actual={first:1,at_150ms:1,after_550ms:2} :: TTL: reuse inside, recheck after
+EDGE fix CASE e05 PASS expect={checks:3} actual={checks:3} :: ttlMs=0 checks every request
+EDGE fix CASE e06 PASS expect={filled:256,hit_oldest_at_256:0,hit_newest:0,add_257th:1,key1_kept:true,key0_evicted:true} actual={filled:256,hit_oldest_at_256:0,hit_newest:0,add_257th:1,key1_kept:true,key0_evicted:true} :: 256 cached, 257th insert evicts exactly the oldest entry
+EDGE fix CASE e07 PASS expect={A_rechecked:1} actual={A_rechecked:1} :: INFO: FIFO eviction (recently hit A is evicted by C)
+EDGE fix CASE e08 PASS expect={checks:2,digests_ok:true} actual={checks:2,digests_ok:true} :: INFO: two concurrent identical requests both miss (no in-flight sharing); sequential stored->applied is what the PR optimises
+EDGE fix CASE e09 PASS expect=valid=digest,invalid=owner actual={valid_ok:8,invalid_rejected:4} :: 12 concurrent mixed requests: 8 valid resolve, 4 invalid reject with owner error
+EDGE fix CASE e10 PASS expect={fallbacks:3,valid_ok:true,invalid_rejected:true,new_worker_checks:1,new_worker_main:0} actual={fallbacks:3,valid_ok:true,invalid_rejected:true,new_worker_checks:1,new_worker_main:0} :: crash with 3 in flight -> 3 main-thread checks, invalid still refused; then a fresh worker checks once and caches
+EDGE fix CASE e11 PASS expect={fallbacks:2,valid_ok:true,invalid_rejected:true,after:{main:0,worker:1}} actual={fallbacks:2,valid_ok:true,invalid_rejected:true,after:{main:0,worker:1}} :: hung worker: timeout -> fallback, then a fresh worker
+EDGE fix CASE e12 PASS expect={main:2,worker:2,digest_ok:true} actual={main:2,worker:2,digest_ok:true} :: reply without domain: falls back to the main thread each time, never cached
+EDGE fix CASE e13 PASS expect={good:6,forged_sig:false,wrong_validator:false,wrong_digest:false} actual={good:6,forged_sig:false,wrong_validator:false,wrong_digest:false} :: receipts are always re-verified on a cache hit
+EDGE fix CASE e14 FAIL expect={all_ok:true,main_fallbacks:0} actual={burst:200,all_ok:true,main_fallbacks:74,worker_posts:200,wall_ms:8668} :: 200 concurrent distinct valid certificates with default options: none should need the main thread
+EDGE fix CASE e15 FAIL expect={flag_on_equals_flag_off:true} actual={flag_off:accepted,flag_on:Do not know how to serialize a BigInt} :: a BigInt committee field: flag-off path accepts, flag-on cache key JSON.stringify throws (no fallback)
+EDGE fix CASE e16 PASS expect={pending_ok:true,pending_main:1,after_close_ok:true} actual={pending_ok:true,pending_main:1,after_close_ok:true,worker_posts:2} :: INFO: close() with one request in flight -> main-thread fallback; verify after close() spawns a new worker
+EDGE fix CASE e17 PASS expect={first_reply_ms:< last/2,replies:40} actual={first_reply_ms:280,last_reply_ms:2085,replies:40} :: cold worker, 40 queued checks (no timeout): first reply should not wait for the whole batch
+EDGE fix EDGE_SUMMARY failed=2
+EDGE fix exit=1
+CHECK ok   fix: all 17 edge cases reported
+CHECK ok   fix: failing edge cases = [e14 e15] (got [e14 e15])
+FIX test_fastpay_verify_once.js rc=0
+CHECK ok   fix tree still passes the PR's test_fastpay_verify_once.js
+
+## 7. certificate checks per stored + applied pair (card step 3, review_pr817_count.js), flag values off/on/invalid  (2026-12-19T01:12:10Z)
+COUNT_RUN tree=base flag=[unset] rc=0 COUNT flag=null enabled=false cert_checks_per_pair=2 main=2 worker=0 stored_only=1 main_owner_vote_sig_verifies=12 worker_owner_vote_sig_verifies=0 ack_checks=6 votes=5 acks=5
+CHECK ok   base flag=[unset]: 2 certificate check(s) per stored+applied pair (got 2)
+COUNT_RUN tree=head flag=[unset] rc=0 COUNT flag=null enabled=false cert_checks_per_pair=2 main=2 worker=0 stored_only=1 main_owner_vote_sig_verifies=12 worker_owner_vote_sig_verifies=0 ack_checks=6 votes=5 acks=5
+CHECK ok   head flag=[unset]: 2 certificate check(s) per stored+applied pair (got 2)
+COUNT_RUN tree=head flag=[false] rc=0 COUNT flag="false" enabled=false cert_checks_per_pair=2 main=2 worker=0 stored_only=1 main_owner_vote_sig_verifies=12 worker_owner_vote_sig_verifies=0 ack_checks=6 votes=5 acks=5
+CHECK ok   head flag=[false]: 2 certificate check(s) per stored+applied pair (got 2)
+COUNT_RUN tree=head flag=[0] rc=0 COUNT flag="0" enabled=false cert_checks_per_pair=2 main=2 worker=0 stored_only=1 main_owner_vote_sig_verifies=12 worker_owner_vote_sig_verifies=0 ack_checks=6 votes=5 acks=5
+CHECK ok   head flag=[0]: 2 certificate check(s) per stored+applied pair (got 2)
+COUNT_RUN tree=head flag=[true] rc=0 COUNT flag="true" enabled=true cert_checks_per_pair=1 main=0 worker=1 stored_only=1 main_owner_vote_sig_verifies=0 worker_owner_vote_sig_verifies=6 ack_checks=6 votes=5 acks=5
+CHECK ok   head flag=[true]: 1 certificate check(s) per stored+applied pair (got 1)
+COUNT_RUN tree=head flag=[1] rc=0 COUNT flag="1" enabled=true cert_checks_per_pair=1 main=0 worker=1 stored_only=1 main_owner_vote_sig_verifies=0 worker_owner_vote_sig_verifies=6 ack_checks=6 votes=5 acks=5
+CHECK ok   head flag=[1]: 1 certificate check(s) per stored+applied pair (got 1)
+COUNT_RUN tree=head flag=[ TRUE ] rc=0 COUNT flag=" TRUE " enabled=true cert_checks_per_pair=1 main=0 worker=1 stored_only=1 main_owner_vote_sig_verifies=0 worker_owner_vote_sig_verifies=6 ack_checks=6 votes=5 acks=5
+CHECK ok   head flag=[ TRUE ]: 1 certificate check(s) per stored+applied pair (got 1)
+COUNT_RUN tree=head flag=[garbage] rc=1 :: Error: FASTPAY_VERIFY_ONCE_ENABLED must be true or false
+CHECK ok   head flag=[garbage]: proxy refuses to start (rc=1)
+COUNT_RUN tree=head flag=[yes] rc=1 :: Error: FASTPAY_VERIFY_ONCE_ENABLED must be true or false
+CHECK ok   head flag=[yes]: proxy refuses to start (rc=1)
+
+## 8. finding F1 detail: reply timing for queued checks, cold worker (review_pr817_burst.js, no timeout), head vs fix  (2026-12-19T01:12:34Z)
+BURST_RUN head BURST N=1 first_reply_ms=203 median_reply_ms=203 last_reply_ms=203 replies=1
+BURST_RUN head BURST N=40 first_reply_ms=1650 median_reply_ms=1654 last_reply_ms=1656 replies=40
+BURST_RUN head BURST N=120 first_reply_ms=5599 median_reply_ms=5602 last_reply_ms=5605 replies=120
+CHECK ok   head burst probe completed (rc=0)
+BURST_RUN fix BURST N=1 first_reply_ms=367 median_reply_ms=367 last_reply_ms=367 replies=1
+BURST_RUN fix BURST N=40 first_reply_ms=426 median_reply_ms=1409 last_reply_ms=2108 replies=40
+BURST_RUN fix BURST N=120 first_reply_ms=307 median_reply_ms=2784 last_reply_ms=5117 replies=120
+CHECK ok   fix burst probe completed (rc=0)
+
+## 9. revert: remove every inserted review file, worktrees back to their commits  (2026-12-19T01:12:53Z)
+after:  base status_lines=0 diff_lines=0 HEAD=e8d0b1ba8c933ae09959cc9acbab994a31cee301
+CHECK ok   base clean after revert
+after:  red status_lines=0 diff_lines=0 HEAD=e8d0b1ba8c933ae09959cc9acbab994a31cee301
+CHECK ok   red clean after revert
+after:  head status_lines=0 diff_lines=0 HEAD=164e03bf6b2cd43957d85bc1fb7d6e3439841e23
+CHECK ok   head clean after revert
+after:  fix status_lines=0 diff_lines=0 HEAD=164e03bf6b2cd43957d85bc1fb7d6e3439841e23
+CHECK ok   fix clean after revert
+
+RESULT fails=0
