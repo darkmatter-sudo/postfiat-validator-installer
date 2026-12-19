@@ -1,0 +1,498 @@
+diff --git a/crates/node/src/fastpay_recovery_node.rs b/crates/node/src/fastpay_recovery_node.rs
+index 0b9e23e37..65979b8f3 100644
+--- a/crates/node/src/fastpay_recovery_node.rs
++++ b/crates/node/src/fastpay_recovery_node.rs
+@@ -4485,3 +4485,14 @@ mod burn5_recovery_tests {
+         }
+     }
+ }
++
++/// task_f889 scratch review shim (test builds only): lock ids in the speculative journal.
++#[cfg(test)]
++pub(crate) fn scratch_journal_lock_ids(data_dir: &std::path::Path) -> Vec<String> {
++    read_fastpay_speculative_journal(data_dir)
++        .expect("read speculative journal")
++        .effects
++        .into_iter()
++        .map(|record| record.fence.lock_id)
++        .collect()
++}
+diff --git a/crates/node/src/tests/fastpay_fence_status_tests.rs b/crates/node/src/tests/fastpay_fence_status_tests.rs
+index e6fd84d4b..f3fda4ab8 100644
+--- a/crates/node/src/tests/fastpay_fence_status_tests.rs
++++ b/crates/node/src/tests/fastpay_fence_status_tests.rs
+@@ -630,3 +630,474 @@ fn clearing_fastpay_fence_status_cache_for_one_data_dir_preserves_other_dirs() {
+     clear_fastpay_fence_status_cache_for_data_dirs(&dirs);
+     std::fs::remove_dir_all(root).unwrap();
+ }
++
++// ---- task_f889 scratch edge cases (review only; appended to the PR head copy, never pushed upstream) ----
++// Every case prints `EDGE <id> EXPECT ...` before acting and `EDGE <id> ASSERT <what> = <value>` before each
++// assert, so the runner log carries the prestated expectation and every result.
++
++fn edge_anchor_index_height(dir: &Path, lock_id: &str) -> Option<u64> {
++    NodeStore::new(dir)
++        .transactional_store()
++        .unwrap()
++        .anchored_fastpay_effect_at(lock_id)
++        .unwrap()
++        .map(|(height, _)| height)
++}
++
++fn edge_anchor_heights(dirs: &[PathBuf], lock_id: &str) -> Vec<Option<u64>> {
++    dirs.iter().take(SIGNERS).map(|dir| edge_anchor_index_height(dir, lock_id)).collect()
++}
++
++/// validator-0's signed fence status after later blocks: logged only. With pruning on, the fence leaves
++/// the ledger one block after its anchor and the status read answers "not terminal" (open PR #816).
++fn edge_log_status(id: &str, what: &str, dirs: &[PathBuf], lock_id: &str) {
++    clear_fastpay_fence_status_cache_for_data_dirs(dirs);
++    let status = fence_status_at(&dirs[0], 0, lock_id);
++    println!(
++        "EDGE {id} INFO {what} fence_status(validator-0) anchored={:?} observed={} (not asserted: PR #816)",
++        status.anchored_at_or_before_height, status.observed_height
++    );
++}
++
++fn edge_restart(dirs: &[PathBuf]) {
++    for dir in dirs {
++        crate::invalidate_fastpay_ledger_cache(dir);
++    }
++    clear_fastpay_fence_status_cache_for_data_dirs(dirs);
++    for dir in dirs {
++        crate::prewarm_fastpay_ledger_cache_from_sidecar(dir);
++    }
++}
++
++/// e1 window pair, expires_at_height = 3. Omitting blocks by a non-holder until tip 3 (== expires):
++/// still offered, every validator accepts, anchored at 4. One more omitting block (tip 4 == expires + 1):
++/// never offered, every validator (holder included) accepts the block without it, never anchored.
++#[test]
++fn edge_e1_window_boundary_pair_at_expires_and_expires_plus_one() {
++    println!("EDGE e1 EXPECT tip==expires(3): carried=1, proposal locks=1, all 6 vote ok, anchored Some(4)x5; tip==expires+1(4): carried=0, locks=0, all 6 vote ok, anchored Nonex5");
++    for (omits, offered) in [(2u64, true), (3u64, false)] {
++        let (root, dirs, owner) = active_fastpay_fixture();
++        let mut order = active_fastpay_order(&dirs, ACTIVE_INPUT);
++        order.recovery.expires_at_height = 3;
++        let certificate = active_fastpay_transfer_of_order(&dirs, &owner, order);
++        let lock_id = certificate.order.recovery.lock_id.clone();
++        take_fastpay_step(&dirs[..1], &certificate);
++        for n in 0..omits {
++            NextBlock::certify(&root, &dirs, 5, &format!("omit-{n}")).commit(&dirs);
++        }
++        let tip = 1 + omits;
++        let carried = carried_over_locks(&dirs[0]);
++        println!("EDGE e1 ASSERT tip={tip} carried_over_locks.len = {}", carried.len());
++        assert_eq!(carried.len(), usize::from(offered));
++        let next = NextBlock::certify(&root, &dirs, 0, "next");
++        println!("EDGE e1 ASSERT tip={tip} proposal locks.len = {}", next.locks().len());
++        assert_eq!(next.locks().len(), usize::from(offered));
++        let votes: Vec<bool> = dirs.iter().map(|dir| next.vote_check(dir).is_ok()).collect();
++        println!("EDGE e1 ASSERT tip={tip} vote_check ok = {votes:?}");
++        assert!(votes.iter().all(|ok| *ok));
++        next.commit(&dirs);
++        let heights = anchored_heights(&dirs, &lock_id);
++        println!("EDGE e1 ASSERT tip={tip} anchored_heights = {heights:?}");
++        if offered {
++            assert_eq!(heights, vec![Some(tip + 1); SIGNERS]);
++        } else {
++            assert_eq!(heights, vec![None; SIGNERS]);
++        }
++        std::fs::remove_dir_all(root).unwrap();
++    }
++    println!("EDGE e1 RESULT pass");
++}
++
++/// e2 a second order spends the input before the next proposal: the carried step is gone on the holder,
++/// also after every validator restarts; the next block carries nothing and every validator accepts it;
++/// the spending step is anchored once (height 3) and the carried transfer never.
++#[test]
++fn edge_e2_input_spent_before_next_proposal_stays_out_after_restart() {
++    println!("EDGE e2 EXPECT after spend: carried=0 (also after restart), next locks=0, all 6 vote ok, unwrap anchor index Some(2)x5, transfer anchor index Nonex5");
++    let (root, dirs, owner) = active_fastpay_fixture();
++    let transfer = active_fastpay_transfer(&dirs, &owner);
++    let unwrap = active_fastpay_unwrap(&dirs, &owner, &transfer);
++    take_fastpay_step(&dirs[..1], &transfer);
++    owned_unwrap_apply_v3(
++        NodeOptions {
++            data_dir: dirs[1].clone(),
++        },
++        &serde_json::to_string(&unwrap).unwrap(),
++        "validator-1",
++    )
++    .unwrap();
++    let spending = NextBlock::certify(&root, &dirs, 1, "spending");
++    spending.commit(&dirs);
++    let carried = carried_over_locks(&dirs[0]);
++    println!("EDGE e2 ASSERT carried_over_locks.len before restart = {}", carried.len());
++    assert!(carried.is_empty());
++    edge_restart(&dirs);
++    let carried = carried_over_locks(&dirs[0]);
++    println!("EDGE e2 ASSERT carried_over_locks.len after restart = {}", carried.len());
++    assert!(carried.is_empty());
++    let next = NextBlock::certify(&root, &dirs, 0, "next");
++    println!("EDGE e2 ASSERT next locks.len = {}", next.locks().len());
++    assert!(next.locks().is_empty());
++    let votes: Vec<bool> = dirs.iter().map(|dir| next.vote_check(dir).is_ok()).collect();
++    println!("EDGE e2 ASSERT vote_check ok = {votes:?}");
++    assert!(votes.iter().all(|ok| *ok));
++    next.commit(&dirs);
++    let spent = edge_anchor_heights(&dirs, &unwrap.order.recovery.lock_id);
++    let left_out = edge_anchor_heights(&dirs, &transfer.order.recovery.lock_id);
++    println!("EDGE e2 ASSERT unwrap anchor_index_heights = {spent:?}");
++    println!("EDGE e2 ASSERT transfer anchor_index_heights = {left_out:?}");
++    edge_log_status("e2", "unwrap at tip 3", &dirs, &unwrap.order.recovery.lock_id);
++    assert_eq!(spent, vec![Some(2); SIGNERS]);
++    assert_eq!(left_out, vec![None; SIGNERS]);
++    std::fs::remove_dir_all(root).unwrap();
++    println!("EDGE e2 RESULT pass");
++}
++
++/// e3 the fence leaves the ledger view while the anchor index keeps it: after the carried step is
++/// anchored, a ledger copy without that fence and with the input back at its signed version (the view a
++/// pruned fence leaves) must still give no carried step. Logs which guards hold on this path.
++#[test]
++fn edge_e3_fence_absent_from_ledger_but_anchored_is_not_offered() {
++    println!("EDGE e3 EXPECT after anchoring at 3: anchor index Some(3); carried over a pruned-view ledger = 0; next block locks=0");
++    let (root, dirs, owner) = active_fastpay_fixture();
++    let certificate = active_fastpay_transfer(&dirs, &owner);
++    let lock_id = certificate.order.recovery.lock_id.clone();
++    take_fastpay_step(&dirs[..1], &certificate);
++    NextBlock::certify(&root, &dirs, 5, "omitting").commit(&dirs);
++    let store = NodeStore::new(&dirs[0]);
++    let before = read_fastpay_ledger(&store).unwrap();
++    let input = &certificate.order.inputs[0];
++    let offering = NextBlock::certify(&root, &dirs, 0, "offering");
++    assert_eq!(offering.locks(), vec![lock_id.clone()]);
++    offering.commit(&dirs);
++
++    let mut pruned = read_fastpay_ledger(&store).unwrap();
++    let fence_in_ledger = pruned.fastpay_fence(&lock_id).is_some();
++    pruned.fastpay_version_fences.retain(|fence| fence.lock_id != lock_id);
++    let signed_version = before.owned_object(&input.id).map(|object| object.version);
++    let after_version = pruned.owned_object(&input.id).map(|object| object.version);
++    pruned.owned_objects.retain(|object| object.id != input.id);
++    if let Some(object) = before.owned_object(&input.id) {
++        pruned.owned_objects.push(object.clone());
++        pruned.owned_objects.sort_by(|left, right| left.id.cmp(&right.id));
++    }
++    let journal_has_record = crate::scratch_journal_lock_ids(&dirs[0]).contains(&lock_id);
++    let anchor = edge_anchor_index_height(&dirs[0], &lock_id);
++    println!("EDGE e3 ASSERT fence_in_ledger_after_anchor = {fence_in_ledger}");
++    println!("EDGE e3 ASSERT input version signed={signed_version:?} after_anchor={after_version:?} (restored to signed in pruned view)");
++    println!("EDGE e3 ASSERT journal_has_record_after_anchor = {journal_has_record}");
++    println!("EDGE e3 ASSERT anchor_index_height = {anchor:?}");
++    assert_eq!(anchor, Some(3));
++    let carried: Vec<String> = crate::carried_over_fastpay_effects(&store, &pruned)
++        .unwrap()
++        .into_iter()
++        .map(|effect| effect.lock_id)
++        .collect();
++    println!("EDGE e3 ASSERT carried over pruned-view ledger .len = {}", carried.len());
++    assert!(carried.is_empty());
++    let next = NextBlock::certify(&root, &dirs, 0, "next");
++    println!("EDGE e3 ASSERT next locks.len = {}", next.locks().len());
++    assert!(next.locks().is_empty());
++    next.commit(&dirs);
++    std::fs::remove_dir_all(root).unwrap();
++    println!("EDGE e3 RESULT pass");
++}
++
++/// e4 two omitted steps on one input: the first (lock order) is anchored once at 4; the second is never
++/// offered again in two later blocks or after a restart, every validator accepts those blocks.
++#[test]
++fn edge_e4_second_step_on_one_input_never_offered_after_first_anchors() {
++    println!("EDGE e4 EXPECT first lock anchor index Some(4)x5; later blocks 5,6 locks=0 with all 6 vote ok; carried=0 after restart; second lock anchor index Nonex5");
++    let (root, dirs, owner) = active_fastpay_fixture();
++    let transfer = active_fastpay_transfer(&dirs, &owner);
++    let unwrap = active_fastpay_unwrap(&dirs, &owner, &transfer);
++    take_fastpay_step(&dirs[..1], &transfer);
++    NextBlock::certify(&root, &dirs, 5, "omitting-transfer").commit(&dirs);
++    owned_unwrap_apply_v3(
++        NodeOptions {
++            data_dir: dirs[0].clone(),
++        },
++        &serde_json::to_string(&unwrap).unwrap(),
++        "validator-0",
++    )
++    .unwrap();
++    NextBlock::certify(&root, &dirs, 5, "omitting-unwrap").commit(&dirs);
++    let mut locks = vec![
++        transfer.order.recovery.lock_id.clone(),
++        unwrap.order.recovery.lock_id.clone(),
++    ];
++    locks.sort();
++    let offering = NextBlock::certify(&root, &dirs, 0, "offering");
++    println!("EDGE e4 ASSERT offering locks == [first] = {}", offering.locks() == vec![locks[0].clone()]);
++    assert_eq!(offering.locks(), vec![locks[0].clone()]);
++    offering.commit(&dirs);
++    for (n, name) in ["later-1", "later-2"].iter().enumerate() {
++        if n == 1 {
++            edge_restart(&dirs);
++            let carried = carried_over_locks(&dirs[0]);
++            println!("EDGE e4 ASSERT carried_over_locks.len after restart = {}", carried.len());
++            assert!(carried.is_empty());
++        }
++        let later = NextBlock::certify(&root, &dirs, 0, name);
++        let votes: Vec<bool> = dirs.iter().map(|dir| later.vote_check(dir).is_ok()).collect();
++        println!("EDGE e4 ASSERT {name} locks.len = {} vote_check ok = {votes:?}", later.locks().len());
++        assert!(later.locks().is_empty());
++        assert!(votes.iter().all(|ok| *ok));
++        later.commit(&dirs);
++    }
++    let first = edge_anchor_heights(&dirs, &locks[0]);
++    let second = edge_anchor_heights(&dirs, &locks[1]);
++    println!("EDGE e4 ASSERT first anchor_index_heights = {first:?}");
++    println!("EDGE e4 ASSERT second anchor_index_heights = {second:?}");
++    edge_log_status("e4", "first lock at tip 6", &dirs, &locks[0]);
++    assert_eq!(first, vec![Some(4); SIGNERS]);
++    assert_eq!(second, vec![None; SIGNERS]);
++    std::fs::remove_dir_all(root).unwrap();
++    println!("EDGE e4 RESULT pass");
++}
++
++/// e7 every validator restarts (drops FastPay caches, prewarms) between the omitting block and the
++/// offer, and again after anchoring: offered once, accepted by all, anchored at 3, never re-offered.
++#[test]
++fn edge_e7_all_validators_restart_before_offer_and_after_anchor() {
++    println!("EDGE e7 EXPECT after restart: carried=1, offering locks=1, all 6 vote ok, anchored Some(3)x5; after 2nd restart: carried=0, next locks=0");
++    let (root, dirs, owner) = active_fastpay_fixture();
++    let certificate = active_fastpay_transfer(&dirs, &owner);
++    let lock_id = certificate.order.recovery.lock_id.clone();
++    take_fastpay_step(&dirs[..1], &certificate);
++    NextBlock::certify(&root, &dirs, 5, "omitting").commit(&dirs);
++    edge_restart(&dirs);
++    let carried = carried_over_locks(&dirs[0]);
++    println!("EDGE e7 ASSERT carried_over_locks.len after restart = {}", carried.len());
++    assert_eq!(carried, vec![lock_id.clone()]);
++    let offering = NextBlock::certify(&root, &dirs, 0, "offering");
++    let votes: Vec<bool> = dirs.iter().map(|dir| offering.vote_check(dir).is_ok()).collect();
++    println!("EDGE e7 ASSERT offering locks.len = {} vote_check ok = {votes:?}", offering.locks().len());
++    assert_eq!(offering.locks(), vec![lock_id.clone()]);
++    assert!(votes.iter().all(|ok| *ok));
++    offering.commit(&dirs);
++    let heights = anchored_heights(&dirs, &lock_id);
++    println!("EDGE e7 ASSERT anchored_heights = {heights:?}");
++    assert_eq!(heights, vec![Some(3); SIGNERS]);
++    edge_restart(&dirs);
++    let carried = carried_over_locks(&dirs[0]);
++    println!("EDGE e7 ASSERT carried_over_locks.len after 2nd restart = {}", carried.len());
++    assert!(carried.is_empty());
++    let next = NextBlock::certify(&root, &dirs, 0, "next");
++    println!("EDGE e7 ASSERT next locks.len = {}", next.locks().len());
++    assert!(next.locks().is_empty());
++    next.commit(&dirs);
++    std::fs::remove_dir_all(root).unwrap();
++    println!("EDGE e7 RESULT pass");
++}
++
++fn edge_status_line(dirs: &[PathBuf], lock_id: &str) -> String {
++    clear_fastpay_fence_status_cache_for_data_dirs(dirs);
++    let status = fence_status_at(&dirs[0], 0, lock_id);
++    format!(
++        "decision={:?} digest_some={} anchored={:?} observed={} anchor_index={:?}",
++        status.decision,
++        status.fence_digest.is_some(),
++        status.anchored_at_or_before_height,
++        status.observed_height,
++        edge_anchor_index_height(&dirs[0], lock_id)
++    )
++}
++
++/// d1 diagnostic: a step every signer took at the tip is anchored by the next block; read validator-0's
++/// fence status right after, after one more block, and after a restart (no assertion on the later reads).
++#[test]
++fn edge_d1_anchored_status_after_later_block_and_restart() {
++    let (root, dirs, owner) = active_fastpay_fixture();
++    let certificate = active_fastpay_transfer(&dirs, &owner);
++    let lock_id = certificate.order.recovery.lock_id.clone();
++    take_fastpay_step(&dirs[..SIGNERS], &certificate);
++    let anchoring = NextBlock::certify(&root, &dirs, 0, "anchoring");
++    println!("EDGE d1 anchoring locks.len = {}", anchoring.locks().len());
++    anchoring.commit(&dirs);
++    println!("EDGE d1 READ after_anchor {}", edge_status_line(&dirs, &lock_id));
++    NextBlock::certify(&root, &dirs, 0, "later").commit(&dirs);
++    println!("EDGE d1 READ after_later_block {}", edge_status_line(&dirs, &lock_id));
++    edge_restart(&dirs);
++    println!("EDGE d1 READ after_restart {}", edge_status_line(&dirs, &lock_id));
++    std::fs::remove_dir_all(root).unwrap();
++}
++
++/// d2 diagnostic: same, but the restart comes before the later block.
++#[test]
++fn edge_d2_anchored_status_after_restart_then_later_block() {
++    let (root, dirs, owner) = active_fastpay_fixture();
++    let certificate = active_fastpay_transfer(&dirs, &owner);
++    let lock_id = certificate.order.recovery.lock_id.clone();
++    take_fastpay_step(&dirs[..SIGNERS], &certificate);
++    NextBlock::certify(&root, &dirs, 0, "anchoring").commit(&dirs);
++    println!("EDGE d2 READ after_anchor {}", edge_status_line(&dirs, &lock_id));
++    edge_restart(&dirs);
++    println!("EDGE d2 READ after_restart {}", edge_status_line(&dirs, &lock_id));
++    NextBlock::certify(&root, &dirs, 0, "later").commit(&dirs);
++    println!("EDGE d2 READ after_later_block {}", edge_status_line(&dirs, &lock_id));
++    std::fs::remove_dir_all(root).unwrap();
++}
++
++/// validator-0's answer to signing `order`, as text (ok or the error), without panicking.
++fn edge_try_sign(dir: &Path, owner: &postfiat_crypto_provider::MlDsa65KeyPair, order: postfiat_types::OwnedTransferOrderV3) -> String {
++    let json = serde_json::to_string(&active_fastpay_signed_order(owner, order)).unwrap();
++    match owned_sign_v3(NodeOptions { data_dir: dir.to_path_buf() }, &json, "validator-0") {
++        Ok(_) => "ok".into(),
++        Err(error) => format!("err kind={:?} msg={error}", error.kind()),
++    }
++}
++
++/// e5 cap: 64 steps (= MAX_FASTPAY_PRE_STATE_EFFECTS_PER_BLOCK) on 64 inputs held by validator-0 only. A 65th
++/// sign at the same tip is refused (signer window full). After a block that omits all 64, the carried steps no
++/// longer count toward the signer window (dev run e5b), so the 65th signs and every signer takes it (local step).
++/// The next block holds local first, then carried up to the cap: 1 + 63 = 64; the one carried step left over is
++/// carried by the block after. Every lock anchored exactly once on every signer, every block accepted by all 6.
++#[test]
++fn edge_e5_per_block_cap_holds_for_carried_over_steps() {
++    let max = postfiat_types::MAX_FASTPAY_PRE_STATE_EFFECTS_PER_BLOCK;
++    println!("EDGE e5 EXPECT max={max}: 64 steps taken; 65th sign at tip 1 refused WouldBlock 'window is full'; after omitting block carried=64 and 65th sign ok, taken by all 5 signers; block A locks=64 (65th + 63 carried), all 6 vote ok; carried after A=1 (one of the first 64); block B locks = that 1, all 6 vote ok; carried after B=0; anchored A(3) x64, B(4) x1 on all 5 signers");
++    let ids: Vec<String> = (0..=max).map(|i| format!("edge-e5-input-{i:03}")).collect();
++    let id_refs: Vec<&str> = ids.iter().map(String::as_str).collect();
++    let (root, dirs, owner) = active_fastpay_fixture_with_inputs(unique_test_dir("postfiat-fastpay-edge-e5"), 0, ACTIVE_INPUT, &id_refs, true);
++    let order_for = |i: usize| {
++        let mut order = active_fastpay_order(&dirs, ACTIVE_INPUT);
++        order.inputs[0].id = ids[i].clone();
++        order.nonce += i as u64;
++        order
++    };
++    let mut locks = Vec::new();
++    for i in 0..max {
++        let certificate = active_fastpay_transfer_of_order(&dirs, &owner, order_for(i));
++        locks.push(certificate.order.recovery.lock_id.clone());
++        take_fastpay_step(&dirs[..1], &certificate);
++    }
++    let refused = edge_try_sign(&dirs[0], &owner, order_for(max));
++    println!("EDGE e5 ASSERT 65th sign at tip 1 = {refused}");
++    assert!(refused.contains("WouldBlock") && refused.contains("window is full"));
++    NextBlock::certify(&root, &dirs, 5, "omitting").commit(&dirs);
++    let carried = carried_over_locks(&dirs[0]);
++    println!("EDGE e5 ASSERT carried_over_locks.len after omitting block = {}", carried.len());
++    assert_eq!(carried.len(), max);
++    let last = active_fastpay_transfer_of_order(&dirs, &owner, order_for(max));
++    let last_lock = last.order.recovery.lock_id.clone();
++    println!("EDGE e5 ASSERT 65th sign at tip 2 (64 carried) = ok (certificate built)");
++    take_fastpay_step(&dirs[..SIGNERS], &last);
++    let a = NextBlock::certify(&root, &dirs, 0, "a");
++    let a_locks = a.locks();
++    println!("EDGE e5 ASSERT block A locks.len = {} contains_65th = {}", a_locks.len(), a_locks.contains(&last_lock));
++    assert_eq!(a_locks.len(), max);
++    assert!(a_locks.contains(&last_lock));
++    let votes: Vec<bool> = dirs.iter().map(|dir| a.vote_check(dir).is_ok()).collect();
++    println!("EDGE e5 ASSERT block A vote_check ok = {votes:?}");
++    assert!(votes.iter().all(|ok| *ok));
++    a.commit(&dirs);
++    let left = carried_over_locks(&dirs[0]);
++    println!("EDGE e5 ASSERT carried_over_locks after A = {left:?} (in first 64: {})", left.iter().all(|l| locks.contains(l)));
++    assert_eq!(left.len(), 1);
++    assert!(locks.contains(&left[0]) && !a_locks.contains(&left[0]));
++    locks.push(last_lock);
++    let b = NextBlock::certify(&root, &dirs, 0, "b");
++    println!("EDGE e5 ASSERT block B locks = {:?}", b.locks());
++    assert_eq!(b.locks(), left);
++    let votes: Vec<bool> = dirs.iter().map(|dir| b.vote_check(dir).is_ok()).collect();
++    println!("EDGE e5 ASSERT block B vote_check ok = {votes:?}");
++    assert!(votes.iter().all(|ok| *ok));
++    b.commit(&dirs);
++    let after_b = carried_over_locks(&dirs[0]);
++    println!("EDGE e5 ASSERT carried_over_locks after B = {after_b:?}");
++    assert!(after_b.is_empty());
++    let (mut in_a, mut in_b) = (0, 0);
++    for lock_id in &locks {
++        match edge_anchor_heights(&dirs, lock_id) {
++            h if h == vec![Some(3); SIGNERS] => in_a += 1,
++            h if h == vec![Some(4); SIGNERS] => in_b += 1,
++            h => println!("EDGE e5 ASSERT unexpected anchor heights {lock_id} = {h:?}"),
++        }
++    }
++    println!("EDGE e5 ASSERT anchored at A(3) x5 = {in_a}, at B(4) x5 = {in_b}");
++    assert_eq!((in_a, in_b), (max, 1));
++    std::fs::remove_dir_all(root).unwrap();
++    println!("EDGE e5 RESULT pass");
++}
++
++
++/// e6 last lock slot, proposal selection: validator-0 holds a carried step (omitting block), then
++/// `crate::account_block_budget::block_effects` (the proposer's selection, which calls the PR's
++/// offer_carried_over_effects) runs on validator-0's own ledger with fastpay_version_fences padded IN MEMORY to
++/// MAX - room (store untouched: once transactional storage is active, ledger.json is not read), and a batch
++/// with or without one owned deposit taken from validator-0's mempool.
++fn edge_e6_case(label: &str, room: Option<usize>, with_deposit: bool, expect_locks: usize) {
++    let max = postfiat_types::MAX_FASTPAY_VERSION_FENCES;
++    println!("EDGE e6 EXPECT {label}: free_lock_slots={} deposit={with_deposit} -> selected carried locks={expect_locks}",
++        room.map_or("unpadded".to_string(), |r| r.to_string()));
++    let (root, dirs, owner) = active_fastpay_fixture();
++    let certificate = active_fastpay_transfer(&dirs, &owner);
++    let lock_id = certificate.order.recovery.lock_id.clone();
++    take_fastpay_step(&dirs[..1], &certificate);
++    NextBlock::certify(&root, &dirs, 5, "omitting").commit(&dirs);
++    println!("EDGE e6 ASSERT {label} carried_over_locks = {}", carried_over_locks(&dirs[0]).len());
++    assert_eq!(carried_over_locks(&dirs[0]), vec![lock_id.clone()]);
++    let batch_file = root.join(format!("e6-{label}-batch.json"));
++    if with_deposit {
++        let genesis = NodeStore::new(&dirs[0]).read_genesis().unwrap();
++        let faucet = read_transfer_key_file(&dirs[0], None).expect("faucet key");
++        let deposit = signed_owned_deposit_for_test(&genesis, &faucet, owner.public_key.clone(), 1, 100, [6; 32]);
++        admit_fastlane_primary_to_mempool(&dirs[0], deposit).expect("deposit admitted");
++        create_mempool_batch(MempoolBatchOptions { data_dir: dirs[0].clone(), batch_file: batch_file.clone(), max_transactions: 8 }).unwrap();
++    } else {
++        create_transfer_batch(BatchTransferOptions {
++            data_dir: dirs[0].clone(),
++            key_file: None,
++            to: "pffastpayanchor00000000000000000000000001".into(),
++            amount: 1,
++            batch_file: batch_file.clone(),
++        })
++        .unwrap();
++    }
++    let batch = read_batch_file(&batch_file).unwrap();
++    println!("EDGE e6 ASSERT {label} batch fastlane_primary_transactions.len = {}", batch.fastlane_primary_transactions.len());
++    assert_eq!(batch.fastlane_primary_transactions.len(), usize::from(with_deposit));
++    let store = NodeStore::new(&dirs[0]);
++    let genesis = store.read_genesis().unwrap();
++    let shielded = store.read_shielded().unwrap();
++    let mut ledger = store.read_ledger().unwrap();
++    let have = ledger.fastpay_version_fences.len();
++    if let Some(room) = room {
++        ledger.fastpay_version_fences.extend((have..max - room).map(|n| postfiat_types::FastPayVersionFenceV1 {
++            schema: postfiat_types::FASTPAY_VERSION_FENCE_SCHEMA_V1.into(),
++            operation: postfiat_types::FastPayOperationKindV1::Transfer,
++            origin: postfiat_types::FastPayFenceOriginV1::OrderedRecovery,
++            committee_epoch: 1,
++            registry_root: "11".repeat(48),
++            lock_id: format!("e6{n:094x}"),
++            inputs: vec![postfiat_types::OwnedObjectRef { id: format!("e6{n:062x}"), version: 1 }],
++            decision: postfiat_types::FastPayRecoveryDecisionV1::Cancelled,
++            certificate: None,
++            decided_at_height: 1,
++            next_versions: vec![postfiat_types::OwnedObjectRef { id: format!("e6{n:062x}"), version: 2 }],
++        }));
++    }
++    println!("EDGE e6 ASSERT {label} fences in selection ledger = {} (own {have}, max {max})", ledger.fastpay_version_fences.len());
++    let selected = crate::account_block_budget::block_effects(&store, &genesis, &mut ledger, &shielded, &batch, None, false);
++    let locks: Vec<String> = selected.as_ref().map(|e| e.iter().map(|f| f.lock_id.clone()).collect()).unwrap_or_default();
++    println!("EDGE e6 ASSERT {label} block_effects = {} selected_locks = {} carried_selected = {} fences after selection = {}",
++        selected.as_ref().map_or_else(|e| format!("err {e}"), |_| "ok".into()), locks.len(), locks.contains(&lock_id),
++        ledger.fastpay_version_fences.len());
++    assert!(selected.is_ok());
++    assert_eq!(locks.len(), expect_locks);
++    assert_eq!(locks.contains(&lock_id), expect_locks == 1);
++    std::fs::remove_dir_all(root).unwrap();
++    println!("EDGE e6 RESULT {label} pass");
++}
++
++#[test]
++fn edge_e6_last_free_lock_slot_with_an_owned_deposit() {
++    // prestated from account_block_budget.rs offer filter: a carried step never takes the last free lock slot,
++    // with or without a deposit in the batch; with 2 free slots it is offered; at the limit nothing is offered.
++    edge_e6_case("control-unpadded-deposit", None, true, 1);
++    edge_e6_case("room2-deposit", Some(2), true, 1);
++    edge_e6_case("room1-deposit", Some(1), true, 0);
++    edge_e6_case("room1-no-deposit", Some(1), false, 0);
++    edge_e6_case("room0-no-deposit", Some(0), false, 0);
++}
