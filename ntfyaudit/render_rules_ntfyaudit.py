@@ -38,7 +38,7 @@ class RenderError(Exception):
 
 
 # --- Go text/template subset -------------------------------------------------------------------------------
-ACTION = re.compile(r"\{\{-?\s*(.*?)\s*-?\}\}", re.S)
+ACTION = re.compile(r"\{\{-?\s*(.*?)\s*-?\}\}", re.DOTALL)
 STRING = r'"((?:[^"\\]|\\.)*)"'
 
 
@@ -52,7 +52,7 @@ def parse(tpl):
         pos = m.end()
     if pos < len(tpl):
         tokens.append(("text", tpl[pos:]))
-    nodes, i = _block(tokens, 0, top=True)
+    nodes, _ = _block(tokens, 0, top=True)
     return nodes
 
 
@@ -68,7 +68,7 @@ def _block(tokens, i, top=False):
             if top:
                 raise RenderError(f"unexpected {{{{ {val} }}}}")
             return out, i
-        if val.startswith("if ") or val.startswith("with "):
+        if val.startswith(("if ", "with ")):
             kw = val.split(" ", 1)[0]
             branches, cond = [], val[len(kw) + 1 :]
             else_body = []
