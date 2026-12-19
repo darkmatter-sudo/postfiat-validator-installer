@@ -1,0 +1,232 @@
+pr815 fresh clone - 2026-12-19T16:19:22Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ 7cc400619a9ee672f36dd5feae2396952e51ed25
+## A. anonymous clone of the review repo, checksums
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/inst && git -C <tmp>/inst checkout -q 7cc400619a9ee672f36dd5feae2396952e51ed25
+CHECK ok   HEAD = 7cc400619a9ee672f36dd5feae2396952e51ed25
+$ (cd pr815-review && sha256sum -c SHA256SUMS)
+.gitignore: OK
+README.md: OK
+fresh-clone.sh: OK
+logs/00-main-moved.log: OK
+logs/01-review-run.log: OK
+logs/02-review-post.log: OK
+red-port.py: OK
+review-run.sh: OK
+scratch.patch: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+## B. rerun review-run.sh from the clone
+$ bash pr815-review/review-run.sh <postfiatl1v2 clone> <tmp>/scratch
+RERUN ## 1. guard, pins, environment  (2026-12-19T16:19:31Z)
+RERUN CHECK ok   commit fbc39a3cdec6399b097ab17874debcaf1df3f4fb present
+RERUN CHECK ok   commit a74a33d32c7d6a79690d91a2fd215bc37bb442dd present
+RERUN CHECK ok   commit 276b64cbdb77b1e8acfc6445669561dc461f0d20 present
+RERUN CHECK ok   base fbc39a3cdec6399b097ab17874debcaf1df3f4fb is an ancestor of head (merge-base = fbc39a3cdec6399b097ab17874debcaf1df3f4fb)
+RERUN CHECK ok   PR diff touches 5 files (got 5)
+RERUN CHECK ok   image rust:1.95.0-bookworm present locally (never pulled by this script)
+RERUN CHECK ok   checkout head
+RERUN CHECK ok   cargo fetch --locked (head lockfile; the only networked step)
+RERUN ## 2. base and head: both test files (card step 1)  (2026-12-19T16:20:28Z)
+RERUN CHECK ok   tree base ready (HEAD fbc39a3cdec6399b097ab17874debcaf1df3f4fb)
+RERUN RUN base passed=32 failed=0 ignored=1 result_lines=1
+RERUN COUNT base fastpay_fence_status_tests.rs tests=3 passed=3 failed=0 ignored=0 defined=3
+RERUN COUNT base fastpay_payment_safety.rs tests=29 passed=29 failed=0 ignored=0 defined=30
+RERUN CHECK ok   base: passed=32 failed=0 ignored=1
+RERUN CHECK ok   tree head ready (HEAD a74a33d32c7d6a79690d91a2fd215bc37bb442dd)
+RERUN RUN head passed=40 failed=0 ignored=1 result_lines=1
+RERUN COUNT head fastpay_fence_status_tests.rs tests=11 passed=11 failed=0 ignored=0 defined=11
+RERUN COUNT head fastpay_payment_safety.rs tests=29 passed=29 failed=0 ignored=0 defined=30
+RERUN CHECK ok   head: passed=40 failed=0 ignored=1
+RERUN ## 3. red/green: the PR's tests ported to base (red) vs head  (2026-12-19T17:06:09Z)
+RERUN CHECK ok   red tree = base + head crates/node/src/tests/fastpay_fence_status_tests.rs + head crates/node/src/tests/fastpay_payment_safety.rs minus 4 fns that need the PR's code
+RERUN RUN red passed=32 failed=5 ignored=1 result_lines=1
+RERUN COUNT red fastpay_fence_status_tests.rs tests=8 passed=3 failed=5 ignored=0 defined=8
+RERUN COUNT red fastpay_payment_safety.rs tests=29 passed=29 failed=0 ignored=0 defined=30
+RERUN FAILED red a_carried_over_fastpay_step_and_a_step_of_the_current_tip_share_one_block
+RERUN   PANIC red thread 'tests::fastpay_payment_safety::a_carried_over_fastpay_step_and_a_step_of_the_current_tip_share_one_block' (45) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:458:5:
+RERUN   PANIC red assertion `left == right` failed
+RERUN   PANIC red   left: ["344c7482a5f34007abe39d0a29f878e08eebd04b159c4e7f30520b128be056fd7ded05c67bda6372a57a046d8f41af0c"]
+RERUN   PANIC red  right: ["344c7482a5f34007abe39d0a29f878e08eebd04b159c4e7f30520b128be056fd7ded05c67bda6372a57a046d8f41af0c", "7425ede273555a28165f8a5b496ce41d6abe14407d463fd2de657eee722b1f8573f3dab091acf61b1146d6f5109b16e0"]
+RERUN   PANIC red (55 legacy-format integrity-tag warning lines omitted)
+RERUN FAILED red a_carried_over_fastpay_step_is_anchored_on_the_last_parent_inside_its_window
+RERUN   PANIC red thread 'tests::fastpay_payment_safety::a_carried_over_fastpay_step_is_anchored_on_the_last_parent_inside_its_window' (46) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:483:5:
+RERUN   PANIC red assertion `left == right` failed
+RERUN   PANIC red   left: []
+RERUN   PANIC red  right: ["272f6c0b932cc72b777ad4a212b1bf5af682c95f0e2bfd91fc9a287147c8fe5e99b0cf2f783ee94b805c69153fb68bb6"]
+RERUN   PANIC red note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+RERUN   PANIC red (55 legacy-format integrity-tag warning lines omitted)
+RERUN FAILED red a_carried_over_fastpay_step_stays_a_candidate_across_a_restart
+RERUN   PANIC red thread 'tests::fastpay_payment_safety::a_carried_over_fastpay_step_stays_a_candidate_across_a_restart' (47) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:425:5:
+RERUN   PANIC red assertion `left == right` failed
+RERUN   PANIC red   left: []
+RERUN   PANIC red  right: ["037bdce0949e8688c0533ab44f331721b449947ffe7a6b23dce0f29f8c847a0632bc704f46c24d73d8ac211e97fb3367"]
+RERUN   PANIC red (55 legacy-format integrity-tag warning lines omitted)
+RERUN FAILED red a_minority_fastpay_step_is_never_demanded_and_is_anchored_when_a_holder_proposes
+RERUN   PANIC red thread 'tests::fastpay_payment_safety::a_minority_fastpay_step_is_never_demanded_and_is_anchored_when_a_holder_proposes' (48) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:400:5:
+RERUN   PANIC red assertion `left == right` failed
+RERUN   PANIC red   left: []
+RERUN   PANIC red  right: ["1af48dd936ed380fca7550facd49fe247bca82b7b9b58403533dc6ed00f0d5bf5d3726f63b068a1fea88f951c92ad1ec"]
+RERUN   PANIC red (55 legacy-format integrity-tag warning lines omitted)
+RERUN FAILED red fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later
+RERUN   PANIC red thread 'tests::fastpay_payment_safety::fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later' (70) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:355:5:
+RERUN   PANIC red assertion `left == right` failed: the next block must carry the step every signer took
+RERUN   PANIC red   left: []
+RERUN   PANIC red  right: ["5aacb1bba7cca53a9deaee03b4b0f81dd418a6798a7e60b0760610cfced19184bcd7f7f004d5b56a980a35283c2a957e"]
+RERUN   PANIC red (55 legacy-format integrity-tag warning lines omitted)
+RERUN CHECK ok   red: builds and fails exactly the expected carried-over tests (got [a_carried_over_fastpay_step_and_a_step_of_the_current_tip_share_one_block a_carried_over_fastpay_step_is_anchored_on_the_last_parent_inside_its_window a_carried_over_fastpay_step_stays_a_candidate_across_a_restart a_minority_fastpay_step_is_never_demanded_and_is_anchored_when_a_holder_proposes fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later])
+RERUN   HEADLINE red | 1:thread 'tests::fastpay_payment_safety::fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later' (70) panicked at crates/node/src/tests/fastpay_fence_status_tests.rs:355:5:
+RERUN   HEADLINE red | 2:assertion `left == right` failed: the next block must carry the step every signer took
+RERUN   HEADLINE red | 3:  left: []
+RERUN   HEADLINE red | 4: right: ["5aacb1bba7cca53a9deaee03b4b0f81dd418a6798a7e60b0760610cfced19184bcd7f7f004d5b56a980a35283c2a957e"]
+RERUN   HEADLINE red | 5:(55 legacy-format integrity-tag warning lines omitted)
+RERUN CHECK ok   red: fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later fails for the stated reason ('the next block must carry the step every signer took', left: [])
+RERUN REDGREEN fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later red=FAILED head=ok
+RERUN CHECK ok   head: fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later passes
+RERUN ## 4. trial merge of the PR head into main 276b64cbdb77b1e8acfc6445669561dc461f0d20, both test files (card step 2)  (2026-12-19T17:24:25Z)
+RERUN conflicts: 0 
+RERUN CHECK ok   git merge --no-ff a74a33d32c7d6a79690d91a2fd215bc37bb442dd onto 276b64cbdb77b1e8acfc6445669561dc461f0d20: clean (merge commit a2e42343d15f923cb554922d09165b0f1daf4267, never pushed)
+RERUN RUN merged passed=40 failed=0 ignored=1 result_lines=1
+RERUN COUNT merged fastpay_fence_status_tests.rs tests=11 passed=11 failed=0 ignored=0 defined=11
+RERUN COUNT merged fastpay_payment_safety.rs tests=29 passed=29 failed=0 ignored=0 defined=30
+RERUN CHECK ok   merged: passed=40 failed=0 ignored=1
+RERUN ## 5. review-only edge cases e1-e7 on scratch = head + scratch.patch (card step 3)  (2026-12-19T17:46:09Z)
+RERUN CHECK ok   scratch tree = head + scratch.patch (applies cleanly)
+RERUN EDGE_RUN passed=9 failed=0 ignored=0 result_lines=1
+RERUN EDGE_TEST ok edge_d1_anchored_status_after_later_block_and_restart
+RERUN EDGE_TEST ok edge_d2_anchored_status_after_restart_then_later_block
+RERUN EDGE_TEST ok edge_e1_window_boundary_pair_at_expires_and_expires_plus_one
+RERUN EDGE_TEST ok edge_e2_input_spent_before_next_proposal_stays_out_after_restart
+RERUN EDGE_TEST ok edge_e3_fence_absent_from_ledger_but_anchored_is_not_offered
+RERUN EDGE_TEST ok edge_e4_second_step_on_one_input_never_offered_after_first_anchors
+RERUN EDGE_TEST ok edge_e5_per_block_cap_holds_for_carried_over_steps
+RERUN EDGE_TEST ok edge_e6_last_free_lock_slot_with_an_owned_deposit
+RERUN EDGE_TEST ok edge_e7_all_validators_restart_before_offer_and_after_anchor
+RERUN EDGE d1 anchoring locks.len = 1
+RERUN EDGE d1 READ after_anchor decision=Some(Confirmed { order_digest: "25873f33dac41ce589db874acaa59d9fd4201f5b0a46299178e1c82998c60031460ff16da1dd9626055726d6f87cb506", certificate_digest: "6f9770352ce7b714f34a8ad61eda73d6fc378789910fee8cbec940d201b6b800af1bebb8da65ee09ad74bf643cf2e880" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+RERUN EDGE d1 READ after_later_block decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+RERUN EDGE d1 READ after_restart decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+RERUN EDGE d2 READ after_anchor decision=Some(Confirmed { order_digest: "00da9d2db041ee5dacfaf7109d01723ae2a553cd6ddec5715fbc513aaf56571f02e11e9c6f1abf779068356db4a6bc75", certificate_digest: "99fca43aaa380d76985deb1e3346e2128ae1ffd32ca0ee2b216e6913f0f8a7f8b1ae7ca808691bfd6eeb647247fbbd9c" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+RERUN EDGE d2 READ after_restart decision=Some(Confirmed { order_digest: "00da9d2db041ee5dacfaf7109d01723ae2a553cd6ddec5715fbc513aaf56571f02e11e9c6f1abf779068356db4a6bc75", certificate_digest: "99fca43aaa380d76985deb1e3346e2128ae1ffd32ca0ee2b216e6913f0f8a7f8b1ae7ca808691bfd6eeb647247fbbd9c" }) digest_some=true anchored=Some(2) observed=2 anchor_index=Some(2)
+RERUN EDGE d2 READ after_later_block decision=None digest_some=false anchored=None observed=3 anchor_index=Some(2)
+RERUN EDGE e1 EXPECT tip==expires(3): carried=1, proposal locks=1, all 6 vote ok, anchored Some(4)x5; tip==expires+1(4): carried=0, locks=0, all 6 vote ok, anchored Nonex5
+RERUN EDGE e1 ASSERT tip=3 carried_over_locks.len = 1
+RERUN EDGE e1 ASSERT tip=3 proposal locks.len = 1
+RERUN EDGE e1 ASSERT tip=3 vote_check ok = [true, true, true, true, true, true]
+RERUN EDGE e1 ASSERT tip=3 anchored_heights = [Some(4), Some(4), Some(4), Some(4), Some(4)]
+RERUN EDGE e1 ASSERT tip=4 carried_over_locks.len = 0
+RERUN EDGE e1 ASSERT tip=4 proposal locks.len = 0
+RERUN EDGE e1 ASSERT tip=4 vote_check ok = [true, true, true, true, true, true]
+RERUN EDGE e1 ASSERT tip=4 anchored_heights = [None, None, None, None, None]
+RERUN EDGE e1 RESULT pass
+RERUN EDGE e2 EXPECT after spend: carried=0 (also after restart), next locks=0, all 6 vote ok, unwrap anchor index Some(2)x5, transfer anchor index Nonex5
+RERUN EDGE e2 ASSERT carried_over_locks.len before restart = 0
+RERUN EDGE e2 ASSERT carried_over_locks.len after restart = 0
+RERUN EDGE e2 ASSERT next locks.len = 0
+RERUN EDGE e2 ASSERT vote_check ok = [true, true, true, true, true, true]
+RERUN EDGE e2 ASSERT unwrap anchor_index_heights = [Some(2), Some(2), Some(2), Some(2), Some(2)]
+RERUN EDGE e2 ASSERT transfer anchor_index_heights = [None, None, None, None, None]
+RERUN EDGE e2 INFO unwrap at tip 3 fence_status(validator-0) anchored=None observed=3 (not asserted: PR #816)
+RERUN EDGE e2 RESULT pass
+RERUN EDGE e3 EXPECT after anchoring at 3: anchor index Some(3); carried over a pruned-view ledger = 0; next block locks=0
+RERUN EDGE e3 ASSERT fence_in_ledger_after_anchor = true
+RERUN EDGE e3 ASSERT input version signed=Some(1) after_anchor=None (restored to signed in pruned view)
+RERUN EDGE e3 ASSERT journal_has_record_after_anchor = false
+RERUN EDGE e3 ASSERT anchor_index_height = Some(3)
+RERUN EDGE e3 ASSERT carried over pruned-view ledger .len = 0
+RERUN EDGE e3 ASSERT next locks.len = 0
+RERUN EDGE e3 RESULT pass
+RERUN EDGE e4 EXPECT first lock anchor index Some(4)x5; later blocks 5,6 locks=0 with all 6 vote ok; carried=0 after restart; second lock anchor index Nonex5
+RERUN EDGE e4 ASSERT offering locks == [first] = true
+RERUN EDGE e4 ASSERT later-1 locks.len = 0 vote_check ok = [true, true, true, true, true, true]
+RERUN EDGE e4 ASSERT carried_over_locks.len after restart = 0
+RERUN EDGE e4 ASSERT later-2 locks.len = 0 vote_check ok = [true, true, true, true, true, true]
+RERUN EDGE e4 ASSERT first anchor_index_heights = [Some(4), Some(4), Some(4), Some(4), Some(4)]
+RERUN EDGE e4 ASSERT second anchor_index_heights = [None, None, None, None, None]
+RERUN EDGE e4 INFO first lock at tip 6 fence_status(validator-0) anchored=None observed=6 (not asserted: PR #816)
+RERUN EDGE e4 RESULT pass
+RERUN EDGE e5 EXPECT max=64: 64 steps taken; 65th sign at tip 1 refused WouldBlock 'window is full'; after omitting block carried=64 and 65th sign ok, taken by all 5 signers; block A locks=64 (65th + 63 carried), all 6 vote ok; carried after A=1 (one of the first 64); block B locks = that 1, all 6 vote ok; carried after B=0; anchored A(3) x64, B(4) x1 on all 5 signers
+RERUN EDGE e5 ASSERT 65th sign at tip 1 = err kind=WouldBlock msg=FastPay unanchored-effect window is full; wait for the next certified block
+RERUN EDGE e5 ASSERT carried_over_locks.len after omitting block = 64
+RERUN EDGE e5 ASSERT 65th sign at tip 2 (64 carried) = ok (certificate built)
+RERUN EDGE e5 ASSERT block A locks.len = 64 contains_65th = true
+RERUN EDGE e5 ASSERT block A vote_check ok = [true, true, true, true, true, true]
+RERUN EDGE e5 ASSERT carried_over_locks after A = ["fef80de9e2f8e70ebe4ffd92ecc521bad3bc5b084012bdff88ec661c3e1d7cc749328b318669042106d089c0752861b8"] (in first 64: true)
+RERUN EDGE e5 ASSERT block B locks = ["fef80de9e2f8e70ebe4ffd92ecc521bad3bc5b084012bdff88ec661c3e1d7cc749328b318669042106d089c0752861b8"]
+RERUN EDGE e5 ASSERT block B vote_check ok = [true, true, true, true, true, true]
+RERUN EDGE e5 ASSERT carried_over_locks after B = []
+RERUN EDGE e5 ASSERT anchored at A(3) x5 = 64, at B(4) x5 = 1
+RERUN EDGE e5 RESULT pass
+RERUN EDGE e6 EXPECT control-unpadded-deposit: free_lock_slots=unpadded deposit=true -> selected carried locks=1
+RERUN EDGE e6 ASSERT control-unpadded-deposit carried_over_locks = 1
+RERUN EDGE e6 ASSERT control-unpadded-deposit batch fastlane_primary_transactions.len = 1
+RERUN EDGE e6 ASSERT control-unpadded-deposit fences in selection ledger = 0 (own 0, max 65536)
+RERUN EDGE e6 ASSERT control-unpadded-deposit block_effects = ok selected_locks = 1 carried_selected = true fences after selection = 1
+RERUN EDGE e6 RESULT control-unpadded-deposit pass
+RERUN EDGE e6 EXPECT room2-deposit: free_lock_slots=2 deposit=true -> selected carried locks=1
+RERUN EDGE e6 ASSERT room2-deposit carried_over_locks = 1
+RERUN EDGE e6 ASSERT room2-deposit batch fastlane_primary_transactions.len = 1
+RERUN EDGE e6 ASSERT room2-deposit fences in selection ledger = 65534 (own 0, max 65536)
+RERUN EDGE e6 ASSERT room2-deposit block_effects = ok selected_locks = 1 carried_selected = true fences after selection = 65535
+RERUN EDGE e6 RESULT room2-deposit pass
+RERUN EDGE e6 EXPECT room1-deposit: free_lock_slots=1 deposit=true -> selected carried locks=0
+RERUN EDGE e6 ASSERT room1-deposit carried_over_locks = 1
+RERUN EDGE e6 ASSERT room1-deposit batch fastlane_primary_transactions.len = 1
+RERUN EDGE e6 ASSERT room1-deposit fences in selection ledger = 65535 (own 0, max 65536)
+RERUN EDGE e6 ASSERT room1-deposit block_effects = ok selected_locks = 0 carried_selected = false fences after selection = 65535
+RERUN EDGE e6 RESULT room1-deposit pass
+RERUN EDGE e6 EXPECT room1-no-deposit: free_lock_slots=1 deposit=false -> selected carried locks=0
+RERUN EDGE e6 ASSERT room1-no-deposit carried_over_locks = 1
+RERUN EDGE e6 ASSERT room1-no-deposit batch fastlane_primary_transactions.len = 0
+RERUN EDGE e6 ASSERT room1-no-deposit fences in selection ledger = 65535 (own 0, max 65536)
+RERUN EDGE e6 ASSERT room1-no-deposit block_effects = ok selected_locks = 0 carried_selected = false fences after selection = 65535
+RERUN EDGE e6 RESULT room1-no-deposit pass
+RERUN EDGE e6 EXPECT room0-no-deposit: free_lock_slots=0 deposit=false -> selected carried locks=0
+RERUN EDGE e6 ASSERT room0-no-deposit carried_over_locks = 1
+RERUN EDGE e6 ASSERT room0-no-deposit batch fastlane_primary_transactions.len = 0
+RERUN EDGE e6 ASSERT room0-no-deposit fences in selection ledger = 65536 (own 0, max 65536)
+RERUN EDGE e6 ASSERT room0-no-deposit block_effects = ok selected_locks = 0 carried_selected = false fences after selection = 65536
+RERUN EDGE e6 RESULT room0-no-deposit pass
+RERUN EDGE e7 EXPECT after restart: carried=1, offering locks=1, all 6 vote ok, anchored Some(3)x5; after 2nd restart: carried=0, next locks=0
+RERUN EDGE e7 ASSERT carried_over_locks.len after restart = 1
+RERUN EDGE e7 ASSERT offering locks.len = 1 vote_check ok = [true, true, true, true, true, true]
+RERUN EDGE e7 ASSERT anchored_heights = [Some(3), Some(3), Some(3), Some(3), Some(3)]
+RERUN EDGE e7 ASSERT carried_over_locks.len after 2nd restart = 0
+RERUN EDGE e7 ASSERT next locks.len = 0
+RERUN EDGE e7 RESULT pass
+RERUN CHECK ok   edge e1: 1 prestated expectation(s), 1 RESULT pass, test ok
+RERUN CHECK ok   edge e2: 1 prestated expectation(s), 1 RESULT pass, test ok
+RERUN CHECK ok   edge e3: 1 prestated expectation(s), 1 RESULT pass, test ok
+RERUN CHECK ok   edge e4: 1 prestated expectation(s), 1 RESULT pass, test ok
+RERUN CHECK ok   edge e5: 1 prestated expectation(s), 1 RESULT pass, test ok
+RERUN CHECK ok   edge e6: 5 prestated expectation(s), 5 RESULT pass, test ok
+RERUN CHECK ok   edge e7: 1 prestated expectation(s), 1 RESULT pass, test ok
+RERUN CHECK ok   edge run: 9 passed (e1-e7 + diagnostics d1 d2, which only print reads), 0 failed
+RERUN ## 6. revert the scratch tree; live nodes untouched  (2026-12-19T18:27:47Z)
+RERUN CHECK ok   scratch edits reverted (tree = head, clean)
+RERUN CHECK ok   live node containers unchanged (name, state, start time, restarts)
+RERUN RESULT fails=0
+CHECK ok   review-run.sh from the clone exit 0
+CHECK ok   review-run.sh from the clone ends with RESULT fails=0 (shown above as RERUN RESULT)
+## C. every folder file as a raw URL pinned to 7cc400619a9ee672f36dd5feae2396952e51ed25
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/.gitignore identical=yes
+CHECK ok   raw .gitignore: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/README.md identical=yes
+CHECK ok   raw README.md: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/SHA256SUMS identical=yes
+CHECK ok   raw SHA256SUMS: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/fresh-clone.sh identical=yes
+CHECK ok   raw fresh-clone.sh: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/logs/00-main-moved.log identical=yes
+CHECK ok   raw logs/00-main-moved.log: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/logs/01-review-run.log identical=yes
+CHECK ok   raw logs/01-review-run.log: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/logs/02-review-post.log identical=yes
+CHECK ok   raw logs/02-review-post.log: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/red-port.py identical=yes
+CHECK ok   raw red-port.py: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/review-run.sh identical=yes
+CHECK ok   raw review-run.sh: HTTP 200 and identical to the clone
+200 https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/7cc400619a9ee672f36dd5feae2396952e51ed25/pr815-review/scratch.patch identical=yes
+CHECK ok   raw scratch.patch: HTTP 200 and identical to the clone
+
+CLONE_RESULT fails=0
+exit=0
