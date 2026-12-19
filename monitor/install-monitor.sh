@@ -16,6 +16,9 @@ ENV_FILE=/etc/postfiat-monitor.env
 FILES=(postfiat-monitor.sh postfiat-monitor.service postfiat-monitor.timer postfiat-monitor.env.example)
 # postfiat-monitor pages only through pft-push (../quiet-alerts, part 2); installed here if missing
 PUSH_SRC="../quiet-alerts/pft-push.sh"
+# pft-push redacts every title/message with this module (../ntfyaudit) and withholds the text if it is missing
+REDACT_SRC="../ntfyaudit/redact_ntfyaudit.py"
+REDACT_DST=/usr/local/lib/pft-ntfyaudit/redact_ntfyaudit.py
 
 log() { printf '[%s] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "ERROR: $*"; exit 1; }
@@ -44,7 +47,7 @@ script_dir=""
 if [ -f "${BASH_SOURCE[0]:-}" ]; then
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
-for f in "${FILES[@]}" "$PUSH_SRC"; do
+for f in "${FILES[@]}" "$PUSH_SRC" "$REDACT_SRC"; do
   out="$SRC_DIR/${f##*/}"
   if [ -n "$script_dir" ] && [ -f "$script_dir/$f" ]; then
     cp "$script_dir/$f" "$out"
@@ -60,6 +63,12 @@ if [ -x /usr/local/bin/pft-push ]; then
 else
   install -m 755 "$SRC_DIR/pft-push.sh" /usr/local/bin/pft-push
   log "Installed /usr/local/bin/pft-push ($(/usr/local/bin/pft-push version))"
+fi
+if [ -x "$REDACT_DST" ]; then
+  log "Keeping existing $REDACT_DST"
+else
+  install -D -m 755 "$SRC_DIR/redact_ntfyaudit.py" "$REDACT_DST"
+  log "Installed $REDACT_DST (pft-push redaction)"
 fi
 install -d -m 750 /var/lib/pft-push
 install -m 644 "$SRC_DIR/postfiat-monitor.service" /etc/systemd/system/postfiat-monitor.service

@@ -30,11 +30,17 @@
 #   PFT_PUSH_GAP    seconds without a call after which an UNPAGED incident starts over (default 1800): a host that
 #                   was down or a script that stopped calling does not turn an old first-seen time into a page
 #   PFT_PUSH_SPOOL_MAX  spool line cap, oldest dropped first (default 2000)
+#   PFT_REDACT_BIN  redactor every title and message passes through before it leaves (../ntfyaudit; default: the
+#                   repo copy ../ntfyaudit/redact_ntfyaudit.py if this script runs from a checkout, else
+#                   /usr/local/lib/pft-ntfyaudit/redact_ntfyaudit.py; reads /etc/pft-ntfyaudit/context.json, and gets
+#                   this call's NTFY_TOPIC/NTFY_TOKEN as NTFYAUDIT_SECRETS). Fail closed: if it is missing or fails,
+#                   the field is replaced by a fixed "[... withheld: redactor unavailable]" text, never sent raw;
+#                   priority and the page/resolve/hold logic are unchanged, so the page itself still arrives.
 #   NTFY_OUTBOX     tests/drills: append "priority<TAB>title<TAB>message" to this file instead of sending
 #   PFT_PUSH_NOW    tests: epoch seconds used as "now"
 set -uo pipefail
 
-VERSION="1.1.0"
+VERSION="1.2.0"
 STATE="${PFT_PUSH_STATE:-/var/lib/pft-push}"
 ENV_FILE="${PFT_PUSH_ENV:-/etc/postfiat-monitor.env}"
 HOST="${PFT_PUSH_HOST:-${HOST_LABEL:-local}}"
@@ -91,9 +97,29 @@ read_env() {  # sets NTFY_SERVER NTFY_TOPIC NTFY_TOKEN from $ENV_FILE without ex
   fi
 }
 
+# the repo copy next to this script (tests, a checkout) wins over the installed one only when PFT_REDACT_BIN is unset
+REDACT_BIN="${PFT_REDACT_BIN:-}"
+if [ -z "$REDACT_BIN" ]; then
+  REDACT_BIN=/usr/local/lib/pft-ntfyaudit/redact_ntfyaudit.py
+  _here="${BASH_SOURCE[0]%/*}"; [ "$_here" = "${BASH_SOURCE[0]}" ] && _here=.
+  _repo_redact="$_here/../ntfyaudit/redact_ntfyaudit.py"
+  [ -x "$_repo_redact" ] && REDACT_BIN="$_repo_redact"
+fi
+redact() {  # field text secrets -> stdout: text with sensitive values replaced; fail closed (never the raw text)
+  local out
+  if [ -x "$REDACT_BIN" ] && out="$(printf '%s' "$2" | NTFYAUDIT_SECRETS="$3" "$REDACT_BIN" --field "$1")"; then
+    printf '%s' "$out"
+  else
+    echo "pft-push: redactor $REDACT_BIN missing or failed - $1 withheld" >&2
+    printf '[%s withheld: redactor unavailable]' "$1"
+  fi
+}
+
 send() {  # priority tags title message -> 0 sent, 1 send failed, 2 config error
-  local prio="$1" tags="$2" title msg
-  title="$(printf '%s' "$3" | one_line)"; msg="$4"
+  local prio="$1" tags="$2" title msg secrets=""
+  # the topic and token of this call are secrets too; in outbox mode a missing env file only means none
+  if read_env 2>/dev/null; then secrets="$NTFY_TOPIC"$'\n'"$NTFY_TOKEN"; fi
+  title="$(redact title "$(printf '%s' "$3" | one_line)" "$secrets")"; msg="$(redact message "$4" "$secrets")"
   if [ -n "${NTFY_OUTBOX:-}" ]; then
     printf '%s\t%s\t%s\n' "$prio" "$title" "$(printf '%s' "$msg" | one_line)" >> "$NTFY_OUTBOX" || return 1
     return 0

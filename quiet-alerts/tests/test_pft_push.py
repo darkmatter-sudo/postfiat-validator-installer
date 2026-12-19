@@ -44,6 +44,10 @@ class Box:
         self.root = root
         self.state = root / "state"
         self.outbox = root / "outbox.tsv"
+        self.context = root / "context.json"
+        self.context.write_text(
+            '{"hostnames": ["box-a"], "usernames": ["alice"], "secrets": []}\n'
+        )
 
     def run(self, *args, now=T0, outbox=True, env_extra=None, path=None):
         env = {
@@ -52,6 +56,8 @@ class Box:
             "PFT_PUSH_ENV": str(self.root / "missing.env"),
             "PFT_PUSH_HOST": "testhost",
             "PFT_PUSH_NOW": str(now),
+            # hermetic redaction context (never the host's /etc/pft-ntfyaudit/context.json): dummy names only
+            "NTFYAUDIT_CONTEXT": str(self.context),
         }
         if outbox:
             env["NTFY_OUTBOX"] = str(self.outbox)
@@ -412,3 +418,112 @@ def test_preflight_control_all_tools_present(box):
 def test_script_lists_the_same_tools_as_the_test():
     line = next(x for x in SCRIPT.read_text().splitlines() if x.startswith("TOOLS="))
     assert line.split("=", 1)[1].strip('"').split() == TOOLS
+
+
+# ---- central redaction (../ntfyaudit): every title/message passes the redactor before it leaves, fail closed ----
+
+SENSITIVE_TITLE = "[validator] PFTNodeDown critical on box-a"
+SENSITIVE_MSG = (
+    "peer 203.0.113.7 dropped; log /home/alice/run.log; "
+    "container 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef; token tk_abcdefghijklmnopqrstuvwxyz123"  # pubscan:allow=secret-key (synthetic fixture, no real value)
+)
+
+
+def test_page_payload_is_redacted_and_keeps_the_actionable_parts(box):
+    r = box.run("page", "--key", "k1", SENSITIVE_TITLE, SENSITIVE_MSG)
+    assert r.returncode == 0, r.stderr
+    ((prio, title, msg),) = box.sent()
+    assert prio == "high"
+    assert title == "[validator] PFTNodeDown critical on <redacted:hostname>"
+    for raw in (
+        "203.0.113.7",
+        "/home/alice",
+        "0123456789abcdef" * 4,
+        "tk_abcdef",
+        "box-a",
+    ):
+        assert raw not in title + msg
+    for cls in ("ipv4-public", "home-path", "container-id", "token"):
+        assert f"<redacted:{cls}>" in msg
+
+
+def test_deliver_and_resolve_are_redacted_too(box):
+    assert box.run("page", "--key", "k2", "t", "m").returncode == 0
+    assert (
+        box.run(
+            "page", "--resolve", "k2", "RECOVERED box-a", "was 203.0.113.9"
+        ).returncode
+        == 0
+    )
+    assert (
+        box.run(
+            "deliver", "Daily digest", "alice logged in from 203.0.113.10"
+        ).returncode
+        == 0
+    )
+    rows = box.sent()
+    assert rows[1][1:] == [
+        "RECOVERED <redacted:hostname>",
+        "was <redacted:ipv4-public>",
+    ]
+    assert rows[2][1:] == [
+        "Daily digest",
+        "<redacted:username> logged in from <redacted:ipv4-public>",
+    ]
+
+
+def test_own_topic_and_token_are_secrets(box):
+    env = box.root / "ntfy.env"
+    env.write_text(
+        "NTFY_SERVER=http://127.0.0.1:9\nNTFY_TOPIC=topic-x1y2z3\nNTFY_TOKEN=tok-q9w8e7\n"
+    )
+    r = box.run(
+        "page",
+        "--key",
+        "k3",
+        "t",
+        "sub topic-x1y2z3 with tok-q9w8e7",
+        env_extra={"PFT_PUSH_ENV": str(env)},
+    )
+    assert r.returncode == 0, r.stderr
+    assert box.sent()[0][2] == "sub <redacted:token> with <redacted:token>"
+
+
+def test_clean_payload_passes_unchanged(box):
+    title, msg = (
+        "[sentry] PFTDiskFull warning",
+        "disk 91% on sentry (severity warning): free space now",
+    )
+    assert box.run("page", "--key", "k4", title, msg).returncode == 0
+    assert box.sent() == [["high", title, msg]]
+
+
+@pytest.mark.parametrize(
+    "redactor",
+    ["missing", "failing", "bad-context"],
+    ids=["missing", "failing", "bad-context"],
+)
+def test_redactor_failure_withholds_text_but_still_pages(box, redactor):
+    extra = {}
+    if redactor == "missing":
+        extra["PFT_REDACT_BIN"] = str(box.root / "no-such-redactor")
+    elif redactor == "failing":
+        bad = box.root / "bad-redactor"
+        bad.write_text("#!/bin/sh\ncat >/dev/null\necho boom >&2\nexit 2\n")
+        bad.chmod(0o755)
+        extra["PFT_REDACT_BIN"] = str(bad)
+    else:
+        box.context.write_text("not json\n")
+    r = box.run("page", "--key", "k5", SENSITIVE_TITLE, SENSITIVE_MSG, env_extra=extra)
+    assert r.returncode == 0, r.stderr
+    assert box.sent() == [
+        [
+            "high",
+            "[title withheld: redactor unavailable]",
+            "[message withheld: redactor unavailable]",
+        ]
+    ]
+    assert "withheld" in r.stderr
+    # incident logic unchanged: the same incident does not page twice
+    r2 = box.run("page", "--key", "k5", "again", "again", env_extra=extra)
+    assert r2.returncode == 0 and "already paged" in r2.stdout and len(box.sent()) == 1
