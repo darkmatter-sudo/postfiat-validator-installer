@@ -1,0 +1,65 @@
+task_7029 run 01: inventory of every ntfy sender at the pinned base (2026-12-19T22:48:51Z)
+tool: ntfyaudit/inventory_ntfyaudit.py at 4d8f7981c8b296adf004d13146489eab1a8cd2f8 (dirty=0); scanned tree: git archive 7186e08420ebf16fe568e527512a4a649af49995
+$ git archive 7186e08420ebf16fe568e527512a4a649af49995 | tar -x -C SCRATCH/base
+extracted 3989 files
+$ git ls-remote origin refs/heads/main
+7186e08420ebf16fe568e527512a4a649af49995	refs/heads/main
+$ python3 -I ntfyaudit/inventory_ntfyaudit.py SCRATCH/base
+TRANSPORT quiet-alerts/pft-push.sh:105
+  field title: TITLE argument of page/deliver (Title: header, made one line)
+  field message: MESSAGE argument of page/deliver (request body; the daily digest body for deliver)
+  field priority: --priority (page default high, deliver default low)
+  field tags: --tags (optional)
+  field click: never set
+TRANSPORT alerts/ntfy_bridge.py:127
+  field title: messages(): [STATUS] + labels.alertname (+ xN when folded)
+  field message: messages(): annotations.summary of each alert (alertname if absent), up to MAX_LINES
+  field priority: messages(): high if any severity=critical, low if resolved, else default
+  field tags: fixed rotating_light
+  field click: never set
+WRAPPER alertpath/pft-alertpath.sh:300 push() args=passthrough
+CALL alertpath/pft-alertpath.sh:310 resolve ident=alertpath-stale via push() L300 | title="[alertpath] RECOVERED" | message="Alert pipeline OK again (was $prev)"
+CALL alertpath/pft-alertpath.sh:314 digest ident=alertpath via push() L300 | title="[alertpath] DEGRADED" | message="$reasons"
+CALL alertpath/pft-alertpath.sh:321 page ident=alertpath-stale via push() L300 | title="[alertpath] STALE" | message="Alert pipeline STALE for more than $(( hold / 60 )) min: $reasons"
+CALL authwatch/pft-authwatch.sh:256 digest ident=authwatch direct | title="$title" | message="$body"
+CALL digest/pft_digest.py:305 deliver ident=- subprocess | title=title (argument) | message=body (argument)
+WRAPPER integrity/pft-integrity.sh:344 push() args=passthrough
+CALL integrity/pft-integrity.sh:347 page ident=integrity-fail via push() L344 | title="$title" | message="$msg"
+CALL integrity/pft-integrity.sh:349 resolve ident=integrity-fail via push() L344 | title="$title" | message="$msg"
+CALL integrity/pft-integrity.sh:352 digest ident=integrity via push() L344 | title="$title" | message="$msg"
+REF integrity/pft-integrity.sh:41 (not a send) PFT_PUSH_BIN="${PFT_PUSH_BIN:-/usr/local/bin/pft-push}"
+WRAPPER maint/pft-maint.sh:102 send_ntfy() fixed=digest:maint
+CALL maint/pft-maint.sh:237 digest ident=maint via send_ntfy() L102 | title="[MAINT] start $(host_label)" | message="$reason | until $(iso $((t + ttl))) (ttl ${ttl}s) | sentry copy: $sp"
+CALL maint/pft-maint.sh:253 digest ident=maint via send_ntfy() L102 | title="[MAINT] end $(host_label)" | message="$(jq -r .reason <<<"$j") | $reason after $(( $(now) - $(jq -r .start <<<"$j") ))s | suppressed here: $sup | sentry copy: $sp"
+CALL maint/pft-maint.sh:266 digest ident=maint via send_ntfy() L102 | title="[MAINT] end $(host_label)" | message="$(jq -r .reason <<<"$j") | expired at $(iso "$(jq -r .expiry <<<"$j")") (TTL) - alerting is live | suppressed here: $sup"
+CALL monitor/install-monitor.sh:84 deliver ident=- direct | title="[${NODE_LABEL:-postfiat-node}] postfiat-monitor installed" | message="Monitoring active: health check every 5 min; pages only when the node is unhealthy for more than 30 min."
+REF monitor/install-monitor.sh:58 (not a send) if [ -x /usr/local/bin/pft-push ]; then
+REF monitor/install-monitor.sh:59 (not a send) log "Keeping existing /usr/local/bin/pft-push ($(/usr/local/bin/pft-push version))"
+REF monitor/install-monitor.sh:61 (not a send) install -m 755 "$SRC_DIR/pft-push.sh" /usr/local/bin/pft-push
+REF monitor/install-monitor.sh:62 (not a send) log "Installed /usr/local/bin/pft-push ($(/usr/local/bin/pft-push version))"
+WRAPPER monitor/postfiat-monitor.sh:49 push() args=passthrough
+CALL monitor/postfiat-monitor.sh:101 resolve ident="$PAGE_KEY" via push() L49 | title="[$NODE_LABEL] Post Fiat node RECOVERED" | message="Healthy again. server_state=$server_state. Was unhealthy for ~${mins} min."
+CALL monitor/postfiat-monitor.sh:121 digest ident=monitor via push() L49 | title="[$NODE_LABEL] Post Fiat node STILL UNHEALTHY" | message="$reason"
+CALL monitor/postfiat-monitor.sh:128 page ident="$PAGE_KEY" via push() L49 | title="[$NODE_LABEL] Post Fiat node UNHEALTHY" | message="$reason. Unhealthy for more than $(( PAGE_HOLD_SEC / 60 )) min. Check: sudo postfiat-health"
+REF monitor/postfiat-monitor.sh:24 (not a send) PFT_PUSH_BIN="${PFT_PUSH_BIN:-/usr/local/bin/pft-push}"
+CALL upstreamwatch/pft-upstreamwatch.sh:319 digest ident=upstreamwatch direct | title="$title" | message="$body"
+CALL valwatch/pft-valwatch.sh:283 digest ident=valwatch direct | title="$title" | message="$body"
+WRAPPER vlwatch/pft-vlwatch.sh:170 send_ntfy() fixed=digest:vlwatch
+CALL vlwatch/pft-vlwatch.sh:184 digest ident=vlwatch via send_ntfy() L170 | title="$title" | message="$body"
+WRAPPER watchdog/pft-watchdog.sh:200 push() args=passthrough
+CALL watchdog/pft-watchdog.sh:221 resolve ident="$key" via push() L200 | title="$title" | message="was $prev; $detail"
+CALL watchdog/pft-watchdog.sh:237 page ident=watchdog-stale via push() L200 | title="pft-watchdog STALE" | message="$msg"
+CALL watchdog/pft-watchdog.sh:240 digest ident=watchdog via push() L200 | title="pft-watchdog $cur" | message="$msg"
+CALL watchdog/pft-watchdog.sh:244 page ident=watchdog-stale via push() L200 | title="pft-watchdog STALE" | message="$detail (no valid heartbeat for more than $((PAGE_HOLD_SEC / 60)) min)"
+CALL watchdog/pft-watchdog.sh:250 page ident=watchdog-badsig via push() L200 | title="pft-watchdog BADSIG" | message="$detail"
+CALL watchdog/pft-watchdog.sh:254 digest ident=watchdog via push() L200 | title="pft-watchdog BADSIG (repeat within cooldown)" | message="$detail"
+CALL watchdog/pft-watchdog.sh:257 digest ident=watchdog via push() L200 | title="pft-watchdog LAGGING" | message="$detail"
+REF watchdog/pft-watchdog.sh:53 (not a send) PFT_PUSH_BIN="${PFT_PUSH_BIN:-/usr/local/bin/pft-push}"
+RESULT: transports=2 wrappers=6 calls=25 refs=7 deliver=2 digest=13 page=6 resolve=4 files=13
+exit=0
+$ python3 -I quiet-alerts/lint_raw_ntfy.py SCRATCH/base   (base copy of the lint: no raw ntfy send outside the two transports)
+RESULT: 0 raw send(s) in 0 file(s)
+exit=0
+$ python3 -I ntfyaudit/inventory_ntfyaudit.py --json SCRATCH/base | sha256sum
+ada22dc3035f05da3c3148cea019880476c3894bda290667edfaa4f0c6b76fa2  -
+end 2026-12-19T22:48:54Z
