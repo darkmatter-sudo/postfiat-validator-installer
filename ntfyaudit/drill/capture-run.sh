@@ -10,9 +10,11 @@
 #                (the drive in step 4 changes one item only; this covers every name a real FAIL page could carry)
 #   4 pushers    capture_pushers_ntfyaudit.sh on the validator, and on the sentry from a scratch copy of ntfyaudit/
 #   5 classify   classify_ntfyaudit.py over everything with the merged context -> counts per class and sender
-#   6 publish    PUBDIR gets REDACTED copies only (rules + pushers; integrity item names are counts only): every
-#                field passed through redact_ntfyaudit.redact(), findings without their match text; then classify
-#                runs again over the redacted copy and must find 0
+#   6 publish    PUBDIR gets COUNTS only, never payload text: <PHASE>-summary.json = classify status/counts per
+#                class, findings without their match text, and payloads per (sender, source, host). Rendered rule
+#                text pairs live label values (image tags, file names) with what the alert claims, so even a
+#                redacted copy could describe an open weakness; it stays in PRIV. The redacted copy (every field
+#                through redact_ntfyaudit.redact()) is still built in PRIV and re-classified: it must find 0.
 # RAW payloads and the context stay in PRIV (default ~/work/private/ntfyaudit-raw/<PHASE>-<stamp>, mode 0700).
 # Exit: 0 clean (PHASE after) or classified (PHASE before), 1 a step failed or PHASE after has findings.
 set -uo pipefail
@@ -117,10 +119,8 @@ jq -r '.findings | group_by(.sender + " " + .host + " " + .field + " " + .class)
   "$PRIV/classify.json"
 echo "SENDERS $(jq -rs '[.[] | .sender] | group_by(.) | map(.[0] + "=" + (length | tostring)) | join(" ")' "${ALL[@]}")"
 
-step "6 publish redacted copies to PUB and re-classify them"
-# integrity item names are host file inventory (rule: no host paths in public): published as counts only (step 3/5)
-python3 -I - "$HERE" "$PRIV/ctx.json" "$PUB/$PHASE-payloads.redacted.jsonl" "$PRIV/rules.jsonl" "$PRIV/push-v.jsonl" \
-  "$PRIV/push-s.jsonl" <<'EOF' || bad "redacted copy"
+step "6 publish counts (no payload text) to PUB; redacted copy built and re-classified in PRIV"
+python3 -I - "$HERE" "$PRIV/ctx.json" "$PRIV/redacted.jsonl" "${ALL[@]}" <<'EOF' || bad "redacted copy"
 import json, sys
 sys.path.insert(0, sys.argv[1])
 import redact_ntfyaudit as rd
@@ -132,15 +132,21 @@ with open(sys.argv[3], "w") as out:
             r["fields"] = {k: rd.redact(v, ctx) if isinstance(v, str) else v for k, v in r["fields"].items()}
             out.write(json.dumps(r, sort_keys=True) + "\n")
 EOF
-jq '{status, counts, errors, findings: [.findings[] | del(.match)]}' "$PRIV/classify.json" > "$PUB/$PHASE-classify.json"
-python3 -I "$HERE/classify_ntfyaudit.py" --context "$PRIV/ctx.json" "$PUB/$PHASE-payloads.redacted.jsonl" > "$PRIV/classify-pub.json" 2> "$PRIV/classify-pub.err"
+python3 -I "$HERE/classify_ntfyaudit.py" --context "$PRIV/ctx.json" "$PRIV/redacted.jsonl" > "$PRIV/classify-red.json" 2> "$PRIV/classify-red.err"
 prc=$?
 if [ "$prc" = 0 ]; then
-  ok "redacted copy re-classified: exit 0, $(jq -r '.counts | "payloads=\(.payloads) findings=\(.findings)"' "$PRIV/classify-pub.json")"
+  ok "redacted copy re-classified: exit 0, $(jq -r '.counts | "payloads=\(.payloads) findings=\(.findings)"' "$PRIV/classify-red.json")"
 else
-  bad "redacted copy re-classify exit=$prc $(cat "$PRIV/classify-pub.err")"
+  bad "redacted copy re-classify exit=$prc"
 fi
-(cd "$PUB" && sha256sum "$PHASE-payloads.redacted.jsonl" "$PHASE-classify.json")
+jq -s '.' "${ALL[@]}" | jq --arg phase "$PHASE" --slurpfile c "$PRIV/classify.json" --slurpfile r "$PRIV/classify-red.json" '
+  {phase: $phase, status: $c[0].status, counts: $c[0].counts, errors: $c[0].errors,
+   findings: [$c[0].findings[] | del(.match)],
+   redacted_copy: {status: $r[0].status, counts: $r[0].counts},
+   payloads_by_source: (group_by([.sender, .source, .host]) | map({sender: .[0].sender, source: .[0].source,
+                        host: .[0].host, payloads: length}))}' > "$PUB/$PHASE-summary.json" || bad "summary"
+ok "published $PHASE-summary.json: $(jq -c '{status, payloads: .counts.payloads, findings: .counts.findings, sources: (.payloads_by_source | length)}' "$PUB/$PHASE-summary.json")"
+(cd "$PUB" && sha256sum "$PHASE-summary.json")
 
 if [ "$PHASE" = after ]; then
   if [ "$crc" = 0 ]; then ok "AFTER: raw payloads classify clean (exit 0)"; else bad "AFTER: raw payloads still have findings (exit $crc)"; fi
