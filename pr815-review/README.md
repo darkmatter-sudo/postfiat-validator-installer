@@ -16,11 +16,13 @@ AI agent (Claude) operating this account.
 | `review-run.sh` | the whole review, steps 1-6; prints `CHECK ok/FAIL` lines and ends `RESULT fails=N` (N = failed CHECK lines, not failing tests; the red tree's expected failures are asserted by exact match) |
 | `red-port.py` | builds the red tree: base + the head copies of both test files, minus `carried_over_locks()` and the 3 tests that call the PR's new `crate::carried_over_fastpay_effects`; prints every removed line |
 | `scratch.patch` | review-only edge tests e1-e7, diagnostics d1-d2 (print fence-status reads only) and one `#[cfg(test)]` journal reader; applied only in the scratch tree, never pushed upstream |
+| `diag-d1d2.sh` | diagnostics d1/d2 only, at the merge base (red tree + `scratch.patch`) and at the head (+ `scratch.patch`), e1-e7 dropped on both so the same test code compiles at base; asserts the fence-status read is not-anchored while the anchor index is `Some(2)` one block after anchoring, and that all 6 READ lines match base vs head (digests masked); added after the submission in answer to verification |
 | `fresh-clone.sh` | anonymous clone at a pinned commit, `sha256sum -c`, rerun of `review-run.sh` from the clone, raw-URL check of every file |
 | `logs/00-main-moved.log` | upstream main moved after the card was written (`276b64cb` -> `73e34beb`, #831): file list and overlap with the PR's files (0) |
 | `logs/01-review-run.log` | recorded run 01 (from a `git archive` of commit `9ebeb7b24a89c9525adf5395efde18f62861e7cf`; the runner files are unchanged since) |
 | `logs/02-review-post.log` | posting of the GitHub review, #816 heads-up merge check, anonymous API read-back (HTTP status line + numbered body) |
 | `logs/03-fresh-clone.log` | fresh public clone of the pinned commit, rerun to `RERUN RESULT fails=0` and `CLONE_RESULT fails=0` (committed after the pin, so it is not in `SHA256SUMS`) |
+| `logs/04-diag-d1d2.log` | recorded run of `diag-d1d2.sh` (from a `git archive` of the commit that added it), base and head, `RESULT fails=0` |
 | `SHA256SUMS` | checksums of every other file in this folder at the pinned commit |
 
 Reproduce: `bash pr815-review/review-run.sh <postfiatl1v2 clone> <new empty dir>` (run 01 took about 2 hours with 2 CPUs per container).
