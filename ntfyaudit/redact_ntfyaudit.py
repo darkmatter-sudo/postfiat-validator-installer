@@ -69,9 +69,10 @@ RE_VERSION = re.compile(
 RE_HEX64 = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 RE_TOKEN = [
     re.compile(r"\btk_[0-9A-Za-z]{20,}\b"),
-    re.compile(r"(?i)\bbearer\s+([^\s'\"]{8,})"),
+    re.compile(r"(?i)\bbearer\s+(?!<redacted:)([^\s'\"]{8,})"),  # (?!<redacted:): redact() output is a fixed point
     re.compile(
-        r"(?i)\b[\w-]*(?:token|secret|passw(?:or)?d|passphrase|seed|api[_-]?key)[\w-]*\s*[=:]\s*([^\s'\"&|;,]{6,})"
+        r"(?i)\b[\w-]*(?:token|secret|passw(?:or)?d|passphrase|seed|api[_-]?key)[\w-]*\s*[=:]\s*(?!<redacted:)"
+        r"([^\s'\"&|;,]{6,})"
     ),
     re.compile(r"(?<![\w])s[1-9A-HJ-NP-Za-km-z]{28}(?![\w])"),
 ]

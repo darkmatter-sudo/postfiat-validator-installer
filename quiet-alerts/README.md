@@ -53,7 +53,7 @@ New inhibits (one outage = one page):
 ```
 bash quiet-alerts/tests/run-promtool.sh            # check + test every rules file, page-set assertion, RED vs main
 bash quiet-alerts/tests/test-am-inhibit.sh         # throwaway Alertmanager: inhibit cases (AM_CFG=FILE for RED)
-(cd alerts && python3 -B -m unittest -v test_ntfy_bridge && python3 -B mutate_bridge.py)   # bridge + 15 mutants
+(cd alerts && python3 -B -m unittest -v test_ntfy_bridge && python3 -B mutate_bridge.py)   # bridge + 20 mutants
 bash alertcov/record.sh LABEL --full               # every alert's firing labels routed by real amtool vs intent.tsv
 TMPDIR=$HOME/.cache bash digest/tests/record.sh  # pft-digest: ruff, shellcheck, unit tests, mutants, legacy guards + RED
 ```

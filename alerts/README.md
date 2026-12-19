@@ -11,7 +11,7 @@ webhook→ntfy bridge in Docker with **every listener on 127.0.0.1** (no ports a
 | `gen_tests.py` | Hand-written input series + eval times per alert; copies annotations from the rules file |
 | `prometheus.yml` / `alertmanager.yml` | Configs used by `run-stack.sh` (15s scrape/eval, inhibit rules, webhook with `send_resolved`; severity critical/warning routed explicitly to receiver `page`, checked by [`../alertcov`](../alertcov/README.md)) |
 | `ntfy_bridge.py` | Alertmanager webhook receiver: logs every firing/resolved alert, forwards to ntfy if `NTFY_URL` is set, one message per state change |
-| `test_ntfy_bridge.py` / `mutate_bridge.py` | Offline tests for the bridge (incl. a real-HTTP replay of the 2026-11-06 incident) and 15 mutants that must all be CAUGHT |
+| `test_ntfy_bridge.py` / `mutate_bridge.py` | Offline tests for the bridge (incl. a real-HTTP replay of the 2026-11-06 incident) and 20 mutants (B16-B20: payload redaction, fail closed) that must all be CAUGHT |
 | `run-stack.sh` | `up` / `down` / `status` / `check` (shellcheck-clean) |
 | `drill.sh` | Live drill: stops postfiatd, records pending → firing → resolved via both APIs, always restarts the node (trap) |
 

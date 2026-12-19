@@ -16,12 +16,21 @@ A RESOLVED is forwarded only for an alert whose FIRING this bridge sent: a resol
 cleared before it was forwarded, or any alert after a bridge restart) is logged, never pushed.
 With PAGE_ONLY=1 only alerts labelled page="yes" are forwarded; the rest are logged as "skip: not a page alert"
 (defence in depth behind the Alertmanager page route).
+
+Every title and body passes through ../ntfyaudit/redact_ntfyaudit.py right before the POST (public IPs, host and
+login names from /etc/pft-ntfyaudit/context.json, /home and /root paths, versions next to CVE/USN ids, 64-hex ids,
+token-like strings and this bridge's own ntfy URL/topic become <redacted:CLASS>). The redactor is found next to this
+file (run-stack.sh mounts it at /app), else in ../ntfyaudit, else /usr/local/lib/pft-ntfyaudit, or at the path in
+NTFYAUDIT_REDACTOR. Fail closed: if it is missing or raises, the field is sent as a fixed
+"[<field> withheld: redactor unavailable]" text, never raw.
 """
 
+import importlib.util
 import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -48,6 +57,55 @@ def ntfy_url():
 
 
 NTFY_URL = ntfy_url()
+
+
+def load_redactor():
+    """The ntfyaudit redactor module, or None if no copy is found or it fails to load."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    env = os.environ.get("NTFYAUDIT_REDACTOR", "")
+    paths = (
+        [env]
+        if env
+        else [
+            os.path.join(here, "redact_ntfyaudit.py"),
+            os.path.join(here, "..", "ntfyaudit", "redact_ntfyaudit.py"),
+            "/usr/local/lib/pft-ntfyaudit/redact_ntfyaudit.py",
+        ]
+    )
+    for p in paths:
+        if os.path.isfile(p):
+            try:
+                spec = importlib.util.spec_from_file_location("redact_ntfyaudit", p)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return mod
+            except Exception:  # noqa: BLE001 - a broken redactor means fail closed, not a crash
+                return None
+    return None
+
+
+REDACTOR = load_redactor()
+
+
+def own_secrets():
+    """This bridge's ntfy URL and topic: literal secrets that must never appear in a payload."""
+    if not NTFY_URL:
+        return []
+    topic = urllib.parse.urlsplit(NTFY_URL).path.strip("/")
+    return [NTFY_URL] + ([topic] if topic else [])
+
+
+def scrub(field, text):
+    """text with sensitive values redacted; fail closed (a fixed placeholder, never the raw text)."""
+    try:
+        if REDACTOR is None:
+            raise RuntimeError("redactor not found")
+        ctx = REDACTOR.load_context()
+        ctx["secrets"] += own_secrets()
+        return REDACTOR.redact(text, ctx)
+    except Exception as e:  # noqa: BLE001 - any redactor failure withholds the field
+        log(f"redactor unavailable ({type(e).__name__}) - {field} withheld")
+        return f"[{field} withheld: redactor unavailable]"
 
 
 def log(msg):
@@ -118,6 +176,7 @@ def messages(alerts):
 
 
 def ntfy(title, body, prio):
+    title, body = scrub("title", title), scrub("body", body)
     req = urllib.request.Request(
         NTFY_URL,
         data=body.encode(),

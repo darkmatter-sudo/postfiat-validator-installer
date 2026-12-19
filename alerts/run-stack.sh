@@ -17,6 +17,8 @@
 #   EXPORTER_CHECK  1 (default) = refuse to start without the exporter; 0 = skip (a canary stack on a host
 #                   without the exporter, ../monupgrade/drill/canary.sh: its scrape targets stay down)
 #   SLO_DIR         folder with *.rules.yml mounted at /etc/pft-slo (default ../slo; empty = none)
+#   NTFYAUDIT_CONTEXT_FILE  host/login names for the bridge's redactor (../ntfyaudit; default
+#                   /etc/pft-ntfyaudit/context.json, mounted read-only when present; absent = pattern classes only)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,6 +30,7 @@ AM_IMAGE="${AM_IMAGE:-prom/alertmanager:v0.28.1}"
 PY_IMAGE="${PY_IMAGE:-python:3.12-alpine}"
 EXPORTER="${EXPORTER:-127.0.0.1:9877}"
 PORTS="9090 9093 9094 9095"
+NTFYAUDIT_CONTEXT_FILE="${NTFYAUDIT_CONTEXT_FILE:-/etc/pft-ntfyaudit/context.json}"
 
 slo_mount=()
 [ -n "$SLO_DIR" ] && slo_mount=(-v "$SLO_DIR:/etc/pft-slo:ro")
@@ -88,10 +91,15 @@ start_bridge() {
       -v "$(readlink -f "$NTFY_ENV_FILE"):/run/secrets/ntfy.env:ro")
     ntfy_state=on
   fi
-  log "starting pft-alert-bridge (ntfy: $ntfy_state)"
+  # the ntfyaudit redactor sits next to the bridge in the container; without it every field is withheld (fail closed)
+  [ -f "$HERE/../ntfyaudit/redact_ntfyaudit.py" ] || die "missing $HERE/../ntfyaudit/redact_ntfyaudit.py (bridge redactor)"
+  local redact_args=(-v "$(readlink -f "$HERE/../ntfyaudit/redact_ntfyaudit.py"):/app/redact_ntfyaudit.py:ro")
+  [ ! -f "$NTFYAUDIT_CONTEXT_FILE" ] ||
+    redact_args+=(-v "$(readlink -f "$NTFYAUDIT_CONTEXT_FILE"):/etc/pft-ntfyaudit/context.json:ro")
+  log "starting pft-alert-bridge (ntfy: $ntfy_state, redactor context: $([ -f "$NTFYAUDIT_CONTEXT_FILE" ] && echo on || echo patterns-only))"
   "${DOCKER[@]}" run -d --name pft-alert-bridge --restart unless-stopped --network host --read-only \
     --security-opt no-new-privileges --cap-drop ALL "${ntfy_args[@]}" -e PAGE_ONLY="${PAGE_ONLY:-1}" \
-    -v "$HERE/ntfy_bridge.py:/app/ntfy_bridge.py:ro" "$PY_IMAGE" python3 -u /app/ntfy_bridge.py >/dev/null
+    -v "$HERE/ntfy_bridge.py:/app/ntfy_bridge.py:ro" "${redact_args[@]}" "$PY_IMAGE" python3 -u /app/ntfy_bridge.py >/dev/null
 }
 
 # Recreate ONLY the bridge (e.g. to point it at a throwaway topic for a drill and back). Prometheus and

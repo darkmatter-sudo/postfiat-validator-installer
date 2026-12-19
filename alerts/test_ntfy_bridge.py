@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Offline tests for ntfy_bridge.py: one message per state change, bursts folded (python3 -m unittest)."""
 
+import atexit
 import json
 import os
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.request
@@ -11,6 +13,20 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import ClassVar
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# never read the host's /etc/pft-ntfyaudit/context.json: every test runs with its own context file
+_CTX = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)  # noqa: SIM115 - lives for the run
+json.dump(
+    {
+        "hostnames": ["node-a.example.test", "node-a"],
+        "usernames": ["opuser"],
+        "secrets": [],
+    },
+    _CTX,
+)
+_CTX.close()
+atexit.register(os.unlink, _CTX.name)
+os.environ["NTFYAUDIT_CONTEXT"] = _CTX.name
+os.environ.pop("NTFYAUDIT_SECRETS", None)
 import ntfy_bridge as nb
 
 
@@ -232,6 +248,114 @@ class EndToEndTest(unittest.TestCase):
             urllib.request.urlopen(urllib.request.Request(url, data=b"{"), timeout=5)
         self.assertEqual(e.exception.code, 400)
         self.assertEqual(Sink.got, [])
+
+
+# one synthetic value per redactor class (TEST-NET/documentation ranges, dummy names; never a real host)
+LEAKS = {
+    "ipv4-public": "peer 203.0.113.7 dropped",
+    "ipv6-public": "peer 2001:db8::7 dropped",
+    "hostname": "on node-a.example.test",
+    "username": "login by opuser",
+    "home-path": "see /home/opuser/notes.txt",  # pubscan:allow=home-path (synthetic fixture)
+    "version-advisory": "openssl 3.0.2-0ubuntu1.18 affected by CVE-2024-12797",
+    "container-id": "container " + "ab" * 32,
+    "token": "NTFY_TOKEN=tk_abcdefghijklmnopqrstuvwxyz012",  # pubscan:allow=secret-key (synthetic token)
+}
+
+
+class RedactionTest(EndToEndTest):
+    """Every page leaves through scrub(): leaks redacted, alertname/role/severity/summary text kept, fail closed."""
+
+    def test_redactor_loaded(self):
+        self.assertIsNotNone(nb.REDACTOR)
+
+    def test_each_class_redacted_in_title_and_body(self):
+        for cls, text in LEAKS.items():
+            with self.subTest(cls=cls):
+                Sink.got = []
+                nb.DEDUP = nb.Dedup()
+                self.post(
+                    [alert("r1", name=f"PFTLeak {text}", summary=f"validator: {text}")]
+                )
+                [(title, body)] = Sink.got
+                self.assertIn(f"<redacted:{cls}>", title)
+                self.assertIn(f"<redacted:{cls}>", body)
+                self.assertEqual(
+                    nb.REDACTOR.detect(title + "\n" + body, nb.REDACTOR.load_context()),
+                    [],
+                )
+
+    def test_own_topic_redacted(self):
+        topic = nb.NTFY_URL.rsplit("/", 1)[1]
+        self.post([alert("t1", summary=f"posting to {nb.NTFY_URL} topic {topic}")])
+        [(_, body)] = Sink.got
+        self.assertNotIn(topic, body)
+        self.assertIn("<redacted:token>", body)
+
+    def test_normal_alert_fields_kept(self):
+        for role in ("validator", "sentry"):
+            with self.subTest(role=role):
+                Sink.got = []
+                nb.DEDUP = nb.Dedup()
+                summary = (
+                    f"{role}: server_state is connected, not full, for 30m (peers 21)"
+                )
+                self.post(
+                    [
+                        alert(
+                            "n1",
+                            name="PFTNodeNotFull",
+                            host=role,
+                            sev="critical",
+                            summary=summary,
+                        )
+                    ]
+                )
+                self.assertEqual(Sink.got, [("[FIRING] PFTNodeNotFull", summary)])
+
+    def test_fail_closed_without_redactor(self):
+        nb.REDACTOR, old = None, nb.REDACTOR
+        try:
+            self.post([alert("x1", summary=LEAKS["ipv4-public"])])
+        finally:
+            nb.REDACTOR = old
+        self.assertEqual(
+            Sink.got,
+            [
+                (
+                    "[title withheld: redactor unavailable]",
+                    "[body withheld: redactor unavailable]",
+                )
+            ],
+        )
+
+    def test_fail_closed_on_bad_context(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as bad:
+            bad.write("{not json")
+            bad.flush()
+            os.environ["NTFYAUDIT_CONTEXT"] = bad.name
+            try:
+                self.post([alert("x2", summary=LEAKS["hostname"])])
+            finally:
+                os.environ["NTFYAUDIT_CONTEXT"] = _CTX.name
+        self.assertEqual(
+            Sink.got,
+            [
+                (
+                    "[title withheld: redactor unavailable]",
+                    "[body withheld: redactor unavailable]",
+                )
+            ],
+        )
+
+    def test_missing_redactor_file_loads_none(self):
+        os.environ["NTFYAUDIT_REDACTOR"] = os.path.join(
+            tempfile.gettempdir(), "no-such-redactor.py"
+        )
+        try:
+            self.assertIsNone(nb.load_redactor())
+        finally:
+            del os.environ["NTFYAUDIT_REDACTOR"]
 
 
 if __name__ == "__main__":

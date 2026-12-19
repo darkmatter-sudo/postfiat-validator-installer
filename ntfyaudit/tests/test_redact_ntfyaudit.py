@@ -102,6 +102,12 @@ def test_redact_is_idempotent():
     assert rd.redact(once, CTX) == once
 
 
+@pytest.mark.parametrize("cls,text,match", POSITIVE, ids=[f"fix-{i}-{p[0]}" for i, p in enumerate(POSITIVE)])
+def test_redacted_output_has_no_findings(cls, text, match):
+    # a re-scan of sent payloads must find nothing: '<redacted:token>' after KEY= or Bearer is not a new token
+    assert rd.detect(rd.redact(text, CTX), CTX) == []
+
+
 def test_context_file_and_env_secrets(tmp_path):
     p = tmp_path / "ctx.json"
     p.write_text(json.dumps({"hostnames": ["h1"], "usernames": ["u1"], "secrets": []}))

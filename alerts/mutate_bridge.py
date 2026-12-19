@@ -12,7 +12,11 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILES = ("ntfy_bridge.py", "test_ntfy_bridge.py")
+FILES = (
+    "ntfy_bridge.py",
+    "test_ntfy_bridge.py",
+    "../ntfyaudit/redact_ntfyaudit.py",
+)  # redactor beside the bridge, as in the container
 MUTANTS = [
     (
         "B01",
@@ -83,6 +87,31 @@ MUTANTS = [
         "page filter on any page label",
         '.get("page") == "yes"',
         '.get("page") is not None',
+    ),
+    (
+        "B16",
+        "payload not redacted before the POST",
+        '    title, body = scrub("title", title), scrub("body", body)\n',
+        "",
+    ),
+    ("B17", "body not redacted", 'scrub("body", body)', "body"),
+    (
+        "B18",
+        "fail open: raw text on redactor error",
+        '        return f"[{field} withheld: redactor unavailable]"',
+        "        return text",
+    ),
+    (
+        "B19",
+        "own ntfy topic not a secret",
+        '        ctx["secrets"] += own_secrets()\n',
+        "",
+    ),
+    (
+        "B20",
+        "missing redactor not fail closed",
+        '            raise RuntimeError("redactor not found")',
+        "            return text",
     ),
 ]
 
