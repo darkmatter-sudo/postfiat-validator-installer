@@ -50,6 +50,7 @@ NEGATIVE = [
     ("ipv6-public", "mac aa:bb:cc:dd:ee:ff"),
     ("hostname", "mybox-a and box-ab and box.a"),
     ("username", "malice and alicex"),
+    ("username", "Alice in capitals is not the login name"),
     ("home-path", "/var/lib/pft-push and /rootfs and /opt/home/x"),
     ("version-advisory", "postfiatd 1.0.9 is current; no advisory here"),
     ("version-advisory", "CVE-2024-1234 fixed; version far away " + "x" * 80 + " 1.2.3"),

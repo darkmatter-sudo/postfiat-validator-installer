@@ -12,7 +12,8 @@ Classes (CLASSES below):
                   need a real address.
   ipv6-public     an IPv6 address other than ::, ::1, fe80::/10, fc00::/7, ff00::/8 (2001:db8::/32 counts).
   hostname        a host name from the context (both hosts' short and full names), whole word, any case.
-  username        a local login name from the context (uid >= 1000 on either host), whole word.
+  username        a local login name from the context (uid >= 1000 with a login shell, either host), whole
+                  word, case-sensitive ("Ubuntu 22.04" is not the user ubuntu).
   home-path       a path under /home/ or /root.
   version-advisory a package or kernel version within 60 characters of a CVE-/USN- id in the same field.
   container-id    a 64-character lowercase hex string (Docker container/image ids and sha256 digests).
@@ -124,10 +125,10 @@ def _v6_public(s):
     return not any(a in n for n in NON_PUBLIC_V6)
 
 
-def _words(text, names):
+def _words(text, names, flags=0):
     out = []
     for name in sorted(set(names), key=len, reverse=True):
-        for m in re.finditer(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text, re.IGNORECASE):
+        for m in re.finditer(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text, flags):
             out.append((m.start(), m.end()))
     return out
 
@@ -142,8 +143,8 @@ def detect(text, ctx=None):
     for m in RE_V6.finditer(text):
         if _v6_public(m.group(1)):
             hits.append(("ipv6-public", m.start(1), m.end(1)))
-    hits += [("hostname", a, b) for a, b in _words(text, ctx["hostnames"])]
-    hits += [("username", a, b) for a, b in _words(text, ctx["usernames"])]
+    hits += [("hostname", a, b) for a, b in _words(text, ctx["hostnames"], re.IGNORECASE)]  # DNS: any case
+    hits += [("username", a, b) for a, b in _words(text, ctx["usernames"])]  # login names are case-sensitive
     for m in RE_HOME.finditer(text):
         hits.append(("home-path", m.start(1), m.end(1)))
     adv = [(m.start(), m.end()) for m in RE_ADVISORY.finditer(text)]
