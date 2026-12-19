@@ -1,0 +1,22 @@
+--- a/wallet-proxy/fastpay-verification-worker.js
++++ b/wallet-proxy/fastpay-verification-worker.js
+@@ -4,7 +4,12 @@
+ const { parseJsonWithBigInts } = require('./json-exact');
+ const { verifyTransfer } = require('./fastpay-verification');
+ 
+-parentPort.on('message', async ({ id, certJson, roster }) => {
++// Review fix: handle one message at a time so replies leave as each check finishes (a cold
++// worker otherwise resumes every queued handler after the first import and replies all at once).
++let queue = Promise.resolve();
++parentPort.on('message', message => { queue = queue.then(() => handle(message)); });
++
++async function handle({ id, certJson, roster }) {
+   try {
+     const certificate = parseJsonWithBigInts(certJson);
+     const { certificateDigest, orderDigest } = await verifyTransfer(certificate, { roster });
+@@ -13,4 +18,4 @@
+   } catch (error) {
+     parentPort.postMessage({ id, error: error.message });
+   }
+-});
++}
