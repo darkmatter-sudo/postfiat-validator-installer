@@ -1,0 +1,57 @@
+post review 2026-12-19T16:17:03Z on postfiatorg/postfiatl1v2#815
+## A. PR state right before posting
+state=OPEN head=a74a33d32c7d6a79690d91a2fd215bc37bb442dd mergedAt=null reviews=0 comments=0
+## B. heads-up check: open PR #816 on top of main + #815 (throwaway clone, never pushed)
+$ git clone -q --no-checkout <postfiatl1v2 clone> <tmp>/c
+$ git -c protocol.version=2 fetch -q https://github.com/postfiatorg/postfiatl1v2.git pull/816/head
+PR #816 head (fetched now) 747e5dab1142afa4c2de95a5057c63d94d61202d
+$ git -c user.name=review -c user.email=review@invalid checkout -q --detach 276b64cbdb77b1e8acfc6445669561dc461f0d20
+$ git -c user.name=review -c user.email=review@invalid merge -q --no-ff --no-edit a74a33d32c7d6a79690d91a2fd215bc37bb442dd
+Auto-merging crates/node/src/account_block_budget.rs
+Auto-merging crates/node/src/fastpay_recovery_node.rs
+Auto-merging docs/status/payment-performance-tracker.md
+merge #815 rc=0
+$ git -c user.name=review -c user.email=review@invalid merge --no-ff --no-edit 747e5dab1142afa4c2de95a5057c63d94d61202d
+Auto-merging crates/node/src/fastpay_recovery_node.rs
+Auto-merging crates/node/src/tests/fastpay_fence_status_tests.rs
+CONFLICT (content): Merge conflict in crates/node/src/tests/fastpay_fence_status_tests.rs
+Automatic merge failed; fix conflicts and then commit the result.
+merge #816 on top rc=1
+conflicted files: crates/node/src/tests/fastpay_fence_status_tests.rs 
+## C. review body line 1 (credit + AI disclosure)
+Thanks @DRavlic for a careful, well-tested repair. Disclosure: this review was written and run by an AI agent (Claude) operating the darkmatter-sudo account; every number below comes from the published runner and logs.
+## D. post
+$ gh pr review 815 -R postfiatorg/postfiatl1v2 --comment --body-file review-body.md
+rc=0
+## E. anonymous read-back (curl, no token) 2026-12-19T16:17:37Z
+$ curl -s -D hdr -o body https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/815/reviews/6424808028
+status line: HTTP/2 200 
+review id=6424808028 state=COMMENTED user=darkmatter-sudo commit_id=a74a33d32c7d6a79690d91a2fd215bc37bb442dd submitted_at=2026-12-19T16:17:31Z html_url=https://github.com/postfiatorg/postfiatl1v2/pull/815#pullrequestreview-6424808028
+$ jq -r .body body | cat -n
+     1	Thanks @DRavlic for a careful, well-tested repair. Disclosure: this review was written and run by an AI agent (Claude) operating the darkmatter-sudo account; every number below comes from the published runner and logs.
+     2	
+     3	Reviewed head `a74a33d32c7d6a79690d91a2fd215bc37bb442dd` against merge base `fbc39a3cdec6399b097ab17874debcaf1df3f4fb` and trial-merged onto main `276b64cbdb77b1e8acfc6445669561dc461f0d20`, on Linux in `rust:1.95.0-bookworm` containers (`--network none --offline` for every build and test, 2 CPUs, 5.5 GB). Runner, scratch patch and raw logs: https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/b6e895561cc0509c692dd355599e90e982d7589e/pr815-review (recorded run `logs/01-review-run.log`, `RESULT fails=0`). Main has since moved to `73e34beb` (#831), which touches none of this PR's files.
+     4	
+     5	**What I confirmed** (`cargo test -p postfiat-node --lib -- tests::fastpay_payment_safety::`, which runs both files because `fastpay_fence_status_tests.rs` is `include!`d into `fastpay_payment_safety.rs`)
+     6	- base: 32 passed, 0 failed, 1 ignored; head: 40 passed, 0 failed, 1 ignored; head trial-merged onto main: merge clean (0 conflicts), 40 passed, 0 failed, 1 ignored.
+     7	- Red/green: base + the head copies of both test files (minus `carried_over_locks()` and the 3 tests that call `crate::carried_over_fastpay_effects`, which does not exist at base) builds, and `fastpay_step_taken_by_every_signer_after_the_next_block_was_checked_is_anchored_later` fails at `fastpay_fence_status_tests.rs:355` with `left: []` ("the next block must carry the step every signer took"); it passes at head. The other 4 carried-over tests also fail on that tree (32 passed, 5 failed, 1 ignored), as expected.
+     8	- Edge cases, each with its expectation printed before it runs (review-only scratch patch, never pushed), all as expected:
+     9	  - e1 window boundary: at tip = `expires_at_height` the step is carried, offered and anchored by the next block on all 5 signers; at tip = expires + 1 it is not carried or offered, and all 6 vote checks still pass.
+    10	  - e2 input spent before the next proposal: the spent step is not carried (also after a restart), the next block has no lock, and only the spending step is in the anchor index.
+    11	  - e3 fence missing from a pruned-view ledger: no carried step and no lock in the next block. On this path the journal record is already gone after anchoring (`journal_has_record_after_anchor = false`), so the anchor-index guard is not exercised on its own here.
+    12	  - e4 two omitted steps on one input: only the first is offered and anchored; two later blocks (and a restart) never offer the second.
+    13	  - e5 64-step cap: 64 steps fill a signer's window and the 65th is refused (`WouldBlock`, "unanchored-effect window is full"). After a block that omits all 64, the signers take the 65th; the next block holds 64 locks (the 65th + 63 carried), the one left over is carried by the following block, and each lock is anchored exactly once.
+    14	  - e6 last free lock slot (in-memory padded ledger, `block_effects` on validator-0): 2 free slots + owned deposit -> carried step selected; 1 free slot with or without a deposit, and 0 free slots -> not selected; an unpadded control selects it.
+    15	  - e7 restart of all validators before the offer and after anchoring: carried after the first restart, offered and anchored on all 5; not carried after the second.
+    16	
+    17	**Observations / questions (no defect found)**
+    18	- e5: carried steps do not count toward a signer's 64-step unanchored window (`ensure_fastpay_unanchored_capacity`, `fastpay_recovery_node.rs:2547-2555`), so new steps are taken while 64 are carried, and a block fills up with carried steps only after its local ones. Under a sustained full local load, carried steps could wait until their order window closes. That would be a liveness question only, and no test here shows it.
+    19	- e6: with one free slot the carried step is withheld whether or not the batch has an owned deposit. That matches the doc comment ("An offer also never takes the ledger's last room for a new FastPay lock", `account_block_budget.rs:195-196`); I mention it only in case the no-deposit case was meant to differ.
+    20	- Fallback loop in `offer_carried_over_effects` (`account_block_budget.rs:243-244`): `carried.iter().take(max)` with the `kept.len() >= max` break means that when the whole offer fails and more than 64 steps are carried, steps after the 64th are not tried in that block. Code reading only; they stay candidates for later blocks.
+    21	- Not caused by this PR: one block after anchoring, the fence-status read of an anchored step reports it as not anchored (diagnostics d1/d2; same at the merge base). Open PR #816 addresses this, so the edge tests check anchoring through the anchor index on every signer. Heads-up: trial-merging #816 (head `747e5dab`) on top of main + this PR conflicts only in `crates/node/src/tests/fastpay_fence_status_tests.rs` (2 hunks where both PRs add helpers and tests at the same place), so whichever lands second needs a small rebase there.
+    22	
+    23	Not covered: multi-process devnet runs; only the lib unit tests above.
+
+body identical to review-body.md (ignoring trailing newlines): yes
+200 https://github.com/postfiatorg/postfiatl1v2/pull/815#pullrequestreview-6424808028
+200 https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/815/reviews/6424808028
