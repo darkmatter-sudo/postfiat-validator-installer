@@ -92,12 +92,12 @@ def test_redact_keeps_alert_fields():
 
 
 def test_overlapping_spans_merge():
-    text = "path /home/alice/x"
+    text = "path /home/alice/x"  # pubscan:allow=home-path (synthetic fixture)
     assert rd.redact(text, CTX) == "path <redacted:home-path>"
 
 
 def test_redact_is_idempotent():
-    text = "peer 203.0.113.7 on box-a by alice in /home/alice"
+    text = "peer 203.0.113.7 on box-a by alice in /home/alice"  # pubscan:allow=home-path (synthetic fixture)
     once = rd.redact(text, CTX)
     assert rd.redact(once, CTX) == once
 

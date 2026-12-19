@@ -124,7 +124,7 @@ RULES = {
 }
 SERIES = [
     {"metric": {"host": "validator", "path": "/var/lib/demo"}},
-    {"metric": {"host": "sentry", "path": "/home/alice/demo"}},
+    {"metric": {"host": "sentry", "path": "/home/alice/demo"}},  # pubscan:allow=home-path (synthetic fixture)
 ]
 ACTIVE = [
     {
@@ -190,7 +190,7 @@ def test_end_to_end(prom, repo, tmp_path, capsys):
     msgs = sorted((r["origin"], r["host"], r["fields"]["message"]) for r in recs)
     assert msgs == [
         ("active", "sentry", "rendered by prometheus"),
-        ("series", "sentry", "demo on sentry (/home/alice/demo) down"),
+        ("series", "sentry", "demo on sentry (/home/alice/demo) down"),  # pubscan:allow=home-path (synthetic fixture)
         ("series", "validator", "demo on validator (/var/lib/demo) down"),
         ("static", "validator", "static text"),
     ]
