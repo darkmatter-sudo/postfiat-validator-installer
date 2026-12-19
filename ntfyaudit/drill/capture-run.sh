@@ -15,6 +15,13 @@
 #                text pairs live label values (image tags, file names) with what the alert claims, so even a
 #                redacted copy could describe an open weakness; it stays in PRIV. The redacted copy (every field
 #                through redact_ntfyaudit.redact()) is still built in PRIV and re-classified: it must find 0.
+#   7 installed  the INSTALLED send paths, one synthetic line holding every class (TEST-NET addresses, the host's
+#                own name and first login user, a /home path, a version next to a USN id, a 64-hex id, a KEY=token
+#                and the host's own ntfy topic): /usr/local/bin/pft-push page in its NTFY_OUTBOX mode (the
+#                pft-integrity env file both hosts page with, scratch state, nothing sent) on both hosts, and scrub() inside the running pft-alert-bridge
+#                container (validator). Classified with the merged context; text is printed only if it is clean.
+#                PHASE before: the installed paths are expected to leak (red); after: 0 findings and every
+#                <redacted:CLASS> present (green).
 # RAW payloads and the context stay in PRIV (default ~/work/private/ntfyaudit-raw/<PHASE>-<stamp>, mode 0700).
 # Exit: 0 clean (PHASE after) or classified (PHASE before), 1 a step failed or PHASE after has findings.
 set -uo pipefail
@@ -147,6 +154,59 @@ jq -s '.' "${ALL[@]}" | jq --arg phase "$PHASE" --slurpfile c "$PRIV/classify.js
                         host: .[0].host, payloads: length}))}' > "$PUB/$PHASE-summary.json" || bad "summary"
 ok "published $PHASE-summary.json: $(jq -c '{status, payloads: .counts.payloads, findings: .counts.findings, sources: (.payloads_by_source | length)}' "$PUB/$PHASE-summary.json")"
 (cd "$PUB" && sha256sum "$PHASE-summary.json")
+
+step "7 installed send paths: one synthetic all-class line (nothing sent)"
+# shellcheck disable=SC2016  # expands on the target host
+PROBE='u="$(getent passwd | awk -F: '"'"'$3 >= 1000 && $3 < 65534 && $7 !~ /(nologin|false)$/ { print $1; exit }'"'"')"
+e=/etc/pft-integrity.env; t="$(sed -n "s/^NTFY_TOPIC=//p" "$e" | tail -n 1)"
+d="$(mktemp -d)"; trap "rm -rf $d" EXIT
+txt="peer 203.0.113.9 / 2001:db8::7 on $(hostname -s) user $u file /home/$u/x.log openssl 3.0.2-0ubuntu1.10 USN-6457-1 id '"$(printf '3f%.0s' $(seq 32))"' NTFY_TOKEN=tk_abcdefghijklmnopqrstuvwxyz12 topic $t"
+PFT_PUSH_ENV="$e" PFT_PUSH_STATE="$d/state" NTFY_OUTBOX="$d/outbox" PFT_PUSH_HOST=probe /usr/local/bin/pft-push page --key ntfyaudit-probe \
+  --priority high "[DRILL] ntfyaudit probe: $txt" "$txt" >/dev/null 2>&1
+echo "rc=$?" >&2
+cat "$d/outbox" 2>/dev/null'
+BPROBE='import os, sys, urllib.parse
+sys.path.insert(0, "/app")
+import ntfy_bridge as b
+topic = urllib.parse.urlsplit(b.NTFY_URL).path.strip("/")
+h, u = os.environ["PROBE_HOST"], os.environ["PROBE_USER"]
+txt = ("peer 203.0.113.9 / 2001:db8::7 on %s user %s file /home/%s/x.log openssl 3.0.2-0ubuntu1.10 USN-6457-1 id %s "
+       "NTFY_TOKEN=tk_abcdefghijklmnopqrstuvwxyz12 topic %s") % (h, u, u, "3f" * 32, topic)
+# a bridge without scrub() (before the fix) POSTs the body unchanged
+scrub = getattr(b, "scrub", lambda field, text: text)
+print("high\t[FIRING] PFTDrill\t" + scrub("body", txt))'
+probe_record() { # $1 sender $2 host; stdin = "prio<TAB>title<TAB>message" lines -> capture records
+  jq -Rc --arg s "$1" --arg h "$2" 'split("\t") | {sender: $s, source: "installed", host: $h, mode: "page",
+    fields: {priority: .[0], title: .[1], message: .[2]}}'
+}
+: > "$PRIV/installed.jsonl"
+sudo -n bash -c "$PROBE" 2> "$PRIV/probe-v.err" | probe_record pft-push validator >> "$PRIV/installed.jsonl"
+echo "pft-push validator $(cat "$PRIV/probe-v.err")"
+R "sudo -n bash -c $(printf '%q' "$PROBE")" 2> "$PRIV/probe-s.err" | probe_record pft-push sentry >> "$PRIV/installed.jsonl"
+echo "pft-push sentry $(cat "$PRIV/probe-s.err")"
+pu="$(getent passwd | awk -F: '$3 >= 1000 && $3 < 65534 && $7 !~ /(nologin|false)$/ { print $1; exit }')"
+sudo -n docker exec -e PROBE_HOST="$(hostname -s)" -e PROBE_USER="$pu" pft-alert-bridge python3 -c "$BPROBE" 2> "$PRIV/probe-b.err" | probe_record bridge validator >> "$PRIV/installed.jsonl"
+echo "bridge scrub() exit=${PIPESTATUS[0]}"
+n="$(wc -l < "$PRIV/installed.jsonl")"
+if [ "$n" = 3 ]; then ok "installed probes: 3 records (pft-push validator + sentry, bridge)"; else bad "installed probes: $n of 3 records"; fi
+python3 -I "$HERE/classify_ntfyaudit.py" --context "$PRIV/ctx.json" "$PRIV/installed.jsonl" > "$PRIV/classify-inst.json" 2>/dev/null
+irc=$?
+jq -r '.findings | group_by(.sender + " " + .host)[] | "INSTALLED " + .[0].sender + " " + .[0].host + " findings=" + (length | tostring) + " classes=" + ([.[].class] | unique | join(","))' "$PRIV/classify-inst.json"
+while IFS= read -r line; do
+  who="$(jq -r '.sender + " " + .host' <<<"$line")"
+  if jq -e --slurpfile c "$PRIV/classify-inst.json" --arg w "$who" '[$c[0].findings[] | select(.sender + " " + .host == $w)] | length == 0' >/dev/null <<<"$line"; then
+    echo "INSTALLED $who clean: $(jq -r '.fields.message' <<<"$line")"
+    missing="$(for c in ipv4-public ipv6-public hostname username home-path version-advisory container-id token; do
+      jq -e --arg c "<redacted:$c>" '.fields.message | contains($c)' >/dev/null <<<"$line" || printf '%s ' "$c"; done)"
+    if [ "$PHASE" = after ]; then
+      if [ -z "$missing" ]; then ok "AFTER installed $who: 0 findings, all 8 <redacted:CLASS> present"; else bad "AFTER installed $who: missing $missing"; fi
+    fi
+  else
+    echo "INSTALLED $who has findings: text withheld"
+    [ "$PHASE" = before ] || bad "AFTER installed $who still leaks"
+  fi
+done < "$PRIV/installed.jsonl"
+echo "installed-path classify exit=$irc"
 
 if [ "$PHASE" = after ]; then
   if [ "$crc" = 0 ]; then ok "AFTER: raw payloads classify clean (exit 0)"; else bad "AFTER: raw payloads still have findings (exit $crc)"; fi
