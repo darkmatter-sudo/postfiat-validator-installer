@@ -24,7 +24,8 @@
 #   PREFLIGHT_ONLY=1 bash journalcap/drill/rollout.sh   (step 0 only; changes nothing; any checkout)
 # Env: KNOWN_PENDING (alert names already pending/firing that the preflight accepts, each printed), RUN_ID (marker id),
 #      UPDATE=1 (re-roll a newer HEAD over an applied install: the preflight expects journalcap applied, the rule
-#      group loaded and the conf present; earlier journalcap-rollout silences are allowed; apply must report changes)
+#      group loaded and the conf present; earlier journalcap-rollout silences are allowed; the first apply may report
+#      changes or, when HEAD is already live, 'already applied')
 set -uo pipefail
 REPO="$(git rev-parse --show-toplevel)"; cd "$REPO" || exit 3
 export TZ=UTC
@@ -208,7 +209,7 @@ done
 
 echo; echo "== 5. sentry: apply, then apply again (idempotent)"
 x "JC sentry apply"
-check "sentry apply exit 0, ends 'applied.'" "$([ "$XRC" = 0 ] && grep -q '^applied\. ' <<<"$XOUT" && echo 0 || echo 1)"
+check "sentry apply exit 0, ends 'applied.'$([ "$UPDATE" = 1 ] && echo " (UPDATE: or 'already applied' when HEAD is live)")" "$([ "$XRC" = 0 ] && { grep -q '^applied\. ' <<<"$XOUT" || { [ "$UPDATE" = 1 ] && grep -q '^already applied: nothing changed$' <<<"$XOUT"; }; } && echo 0 || echo 1)"
 x "JC sentry apply"
 check "sentry re-apply exit 0: 'already applied: nothing changed'" "$([ "$XRC" = 0 ] && grep -q '^already applied: nothing changed$' <<<"$XOUT" && echo 0 || echo 1)"
 x "JC sentry confhash"; printf '%s\n' "$XOUT" > "$SEC/confhash-sentry-after"
@@ -217,7 +218,7 @@ check "sentry confhash AFTER: ufw rule present" "$(grep -q 'ufw-rule-present' <<
 
 echo; echo "== 6. validator: apply, then apply again (idempotent)"
 x "JC validator apply"
-check "validator apply exit 0, ends 'applied.'" "$([ "$XRC" = 0 ] && grep -q '^applied\. ' <<<"$XOUT" && echo 0 || echo 1)"
+check "validator apply exit 0, ends 'applied.'$([ "$UPDATE" = 1 ] && echo " (UPDATE: or 'already applied' when HEAD is live)")" "$([ "$XRC" = 0 ] && { grep -q '^applied\. ' <<<"$XOUT" || { [ "$UPDATE" = 1 ] && grep -q '^already applied: nothing changed$' <<<"$XOUT"; }; } && echo 0 || echo 1)"
 x "JC validator apply"
 check "validator re-apply exit 0: 'already applied: nothing changed'" "$([ "$XRC" = 0 ] && grep -q '^already applied: nothing changed$' <<<"$XOUT" && echo 0 || echo 1)"
 x "JC validator confhash"; printf '%s\n' "$XOUT" > "$SEC/confhash-validator-after"
@@ -225,7 +226,11 @@ check "validator confhash AFTER: ufw rule present" "$(grep -q 'ufw-rule-present'
 
 echo; echo "== 7. live state on both hosts: units, caps, node logs out of the system journal"
 UNITS='systemctl is-active systemd-journald@pftnode.service pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer; for u in $(systemctl list-units --plain --no-legend "pft-logship-dockerlog@*" | awk "{print \$1}"); do echo "$(systemctl is-active $u) bridge LogNamespace=$(systemctl show -p LogNamespace --value $u)"; done'
+UNITSOK='[ "$(grep -cx active <<<"$1")" = 5 ] && [ "$(grep -c "^active bridge LogNamespace=pftnode$" <<<"$1")" -ge 1 ] && ! grep -q "bridge LogNamespace=$" <<<"$1"'
 for h in sentry validator; do
+  # an upload started before the peer's receiver was ready sits in its RestartSec (10 s) as "activating": poll <= 60 s
+  for i in $(seq 1 12); do o="$(on "$h" "$UNITS" 2>&1)"; bash -c "$UNITSOK" _ "$o" && break; sleep 5; done
+  echo "($h: polled $i x 5 s)"
   x "on $h '$UNITS'"
   check "$h: namespace journald, receiver socket, upload, vacuum + archive timers active; every bridge active in namespace pftnode" "$([ "$(grep -cx active <<<"$XOUT")" = 5 ] && [ "$(grep -c '^active bridge LogNamespace=pftnode$' <<<"$XOUT")" -ge 1 ] && ! grep -q 'bridge LogNamespace=$' <<<"$XOUT" && echo 0 || echo 1)"
 done
@@ -305,6 +310,8 @@ x "sudo -n pft-jobwatch inventory 2>&1 | grep -E 'journalcap|SUMMARY' | cut -c1-
 check "jobwatch lists the journalcap timers (validator 3, sentry 2)" "$([ "$(grep -c 'journalcap' <<<"$XOUT")" -ge 5 ] && echo 0 || echo 1)"
 x "sudo -n pft-keyescrow escrow 2>&1 | tail -1"
 check "pft-keyescrow escrow PASS (apply rewrote the logship conf with DOCKER_NAMESPACE: re-seal both directions)" "$(grep -q '^RESULT: PASS' <<<"$XOUT" && echo 0 || echo 1)"
+x "R 'sudo -n systemctl start pft-keyescrow.service'; sudo -n systemctl start pft-keyescrow.service pft-keyescrow-pull.service; grep -h '^pft_keyescrow_drift_items' $TF/pft_keyescrow.prom $TF/pft_keyescrow_sentry.prom"
+check "keyescrow inventories re-run on both hosts and the sentry's pulled: drift_items 0 for validator and sentry" "$([ "$(grep -c '} 0$' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -60"
 x "sudo -n pft-integrity accept --reason '$TASK: journalcap $SHORT applied (journald caps, node namespace, units, ufw 19533, conf, rulecheck.conf, sched items)' | tail -2"
 x "R 'sudo -n pft-integrity verify' | grep -E '^(WARN|FAIL|RESULT)|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -60"
