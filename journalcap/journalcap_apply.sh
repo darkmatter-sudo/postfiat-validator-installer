@@ -116,7 +116,9 @@ render_remote_service() {
 }
 render_vacuum_service() {
   printf '# pft-journalcap: cap the peer'"'"'s node-log journal (archived files only; the active file is never removed)\n'
-  printf '[Unit]\nDescription=pft-journalcap: cap received peer node-log journals\n[Service]\nType=oneshot\n'
+  # the receiver creates the store (LogsDirectory=) on the peer's first upload: until then skip, do not fail
+  printf '[Unit]\nDescription=pft-journalcap: cap received peer node-log journals\nConditionPathIsDirectory=%s\n' "$PEER_NODE_DIR"
+  printf '[Service]\nType=oneshot\n'
   printf 'ExecStart=journalctl --directory=%s --vacuum-size=%s\n' "$PEER_NODE_DIR" "$PEER_NODE_CAP"
 }
 render_vacuum_timer() {

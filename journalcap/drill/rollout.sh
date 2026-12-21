@@ -268,6 +268,11 @@ for h in sentry validator; do
   x "on $h '$ARCQ'"
   check "$h: archive service Result=success; one part + valid SHA256SUMS for local and peer" "$(grep -qx 'Result=success' <<<"$XOUT" && [ "$(grep -cE '^(local|peer) parts [1-9][0-9]* sums ok$' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 done
+VACQ='sudo -n systemctl start pft-journalcap-vacuum-node.service; TZ=UTC systemctl show -p Result -p ConditionResult pft-journalcap-vacuum-node.service; sudo -n test -d /var/log/journal/remote-pftnode && echo store-present'
+for h in sentry validator; do
+  x "on $h '$VACQ'"
+  check "$h: peer node-log vacuum Result=success (store present after the peer's upload)" "$(grep -qx 'Result=success' <<<"$XOUT" && grep -qx 'ConditionResult=yes' <<<"$XOUT" && grep -qx store-present <<<"$XOUT" && echo 0 || echo 1)"
+done
 x "sudo -n systemctl start pft-journalcap-pull@sentry.service; for n in validator sentry; do f=$TF/pft_journalcap_\$n.prom; echo \"\$n \$(stat -c %s \$f) \$(grep -c '^pft_journalcap_up{host=\"'\$n'\"} 1\$' \$f) \$(grep -cE '([0-9]{1,3}\\.){3}[0-9]{1,3}' \$f)\"; done"
 check "validator holds both textfiles (< 32 KiB, up 1, no address)" "$([ "$(awk '$2 < 32768 && $3 == 1 && $4 == 0' <<<"$XOUT" | wc -l)" = 2 ] && echo 0 || echo 1)"
 

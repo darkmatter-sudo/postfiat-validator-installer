@@ -95,6 +95,8 @@ check "receiver socket listens on 19533, receiver stores into remote-pftnode, va
   "grep -qx 'ListenStream=19533' '$R1/etc/systemd/system/pft-journalcap-remote-node.socket' && grep -q -- '--output=/var/log/journal/remote-pftnode/' '$R1/etc/systemd/system/pft-journalcap-remote-node.service' && grep -q -- '--vacuum-size=3G' '$R1/etc/systemd/system/pft-journalcap-vacuum-node.service'"
 check "upload + receiver units hide pft-logship's journal-upload/-remote conf (else: 'cannot use more than one --url' / 'Key file specified twice')" \
   "(for u in upload:pft-journalcap-upload-node remote:pft-journalcap-remote-node; do f='$R1/etc/systemd/system/'\${u#*:}.service; k=\${u%%:*}; grep -qx \"TemporaryFileSystem=/etc/systemd/journal-\$k.conf.d:ro\" \"\$f\" && grep -qx \"BindReadOnlyPaths=/dev/null:/etc/systemd/journal-\$k.conf\" \"\$f\" || exit 1; done)"
+check "vacuum unit skips (condition) instead of failing while the peer node store does not exist yet" \
+  "grep -qx 'ConditionPathIsDirectory=/var/log/journal/remote-pftnode' '$R1/etc/systemd/system/pft-journalcap-vacuum-node.service'"
 check "apply restarts journald and the bridge, and never names a postfiatd unit or docker" \
   "grep -qx 'systemctl restart systemd-journald.service' '$JC_CALLS' && grep -qx 'systemctl restart pft-logship-dockerlog@nodec.service' '$JC_CALLS' && ! grep -Eq '(^| )docker( |$)|postfiatd' '$JC_CALLS'"
 check "apply adds exactly one UFW rule, peer address only" \
