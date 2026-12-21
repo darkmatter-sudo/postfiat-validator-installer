@@ -27,6 +27,9 @@ cat > "$WORK/bin/journalctl" <<STUB
 # -t NAME is the bridge's local entries (pft-logship-dockerlog@NAME); DLRX=none -> no entries
 if [[ " \$* " == *" -t "* ]]; then
   [ "\${DLRX:-}" = none ] && exit 0
+  # NSONLY=X: the bridge logs to namespace X, so -t finds entries only with --namespace=X (and none without it)
+  if [ -n "\${NSONLY:-}" ] && [[ " \$* " != *" --namespace=\$NSONLY "* ]]; then exit 0; fi
+  if [ -z "\${NSONLY:-}" ] && [[ " \$* " == *" --namespace="* ]]; then exit 0; fi
   echo "{\"__REALTIME_TIMESTAMP\":\"\${DLRX:-$RT}\",\"MESSAGE\":\"bridge\"}"; exit 0
 fi
 if [[ "\$*" == *--directory=* ]]; then
@@ -236,6 +239,20 @@ out="$(PFT_LS_CONF="$WORK/dl.env" bash "$LS" rollback --dry-run 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && grep -qx '+ .*systemctl disable --now pft-logship-dockerlog@postfiatd.service' <<<"$out" \
   && grep -q '^+ rm -f .*pft-logship-dockerlog@.service .*/usr/local/sbin/pft-logship-dockerlog ' <<<"$out" \
   && ok "rollback --dry-run: stops + removes the bridge, keeps its state" || bad "rollback bridge: rc=$rc $out"
+# DOCKER_NAMESPACE (journalcap moves the bridges into a namespace): check must read -t NAME there
+sed 's/^DOCKER_CONTAINERS=.*/&\nDOCKER_NAMESPACE=pftnode/' "$WORK/dl.env" > "$WORK/dlns.env"
+out="$(NSONLY=pftnode NEWEST="$RT" DLRX=$((RT + 15000000)) PFT_LS_NOW=$NOW0 PFT_LS_CONF="$WORK/dlns.env" bash "$LS" check 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && grep -qx 'bridge: pft-logship-dockerlog@postfiatd active, newest postfiatd journal entry 5s old' <<<"$out" \
+  && ok "check: DOCKER_NAMESPACE=pftnode reads the bridge entries in that namespace -> PASS" || bad "ns pass: rc=$rc $out"
+out="$(NSONLY=pftnode NEWEST="$RT" DLRX=$((RT + 15000000)) PFT_LS_NOW=$NOW0 dchk)"; rc=$?
+[ "$rc" -eq 1 ] && grep -qx 'bridge: no journal entries from postfiatd' <<<"$out" \
+  && ok "check: entries only in namespace pftnode but DOCKER_NAMESPACE unset -> exit 1 (red control)" || bad "ns red: rc=$rc $out"
+out="$(NEWEST="$RT" DLRX=$((RT + 15000000)) PFT_LS_NOW=$NOW0 PFT_LS_CONF="$WORK/dlns.env" bash "$LS" check 2>&1)"; rc=$?
+[ "$rc" -eq 1 ] && grep -qx 'bridge: no journal entries from postfiatd' <<<"$out" \
+  && ok "check: DOCKER_NAMESPACE=pftnode but the bridge still logs to the system journal -> exit 1" || bad "ns wrong: rc=$rc $out"
+sed 's/^DOCKER_CONTAINERS=.*/&\nDOCKER_NAMESPACE=..\/x/' "$WORK/dl.env" > "$WORK/dlnsbad.env"
+out="$(PFT_LS_CONF="$WORK/dlnsbad.env" bash "$LS" check 2>&1)"; rc=$?
+[ "$rc" -eq 3 ] && grep -q 'DOCKER_NAMESPACE: bad namespace name' <<<"$out" && ok "check: bad DOCKER_NAMESPACE -> exit 3" || bad "ns bad: rc=$rc $out"
 printf 'SELF_NAME=a\nPEER_NAME=b\nSELF_ADDR=192.0.2.10\nPEER_ADDR=198.51.100.7\nDOCKER_CONTAINERS="postfiatd ../x"\n' > "$WORK/dlbad.env"
 out="$(PFT_LS_CONF="$WORK/dlbad.env" bash "$LS" apply --dry-run 2>&1)"; rc=$?
 [ "$rc" -eq 3 ] && grep -q 'bad container name ../x' <<<"$out" && ok "apply: bad container name -> exit 3" || bad "dl badname: rc=$rc"

@@ -28,7 +28,9 @@
 #       validator-host; the receiver names stored files after the sender's cert CN), SELF_ADDR, PEER_ADDR (IPs, kept
 #       out of the repo), CA_HERE (1 on the CA host), MAX_LAG (120 s), STORE_CAP (2G per sender),
 #       TEXTFILE_DIR (/var/lib/pft-exporter/textfile), DOCKER_CONTAINERS (names, space-separated: containers whose
-#       docker json-file logs are copied into the journal by pft-logship-dockerlog@NAME so they are shipped too)
+#       docker json-file logs are copied into the journal by pft-logship-dockerlog@NAME so they are shipped too),
+#       DOCKER_NAMESPACE (journal namespace the bridges log to; empty = the system journal. Set by
+#       ../journalcap when it moves node logs into their own capped namespace, so check reads them there)
 # Test hooks: PFT_LS_TEST=1 (no root)  PFT_LS_ROOT (prefix for host paths)  PFT_LS_JOURNALCTL  PFT_LS_NEWEST_USEC
 #             PFT_LS_SYSTEMCTL  PFT_LS_CURL  PFT_LS_NOW
 
@@ -50,6 +52,7 @@ MAX_LAG="${MAX_LAG:-120}"
 STORE_CAP="${STORE_CAP:-2G}"
 TEXTFILE_DIR="${TEXTFILE_DIR:-/var/lib/pft-exporter/textfile}"
 DOCKER_CONTAINERS="${DOCKER_CONTAINERS:-}"
+DOCKER_NAMESPACE="${DOCKER_NAMESPACE:-}"
 TLS_DIR=/etc/pft-logship/tls
 CA_DIR=/etc/pft-logship/ca
 REMOTE_DIR=/var/log/journal/remote
@@ -211,6 +214,8 @@ need_conf() {
   for v in $DOCKER_CONTAINERS; do
     [[ "$v" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "DOCKER_CONTAINERS: bad container name $v" 3
   done
+  [ -z "$DOCKER_NAMESPACE" ] || [[ "$DOCKER_NAMESPACE" =~ ^[a-z0-9][a-z0-9_-]*$ ]] \
+    || die "DOCKER_NAMESPACE: bad namespace name $DOCKER_NAMESPACE" 3
 }
 make_csr() { # this host's key (never leaves it) + CSR: CN = SELF_NAME, SAN = IP:SELF_ADDR (the peer's upload URL host)
   if [ -f "$R$TLS_DIR/host.key" ]; then echo "= $TLS_DIR/host.key exists (kept)"
@@ -308,9 +313,9 @@ peer_rx_age() { # seconds since the newest entry received FROM the peer; rc 1 if
   [ -n "$nu" ] || return 1
   echo $(( ${PFT_LS_NOW:-$(date +%s)} - nu / 1000000 ))
 }
-ident_age() { # NAME -> seconds since the newest LOCAL journal entry with SyslogIdentifier NAME; rc 1 if none
-  local nu
-  nu="$("$JOURNALCTL" -t "$1" -n 1 -o json --no-pager 2>/dev/null | jq -r '.__REALTIME_TIMESTAMP // empty')"
+ident_age() { # NAME -> seconds since the newest LOCAL journal entry with SyslogIdentifier NAME (in DOCKER_NAMESPACE
+  local nu       # when set); rc 1 if none
+  nu="$("$JOURNALCTL" ${DOCKER_NAMESPACE:+"--namespace=$DOCKER_NAMESPACE"} -t "$1" -n 1 -o json --no-pager 2>/dev/null | jq -r '.__REALTIME_TIMESTAMP // empty')"
   [ -n "$nu" ] || return 1
   echo $(( ${PFT_LS_NOW:-$(date +%s)} - nu / 1000000 ))
 }

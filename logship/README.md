@@ -30,6 +30,8 @@ in journald at all. Switching the driver means recreating the container, which t
 ```bash
 # /etc/pft-logship.env on each host (root, 0600): SELF_NAME/PEER_NAME labels, SELF_ADDR/PEER_ADDR, CA_HERE=1 on one
 # host, DOCKER_CONTAINERS=postfiatd (validator) or postfiatd-sentry (sentry). Addresses stay out of the repo.
+# Optional DOCKER_NAMESPACE=pftnode: written by ../journalcap when node logs move to their own journal namespace, so
+# `check` reads the bridge entries there (journalctl --namespace). Leave unset otherwise.
 bash logship/pft-logship.sh plan                     # read-only: drop-ins, timers, UFW rule, steps
 sudo bash logship/pft-logship.sh apply --dry-run     # every action, nothing changed
 sudo bash logship/pft-logship.sh apply               # makes this host's key + CSR, exits 4 until a cert exists
