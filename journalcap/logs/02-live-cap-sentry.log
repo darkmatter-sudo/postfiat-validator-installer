@@ -1,0 +1,73 @@
+journalcap live namespace-cap test (sentry) - 2026-12-21T14:21:17Z - repo HEAD 30bfd1075b48b36969faec9e180f4d675f0d4592 - tree 0 uncommitted
+REDACTION CONTROL: PASS (17/17)
+8089275f5765992a2b4b1a68330ae9396d8a612a7f7358cd0b3d13aa77fcbbb8  journalcap_apply.sh
+09338b095fb96dcfdb180c869998b2cf62c340dc54858b713fad78983131646e  drill/live-cap-host.sh
+=== live namespace-cap test: namespace jcaptest, cap 64M, writing ~200 MB (2026-12-21T14:21:20Z)
+$ systemctl --version | head -1
+systemd 249 (249.11-0ubuntu3.23)
+[rc=0]
+--- preflight
+CHECK ok   namespace config absent before
+CHECK ok   namespace journal dir absent before
+node server_state=full  container started=2026-12-14T22:12:04.24441855Z
+CHECK ok   node full before
+--- namespace config (journalcap render_ns_conf, NODE_MAX_USE=64M)
+$ cat -n /tmp/tmp.GVUM7HcmHF/journald@jcaptest.conf
+     1	# pft-journalcap: node-log namespace jcaptest (pft-logship-dockerlog bridges), capped on its own.
+     2	# Unsealed: node logs are not security events (those stay in the sealed system journal).
+     3	[Journal]
+     4	Storage=persistent
+     5	Seal=no
+     6	SystemMaxUse=64M
+[rc=0]
+$ sudo -n install -o <user> -g <user> -m 0644 /tmp/tmp.GVUM7HcmHF/journald@jcaptest.conf /etc/systemd/journald@jcaptest.conf
+[rc=0]
+--- writer: transient unit with LogNamespace=jcaptest, base64 of /dev/urandom in 3000-char lines, paced under the 10000/30s rate limit
+$ sudo -n systemd-run --quiet --wait --collect --unit=pft-jcaptest-writer -p LogNamespace=jcaptest -p Nice=15 /bin/sh -c 'i=0; while [ $i -lt 25 ]; do head -c 6000000 /dev/urandom | base64 -w 3000; i=$((i+1)); sleep 10; done'
+[rc=0]
+CHECK ok   writer unit finished rc 0
+writer: 25 chunks, 200000000 bytes of text written (190 MiB) in 255 s
+$ sudo -n journalctl --namespace=jcaptest --sync 2>/dev/null; true
+[rc=0]
+--- measurements
+$ sudo -n journalctl --namespace=jcaptest --disk-usage
+Archived and active journals take up 64.0M in the file system.
+[rc=0]
+$ sudo -n ls -l /var/log/journal/<redacted-key>.jcaptest | awk 'NR>1 {print $5, $9}' | sed 's/^/  /'
+  8388608 system.journal
+  8388608 system@8bdecab4ef0f4bd8876125184e5324f7-000000000000b44b-000663259cab0643.journal
+  8388608 system@8bdecab4ef0f4bd8876125184e5324f7-000000000000bee5-000663259d44f628.journal
+  8388608 system@8bdecab4ef0f4bd8876125184e5324f7-000000000000c97f-000663259de1bbfd.journal
+  8388608 system@8bdecab4ef0f4bd8876125184e5324f7-000000000000d419-000663259e7bd22c.journal
+  8388608 system@8bdecab4ef0f4bd8876125184e5324f7-000000000000deb3-000663259f165fde.journal
+  8388608 system@8bdecab4ef0f4bd8876125184e5324f7-000000000000e94d-000663259fb1f6ab.journal
+  8388608 system@8bdecab4ef0f4bd8876125184e5324f7-000000000000f3e1-00066325a04f5eda.journal
+[rc=0]
+namespace journal files bytes=67108864 cap bytes=67108864 written bytes=200000000
+payload lines kept in namespace=20523 of ~66644 written
+oldest kept payload entry at +173 s after writer start
+payload lines in the system journal since the test began=0
+CHECK ok   more was written than the cap (written > 2 x cap)
+CHECK ok   namespace journal within its cap (journal file bytes <= SystemMaxUse)
+CHECK ok   oldest entries were rotated out (kept lines < written lines)
+CHECK ok   oldest kept entry is newer than the writer start (vacuum dropped the head)
+CHECK ok   nothing of the writer reached the system journal
+--- cleanup
+$ sudo -n systemctl stop pft-jcaptest-writer.service 2>/dev/null; sudo -n systemctl reset-failed pft-jcaptest-writer.service 2>/dev/null; true
+[rc=0]
+$ sudo -n systemctl stop systemd-journald@jcaptest.service systemd-journald@jcaptest.socket systemd-journald-varlink@jcaptest.socket systemd-journald-audit@jcaptest.socket 2>/dev/null; true
+[rc=0]
+$ sudo -n rm -f /etc/systemd/journald@jcaptest.conf && sudo -n rm -rf /var/log/journal/<redacted-key>.jcaptest
+[rc=0]
+$ sudo -n systemctl reset-failed 'systemd-journald@jcaptest.service' 2>/dev/null; true
+[rc=0]
+CHECK ok   namespace config removed
+CHECK ok   namespace journal dir removed
+CHECK ok   namespace journald instance stopped (is-active=inactive)
+node server_state=full  container started=2026-12-14T22:12:04.24441855Z
+CHECK ok   node full after
+CHECK ok   postfiatd container not restarted (StartedAt unchanged)
+HOST_RESULT fails=0
+HOST_RC=0
+finished 2026-12-21T14:25:42Z
+RESULT fails=0 host_rc=0
