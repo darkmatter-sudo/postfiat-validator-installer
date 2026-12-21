@@ -4,6 +4,7 @@
 Usage: python3 -I journalcap_audit.py collect [--window-hours H]          (root; prints facts JSON)
        python3 -I journalcap_audit.py grade [--json] FACTS.json            (offline; report + exit code)
        python3 -I journalcap_audit.py audit [--json] [--save-facts FILE]   (collect + grade)
+       python3 -I journalcap_audit.py metrics --host NAME [FACTS.json]     (textfile lines; collect when no FACTS)
 
 collect reads only: journal file headers (`journalctl --header`), file sizes, journald config
 (`systemd-analyze cat-config`), the vacuum caps of the peer stores, the security archive folder and one window of
@@ -260,7 +261,7 @@ def window_counts(since_s, node_ids, journalctl_args=()):
     return rows, {k: {"entries": v[0], "bytes": v[1]} for k, v in classes.items()}
 
 
-def collect(window_hours):
+def collect(window_hours, ids_window_s=3600):
     for tool in ("journalctl", "systemd-analyze"):
         if not shutil.which(tool):
             raise SystemExit(f"journalcap: missing tool {tool}")
@@ -307,7 +308,7 @@ def collect(window_hours):
     cap_l = parse_size(env.get("ARCHIVE_CAP_LOCAL", "2G"))
     cap_p = parse_size(env.get("ARCHIVE_CAP_PEER", "2G"))
 
-    ids, classes = window_counts(int(now) - min(window_s, 3600), node_ids, ["--directory", str(root / mid)])
+    ids, classes = window_counts(int(now) - min(window_s, ids_window_s), node_ids, ["--directory", str(root / mid)])
     targets = dict(DEFAULT_TARGETS)
     for k in targets:
         if k.upper() in env:
@@ -495,27 +496,95 @@ def text_report(rep, facts):
     return "\n".join(out)
 
 
+def metrics_text(rep, facts, host):
+    """Prometheus textfile lines (pft_journalcap_*{host=...}); numbers only, every store and rule always present."""
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", host):
+        raise ValueError(f"bad host label {host!r}")
+    now = facts["now_usec"]
+    stores = {**facts["journals"], **{"archive_" + k: v for k, v in facts["archives"].items()}}
+    out = []
+
+    def m(name, help_, rows):
+        out.append(f"# HELP pft_journalcap_{name} {help_}")
+        out.append(f"# TYPE pft_journalcap_{name} gauge")
+        for labels, v in rows:
+            lab = ",".join([f'host="{host}"'] + [f'{k}="{x}"' for k, x in labels])
+            out.append(f"pft_journalcap_{name}{{{lab}}} {v}")
+
+    m("up", "1 if the collector measured every store.", [((), 1)])
+    m(
+        "store_present",
+        "1 if the journal store or archive exists.",
+        [((("store", k),), int(bool(v.get("present")))) for k, v in stores.items()],
+    )
+    m(
+        "store_oldest_age_seconds",
+        "Age of the oldest entry (journal) or part (archive).",
+        [((("store", k),), round((now - v["oldest_usec"]) / 1e6)) for k, v in stores.items() if v.get("present")],
+    )
+    m(
+        "store_newest_age_seconds",
+        "Age of the newest entry (journal) or part (archive).",
+        [((("store", k),), round((now - v["newest_usec"]) / 1e6)) for k, v in stores.items() if v.get("present")],
+    )
+    m(
+        "store_disk_bytes",
+        "Bytes on disk.",
+        [((("store", k),), v["disk_bytes"]) for k, v in stores.items() if v.get("present")],
+    )
+    m(
+        "store_cap_bytes",
+        "Effective cap in bytes.",
+        [((("store", k),), v["cap_bytes"]) for k, v in stores.items() if v.get("cap_bytes")],
+    )
+    m(
+        "store_projected_days",
+        "Projected retention in days (cap / measured rate; archives: keep days unless the cap is smaller).",
+        [((("store", k),), s["days"]) for k, s in rep["stores"].items() if s["days"] is not None],
+    )
+    m(
+        "rule_ok",
+        "1 if the retention rule passes (pft-journalcap audit rules).",
+        [((("rule", r["rule"]),), int(r["result"] == "PASS")) for r in rep["rules"]],
+    )
+    m(
+        "node_share_percent",
+        "Share of node identifiers in the system journal (recent window).",
+        [((), rep["node_share_pct"])],
+    )
+    return "\n".join(out) + "\n"
+
+
 def main(argv):
     args = argv[1:]
-    if not args or args[0] not in ("collect", "grade", "audit"):
+    if not args or args[0] not in ("collect", "grade", "audit", "metrics"):
         print(__doc__, file=sys.stderr)
         return 2
     mode, rest = args[0], args[1:]
     as_json = "--json" in rest
     rest = [a for a in rest if a != "--json"]
-    window, save, path = 24.0, None, None
+    window, save, path, host = 24.0, None, None, None
     while rest:
         a = rest.pop(0)
         if a == "--window-hours" and rest:
             window = float(rest.pop(0))
         elif a == "--save-facts" and rest:
             save = rest.pop(0)
-        elif mode == "grade" and path is None and not a.startswith("-"):
+        elif a == "--host" and rest and mode == "metrics":
+            host = rest.pop(0)
+        elif mode in ("grade", "metrics") and path is None and not a.startswith("-"):
             path = a
         else:
             print(f"journalcap: bad argument {a!r}", file=sys.stderr)
             return 2
     try:
+        if mode == "metrics":
+            if host is None:
+                print("journalcap: metrics needs --host NAME", file=sys.stderr)
+                return 2
+            facts = json.loads(Path(path).read_text()) if path else collect(window, ids_window_s=600)
+            print(metrics_text(grade(facts), facts, host), end="")
+            return 0
         if mode == "grade":
             if path is None:
                 print("journalcap: grade needs FACTS.json", file=sys.stderr)

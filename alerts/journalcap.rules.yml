@@ -1,0 +1,45 @@
+# Alert rules for pft-journalcap (../journalcap). pft-journalcap-archive.timer runs `pft-journalcap archive` and
+# `pft-journalcap metrics --textfile` hourly at :05 on each host (validator: local; pft-journalcap-pull@sentry.timer
+# copies the sentry's pft_journalcap_sentry.prom at :25); the pft exporter serves pft_journalcap_*{host=...}.
+# All three alerts are digest-only (quiet-alerts policy 2026-12-12: no page="yes" label -> pft-digest, never a push):
+# journal retention drifts over days, nothing here needs a human within the hour.
+#   retention  an audit rule (sec_local_days, sec_peer_days, node_local_days, node_peer_days, caps, node share,
+#              fs_use_at_caps, ...) failed in three hourly runs in a row
+#   archive    the newest part of a security archive is older than 3 h (the hourly archive stopped)
+#   stale      a host's metrics are older than 3 h, missing, or the collector reported up 0
+# Tests: journalcap.tests.yml (promtool test rules journalcap.tests.yml), 1m sample interval.
+groups:
+  - name: pft-journalcap
+    rules:
+      - alert: PFTJournalcapRetentionShort
+        expr: min by (host, rule) (pft_journalcap_rule_ok) == 0
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }}: journal retention rule {{ $labels.rule }} fails"
+          description: "pft-journalcap on {{ $labels.host }} has graded rule {{ $labels.rule }} FAIL for 2h (three hourly runs). Run `sudo pft-journalcap audit` there for the measured value and the target (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/journalcap/README.md#alerts"
+      - alert: PFTJournalcapArchiveStale
+        expr: max by (host, store) (pft_journalcap_store_newest_age_seconds{store=~"archive_.*"}) > 10800
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }}: security archive {{ $labels.store }} has no part newer than 3 h"
+          description: "The hourly security archive {{ $labels.store }} on {{ $labels.host }} stopped (no part newer than 3 h). Check `systemctl status pft-journalcap-archive.service` there (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/journalcap/README.md#alerts"
+      - alert: PFTJournalcapMetricsStale
+        expr: >-
+          label_replace(max by (host) (label_replace(time() - pft_textfile_mtime_seconds{file=~"pft_journalcap_.+[.]prom"},
+            "host", "$1", "file", "pft_journalcap_(.+)[.]prom")) > 10800, "reason", "stale", "", "")
+          or label_replace(max by (host) (pft_journalcap_up) == 0, "reason", "collector_down", "", "")
+          or label_replace(absent(pft_journalcap_up{host="validator"}), "reason", "missing_validator", "", "")
+          or label_replace(absent(pft_journalcap_up{host="sentry"}), "reason", "missing_sentry", "", "")
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }}: pft-journalcap metrics {{ $labels.reason }}"
+          description: "pft-journalcap retention metrics are stale (> 3 h), missing, or the collector reported up 0 ({{ $labels.reason }}). Check pft-journalcap-archive.timer on the host and pft-journalcap-pull@sentry.timer on the validator (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/journalcap/README.md#alerts"

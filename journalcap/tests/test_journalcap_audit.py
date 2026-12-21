@@ -308,3 +308,31 @@ def test_archive_facts_parts_and_garbage_names(tmp_path):
     assert a["parts"] == 2 and a["newest_usec"] == 1797768000 * 10**6 + H
     assert a["window_span_s"] == 7200.0
     assert jc.archive_facts(tmp_path / "absent", 35.0, G, now, 86400)["present"] is False
+
+
+# ---------------------------------------------------------------- metrics textfile
+
+
+def test_metrics_lines_every_rule_and_store():
+    f = load("after-synthetic.json")
+    text = jc.metrics_text(jc.grade(f), f, "sentry")
+    rule_lines = [ln for ln in text.splitlines() if ln.startswith("pft_journalcap_rule_ok{")]
+    assert len(rule_lines) == len(jc.grade(f)["rules"])
+    assert 'pft_journalcap_up{host="sentry"} 1' in text
+    for store in ("system", "node", "peer_system", "peer_node", "archive_local", "archive_peer"):
+        assert f'pft_journalcap_store_present{{host="sentry",store="{store}"}}' in text
+    # numbers only: no path, no machine id
+    assert "/" not in text.replace("cap / measured rate", "")
+
+
+def test_metrics_failing_rule_reads_zero():
+    f = load("before-validator.json")
+    text = jc.metrics_text(jc.grade(f), f, "validator")
+    assert 'pft_journalcap_rule_ok{host="validator",rule="system_cap_explicit"} 0' in text
+
+
+@pytest.mark.parametrize("host", ["", "Sentry", "a b", 'x"y', "1abc"])
+def test_metrics_refuses_bad_host_label(host):
+    f = load("after-synthetic.json")
+    with pytest.raises(ValueError):
+        jc.metrics_text(jc.grade(f), f, host)
