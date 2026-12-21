@@ -35,6 +35,8 @@ does not fit on the validator's disk. The same entries exported and zstd-compres
 | `tests/test_journalcap_audit.py` | pytest: every grading rule with a red control, parsers, collectors, metrics |
 | `tests/gen_promtool_tests.py` | writes `../alerts/journalcap.tests.yml` from the rules' annotations |
 | `drill/before.sh` | the recorder of the BEFORE capture (`logs/01-before.log`, `data/before-*.json`) |
+| `drill/live-cap.sh`, `drill/live-cap-host.sh` | the live namespace-cap test (throwaway namespace, `logs/02-live-cap-sentry.log`) |
+| `drill/rollout.sh` | the recorder of the two-host rollout (sentry first; `PREFLIGHT_ONLY=1` changes nothing) |
 | `../alerts/journalcap.rules.yml`, `../alerts/journalcap.tests.yml` | the three digest-only alerts and their promtool tests |
 
 ## What apply changes
@@ -55,6 +57,9 @@ does not fit on the validator's disk. The same entries exported and zstd-compres
 7. `pft-journalcap-archive.timer` (hourly at :05): `archive`, then `metrics --textfile`. On the validator,
    `pft-journalcap-pull@sentry.timer` (at :25) copies the sentry's textfile so Prometheus sees both hosts.
 
+Before journald is restarted with the new system cap and vacuumed, the first `apply` seeds the archive: a source
+without a cursor yet is exported in full (every security entry still in this host's journal and in the peer's
+received journal), so the vacuum loses no security event. Later runs continue from the saved cursor.
 journald is restarted once to load the new system cap. A second `apply` changes nothing and restarts nothing.
 Before its first write, each file is backed up (or recorded as absent) in `/var/lib/pft-journalcap/manifest`.
 `rollback` restores every backup byte for byte, checks it against the recorded sha256, removes what was absent
@@ -87,6 +92,6 @@ bash journalcap/tests/run-tests.sh        # needs shellcheck, ruff, pytest, zstd
 The suite runs shellcheck, ruff, pytest (grading rules with one red control each, parsers, collectors against a
 stub journalctl, metrics), the wrapper's exit codes, `test-apply.sh`, and promtool check/test of the rules.
 `test-apply.sh` covers dry-run, apply, re-apply, rollback, confhash equality, the configuration refusals, archive
-naming, cursor continuity, failure, age and size pruning, a real `systemd-journal-remote` restore, and pull
+naming, the first-apply seed (before the journald restart and vacuum), cursor continuity, failure, age and size pruning, a real `systemd-journal-remote` restore, and pull
 validation. promtool has its own red control: the rules with a mutated threshold must fail. `/tmp` is noexec on
 these hosts, so the suite uses `TMPDIR=$HOME/.cache` by default.

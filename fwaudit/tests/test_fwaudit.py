@@ -14,7 +14,10 @@ sys.path.insert(0, os.path.dirname(HERE))
 import fwaudit_eval as fe
 
 FIX = os.path.join(HERE, "fixtures")
-POL = os.path.join(os.path.dirname(HERE), "policy")
+# The fixture bundles were captured before journalcap (TCP 19533) existed: they are graded against the policy
+# snapshot of that time (fixtures/policy). SHIPPED is the policy the hosts run; test_shipped_policy_* covers it.
+POL = os.path.join(FIX, "policy")
+SHIPPED = os.path.join(os.path.dirname(HERE), "policy")
 
 
 def load(host):
@@ -455,3 +458,25 @@ def test_multicast_destination_rule_does_not_open_unicast_and_control():
     assert 5353 not in v4_state(run("validator", t))
     t = t.replace("-A ufw-before-input -d 224.0.0.251/32 -p udp", "-A ufw-before-input -p udp", 1)
     assert v4_state(run("validator", t))[5353] == "open"  # control: the same rule without -d opens it
+
+
+@pytest.mark.parametrize("host,peer", [("validator", "sentry"), ("sentry", "validator")])
+def test_shipped_policy_is_the_fixture_policy_plus_journalcap(host, peer):
+    with open(os.path.join(SHIPPED, f"{host}.policy")) as a, open(os.path.join(POL, f"{host}.policy")) as b:
+        shipped, fixture = a.read().splitlines(), b.read().splitlines()
+    added = [x for x in shipped if x not in fixture]
+    assert [x for x in fixture if x not in shipped] == []
+    assert len(added) == 1 and added[0].split("#")[0].split() == ["allow", "tcp", "19533", "v4", f"@{peer}"]
+
+
+@pytest.mark.parametrize("host", ["validator", "sentry"])
+def test_shipped_policy_before_journalcap_apply_warns_not_fails(host):
+    # between the fwaudit policy sync and the journalcap apply the declared port has no listener: WARN, never FAIL
+    pol = fe.read_policy(os.path.join(SHIPPED, f"{host}.policy"), fe.read_peers(os.path.join(FIX, f"{host}.peers")))
+    rep = fe.audit(fe.read_bundle(load(host)), pol)
+    classes = [f["class"] for f in rep["findings"]]
+    assert "declared-unreachable" in classes
+    assert not [f for f in rep["findings"] if fe.SEVERITY[f["class"]] == "FAIL"]
+    # control: the fixture-time policy has no such finding for 19533
+    rep0 = fe.audit(fe.read_bundle(load(host)), policy(host))
+    assert not [f for f in rep0["findings"] if f["class"] == "declared-unreachable" and "19533" in f["message"]]

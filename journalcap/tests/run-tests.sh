@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 PY=${PY:-python3}
 PROM_IMAGE=${PROM_IMAGE:-prom/prometheus:v3.16.0}
 export TMPDIR="${TMPDIR:-$HOME/.cache}"
-shellcheck -x pft-journalcap.sh journalcap_apply.sh journalcap_archive.sh tests/run-tests.sh tests/test-apply.sh
+shellcheck -x pft-journalcap.sh journalcap_apply.sh journalcap_archive.sh tests/run-tests.sh tests/test-apply.sh drill/*.sh
 echo "shellcheck: OK"
 ruff check . && ruff format --check .
 "$PY" -m pytest -q -p no:cacheprovider tests/

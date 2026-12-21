@@ -94,7 +94,7 @@ class Env:
                 "PFT_FWA_NOW_FILE": self.p("now"),
                 "FWA_STUB_DIR": self.d,
                 "ROLE": "sentry",
-                "POLICY_DIR": os.path.join(ROOT, "policy"),
+                "POLICY_DIR": os.path.join(HERE, "fixtures", "policy"),
                 "PEERS": os.path.join(FIX, "sentry.peers"),
                 "STATE_DIR": self.state,
                 "UFW_DIR": self.ufw,

@@ -5,9 +5,9 @@
 # in PEER_SYS_DIR), export the security subset - kernel audit records, kernel messages, sshd, sudo, su,
 # systemd-logind - from the saved cursor up to the start of the current hour (`journalctl --cursor-file`, so no entry
 # is exported twice or skipped), compress it with zstd and store it as ARCHIVE_DIR/<source>/<hour>Z.export.zst
-# (the name is the end of the exported range). A source without a cursor yet starts at the current hour: older
-# entries are still in the live journals. An empty range still writes a (small) part, so "newest part" proves the
-# timer runs. Then parts older than KEEP_DAYS_<source> are removed, then the oldest until the source is <= its CAP.
+# (the name is the end of the exported range). A source without a cursor yet is seeded with every security entry
+# still in its journal (apply runs this once BEFORE it vacuums the system journal to the new cap, so nothing that
+# journald held is lost). An empty range still writes a (small) part, so "newest part" proves the timer runs. Then parts older than KEEP_DAYS_<source> are removed, then the oldest until the source is <= its CAP.
 # SHA256SUMS in each source folder lists every part (rewritten after each run).
 # restore PART... --to DIR: rebuilds a journal file from parts (`systemd-journal-remote -`), read it with
 # `journalctl --file DIR/restored.journal`.
@@ -30,9 +30,8 @@ archive_source() { # NAME KEEP_DAYS CAP JOURNALCTL_SOURCE_ARGS... ; rc 0 ok, 1 e
   if [ -f "$part" ]; then echo "= $name: part for $(date -u -d "@$end" +%FT%TZ) exists"
   else
     tmp="$part.tmp"
-    local since=()
-    [ -s "$cur" ] || since=(--since="@$((end - 3600))")
-    "$JOURNALCTL" --no-pager --quiet "$@" "${since[@]}" --until="@$end" --cursor-file="$cur" -o export \
+    [ -s "$cur" ] || echo "+ $name: no cursor yet: seeding with every security entry still in the journal"
+    "$JOURNALCTL" --no-pager --quiet "$@" --until="@$end" --cursor-file="$cur" -o export \
       "${SEC_MATCH[@]}" | "$ZSTD" -q -10 -T1 > "$tmp"
     prc=("${PIPESTATUS[@]}")
     # an empty range exits 0 too (and still stores the cursor of its seek position, so the next range is contiguous)

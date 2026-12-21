@@ -97,6 +97,8 @@ check "apply restarts journald and the bridge, and never names a postfiatd unit 
   "grep -qx 'systemctl restart systemd-journald.service' '$JC_CALLS' && grep -qx 'systemctl restart pft-logship-dockerlog@nodec.service' '$JC_CALLS' && ! grep -Eq '(^| )docker( |$)|postfiatd' '$JC_CALLS'"
 check "apply adds exactly one UFW rule, peer address only" \
   "[ \$(grep -c '^ufw allow' '$JC_CALLS') -eq 1 ] && grep -qx 'ufw allow proto tcp from 192.0.2.7 to any port 19533 comment pft-journalcap' '$JC_CALLS'"
+check "apply seeds the security archive (export, no --since) BEFORE it restarts journald and vacuums" \
+  "e=\$(grep -n -- ' -o export ' '$JC_CALLS' | head -1 | cut -d: -f1); j=\$(grep -nx 'systemctl restart systemd-journald.service' '$JC_CALLS' | head -1 | cut -d: -f1); v=\$(grep -n -- '--vacuum-size=2500M' '$JC_CALLS' | head -1 | cut -d: -f1); [ -n \"\$e\" ] && [ -n \"\$j\" ] && [ -n \"\$v\" ] && [ \"\$e\" -lt \"\$j\" ] && [ \"\$e\" -lt \"\$v\" ] && ! grep -q -- '--since=' '$JC_CALLS' && [ -s '$R1/var/lib/pft-journalcap/archive/local/.cursor' ] && grep -q 'seed the security archive' '$T/apply1'"
 check "apply output masks the peer address" "! grep -q 192.0.2.7 '$T/apply1' && grep -q '<peer>' '$T/apply1'"
 check "sentry apply has no pull units (validator only)" "[ ! -e '$R1/etc/systemd/system/pft-journalcap-pull@.service' ]"
 jc "$R1" confhash; cp "$T/out" "$T/h1"
@@ -107,8 +109,8 @@ jc "$R1" apply; rc=$?
 jc "$R1" confhash; cp "$T/out" "$T/h2"
 check "second apply is a no-op: exit 0, 'already applied', confhash identical" \
   "[ $rc -eq 0 ] && jc '$R1' apply && grep -q 'already applied: nothing changed' '$T/out' && cmp -s '$T/h1' '$T/h2'"
-check "second apply restarts nothing and adds no UFW rule" \
-  "! grep -Eq 'restart|daemon-reload|^ufw allow' '$JC_CALLS'"
+check "second apply restarts nothing, adds no UFW rule and does not seed the archive again" \
+  "! grep -Eq 'restart|daemon-reload|^ufw allow| -o export ' '$JC_CALLS'"
 check "manifest records each path once (re-apply adds no line)" \
   "[ \$(awk '{print \$2}' '$R1/var/lib/pft-journalcap/manifest' | sort | uniq -d | wc -l) -eq 0 ]"
 
@@ -168,8 +170,8 @@ A="$R4/var/lib/pft-journalcap/archive"
 check "archive exits 0 and writes one part per source named by the hour end" \
   "[ $rc -eq 0 ] && [ -f '$A/local/20251221T140000Z.export.zst' ] && [ -f '$A/peer/20251221T140000Z.export.zst' ]"
 check "a part decompresses to exactly the exported stream" "zstd -q -dc '$A/local/20251221T140000Z.export.zst' | cmp -s - '$T/export'"
-check "first run (no cursor) starts at the previous hour; the export filter is the security subset" \
-  "grep -q -- '--since=@$((NOW - 3600)) --until=@$NOW --cursor-file=' '$JC_CALLS' && grep -q '_TRANSPORT=audit _TRANSPORT=kernel + SYSLOG_IDENTIFIER=sshd SYSLOG_IDENTIFIER=sudo SYSLOG_IDENTIFIER=su SYSLOG_IDENTIFIER=systemd-logind' '$JC_CALLS'"
+check "first run (no cursor) seeds with the whole journal up to the hour start; the export filter is the security subset" \
+  "grep -q -- ' --until=@$NOW --cursor-file=' '$JC_CALLS' && ! grep -q -- '--since=' '$JC_CALLS' && grep -q 'no cursor yet: seeding' '$T/out' && grep -q '_TRANSPORT=audit _TRANSPORT=kernel + SYSLOG_IDENTIFIER=sshd SYSLOG_IDENTIFIER=sudo SYSLOG_IDENTIFIER=su SYSLOG_IDENTIFIER=systemd-logind' '$JC_CALLS'"
 check "the peer source reads the received journal of the peer" "grep -q -- '--directory=$R4/var/log/journal/remote' '$JC_CALLS'"
 check "SHA256SUMS lists the part with its hash" "(cd '$A/local' && sha256sum -c --quiet SHA256SUMS)"
 : > "$JC_CALLS"

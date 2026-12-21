@@ -35,7 +35,7 @@ def run(tmp, *args, role="validator", **extra):
             "PFT_FWA_EVAL": EVAL,
             "PFT_FWA_NOW_FILE": now,
             "ROLE": role,
-            "POLICY_DIR": os.path.join(ROOT, "policy"),
+            "POLICY_DIR": os.path.join(HERE, "fixtures", "policy"),
             "PEERS": os.path.join(FIX, f"{role}.peers"),
             "TEXTFILE_DIR": tdir(tmp),
         }
@@ -80,7 +80,7 @@ def evaluator_json(bundle, role):
             EVAL,
             "audit",
             bundle,
-            os.path.join(ROOT, "policy", f"{role}.policy"),
+            os.path.join(HERE, "fixtures", "policy", f"{role}.policy"),
             "--peers",
             os.path.join(FIX, f"{role}.peers"),
             "--json",

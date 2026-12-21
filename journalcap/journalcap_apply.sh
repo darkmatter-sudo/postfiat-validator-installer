@@ -14,7 +14,9 @@
 #                    keys as pft-logship, UFW allow from the peer address only), stored in PEER_NODE_DIR and capped by
 #                    pft-journalcap-vacuum-node.timer.
 #   security archive pft-journalcap-archive.timer: hourly compressed export of the security subset of this host's
-#                    journal and of the peer's received journal, kept KEEP_DAYS_LOCAL / KEEP_DAYS_PEER days.
+#                    journal and of the peer's received journal, kept KEEP_DAYS_LOCAL / KEEP_DAYS_PEER days. The first
+#                    apply seeds it with every security entry still in the journals before journald is restarted
+#                    with the new cap and vacuumed.
 # Every file apply writes is backed up once (or recorded as absent) in STATE_DIR/manifest before the first write;
 # rollback restores each backup byte-identically, removes what was absent, removes the UFW rule, and keeps the data
 # (namespace journal, received node journals, archive) unless --purge-data. `confhash` prints sha256 of every managed
@@ -257,7 +259,12 @@ do_apply() {
     act $(render_ufw "$PEER_ADDR") || return 1
     [ "$DRY" -eq 1 ] || { remember "ufw:$NODE_PORT" || return 1; }
   fi
-  # 5. reload; journald + bridges only when their config changed (never postfiatd)
+  # 5. seed the security archive once (no local cursor yet) BEFORE the vacuum below shrinks the system journal
+  if [ ! -s "$R$ARCHIVE_DIR/local/.cursor" ]; then
+    echo "+ seed the security archive (pft-journalcap archive) before the system journal is vacuumed"
+    if [ "$DRY" -eq 0 ]; then do_archive || { echo "pft-journalcap: archive seed failed: journald not restarted, nothing vacuumed" >&2; return 1; }; fi
+  fi
+  # 6. reload; journald + bridges only when their config changed (never postfiatd)
   if [ "$CHANGED" -eq 1 ] || [ "$DRY" -eq 1 ]; then
     act "$SYSTEMCTL" daemon-reload || return 1
   fi
