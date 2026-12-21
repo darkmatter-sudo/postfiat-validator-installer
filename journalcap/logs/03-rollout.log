@@ -1,0 +1,982 @@
+journalcap two-host rollout (UPDATE over an applied install) - 2026-12-21T17:37:07Z - Ubuntu 22.04.5 LTS - repo HEAD 135e5a6e226b40e3a7a42d8e2000494a50c0a051 (clean: yes) - run id 20261221T173703Z
+REDACTION CONTROL: PASS (18/18)
+
+== 0. preflight (read-only)
+$ sha256sum journalcap/pft-journalcap.sh journalcap/journalcap_*.sh journalcap/journalcap_audit.py journalcap/drill/rollout.sh logship/pft-logship.sh alerts/journalcap.rules.yml fleet/manifest.tsv fwaudit/policy/*.policy
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  journalcap/pft-journalcap.sh
+  e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  journalcap/journalcap_apply.sh
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  journalcap/journalcap_archive.sh
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  journalcap/journalcap_audit.py
+  848bb01569918fb474576374875ea72439fa6c28e0486dd93951ea4734f18a9b  journalcap/drill/rollout.sh
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  logship/pft-logship.sh
+  6a29cf54a05b0a8ee4ce146e0eec0536e9ae98c881afae295c110e5e1b10c8b9  alerts/journalcap.rules.yml
+  5d029b907ca107353485c0fdac7c6d07f75fae542d856a394c913524a2cc0e01  fleet/manifest.tsv
+  ef1d327b7ee7bde0b5ede67e0614026274bab1f0bb18638ea5546ee05c048a7f  fwaudit/policy/sentry.policy
+  50884ab2f1e505cb074598d23bf70f60a7cde03e265777e41a575606ed1ce9db  fwaudit/policy/validator.policy
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 348 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 206 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts before the rollout
+$ srv_state
+  validator-rpc full
+  prometheus postfiatd full
+  prometheus postfiatd-sentry full
+  (exit 0)
+CHECK ok   both nodes full (validator host RPC + Prometheus for both containers)
+$ on validator 'for p in /var/lib/pft-journalcap/manifest /etc/pft-journalcap.env /etc/systemd/journald.conf.d/pft-journalcap.conf /etc/systemd/system/pft-journalcap-upload-node.service; do sudo -n test -e $p && echo "present $p" || echo "absent $p"; done'; on sentry 'for p in /var/lib/pft-journalcap/manifest /etc/pft-journalcap.env /etc/systemd/journald.conf.d/pft-journalcap.conf /etc/systemd/system/pft-journalcap-upload-node.service; do sudo -n test -e $p && echo "present $p" || echo "absent $p"; done'
+  present /var/lib/pft-journalcap/manifest
+  present /etc/pft-journalcap.env
+  present /etc/systemd/journald.conf.d/pft-journalcap.conf
+  present /etc/systemd/system/pft-journalcap-upload-node.service
+  present /var/lib/pft-journalcap/manifest
+  present /etc/pft-journalcap.env
+  present /etc/systemd/journald.conf.d/pft-journalcap.conf
+  present /etc/systemd/system/pft-journalcap-upload-node.service
+  (exit 0)
+CHECK ok   UPDATE: journalcap applied on both hosts (manifest, conf, journald drop-in and units present)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '[.data.groups[] | select(.name == "pft-journalcap")] | length'
+  1
+  (exit 0)
+CHECK ok   live Prometheus has the pft-journalcap rule group
+$ grep -c '^journalcap ' fleet/manifest.tsv; grep -c journalcap.rules.yml alerts/prometheus.yml; grep -c pft_journalcap rulecheck/pft-rulecheck.conf.example; grep -c pft_journalcap rulecheck/pft-rulecheck.sentry.conf.example; grep -cE '^allow tcp 19533 v4 +@(sentry|validator) ' fwaudit/policy/validator.policy fwaudit/policy/sentry.policy | cut -d: -f2
+  4
+  1
+  3
+  2
+  1
+  1
+  (exit 0)
+CHECK ok   HEAD lists 4 journalcap manifest lines, the rule file, 3 + 2 rulecheck lines and 19533 in both fwaudit policies
+$ on validator 'for c in zstd ufw python3 jq /lib/systemd/systemd-journal-upload /lib/systemd/systemd-journal-remote; do command -v $c >/dev/null && echo y; done | wc -l; sudo -n test -f /etc/pft-rulecheck.conf && echo rc-conf; sudo -n test -f /etc/pft-logship/tls/host.key && echo tls'; on sentry 'for c in zstd ufw python3 jq /lib/systemd/systemd-journal-upload /lib/systemd/systemd-journal-remote; do command -v $c >/dev/null && echo y; done | wc -l; sudo -n test -f /etc/pft-rulecheck.conf && echo rc-conf; sudo -n test -f /etc/pft-logship/tls/host.key && echo tls'
+  6
+  rc-conf
+  tls
+  6
+  rc-conf
+  tls
+  (exit 0)
+CHECK ok   zstd ufw python3 jq journal-upload journal-remote, a pft-rulecheck conf and the pft-logship TLS key on both hosts
+$ sudo -n pft-logship check | tail -1; R 'sudo -n pft-logship check | tail -1'
+  RESULT: PASS -> exit 0
+  RESULT: PASS -> exit 0
+  (exit 0)
+CHECK ok   pft-logship check PASS on both hosts
+$ sudo -n pft-audittrail check | tail -2; R 'sudo -n pft-audittrail check | tail -2'
+    [PASS] journalctl --verify: 0 files PASS, 41 sealed file(s) need the off-host key (--verify-key-file) for seal verification
+  RESULT: PASS -> exit 0
+    [PASS] journalctl --verify: 0 files PASS, 23 sealed file(s) need the off-host key (--verify-key-file) for seal verification
+  RESULT: PASS -> exit 0
+  (exit 0)
+CHECK ok   pft-audittrail check PASS on both hosts (sealed system journal, journalctl --verify)
+$ sudo -n env TEXT_BUDGET=999999 pft-jobwatch collect --stdout 2>/dev/null | wc -c; R 'sudo -n env TEXT_BUDGET=999999 pft-jobwatch collect --stdout 2>/dev/null | wc -c'; sudo -n sed -n 's/^TEXT_BUDGET=//p' /etc/pft-jobwatch.env
+  53961
+  27157
+  65000
+  (exit 0)
+CHECK ok   jobwatch textfiles have room for the new timers (validator 53961 + 3x1200, sentry 27157 + 2x1200 <= budget 65000 / 61440)
+$ sudo -n bash -c 'c="$(sed -n "s/^PULL_SSH=//p" /etc/pft-statewatch.env | tr -d "\"")"; [ -n "$c" ] && $c true' >/dev/null 2>&1 && echo pull-ssh-ok
+  pull-ssh-ok
+  (exit 0)
+CHECK ok   the pull's ssh command (pft-statewatch's PULL_SSH) reaches the sentry when run as root
+$ git archive 135e5a6e226b40e3a7a42d8e2000494a50c0a051 journalcap logship | R 'rm -rf ~/pft-journalcap-135e5a6 && mkdir -m 700 ~/pft-journalcap-135e5a6 && tar -x -C ~/pft-journalcap-135e5a6' && echo copied
+  copied
+  (exit 0)
+CHECK ok   git-archive copy of HEAD (journalcap + logship) on the sentry
+$ on sentry 'e=$(sudo -n mktemp); bash -c printf\ \"HOST=%s\\n\"\ \"\$1\"\ \|\ sudo\ -n\ tee\ \"\$2\"\ \>/dev/null\ \&\&\ sudo\ -n\ chmod\ 600\ \"\$2\" _ sentry $e; sudo -n env PFT_JC_ENV=$e bash ~/pft-journalcap-135e5a6/journalcap/pft-journalcap.sh plan; rc=$?; sudo -n rm -f $e; echo plan-rc=$rc'
+  pft-journalcap plan - 2026-12-21T17:37:56Z - host sentry
+  namespace pftnode cap 3G | system cap 2500M | peer node store 3G on TCP 19533
+  archive /var/lib/pft-journalcap/archive: local keep 35 d (cap 2G), peer keep 16 d (cap 2G)
+  bridges moved: postfiatd-sentry | backups: 12 recorded
+  
+  pft-journalcap apply --dry-run - 2026-12-21T17:37:56Z - host sentry
+  = /usr/local/sbin/pft-journalcap unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_audit.py unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_apply.sh unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_archive.sh unchanged
+  = /usr/local/sbin/pft-logship unchanged
+  = /etc/systemd/journald@pftnode.conf unchanged
+  = /etc/systemd/journald.conf.d/pft-journalcap.conf unchanged
+  = /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf unchanged
+  = /etc/pft-logship.env unchanged
+  = /etc/systemd/system/pft-journalcap-upload-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.socket unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.timer unchanged
+  = /etc/systemd/system/pft-journalcap-archive.service unchanged
+  = /etc/systemd/system/pft-journalcap-archive.timer unchanged
+  + ufw allow proto tcp from <peer> to any port 19533 comment pft-journalcap
+  + systemctl daemon-reload
+  + systemctl restart systemd-journald.service
+  + journalctl --vacuum-size=2500M
+  + systemctl restart pft-logship-dockerlog@postfiatd-sentry.service
+  + mkdir -p /var/lib/pft-journalcap/archive/local /var/lib/pft-journalcap/archive/peer
+  + chmod 700 /var/lib/pft-journalcap/archive
+  + systemctl enable --now pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer
+  dry-run: nothing changed
+  plan-rc=0
+  (exit 0)
+CHECK ok   sentry: pft-journalcap plan rc 0, ends 'dry-run: nothing changed', no address in the output
+$ on validator 'e=$(sudo -n mktemp); bash -c printf\ \"HOST=%s\\n\"\ \"\$1\"\ \|\ sudo\ -n\ tee\ \"\$2\"\ \>/dev/null\ \&\&\ sudo\ -n\ chmod\ 600\ \"\$2\" _ validator $e; sudo -n env PFT_JC_ENV=$e bash ~/work/postfiat-validator-installer/journalcap/pft-journalcap.sh plan; rc=$?; sudo -n rm -f $e; echo plan-rc=$rc'
+  pft-journalcap plan - 2026-12-21T17:37:57Z - host validator
+  namespace pftnode cap 3G | system cap 2500M | peer node store 3G on TCP 19533
+  archive /var/lib/pft-journalcap/archive: local keep 35 d (cap 2G), peer keep 16 d (cap 2G)
+  bridges moved: postfiatd | backups: 14 recorded
+  
+  pft-journalcap apply --dry-run - 2026-12-21T17:37:57Z - host validator
+  = /usr/local/sbin/pft-journalcap unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_audit.py unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_apply.sh unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_archive.sh unchanged
+  = /usr/local/sbin/pft-logship unchanged
+  = /etc/systemd/journald@pftnode.conf unchanged
+  = /etc/systemd/journald.conf.d/pft-journalcap.conf unchanged
+  = /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf unchanged
+  = /etc/pft-logship.env unchanged
+  = /etc/systemd/system/pft-journalcap-upload-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.socket unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.timer unchanged
+  = /etc/systemd/system/pft-journalcap-archive.service unchanged
+  = /etc/systemd/system/pft-journalcap-archive.timer unchanged
+  = /etc/systemd/system/pft-journalcap-pull@.service unchanged
+  = /etc/systemd/system/pft-journalcap-pull@.timer unchanged
+  + ufw allow proto tcp from <peer> to any port 19533 comment pft-journalcap
+  + systemctl daemon-reload
+  + systemctl restart systemd-journald.service
+  + journalctl --vacuum-size=2500M
+  + systemctl restart pft-logship-dockerlog@postfiatd.service
+  + mkdir -p /var/lib/pft-journalcap/archive/local /var/lib/pft-journalcap/archive/peer
+  + chmod 700 /var/lib/pft-journalcap/archive
+  + systemctl enable --now pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer pft-journalcap-pull@sentry.timer
+  dry-run: nothing changed
+  plan-rc=0
+  (exit 0)
+CHECK ok   validator: pft-journalcap plan rc 0, ends 'dry-run: nothing changed', no address in the output
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ curl -s --max-time 10 http://127.0.0.1:9090/api/v1/alerts | jq -r .status; curl -s --max-time 10 http://127.0.0.1:9093/api/v2/status | jq -r 'if (.uptime // "") != "" then "up" else "down" end'
+  success
+  up
+  (exit 0)
+CHECK ok   Prometheus and Alertmanager answer (alert gates below fail closed)
+$ curl -s http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'; curl -s http://127.0.0.1:9093/api/v2/silences | jq -r '.[] | select(.status.state == "active") | "silence \(.id[0:8]) by \(.createdBy) ends \(.endsAt) \([.matchers[] | .name + (if .isRegex then "=~" else "=" end) + .value] | join(","))"'; curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.state)"' | sort | uniq -c
+  2
+  silence e69fd032 by journalcap-rollout ends 2026-12-21T17:49:33.000Z alertname=~PFTJournalcap.*|PFTLogshipBroken|PFTRuleDead|PFTTextfileStale|PFTRulecheck.*|PFTFleet.*|PFTAptrust.*|PFTSchedEntryUnexpected|PFTSchedauditStale|PFTJob.*|PFTKeyEscrow.*
+  silence 934a39a5 by journalcap-rollout ends 2026-12-21T18:44:08.000Z alertname=~PFTJournalcap.*|PFTLogshipBroken|PFTRuleDead|PFTTextfileStale|PFTRulecheck.*|PFTFleet.*|PFTAptrust.*|PFTSchedEntryUnexpected|PFTSchedauditStale|PFTJob.*|PFTKeyEscrow.*
+        1 PFTAlertPipelineWatchdog firing
+        2 PFTImagescanFixableHighCritical firing
+        4 PFTJournalcapRetentionShort pending
+        1 PFTMemoryAnonToLimit firing
+        1 PFTMemoryNearLimit firing
+        1 PFTUpstreamFeedLagging pending
+        2 PFTUpstreamFeedQuiet firing
+        2 PFTValwatchValidatorLow firing
+        1 PFTVulnHighCriticalPersistent firing
+        1 PFTVulnRebootOwed firing
+  (exit 0)
+known pending/firing before the run (accepted by the preflight): PFTImagescanFixableHighCritical PFTMemoryAnonToLimit PFTMemoryNearLimit PFTUpstreamFeedLagging PFTUpstreamFeedQuiet PFTValwatchValidatorLow PFTVulnHighCriticalPersistent PFTVulnRebootOwed PFTValwatchValidatorLate PFTJournalcapRetentionShort
+CHECK ok   no active silence except earlier journalcap-rollout ones; only the pipeline watchdog (+ KNOWN_PENDING) pending/firing in Prometheus
+$ node_snap
+  validator node: c28f9e6ae717 started=2026-12-16T08:11:23.367924252Z restarts=0 status=running
+  validator config: 4dad22a0afea43eb
+  sentry node: 46f57e367e58 started=2026-12-14T22:12:04.24441855Z restarts=0 status=running
+  sentry config: 379457e442c2e156
+  (exit 0)
+CHECK ok   BEFORE snapshot complete (2 nodes running, 2 config hashes)
+
+== 1. rollout silence (journald/bridge restart, new rules, files and timers; not the watchdog, not fwaudit)
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silence/7f852350-ed30-46e8-be39-75f8b2e726c5 | jq -r '"\(.id[0:8]) \(.status.state) ends \(.endsAt)"'
+  7f852350 active ends 2026-12-21T19:07:59.000Z
+  (exit 0)
+CHECK ok   Alertmanager silence created and active until 2026-12-21T19:07:59Z (read back; never the watchdog)
+
+== 2. pft-maint window, [MAINT] to the digest spool (ntfy.env -> throwaway topic as a guard, real file kept as $BK)
+real /etc/pft-maint/ntfy.env present before: 0
+$ { [ $HAD = 0 ] || sudo -n cp -p $NE $BK; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' "$TT" | sudo -n tee $NE >/dev/null && sudo -n chmod 600 $NE && sudo -n stat -c '%a %U' $NE
+  600 <user>
+  (exit 0)
+CHECK ok   throwaway target installed
+$ sudo -n pft-maint start --ttl 75m --reason 'task_75c1d1a3 journalcap rollout'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1797874681-2962073 until 2026-12-21T18:53:01Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window (via the watchdog channel) after 60s
+
+== 3. pft-fleet: manifest (fleet), fwaudit policy, logship, journalcap programs, aptrust allowlist copy
+$ sudo -n pft-fleet sync --addon fleet --to 135e5a6e226b40e3a7a42d8e2000494a50c0a051 --apply --reason 'task_75c1d1a3 journalcap rollout: fleet at 135e5a6' | tail -4
+  [2026-12-21T17:39:50Z] order: sentry validator
+  [2026-12-21T17:39:50Z] sentry: every fleet file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:39:50Z] validator: every fleet file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:39:50Z] sync complete
+  (exit 0)
+CHECK ok   fleet sync fleet exit 0
+$ sudo -n pft-fleet sync --addon fwaudit --to 135e5a6e226b40e3a7a42d8e2000494a50c0a051 --apply --reason 'task_75c1d1a3 journalcap rollout: fwaudit at 135e5a6' | tail -4
+  [2026-12-21T17:40:39Z] order: sentry validator
+  [2026-12-21T17:40:39Z] sentry: every fwaudit file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:40:39Z] validator: every fwaudit file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:40:39Z] sync complete
+  (exit 0)
+CHECK ok   fleet sync fwaudit exit 0
+$ sudo -n pft-fleet sync --addon logship --to 135e5a6e226b40e3a7a42d8e2000494a50c0a051 --apply --reason 'task_75c1d1a3 journalcap rollout: logship at 135e5a6' | tail -4
+  [2026-12-21T17:41:21Z] order: sentry validator
+  [2026-12-21T17:41:21Z] sentry: every logship file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:41:21Z] validator: every logship file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:41:21Z] sync complete
+  (exit 0)
+CHECK ok   fleet sync logship exit 0
+$ sudo -n pft-fleet sync --addon journalcap --to 135e5a6e226b40e3a7a42d8e2000494a50c0a051 --apply --reason 'task_75c1d1a3 journalcap rollout: journalcap at 135e5a6' | tail -4
+  [2026-12-21T17:42:05Z] order: sentry validator
+  [2026-12-21T17:42:05Z] sentry: every journalcap file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:42:05Z] validator: every journalcap file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:42:05Z] sync complete
+  (exit 0)
+CHECK ok   fleet sync journalcap exit 0
+$ sudo -n pft-fleet sync --addon aptrust --to 135e5a6e226b40e3a7a42d8e2000494a50c0a051 --apply --reason 'task_75c1d1a3 journalcap rollout: aptrust at 135e5a6' | tail -4
+  [2026-12-21T17:42:56Z] order: sentry validator
+  [2026-12-21T17:42:56Z] sentry: every aptrust file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:42:56Z] validator: every aptrust file already at 135e5a6e226b - nothing to do
+  [2026-12-21T17:42:56Z] sync complete
+  (exit 0)
+CHECK ok   fleet sync aptrust exit 0
+$ sha256sum journalcap/pft-journalcap.sh journalcap/journalcap_audit.py journalcap/journalcap_apply.sh journalcap/journalcap_archive.sh logship/pft-logship.sh | cut -c1-64; sudo -n sha256sum /usr/local/sbin/pft-journalcap /usr/local/lib/pft-journalcap/journalcap_audit.py /usr/local/lib/pft-journalcap/journalcap_apply.sh /usr/local/lib/pft-journalcap/journalcap_archive.sh /usr/local/sbin/pft-logship | cut -c1-64; R 'sudo -n sha256sum /usr/local/sbin/pft-journalcap /usr/local/lib/pft-journalcap/journalcap_audit.py /usr/local/lib/pft-journalcap/journalcap_apply.sh /usr/local/lib/pft-journalcap/journalcap_archive.sh /usr/local/sbin/pft-logship | cut -c1-64'
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa
+  e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa
+  e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa
+  e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0
+  (exit 0)
+CHECK ok   installed pft-journalcap + library + pft-logship = repo bytes on both hosts
+
+== 4. /etc/pft-journalcap.env (root 600; validator: PULL_SSH copied from pft-statewatch, not printed) + confhash BEFORE
+$ R 'sudo -n grep -cx HOST=sentry /etc/pft-journalcap.env; sudo -n stat -c "%a %U" /etc/pft-journalcap.env'
+  1
+  600 <user>
+  (exit 0)
+CHECK ok   UPDATE: sentry conf kept (HOST=sentry, root 600)
+$ sudo -n bash -c 'grep -cx HOST=validator /etc/pft-journalcap.env; grep -c "^PULL_SSH=" /etc/pft-journalcap.env; stat -c "%a %U" /etc/pft-journalcap.env'
+  1
+  1
+  600 <user>
+  (exit 0)
+CHECK ok   UPDATE: validator conf kept (HOST=validator + one PULL_SSH, root 600)
+$ JC sentry confhash
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  755 /usr/local/sbin/pft-journalcap
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  644 /usr/local/lib/pft-journalcap/journalcap_audit.py
+  e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  644 /usr/local/lib/pft-journalcap/journalcap_apply.sh
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  644 /usr/local/lib/pft-journalcap/journalcap_archive.sh
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  755 /usr/local/sbin/pft-logship
+  9b5c54aa0ea71cd23308d779333aeb0a0e7f78011dc029ce1fcfc1d872d0dbff  644 /etc/systemd/journald@pftnode.conf
+  157594cad17d02e3eb798eceeb40545784bf06cea001a055e37863127f71288a  644 /etc/systemd/journald.conf.d/pft-journalcap.conf
+  23cb242e23e7103004b01a43daf1594ab160f03b50bdf043e2374a8e9e4396c7  644 /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf
+  0c3b84b17f2532281698f72eb85eabcff026414216f276a7b35bbc4cef7f0dd2  600 /etc/pft-logship.env
+  c31c392bbf4d1a249f955392964e17ac3d0f052f59e1e649ce40ac59c8653af7  644 /etc/systemd/system/pft-journalcap-upload-node.service
+  5d0470b9b4b26b73b7c59b576ff1028b0dfabc62288b33d8a01bbc7dc41be7a7  644 /etc/systemd/system/pft-journalcap-remote-node.socket
+  5fe457a4b0f04fa0dd84a9455ec108f8d946460f1be936f1d887ef18710908f2  644 /etc/systemd/system/pft-journalcap-remote-node.service
+  b9ea09f276ee8e14519f9405d7e6ccd1f06fc0a8b716a5af47deb5c8e1d942a7  644 /etc/systemd/system/pft-journalcap-vacuum-node.service
+  b206f30a486b1ba32e6268823fdc0ea37d416439f5d77d3e6896703f97a4b9f4  644 /etc/systemd/system/pft-journalcap-vacuum-node.timer
+  9ac76519c136751c073cc1d3e4521f4e400aac94e2f7defeadb11c7e8085308a  644 /etc/systemd/system/pft-journalcap-archive.service
+  a99ac357e9535eb76c62a3fb4f67c20d1dc7713e71a0ab20d4fa94da623b0144  644 /etc/systemd/system/pft-journalcap-archive.timer
+  ufw-rule-present  -   ufw:19533/tcp<-peer
+  (exit 0)
+CHECK ok   sentry confhash BEFORE: every managed path listed, ufw rule present
+$ JC validator confhash
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  755 /usr/local/sbin/pft-journalcap
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  644 /usr/local/lib/pft-journalcap/journalcap_audit.py
+  e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  644 /usr/local/lib/pft-journalcap/journalcap_apply.sh
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  644 /usr/local/lib/pft-journalcap/journalcap_archive.sh
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  755 /usr/local/sbin/pft-logship
+  9b5c54aa0ea71cd23308d779333aeb0a0e7f78011dc029ce1fcfc1d872d0dbff  644 /etc/systemd/journald@pftnode.conf
+  157594cad17d02e3eb798eceeb40545784bf06cea001a055e37863127f71288a  644 /etc/systemd/journald.conf.d/pft-journalcap.conf
+  23cb242e23e7103004b01a43daf1594ab160f03b50bdf043e2374a8e9e4396c7  644 /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf
+  cb3cde7a99002b2ccb1316ee1616822662bc6ac07902d1a18e7535efae8c796f  600 /etc/pft-logship.env
+  b5604cca52942374c65841a8476528d51316ee9713f8fd86f2e9df2017f0ba9d  644 /etc/systemd/system/pft-journalcap-upload-node.service
+  5d0470b9b4b26b73b7c59b576ff1028b0dfabc62288b33d8a01bbc7dc41be7a7  644 /etc/systemd/system/pft-journalcap-remote-node.socket
+  5fe457a4b0f04fa0dd84a9455ec108f8d946460f1be936f1d887ef18710908f2  644 /etc/systemd/system/pft-journalcap-remote-node.service
+  b9ea09f276ee8e14519f9405d7e6ccd1f06fc0a8b716a5af47deb5c8e1d942a7  644 /etc/systemd/system/pft-journalcap-vacuum-node.service
+  b206f30a486b1ba32e6268823fdc0ea37d416439f5d77d3e6896703f97a4b9f4  644 /etc/systemd/system/pft-journalcap-vacuum-node.timer
+  9ac76519c136751c073cc1d3e4521f4e400aac94e2f7defeadb11c7e8085308a  644 /etc/systemd/system/pft-journalcap-archive.service
+  a99ac357e9535eb76c62a3fb4f67c20d1dc7713e71a0ab20d4fa94da623b0144  644 /etc/systemd/system/pft-journalcap-archive.timer
+  895aa07bb5d5e6e2540e1b3980f5cf6af4457bf7b79b8e60b73063f34524636d  644 /etc/systemd/system/pft-journalcap-pull@.service
+  86dd7940f964b995fe1bf33ca554a1815664b46a07f6af62400a726cae4ca3d9  644 /etc/systemd/system/pft-journalcap-pull@.timer
+  ufw-rule-present  -   ufw:19533/tcp<-peer
+  (exit 0)
+CHECK ok   validator confhash BEFORE: every managed path listed, ufw rule present
+
+== 5. sentry: apply, then apply again (idempotent)
+$ JC sentry apply
+  pft-journalcap apply - 2026-12-21T17:43:06Z - host sentry
+  = /usr/local/sbin/pft-journalcap unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_audit.py unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_apply.sh unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_archive.sh unchanged
+  = /usr/local/sbin/pft-logship unchanged
+  = /etc/systemd/journald@pftnode.conf unchanged
+  = /etc/systemd/journald.conf.d/pft-journalcap.conf unchanged
+  = /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf unchanged
+  = /etc/pft-logship.env unchanged
+  = /etc/systemd/system/pft-journalcap-upload-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.socket unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.timer unchanged
+  = /etc/systemd/system/pft-journalcap-archive.service unchanged
+  = /etc/systemd/system/pft-journalcap-archive.timer unchanged
+  = ufw rule for 19533/tcp from <peer> present
+  + mkdir -p /var/lib/pft-journalcap/archive/local /var/lib/pft-journalcap/archive/peer
+  + chmod 700 /var/lib/pft-journalcap/archive
+  + systemctl enable --now pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer
+  already applied: nothing changed
+  (exit 0)
+CHECK ok   sentry apply exit 0, ends 'applied.' (UPDATE: or 'already applied' when HEAD is live)
+$ JC sentry apply
+  pft-journalcap apply - 2026-12-21T17:43:08Z - host sentry
+  = /usr/local/sbin/pft-journalcap unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_audit.py unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_apply.sh unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_archive.sh unchanged
+  = /usr/local/sbin/pft-logship unchanged
+  = /etc/systemd/journald@pftnode.conf unchanged
+  = /etc/systemd/journald.conf.d/pft-journalcap.conf unchanged
+  = /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf unchanged
+  = /etc/pft-logship.env unchanged
+  = /etc/systemd/system/pft-journalcap-upload-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.socket unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.timer unchanged
+  = /etc/systemd/system/pft-journalcap-archive.service unchanged
+  = /etc/systemd/system/pft-journalcap-archive.timer unchanged
+  = ufw rule for 19533/tcp from <peer> present
+  + mkdir -p /var/lib/pft-journalcap/archive/local /var/lib/pft-journalcap/archive/peer
+  + chmod 700 /var/lib/pft-journalcap/archive
+  + systemctl enable --now pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer
+  already applied: nothing changed
+  (exit 0)
+CHECK ok   sentry re-apply exit 0: 'already applied: nothing changed'
+$ JC sentry confhash
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  755 /usr/local/sbin/pft-journalcap
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  644 /usr/local/lib/pft-journalcap/journalcap_audit.py
+  e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  644 /usr/local/lib/pft-journalcap/journalcap_apply.sh
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  644 /usr/local/lib/pft-journalcap/journalcap_archive.sh
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  755 /usr/local/sbin/pft-logship
+  9b5c54aa0ea71cd23308d779333aeb0a0e7f78011dc029ce1fcfc1d872d0dbff  644 /etc/systemd/journald@pftnode.conf
+  157594cad17d02e3eb798eceeb40545784bf06cea001a055e37863127f71288a  644 /etc/systemd/journald.conf.d/pft-journalcap.conf
+  23cb242e23e7103004b01a43daf1594ab160f03b50bdf043e2374a8e9e4396c7  644 /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf
+  0c3b84b17f2532281698f72eb85eabcff026414216f276a7b35bbc4cef7f0dd2  600 /etc/pft-logship.env
+  c31c392bbf4d1a249f955392964e17ac3d0f052f59e1e649ce40ac59c8653af7  644 /etc/systemd/system/pft-journalcap-upload-node.service
+  5d0470b9b4b26b73b7c59b576ff1028b0dfabc62288b33d8a01bbc7dc41be7a7  644 /etc/systemd/system/pft-journalcap-remote-node.socket
+  5fe457a4b0f04fa0dd84a9455ec108f8d946460f1be936f1d887ef18710908f2  644 /etc/systemd/system/pft-journalcap-remote-node.service
+  b9ea09f276ee8e14519f9405d7e6ccd1f06fc0a8b716a5af47deb5c8e1d942a7  644 /etc/systemd/system/pft-journalcap-vacuum-node.service
+  b206f30a486b1ba32e6268823fdc0ea37d416439f5d77d3e6896703f97a4b9f4  644 /etc/systemd/system/pft-journalcap-vacuum-node.timer
+  9ac76519c136751c073cc1d3e4521f4e400aac94e2f7defeadb11c7e8085308a  644 /etc/systemd/system/pft-journalcap-archive.service
+  a99ac357e9535eb76c62a3fb4f67c20d1dc7713e71a0ab20d4fa94da623b0144  644 /etc/systemd/system/pft-journalcap-archive.timer
+  ufw-rule-present  -   ufw:19533/tcp<-peer
+  (exit 0)
+CHECK ok   sentry confhash AFTER: ufw rule present
+
+== 6. validator: apply, then apply again (idempotent)
+$ JC validator apply
+  pft-journalcap apply - 2026-12-21T17:43:12Z - host validator
+  = /usr/local/sbin/pft-journalcap unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_audit.py unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_apply.sh unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_archive.sh unchanged
+  = /usr/local/sbin/pft-logship unchanged
+  = /etc/systemd/journald@pftnode.conf unchanged
+  = /etc/systemd/journald.conf.d/pft-journalcap.conf unchanged
+  = /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf unchanged
+  = /etc/pft-logship.env unchanged
+  = /etc/systemd/system/pft-journalcap-upload-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.socket unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.timer unchanged
+  = /etc/systemd/system/pft-journalcap-archive.service unchanged
+  = /etc/systemd/system/pft-journalcap-archive.timer unchanged
+  = /etc/systemd/system/pft-journalcap-pull@.service unchanged
+  = /etc/systemd/system/pft-journalcap-pull@.timer unchanged
+  = ufw rule for 19533/tcp from <peer> present
+  + mkdir -p /var/lib/pft-journalcap/archive/local /var/lib/pft-journalcap/archive/peer
+  + chmod 700 /var/lib/pft-journalcap/archive
+  + systemctl enable --now pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer pft-journalcap-pull@sentry.timer
+  already applied: nothing changed
+  (exit 0)
+CHECK ok   validator apply exit 0, ends 'applied.' (UPDATE: or 'already applied' when HEAD is live)
+$ JC validator apply
+  pft-journalcap apply - 2026-12-21T17:43:14Z - host validator
+  = /usr/local/sbin/pft-journalcap unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_audit.py unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_apply.sh unchanged
+  = /usr/local/lib/pft-journalcap/journalcap_archive.sh unchanged
+  = /usr/local/sbin/pft-logship unchanged
+  = /etc/systemd/journald@pftnode.conf unchanged
+  = /etc/systemd/journald.conf.d/pft-journalcap.conf unchanged
+  = /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf unchanged
+  = /etc/pft-logship.env unchanged
+  = /etc/systemd/system/pft-journalcap-upload-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-remote-node.socket unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.service unchanged
+  = /etc/systemd/system/pft-journalcap-vacuum-node.timer unchanged
+  = /etc/systemd/system/pft-journalcap-archive.service unchanged
+  = /etc/systemd/system/pft-journalcap-archive.timer unchanged
+  = /etc/systemd/system/pft-journalcap-pull@.service unchanged
+  = /etc/systemd/system/pft-journalcap-pull@.timer unchanged
+  = ufw rule for 19533/tcp from <peer> present
+  + mkdir -p /var/lib/pft-journalcap/archive/local /var/lib/pft-journalcap/archive/peer
+  + chmod 700 /var/lib/pft-journalcap/archive
+  + systemctl enable --now pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer pft-journalcap-pull@sentry.timer
+  already applied: nothing changed
+  (exit 0)
+CHECK ok   validator re-apply exit 0: 'already applied: nothing changed'
+$ JC validator confhash
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  755 /usr/local/sbin/pft-journalcap
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  644 /usr/local/lib/pft-journalcap/journalcap_audit.py
+  e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  644 /usr/local/lib/pft-journalcap/journalcap_apply.sh
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  644 /usr/local/lib/pft-journalcap/journalcap_archive.sh
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  755 /usr/local/sbin/pft-logship
+  9b5c54aa0ea71cd23308d779333aeb0a0e7f78011dc029ce1fcfc1d872d0dbff  644 /etc/systemd/journald@pftnode.conf
+  157594cad17d02e3eb798eceeb40545784bf06cea001a055e37863127f71288a  644 /etc/systemd/journald.conf.d/pft-journalcap.conf
+  23cb242e23e7103004b01a43daf1594ab160f03b50bdf043e2374a8e9e4396c7  644 /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf
+  cb3cde7a99002b2ccb1316ee1616822662bc6ac07902d1a18e7535efae8c796f  600 /etc/pft-logship.env
+  b5604cca52942374c65841a8476528d51316ee9713f8fd86f2e9df2017f0ba9d  644 /etc/systemd/system/pft-journalcap-upload-node.service
+  5d0470b9b4b26b73b7c59b576ff1028b0dfabc62288b33d8a01bbc7dc41be7a7  644 /etc/systemd/system/pft-journalcap-remote-node.socket
+  5fe457a4b0f04fa0dd84a9455ec108f8d946460f1be936f1d887ef18710908f2  644 /etc/systemd/system/pft-journalcap-remote-node.service
+  b9ea09f276ee8e14519f9405d7e6ccd1f06fc0a8b716a5af47deb5c8e1d942a7  644 /etc/systemd/system/pft-journalcap-vacuum-node.service
+  b206f30a486b1ba32e6268823fdc0ea37d416439f5d77d3e6896703f97a4b9f4  644 /etc/systemd/system/pft-journalcap-vacuum-node.timer
+  9ac76519c136751c073cc1d3e4521f4e400aac94e2f7defeadb11c7e8085308a  644 /etc/systemd/system/pft-journalcap-archive.service
+  a99ac357e9535eb76c62a3fb4f67c20d1dc7713e71a0ab20d4fa94da623b0144  644 /etc/systemd/system/pft-journalcap-archive.timer
+  895aa07bb5d5e6e2540e1b3980f5cf6af4457bf7b79b8e60b73063f34524636d  644 /etc/systemd/system/pft-journalcap-pull@.service
+  86dd7940f964b995fe1bf33ca554a1815664b46a07f6af62400a726cae4ca3d9  644 /etc/systemd/system/pft-journalcap-pull@.timer
+  ufw-rule-present  -   ufw:19533/tcp<-peer
+  (exit 0)
+CHECK ok   validator confhash AFTER: ufw rule present
+
+== 7. live state on both hosts: units, caps, node logs out of the system journal
+(sentry: polled 1 x 5 s)
+$ on sentry 'systemctl is-active systemd-journald@pftnode.service pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer; for u in $(systemctl list-units --plain --no-legend "pft-logship-dockerlog@*" | awk "{print \$1}"); do echo "$(systemctl is-active $u) bridge LogNamespace=$(systemctl show -p LogNamespace --value $u)"; done'
+  active
+  active
+  active
+  active
+  active
+  active bridge LogNamespace=pftnode
+  (exit 0)
+CHECK ok   sentry: namespace journald, receiver socket, upload, vacuum + archive timers active; every bridge active in namespace pftnode
+(validator: polled 1 x 5 s)
+$ on validator 'systemctl is-active systemd-journald@pftnode.service pft-journalcap-remote-node.socket pft-journalcap-upload-node.service pft-journalcap-vacuum-node.timer pft-journalcap-archive.timer; for u in $(systemctl list-units --plain --no-legend "pft-logship-dockerlog@*" | awk "{print \$1}"); do echo "$(systemctl is-active $u) bridge LogNamespace=$(systemctl show -p LogNamespace --value $u)"; done'
+  active
+  active
+  active
+  active
+  active
+  active bridge LogNamespace=pftnode
+  (exit 0)
+CHECK ok   validator: namespace journald, receiver socket, upload, vacuum + archive timers active; every bridge active in namespace pftnode
+$ systemctl is-active pft-journalcap-pull@sentry.timer
+  active
+  (exit 0)
+CHECK ok   validator: pft-journalcap-pull@sentry.timer active
+$ on sentry 'sudo -n ufw status | grep -c "^19533/tcp .*ALLOW .*# pft-journalcap$"'; on validator 'sudo -n ufw status | grep -c "^19533/tcp .*ALLOW .*# pft-journalcap$"'
+  1
+  1
+  (exit 0)
+CHECK ok   one UFW allow for 19533/tcp (peer address only, comment pft-journalcap) on each host
+$ on sentry 's=$(date +%s); sleep 30; c=$(sudo -n docker ps --format "{{.Names}}" | grep -m1 "^postfiatd"); echo "system $(sudo -n journalctl -t $c --since @$s -q --no-pager | wc -l)"; echo "namespace $(sudo -n journalctl --namespace=pftnode -t $c --since @$s -q --no-pager | wc -l)"'
+  system 0
+  namespace 407
+  (exit 0)
+CHECK ok   sentry: node log lines of a 30 s window are in the namespace, none in the system journal
+$ on validator 's=$(date +%s); sleep 30; c=$(sudo -n docker ps --format "{{.Names}}" | grep -m1 "^postfiatd"); echo "system $(sudo -n journalctl -t $c --since @$s -q --no-pager | wc -l)"; echo "namespace $(sudo -n journalctl --namespace=pftnode -t $c --since @$s -q --no-pager | wc -l)"'
+  system 0
+  namespace 442
+  (exit 0)
+CHECK ok   validator: node log lines of a 30 s window are in the namespace, none in the system journal
+
+== 8. marker routing (node marker -> namespace -> peer node store; audit marker -> system journal -> peer remote/)
+$ on sentry 'sudo -n systemd-run --wait -q -p LogNamespace=pftnode -p SyslogIdentifier=pft-jc-marker /bin/echo jcmark-node-20261221T173703Z-sentry; sudo -n auditctl -m jcmark-sec-20261221T173703Z-sentry; echo sent'
+  sent
+  (exit 0)
+CHECK ok   sentry: node marker (transient unit in namespace pftnode) and audit marker (auditctl -m) sent
+$ on validator 'sudo -n systemd-run --wait -q -p LogNamespace=pftnode -p SyslogIdentifier=pft-jc-marker /bin/echo jcmark-node-20261221T173703Z-validator; sudo -n auditctl -m jcmark-sec-20261221T173703Z-validator; echo sent'
+  sent
+  (exit 0)
+CHECK ok   validator: node marker (transient unit in namespace pftnode) and audit marker (auditctl -m) sent
+$ on sentry 'bash -c echo\ \"ns\ \$\(sudo\ -n\ journalctl\ --namespace=pftnode\ -t\ pft-jc-marker\ -q\ --no-pager\ -o\ cat\ \|\ grep\ -cx\ \"\$1\"\)\"\;\ echo\ \"sys-node\ \$\(sudo\ -n\ journalctl\ -t\ pft-jc-marker\ -q\ --no-pager\ -o\ cat\ \|\ grep\ -c\ \"\$1\"\)\"\;\ echo\ \"sys-sec\ \$\(sudo\ -n\ journalctl\ _TRANSPORT=audit\ -q\ --no-pager\ -o\ cat\ --since\ -10min\ \|\ grep\ -c\ \"\$2\"\)\" _ jcmark-node-20261221T173703Z-sentry jcmark-sec-20261221T173703Z-sentry'
+  ns 1
+  sys-node 0
+  sys-sec 1
+  (exit 0)
+CHECK ok   sentry local: node marker once in the namespace, 0x in the system journal; audit marker in the system journal
+$ on validator 'bash -c echo\ \"peer-node\ \$\(sudo\ -n\ journalctl\ --directory=/var/log/journal/remote-pftnode\ -t\ pft-jc-marker\ -q\ --no-pager\ -o\ cat\ \|\ grep\ -cx\ \"\$1\"\)\"\;\ echo\ \"peer-sec\ \$\(sudo\ -n\ journalctl\ --directory=/var/log/journal/remote\ _TRANSPORT=audit\ -q\ --no-pager\ -o\ cat\ --since\ -10min\ \|\ grep\ -c\ \"\$2\"\)\" _ jcmark-node-20261221T173703Z-sentry jcmark-sec-20261221T173703Z-sentry'
+  peer-node 1
+  peer-sec 1
+  (exit 0)
+CHECK ok   sentry -> validator: node marker once in the peer's node store (separate pair), audit marker in the peer's received system journal
+$ on validator 'bash -c echo\ \"ns\ \$\(sudo\ -n\ journalctl\ --namespace=pftnode\ -t\ pft-jc-marker\ -q\ --no-pager\ -o\ cat\ \|\ grep\ -cx\ \"\$1\"\)\"\;\ echo\ \"sys-node\ \$\(sudo\ -n\ journalctl\ -t\ pft-jc-marker\ -q\ --no-pager\ -o\ cat\ \|\ grep\ -c\ \"\$1\"\)\"\;\ echo\ \"sys-sec\ \$\(sudo\ -n\ journalctl\ _TRANSPORT=audit\ -q\ --no-pager\ -o\ cat\ --since\ -10min\ \|\ grep\ -c\ \"\$2\"\)\" _ jcmark-node-20261221T173703Z-validator jcmark-sec-20261221T173703Z-validator'
+  ns 1
+  sys-node 0
+  sys-sec 1
+  (exit 0)
+CHECK ok   validator local: node marker once in the namespace, 0x in the system journal; audit marker in the system journal
+$ on sentry 'bash -c echo\ \"peer-node\ \$\(sudo\ -n\ journalctl\ --directory=/var/log/journal/remote-pftnode\ -t\ pft-jc-marker\ -q\ --no-pager\ -o\ cat\ \|\ grep\ -cx\ \"\$1\"\)\"\;\ echo\ \"peer-sec\ \$\(sudo\ -n\ journalctl\ --directory=/var/log/journal/remote\ _TRANSPORT=audit\ -q\ --no-pager\ -o\ cat\ --since\ -10min\ \|\ grep\ -c\ \"\$2\"\)\" _ jcmark-node-20261221T173703Z-validator jcmark-sec-20261221T173703Z-validator'
+  peer-node 1
+  peer-sec 1
+  (exit 0)
+CHECK ok   validator -> sentry: node marker once in the peer's node store (separate pair), audit marker in the peer's received system journal
+
+== 9. first archive + metrics run on both hosts, then the validator's pull of the sentry textfile
+$ on sentry 'sudo -n systemctl start pft-journalcap-archive.service; TZ=UTC systemctl show -p Result -p ExecMainStatus pft-journalcap-archive.service; for s in local peer; do echo "$s parts $(sudo -n find /var/lib/pft-journalcap/archive/$s -name "*.export.zst" | wc -l) sums $(sudo -n sh -c "cd /var/lib/pft-journalcap/archive/$s && sha256sum -c --quiet SHA256SUMS >/dev/null 2>&1 && echo ok || echo bad")"; done'
+  Result=success
+  ExecMainStatus=0
+  local parts 2 sums ok
+  peer parts 2 sums ok
+  (exit 0)
+CHECK ok   sentry: archive service Result=success; one part + valid SHA256SUMS for local and peer
+$ on validator 'sudo -n systemctl start pft-journalcap-archive.service; TZ=UTC systemctl show -p Result -p ExecMainStatus pft-journalcap-archive.service; for s in local peer; do echo "$s parts $(sudo -n find /var/lib/pft-journalcap/archive/$s -name "*.export.zst" | wc -l) sums $(sudo -n sh -c "cd /var/lib/pft-journalcap/archive/$s && sha256sum -c --quiet SHA256SUMS >/dev/null 2>&1 && echo ok || echo bad")"; done'
+  Result=success
+  ExecMainStatus=0
+  local parts 2 sums ok
+  peer parts 2 sums ok
+  (exit 0)
+CHECK ok   validator: archive service Result=success; one part + valid SHA256SUMS for local and peer
+$ on sentry 'sudo -n systemctl start pft-journalcap-vacuum-node.service; TZ=UTC systemctl show -p Result -p ConditionResult pft-journalcap-vacuum-node.service; sudo -n test -d /var/log/journal/remote-pftnode && echo store-present'
+  Result=success
+  ConditionResult=yes
+  store-present
+  (exit 0)
+CHECK ok   sentry: peer node-log vacuum Result=success (store present after the peer's upload)
+$ on validator 'sudo -n systemctl start pft-journalcap-vacuum-node.service; TZ=UTC systemctl show -p Result -p ConditionResult pft-journalcap-vacuum-node.service; sudo -n test -d /var/log/journal/remote-pftnode && echo store-present'
+  Result=success
+  ConditionResult=yes
+  store-present
+  (exit 0)
+CHECK ok   validator: peer node-log vacuum Result=success (store present after the peer's upload)
+$ sudo -n systemctl start pft-journalcap-pull@sentry.service; for n in validator sentry; do f=/var/lib/pft-exporter/textfile/pft_journalcap_$n.prom; echo "$n $(stat -c %s $f) $(grep -c '^pft_journalcap_up{host="'$n'"} 1$' $f) $(grep -cE '([0-9]{1,3}\.){3}[0-9]{1,3}' $f)"; done
+  validator 4720 1 0
+  sentry 4576 1 0
+  (exit 0)
+CHECK ok   validator holds both textfiles (< 32 KiB, up 1, no address)
+
+== 10. sealed journals, pft-logship, fwaudit on both hosts
+$ sudo -n pft-audittrail check | tail -2; R 'sudo -n pft-audittrail check | tail -2'
+    [PASS] journalctl --verify: 0 files PASS, 41 sealed file(s) need the off-host key (--verify-key-file) for seal verification
+  RESULT: PASS -> exit 0
+    [PASS] journalctl --verify: 0 files PASS, 23 sealed file(s) need the off-host key (--verify-key-file) for seal verification
+  RESULT: PASS -> exit 0
+  (exit 0)
+CHECK ok   pft-audittrail check PASS on both hosts (sealed system journal, journalctl --verify)
+$ sudo -n pft-logship check | tail -3; R 'sudo -n pft-logship check | tail -3'
+  send: lag: 0s (last uploaded entry 2026-12-21T17:44:37Z, max 120 s)
+  receive: newest entry from sentry-host is 1s old
+  RESULT: PASS -> exit 0
+  send: lag: 0s (last uploaded entry 2026-12-21T17:44:38Z, max 120 s)
+  receive: newest entry from validator-host is 1s old
+  RESULT: PASS -> exit 0
+  (exit 0)
+CHECK ok   pft-logship check PASS on both hosts (bridge entries now read in DOCKER_NAMESPACE)
+$ sudo -n pft-fwaudit audit | tail -1; R 'sudo -n pft-fwaudit audit | tail -1'
+  RESULT: PASS
+  RESULT: PASS
+  (exit 0)
+CHECK ok   pft-fwaudit audit PASS on both hosts (19533 declared and reachable from the peer only)
+
+== 11. rulecheck lines + Prometheus reload (alerts/ is mounted at /etc/pft-alerts)
+$ sudo -n bash -c 'grep -q pft_journalcap /etc/pft-rulecheck.conf || grep pft_journalcap ~/work/postfiat-validator-installer/rulecheck/pft-rulecheck.conf.example >> /etc/pft-rulecheck.conf; grep -n pft_journalcap /etc/pft-rulecheck.conf'
+  147:textfile pft_journalcap_*.prom  3h    -
+  148:require pft_journalcap_validator.prom
+  149:require pft_journalcap_sentry.prom
+  (exit 0)
+$ git show 135e5a6e226b40e3a7a42d8e2000494a50c0a051:rulecheck/pft-rulecheck.sentry.conf.example | grep pft_journalcap | R 'sudo -n bash -c "grep -q pft_journalcap /etc/pft-rulecheck.conf || cat >> /etc/pft-rulecheck.conf; grep -n pft_journalcap /etc/pft-rulecheck.conf"'
+  89:textfile pft_journalcap_*.prom  3h    -
+  90:require pft_journalcap_sentry.prom
+  (exit 0)
+$ sudo -n grep -c pft_journalcap /etc/pft-rulecheck.conf; R 'sudo -n grep -c pft_journalcap /etc/pft-rulecheck.conf'
+  3
+  2
+  (exit 0)
+CHECK ok   rulecheck lines: validator 3, sentry 2
+$ sleep 30; curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count by (host) (pft_journalcap_up)' | jq -r '.data.result[] | "\(.metric.host) \(.value[1])"' | sort
+  sentry 1
+  validator 1
+  (exit 0)
+CHECK ok   Prometheus scraped pft_journalcap_up for both hosts before the reload
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && for i in $(seq 0 10 120); do sleep 10; s=$(curl -s http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-journalcap") | .rules[] | [.name, .health, .state] | @tsv'); [ "$(grep -c '	ok	' <<<"$s")" = 3 ] && break; done; curl -s http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess; echo "$s"
+  true
+  PFTJournalcapRetentionShort	ok	inactive
+  PFTJournalcapArchiveStale	ok	inactive
+  PFTJournalcapMetricsStale	ok	inactive
+  (exit 0)
+CHECK ok   config reload ok, 3 journalcap rules loaded, health ok
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTJournalcapRetentionShort severity=warning host=validator; sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTJournalcapArchiveStale severity=warning host=sentry; sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTJournalcapMetricsStale severity=warning host=sentry
+  digest
+  digest
+  digest
+  (exit 0)
+CHECK ok   routing: all three journalcap alerts -> digest (no page)
+
+== 12. new units/timers + conf: pft-schedaudit accept + collect, jobwatch inventory, then pft-integrity accept, both hosts
+$ sudo -n pft-schedaudit audit | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160; R 'sudo -n pft-schedaudit audit' | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160
+  SUMMARY entries=133 enabled=117 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=85 enabled=72 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+$ sudo -n pft-schedaudit accept --reason 'task_75c1d1a3: pft-journalcap units + timers' | tail -2; sudo -n pft-schedaudit collect | tail -1
+  accepted 133 entries (+0 -0): task_75c1d1a3: pft-journalcap units + timers
+  (exit 0)
+$ R "sudo -n pft-schedaudit accept --reason 'task_75c1d1a3: pft-journalcap units + timers' | tail -2; sudo -n pft-schedaudit collect | tail -1"
+  accepted 85 entries (+0 -0): task_75c1d1a3: pft-journalcap units + timers
+  (exit 0)
+$ sudo -n pft-jobwatch inventory 2>&1 | grep -E 'journalcap|SUMMARY' | cut -c1-200; R 'sudo -n pft-jobwatch inventory 2>&1' | grep -E 'journalcap|SUMMARY' | cut -c1-200
+  pft-journalcap-archive.timer	calendar	3600	0	0	0	0	1	OnCalendar=*-*-* *:05:00
+  pft-journalcap-pull@sentry.timer	calendar	3600	0	0	0	0	1	OnCalendar=*-*-* *:25:00
+  pft-journalcap-vacuum-node.timer	calendar	3600	0	0	0	0	1	OnCalendar=*-*-* *:00:00
+  pft-journalcap-archive.timer	calendar	3600	0	0	0	0	1	OnCalendar=*-*-* *:05:00
+  pft-journalcap-vacuum-node.timer	calendar	3600	0	0	0	0	1	OnCalendar=*-*-* *:00:00
+  (exit 0)
+CHECK ok   jobwatch lists the journalcap timers (validator 3, sentry 2)
+$ sudo -n pft-keyescrow escrow 2>&1 | tail -1
+  RESULT: PASS - both directions sealed, held and verified
+  (exit 0)
+CHECK ok   pft-keyescrow escrow PASS (apply rewrote the logship conf with DOCKER_NAMESPACE: re-seal both directions)
+$ R 'sudo -n systemctl start pft-keyescrow.service'; sudo -n systemctl start pft-keyescrow.service pft-keyescrow-pull.service; grep -h '^pft_keyescrow_drift_items' /var/lib/pft-exporter/textfile/pft_keyescrow.prom /var/lib/pft-exporter/textfile/pft_keyescrow_sentry.prom
+  pft_keyescrow_drift_items{node="validator"} 0
+  pft_keyescrow_drift_items{node="sentry"} 0
+  (exit 0)
+CHECK ok   keyescrow inventories re-run on both hosts and the sentry's pulled: drift_items 0 for validator and sentry
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -60
+  RESULT: PASS - 348 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_75c1d1a3: journalcap 135e5a6 applied (journald caps, node namespace, units, ufw 19533, conf, rulecheck.conf, sched items)' | tail -2
+  pft-integrity accept - 2026-12-21T17:47:03Z: re-baselined 348 items by <user>
+  manifest sha256: e07ba5acb8e2dff4c4246f27ec1eeea90c7e72a74c9aef04413b1320cb5bf5bb -> 0913873dedc1fe0c02260d0d683813e30508ea29bcd5eb76635a26cd2d0e7ddd (logged to accept.log)
+  (exit 0)
+$ R 'sudo -n pft-integrity verify' | grep -E '^(WARN|FAIL|RESULT)|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -60
+  RESULT: PASS - 206 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ R "sudo -n pft-integrity accept --reason 'task_75c1d1a3: journalcap 135e5a6 applied (journald caps, node namespace, units, ufw 19533, conf, rulecheck.conf, sched items)'" | tail -2
+  pft-integrity accept - 2026-12-21T17:47:37Z: re-baselined 206 items by <user>
+  manifest sha256: 362687115eda9a14332cdd59a4ed230146264469e3e744a03b4ec15a82af30f5 -> 1892ed2ca6ff9ae84afa6815f6aba26bc37dcc22f4e04a924bc8177bf81f2468 (logged to accept.log)
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 348 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 206 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ sudo -n pft-schedaudit audit | grep -E '^SUMMARY'; R 'sudo -n pft-schedaudit audit' | grep -E '^SUMMARY'
+  SUMMARY entries=133 enabled=117 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=85 enabled=72 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+CHECK ok   schedaudit on both hosts: 0 unexpected, 0 new/removed
+
+== 13. fleet skew, aptrust, confinement, rulecheck
+$ sudo -n pft-fleet skew
+  ref main = 135e5a6e226b40e3a7a42d8e2000494a50c0a051
+  host sentry     role sentry    ok
+  host validator  role validator ok
+  HOST       ADDON       STATE      DETAIL
+  sentry     acctpolicy  CURRENT    
+  sentry     alertpath   CURRENT    
+  sentry     apparmor    CURRENT    
+  sentry     aptrust     CURRENT    
+  sentry     audittrail  CURRENT    
+  sentry     authwatch   CURRENT    
+  sentry     backfill    CURRENT    
+  sentry     backupwatch CURRENT    
+  sentry     budget      CURRENT    
+  sentry     cluster     CURRENT    
+  sentry     coredump    CURRENT    
+  sentry     divergence  CURRENT    
+  sentry     dnsaudit    CURRENT    
+  sentry     dockerdisk  CURRENT    
+  sentry     egress      CURRENT    
+  sentry     feewatch    CURRENT    
+  sentry     fwaudit     CURRENT    
+  sentry     histarchive CURRENT    
+  sentry     imagescan   CURRENT    
+  sentry     integrity   CURRENT    
+  sentry     internals   CURRENT    
+  sentry     jobwatch    CURRENT    
+  sentry     journalcap  CURRENT    
+  sentry     kernwatch   CURRENT    
+  sentry     keyescrow   CURRENT    
+  sentry     kmod        CURRENT    
+  sentry     limitwatch  CURRENT    
+  sentry     logship     CURRENT    
+  sentry     maint       CURRENT    
+  sentry     mounts      CURRENT    
+  sentry     ntfyaudit   CURRENT    
+  sentry     patch       CURRENT    
+  sentry     peertls     CURRENT    
+  sentry     peerwatch   CURRENT    
+  sentry     privesc     CURRENT    
+  sentry     quiet-alerts CURRENT    
+  sentry     resolvers   CURRENT    
+  sentry     resources   CURRENT    
+  sentry     rollbackgc  CURRENT    
+  sentry     roundwatch  CURRENT    
+  sentry     rulecheck   CURRENT    
+  sentry     schedaudit  CURRENT    
+  sentry     seccomp     CURRENT    
+  sentry     selfheal    CURRENT    
+  sentry     sshcrypto   CURRENT    
+  sentry     statewatch  CURRENT    
+  sentry     sysctl      CURRENT    
+  sentry     timesync    CURRENT    
+  sentry     upgradewatch CURRENT    
+  sentry     upstreamwatch CURRENT    
+  sentry     valwatch    CURRENT    
+  sentry     vulnscan    CURRENT    
+  sentry     watchdog    CURRENT    
+  validator  acctpolicy  CURRENT    
+  validator  alertpath   CURRENT    
+  validator  alertstats  CURRENT    
+  validator  apparmor    CURRENT    
+  validator  aptrust     CURRENT    
+  validator  audittrail  CURRENT    
+  validator  authwatch   CURRENT    
+  validator  backfill    CURRENT    
+  validator  backup      CURRENT    
+  validator  backupwatch CURRENT    
+  validator  budget      CURRENT    
+  validator  cluster     CURRENT    
+  validator  coredump    CURRENT    
+  validator  digest      CURRENT    
+  validator  divergence  CURRENT    
+  validator  dnsaudit    CURRENT    
+  validator  dockerdisk  CURRENT    
+  validator  egress      CURRENT    
+  validator  exporter    CURRENT    
+  validator  feewatch    CURRENT    
+  validator  fleet       CURRENT    
+  validator  fwaudit     CURRENT    
+  validator  histarchive CURRENT    
+  validator  imagescan   CURRENT    
+  validator  integrity   CURRENT    
+  validator  internals   CURRENT    
+  validator  jobwatch    CURRENT    
+  validator  journalcap  CURRENT    
+  validator  kernwatch   CURRENT    
+  validator  keyescrow   CURRENT    
+  validator  kmod        CURRENT    
+  validator  limitwatch  CURRENT    
+  validator  logship     CURRENT    
+  validator  maint       CURRENT    
+  validator  memtrend    CURRENT    
+  validator  metamon     CURRENT    
+  validator  monitor     CURRENT    
+  validator  mounts      CURRENT    
+  validator  ntfyaudit   CURRENT    
+  validator  patch       CURRENT    
+  validator  peertls     CURRENT    
+  validator  peerwatch   CURRENT    
+  validator  privesc     CURRENT    
+  validator  quiet-alerts CURRENT    
+  validator  resolvers   CURRENT    
+  validator  resources   CURRENT    
+  validator  retention   CURRENT    
+  validator  rollbackgc  CURRENT    
+  validator  roundwatch  CURRENT    
+  validator  rulecheck   CURRENT    
+  validator  schedaudit  CURRENT    
+  validator  seccomp     CURRENT    
+  validator  selfheal    CURRENT    
+  validator  sshcrypto   CURRENT    
+  validator  statewatch  CURRENT    
+  validator  sysctl      CURRENT    
+  validator  timesync    CURRENT    
+  validator  upgradewatch CURRENT    
+  validator  upstreamwatch CURRENT    
+  validator  valwatch    CURRENT    
+  validator  vulnscan    CURRENT    
+  validator  watchdog    CURRENT    
+  SUMMARY CURRENT=115 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  (exit 0)
+CHECK ok   pft-fleet skew exit 0, journalcap + logship + fwaudit CURRENT on both hosts
+$ sudo -n pft-aptrust audit | grep -E '^(WARN|FAIL) |^RESULT'; R 'sudo -n pft-aptrust audit' | grep -E '^(WARN|FAIL) |^RESULT'
+  RESULT: PASS - 11 sources, 4 keys, 4 containers; 8 pass, 18 info, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 10 sources, 2 keys, 1 containers; 4 pass, 16 info, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   aptrust audit on both hosts: 0 warn, 0 fail
+$ sudo -n pft-apparmor audit | grep -E 'denials|RESULT'; sudo -n pft-seccomp audit | grep -E 'RESULT'; R 'sudo -n pft-apparmor audit | grep -E "denials|RESULT"; sudo -n pft-seccomp audit | grep -E RESULT'
+    [PASS] denials            0 DENIED events in the last 86401s
+  RESULT: PASS
+  RESULT: PASS
+    [PASS] denials            0 DENIED events in the last 86401s
+  RESULT: PASS
+  RESULT: PASS
+  (exit 0)
+CHECK ok   AppArmor + seccomp audits PASS on both hosts with 0 denials (journalcap never enters a node container)
+$ s=$(date +%s); sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since @$s --no-pager -o cat | grep -E '^RESULT |journalcap'
+  LIVE     pft-journalcap/PFTJournalcapRetentionShort                     1/1
+  LIVE     pft-journalcap/PFTJournalcapArchiveStale                       1/1
+  LIVE     pft-journalcap/PFTJournalcapMetricsStale                       2/2
+  FRESH         pft_journalcap_sentry.prom                      5m09s    3h00m  mtime
+  FRESH         pft_journalcap_validator.prom                   5m11s    3h00m  mtime
+  RESULT OK - rules: LIVE 193 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 85 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   validator pft-rulecheck RESULT OK
+$ R 's=$(date +%s); sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since @$s --no-pager -o cat' | grep -E '^RESULT |journalcap'
+  FRESH         pft_journalcap_sentry.prom                      5m17s    3h00m  mtime
+  RESULT OK - rules: skipped | textfiles: FRESH 40 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   sentry pft-rulecheck RESULT OK
+$ sudo -n systemctl start pft-rulecheck-pull.service pft-jobwatch.service; R 'sudo -n systemctl start pft-jobwatch.service'; sudo -n systemctl start pft-jobwatch-pull.service; echo pulled
+  pulled
+  (exit 0)
+
+== 14. AFTER: node continuity over the run, no node restart, no node config change
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=min by (container) (min_over_time(pft_statewatch_server_state{state="full"}[773s]))' | jq -r '.data.result[] | "\(.metric.container) min_full=\(.value[1])"' | sort; curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count_over_time(pft_statewatch_server_state{state="full"}[773s])' | jq -r '.data.result[] | "\(.metric.container) samples=\(.value[1])"' | sort
+  postfiatd min_full=1
+  postfiatd-sentry min_full=1
+  postfiatd samples=52
+  postfiatd-sentry samples=52
+  (exit 0)
+CHECK ok   both nodes full in every statewatch sample of the run (773s)
+$ node_snap
+  validator node: c28f9e6ae717 started=2026-12-16T08:11:23.367924252Z restarts=0 status=running
+  validator config: 4dad22a0afea43eb
+  sentry node: 46f57e367e58 started=2026-12-14T22:12:04.24441855Z restarts=0 status=running
+  sentry config: 379457e442c2e156
+  (exit 0)
+CHECK ok   AFTER node ids/StartedAt/RestartCount and config hashes identical to BEFORE on both hosts
+$ srv_state
+  validator-rpc full
+  prometheus postfiatd full
+  prometheus postfiatd-sentry full
+  (exit 0)
+CHECK ok   both nodes full after the rollout
+confhash BEFORE / AFTER (sha256 + mode per managed path; published in data/):
+--- sentry before
+e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  755 /usr/local/sbin/pft-journalcap
+a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  644 /usr/local/lib/pft-journalcap/journalcap_audit.py
+e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  644 /usr/local/lib/pft-journalcap/journalcap_apply.sh
+fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  644 /usr/local/lib/pft-journalcap/journalcap_archive.sh
+ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  755 /usr/local/sbin/pft-logship
+9b5c54aa0ea71cd23308d779333aeb0a0e7f78011dc029ce1fcfc1d872d0dbff  644 /etc/systemd/journald@pftnode.conf
+157594cad17d02e3eb798eceeb40545784bf06cea001a055e37863127f71288a  644 /etc/systemd/journald.conf.d/pft-journalcap.conf
+23cb242e23e7103004b01a43daf1594ab160f03b50bdf043e2374a8e9e4396c7  644 /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf
+0c3b84b17f2532281698f72eb85eabcff026414216f276a7b35bbc4cef7f0dd2  600 /etc/pft-logship.env
+c31c392bbf4d1a249f955392964e17ac3d0f052f59e1e649ce40ac59c8653af7  644 /etc/systemd/system/pft-journalcap-upload-node.service
+5d0470b9b4b26b73b7c59b576ff1028b0dfabc62288b33d8a01bbc7dc41be7a7  644 /etc/systemd/system/pft-journalcap-remote-node.socket
+5fe457a4b0f04fa0dd84a9455ec108f8d946460f1be936f1d887ef18710908f2  644 /etc/systemd/system/pft-journalcap-remote-node.service
+b9ea09f276ee8e14519f9405d7e6ccd1f06fc0a8b716a5af47deb5c8e1d942a7  644 /etc/systemd/system/pft-journalcap-vacuum-node.service
+b206f30a486b1ba32e6268823fdc0ea37d416439f5d77d3e6896703f97a4b9f4  644 /etc/systemd/system/pft-journalcap-vacuum-node.timer
+9ac76519c136751c073cc1d3e4521f4e400aac94e2f7defeadb11c7e8085308a  644 /etc/systemd/system/pft-journalcap-archive.service
+a99ac357e9535eb76c62a3fb4f67c20d1dc7713e71a0ab20d4fa94da623b0144  644 /etc/systemd/system/pft-journalcap-archive.timer
+ufw-rule-present  -   ufw:19533/tcp<-peer
+--- sentry after
+e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  755 /usr/local/sbin/pft-journalcap
+a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  644 /usr/local/lib/pft-journalcap/journalcap_audit.py
+e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  644 /usr/local/lib/pft-journalcap/journalcap_apply.sh
+fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  644 /usr/local/lib/pft-journalcap/journalcap_archive.sh
+ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  755 /usr/local/sbin/pft-logship
+9b5c54aa0ea71cd23308d779333aeb0a0e7f78011dc029ce1fcfc1d872d0dbff  644 /etc/systemd/journald@pftnode.conf
+157594cad17d02e3eb798eceeb40545784bf06cea001a055e37863127f71288a  644 /etc/systemd/journald.conf.d/pft-journalcap.conf
+23cb242e23e7103004b01a43daf1594ab160f03b50bdf043e2374a8e9e4396c7  644 /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf
+0c3b84b17f2532281698f72eb85eabcff026414216f276a7b35bbc4cef7f0dd2  600 /etc/pft-logship.env
+c31c392bbf4d1a249f955392964e17ac3d0f052f59e1e649ce40ac59c8653af7  644 /etc/systemd/system/pft-journalcap-upload-node.service
+5d0470b9b4b26b73b7c59b576ff1028b0dfabc62288b33d8a01bbc7dc41be7a7  644 /etc/systemd/system/pft-journalcap-remote-node.socket
+5fe457a4b0f04fa0dd84a9455ec108f8d946460f1be936f1d887ef18710908f2  644 /etc/systemd/system/pft-journalcap-remote-node.service
+b9ea09f276ee8e14519f9405d7e6ccd1f06fc0a8b716a5af47deb5c8e1d942a7  644 /etc/systemd/system/pft-journalcap-vacuum-node.service
+b206f30a486b1ba32e6268823fdc0ea37d416439f5d77d3e6896703f97a4b9f4  644 /etc/systemd/system/pft-journalcap-vacuum-node.timer
+9ac76519c136751c073cc1d3e4521f4e400aac94e2f7defeadb11c7e8085308a  644 /etc/systemd/system/pft-journalcap-archive.service
+a99ac357e9535eb76c62a3fb4f67c20d1dc7713e71a0ab20d4fa94da623b0144  644 /etc/systemd/system/pft-journalcap-archive.timer
+ufw-rule-present  -   ufw:19533/tcp<-peer
+--- validator before
+e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  755 /usr/local/sbin/pft-journalcap
+a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  644 /usr/local/lib/pft-journalcap/journalcap_audit.py
+e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  644 /usr/local/lib/pft-journalcap/journalcap_apply.sh
+fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  644 /usr/local/lib/pft-journalcap/journalcap_archive.sh
+ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  755 /usr/local/sbin/pft-logship
+9b5c54aa0ea71cd23308d779333aeb0a0e7f78011dc029ce1fcfc1d872d0dbff  644 /etc/systemd/journald@pftnode.conf
+157594cad17d02e3eb798eceeb40545784bf06cea001a055e37863127f71288a  644 /etc/systemd/journald.conf.d/pft-journalcap.conf
+23cb242e23e7103004b01a43daf1594ab160f03b50bdf043e2374a8e9e4396c7  644 /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf
+cb3cde7a99002b2ccb1316ee1616822662bc6ac07902d1a18e7535efae8c796f  600 /etc/pft-logship.env
+b5604cca52942374c65841a8476528d51316ee9713f8fd86f2e9df2017f0ba9d  644 /etc/systemd/system/pft-journalcap-upload-node.service
+5d0470b9b4b26b73b7c59b576ff1028b0dfabc62288b33d8a01bbc7dc41be7a7  644 /etc/systemd/system/pft-journalcap-remote-node.socket
+5fe457a4b0f04fa0dd84a9455ec108f8d946460f1be936f1d887ef18710908f2  644 /etc/systemd/system/pft-journalcap-remote-node.service
+b9ea09f276ee8e14519f9405d7e6ccd1f06fc0a8b716a5af47deb5c8e1d942a7  644 /etc/systemd/system/pft-journalcap-vacuum-node.service
+b206f30a486b1ba32e6268823fdc0ea37d416439f5d77d3e6896703f97a4b9f4  644 /etc/systemd/system/pft-journalcap-vacuum-node.timer
+9ac76519c136751c073cc1d3e4521f4e400aac94e2f7defeadb11c7e8085308a  644 /etc/systemd/system/pft-journalcap-archive.service
+a99ac357e9535eb76c62a3fb4f67c20d1dc7713e71a0ab20d4fa94da623b0144  644 /etc/systemd/system/pft-journalcap-archive.timer
+895aa07bb5d5e6e2540e1b3980f5cf6af4457bf7b79b8e60b73063f34524636d  644 /etc/systemd/system/pft-journalcap-pull@.service
+86dd7940f964b995fe1bf33ca554a1815664b46a07f6af62400a726cae4ca3d9  644 /etc/systemd/system/pft-journalcap-pull@.timer
+ufw-rule-present  -   ufw:19533/tcp<-peer
+--- validator after
+e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  755 /usr/local/sbin/pft-journalcap
+a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  644 /usr/local/lib/pft-journalcap/journalcap_audit.py
+e101c83dee4fa3228c1b7172cba13821ec3a36f03f229716ee14a070659195a5  644 /usr/local/lib/pft-journalcap/journalcap_apply.sh
+fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  644 /usr/local/lib/pft-journalcap/journalcap_archive.sh
+ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  755 /usr/local/sbin/pft-logship
+9b5c54aa0ea71cd23308d779333aeb0a0e7f78011dc029ce1fcfc1d872d0dbff  644 /etc/systemd/journald@pftnode.conf
+157594cad17d02e3eb798eceeb40545784bf06cea001a055e37863127f71288a  644 /etc/systemd/journald.conf.d/pft-journalcap.conf
+23cb242e23e7103004b01a43daf1594ab160f03b50bdf043e2374a8e9e4396c7  644 /etc/systemd/system/pft-logship-dockerlog@.service.d/pft-journalcap.conf
+cb3cde7a99002b2ccb1316ee1616822662bc6ac07902d1a18e7535efae8c796f  600 /etc/pft-logship.env
+b5604cca52942374c65841a8476528d51316ee9713f8fd86f2e9df2017f0ba9d  644 /etc/systemd/system/pft-journalcap-upload-node.service
+5d0470b9b4b26b73b7c59b576ff1028b0dfabc62288b33d8a01bbc7dc41be7a7  644 /etc/systemd/system/pft-journalcap-remote-node.socket
+5fe457a4b0f04fa0dd84a9455ec108f8d946460f1be936f1d887ef18710908f2  644 /etc/systemd/system/pft-journalcap-remote-node.service
+b9ea09f276ee8e14519f9405d7e6ccd1f06fc0a8b716a5af47deb5c8e1d942a7  644 /etc/systemd/system/pft-journalcap-vacuum-node.service
+b206f30a486b1ba32e6268823fdc0ea37d416439f5d77d3e6896703f97a4b9f4  644 /etc/systemd/system/pft-journalcap-vacuum-node.timer
+9ac76519c136751c073cc1d3e4521f4e400aac94e2f7defeadb11c7e8085308a  644 /etc/systemd/system/pft-journalcap-archive.service
+a99ac357e9535eb76c62a3fb4f67c20d1dc7713e71a0ab20d4fa94da623b0144  644 /etc/systemd/system/pft-journalcap-archive.timer
+895aa07bb5d5e6e2540e1b3980f5cf6af4457bf7b79b8e60b73063f34524636d  644 /etc/systemd/system/pft-journalcap-pull@.service
+86dd7940f964b995fe1bf33ca554a1815664b46a07f6af62400a726cae4ca3d9  644 /etc/systemd/system/pft-journalcap-pull@.timer
+ufw-rule-present  -   ufw:19533/tcp<-peer
+
+== 15. end window, restore the real target, keyescrow, read back the throwaway and every operator topic
+$ sudo -n pft-maint end
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before: pft-maint falls back to the real monitor target again)
+CHECK ok   pft-maint target back to its pre-run state (/etc/pft-maint/ntfy.env: absent again)
+$ sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node="validator"}' /var/lib/pft-exporter/textfile/pft_keyescrow.prom
+  pft_keyescrow_drift_items{node="validator"} 0
+  (exit 0)
+CHECK ok   pft-keyescrow re-run after the ntfy.env restore: validator drift_items 0
+$ sudo -n awk -F '\t' -v s=1797874627 '$1 >= s && $3 == "maint" {print $1, $2, $4}' /var/lib/pft-push/spool.tsv
+  1797874683 validator [MAINT] start validator
+  1797875396 validator [MAINT] end validator
+  (exit 0)
+CHECK ok   the [MAINT] start and end lines of this window are in the digest spool (pft-push, no push)
+$ sleep 5; curl -s --max-time 15 "https://ntfy.sh/$TT/json?poll=1&since=1797874627" | jq -c 'select(.event == "message")' | wc -l
+  0
+  (exit 0)
+CHECK ok   the throwaway topic received no message either
+$ for i in $(seq 0 15 150); do n=$(curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test("Journalcap|Logship|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity|AppArmor|Seccomp|Privesc|Fwaudit|AuditTrail")) | select((.labels.alertname == "PFTJournalcapRetentionShort" and .state == "pending") | not)] | length'); echo "+${i}s: $n"; [ "$n" = 0 ] && break; sleep 15; done; curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname | test("Journalcap|Logship|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity|AppArmor|Seccomp|Privesc|Fwaudit|AuditTrail")) | "still: \(.labels.alertname) \(.labels.host // .labels.instance) \(.labels.rule // "-") \(.state)"' | sort | uniq -c; echo $n
+  +0s: 0
+  0
+  (exit 0)
+CHECK ok   no journalcap/logship/rulecheck/fleet/aptrust/sched/jobwatch/keyescrow/confinement/privesc/fwaudit alert pending or firing (warm-up: PFTJournalcapRetentionShort may be pending, not firing; silence left to run out)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 348 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 206 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts at the end
+$ systemctl list-units --all --no-legend 'run-u*.service' 'run-u*.timer' | wc -l; R 'systemctl list-units --all --no-legend "run-u*.service" "run-u*.timer" | wc -l; ls -d ~/pft-journalcap-* 2>/dev/null | wc -l'
+  0
+  0
+  0
+  (exit 0)
+CHECK ok   no transient run-u services/timers on either host, no copy left on the sentry
+operator topic read-back waits 90 s (>= group_interval + 30 s after the last change)
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the run (2 topic(s), 0 with messages)
+markers of this run (the AFTER run looks for them in the archives): run id 20261221T173703Z
+
+rollout done 2026-12-21T17:52:44Z: 0 check(s) failed -> PASS fails=0
