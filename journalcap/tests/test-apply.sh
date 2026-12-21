@@ -93,6 +93,8 @@ check "upload unit reads the namespace directory and targets the peer on the nod
   "grep -q -- '--directory=/var/log/journal/0123456789abcdef0123456789abcdef.pftnode --url=https://192.0.2.7:19533' '$R1/etc/systemd/system/pft-journalcap-upload-node.service'"
 check "receiver socket listens on 19533, receiver stores into remote-pftnode, vacuum caps it at 3G" \
   "grep -qx 'ListenStream=19533' '$R1/etc/systemd/system/pft-journalcap-remote-node.socket' && grep -q -- '--output=/var/log/journal/remote-pftnode/' '$R1/etc/systemd/system/pft-journalcap-remote-node.service' && grep -q -- '--vacuum-size=3G' '$R1/etc/systemd/system/pft-journalcap-vacuum-node.service'"
+check "upload + receiver units hide pft-logship's journal-upload/-remote conf (else: 'cannot use more than one --url' / 'Key file specified twice')" \
+  "(for u in upload:pft-journalcap-upload-node remote:pft-journalcap-remote-node; do f='$R1/etc/systemd/system/'\${u#*:}.service; k=\${u%%:*}; grep -qx \"TemporaryFileSystem=/etc/systemd/journal-\$k.conf.d:ro\" \"\$f\" && grep -qx \"BindReadOnlyPaths=/dev/null:/etc/systemd/journal-\$k.conf\" \"\$f\" || exit 1; done)"
 check "apply restarts journald and the bridge, and never names a postfiatd unit or docker" \
   "grep -qx 'systemctl restart systemd-journald.service' '$JC_CALLS' && grep -qx 'systemctl restart pft-logship-dockerlog@nodec.service' '$JC_CALLS' && ! grep -Eq '(^| )docker( |$)|postfiatd' '$JC_CALLS'"
 check "apply adds exactly one UFW rule, peer address only" \
@@ -113,6 +115,14 @@ check "second apply restarts nothing, adds no UFW rule and does not seed the arc
   "! grep -Eq 'restart|daemon-reload|^ufw allow| -o export ' '$JC_CALLS'"
 check "manifest records each path once (re-apply adds no line)" \
   "[ \$(awk '{print \$2}' '$R1/var/lib/pft-journalcap/manifest' | sort | uniq -d | wc -l) -eq 0 ]"
+
+# an older upload unit (as installed by 688db1b, before the conf masking) -> apply rewrites it and restarts only the
+# upload + receiver services; journald, the bridges and postfiatd are left alone
+sed -i '/^TemporaryFileSystem=/d' "$R1/etc/systemd/system/pft-journalcap-upload-node.service"
+: > "$JC_CALLS"
+jc "$R1" apply; rc=$?; jc "$R1" confhash; cp "$T/out" "$T/h3"
+check "apply over a changed unit body: exit 0, try-restarts upload + receiver only, confhash back to the applied state" \
+  "[ $rc -eq 0 ] && grep -qx 'systemctl try-restart pft-journalcap-upload-node.service pft-journalcap-remote-node.service' '$JC_CALLS' && ! grep -Eq '(^| )restart ' '$JC_CALLS' && cmp -s '$T/h1' '$T/h3' && [ \$(awk '{print \$2}' '$R1/var/lib/pft-journalcap/manifest' | sort | uniq -d | wc -l) -eq 0 ]"
 
 : > "$JC_CALLS"
 jc "$R1" rollback; rc=$?; cp "$T/out" "$T/rb1"

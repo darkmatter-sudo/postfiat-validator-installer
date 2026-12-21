@@ -82,6 +82,9 @@ render_upload_node() { # PEER_URL_HOST
   printf 'Wants=network-online.target\nAfter=network-online.target\nStartLimitIntervalSec=0\n[Service]\n'
   printf 'DynamicUser=yes\nUser=pft-journalcap-upload\nSupplementaryGroups=systemd-journal\n'
   printf 'StateDirectory=pft-journalcap-upload-node\nLoadCredential=host.key:%s/host.key\n' "$TLS_DIR"
+  # systemd-journal-upload reads journal-upload.conf(.d) first (pft-logship sets URL= there) and then refuses a
+  # second --url: give this instance an empty config view so only its own command line counts
+  printf 'TemporaryFileSystem=/etc/systemd/journal-upload.conf.d:ro\nBindReadOnlyPaths=/dev/null:/etc/systemd/journal-upload.conf\n'
   printf 'ExecStart=/lib/systemd/systemd-journal-upload --save-state=/var/lib/pft-journalcap-upload-node/state'
   printf ' --directory=%s --url=https://%s:%s' "$(ns_dir)" "${1:-<peer>}" "$NODE_PORT"
   printf ' --key=%s/host.key --cert=%s/host.crt --trust=%s/ca.crt\n' "$UPLOAD_CRED" "$TLS_DIR" "$TLS_DIR"
@@ -103,6 +106,8 @@ render_remote_service() {
   printf 'ExecStart=/lib/systemd/systemd-journal-remote --listen-https=-3 --output=%s/ --split-mode=host' "$PEER_NODE_DIR"
   printf ' --seal=false --key=%s/host.key --cert=%s/host.crt --trust=%s/ca.crt\n' "$TLS_DIR" "$TLS_DIR" "$TLS_DIR"
   printf 'User=systemd-journal-remote\nLogsDirectory=journal/%s\n' "$(basename "$PEER_NODE_DIR")"
+  # same for systemd-journal-remote: pft-logship's journal-remote.conf.d sets ServerKeyFile= ("Key file specified twice")
+  printf 'TemporaryFileSystem=/etc/systemd/journal-remote.conf.d:ro\nBindReadOnlyPaths=/dev/null:/etc/systemd/journal-remote.conf\n'
   printf 'LockPersonality=yes\nMemoryDenyWriteExecute=yes\nNoNewPrivileges=yes\nPrivateDevices=yes\nPrivateNetwork=yes\n'
   printf 'PrivateTmp=yes\nProtectProc=invisible\nProtectClock=yes\nProtectControlGroups=yes\nProtectHome=yes\n'
   printf 'ProtectHostname=yes\nProtectKernelLogs=yes\nProtectKernelModules=yes\nProtectKernelTunables=yes\n'
@@ -240,10 +245,12 @@ do_apply() {
   CHANGED=$((c0 | j_ns | j_sys | b_changed))
   logship_body="$(cat "$R$LOGSHIP_CONF")"
   put "$LOGSHIP_CONF" 600 "$(render_logship_conf "$logship_body")" || return 1
-  # 3. units
-  put "$UNIT_DIR/pft-journalcap-upload-node.service" 644 "$(render_upload_node "$PEER_ADDR")" || return 1
-  put "$UNIT_DIR/pft-journalcap-remote-node.socket" 644 "$(render_remote_socket)" || return 1
+  # 3. units (a running upload/receiver keeps its old definition until restarted: see 6.)
+  local c1=$CHANGED u_changed
+  CHANGED=0; put "$UNIT_DIR/pft-journalcap-upload-node.service" 644 "$(render_upload_node "$PEER_ADDR")" || return 1
   put "$UNIT_DIR/pft-journalcap-remote-node.service" 644 "$(render_remote_service)" || return 1
+  u_changed=$CHANGED; CHANGED=$((c1 | u_changed))
+  put "$UNIT_DIR/pft-journalcap-remote-node.socket" 644 "$(render_remote_socket)" || return 1
   put "$UNIT_DIR/pft-journalcap-vacuum-node.service" 644 "$(render_vacuum_service)" || return 1
   put "$UNIT_DIR/pft-journalcap-vacuum-node.timer" 644 "$(render_vacuum_timer)" || return 1
   put "$UNIT_DIR/pft-journalcap-archive.service" 644 "$(render_archive_service)" || return 1
@@ -277,6 +284,9 @@ do_apply() {
   fi
   if [ "$b_changed" -eq 1 ] || [ "$DRY" -eq 1 ]; then
     for c in $BRIDGES; do act "$SYSTEMCTL" restart "pft-logship-dockerlog@$c.service" || return 1; done
+  fi
+  if [ "$u_changed" -eq 1 ] && [ "$DRY" -eq 0 ]; then
+    act "$SYSTEMCTL" try-restart pft-journalcap-upload-node.service pft-journalcap-remote-node.service || return 1
   fi
   act mkdir -p "$R$ARCHIVE_DIR/local" "$R$ARCHIVE_DIR/peer" || return 1
   act chmod 700 "$R$ARCHIVE_DIR" || return 1

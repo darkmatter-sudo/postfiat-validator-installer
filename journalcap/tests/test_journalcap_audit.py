@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -306,8 +307,30 @@ def test_archive_facts_parts_and_garbage_names(tmp_path):
     now = 1797768000 * 10**6 + 2 * H  # 2026-12-20T14:00Z
     a = jc.archive_facts(d, 35.0, G, now, 86400)
     assert a["parts"] == 2 and a["newest_usec"] == 1797768000 * 10**6 + H
-    assert a["window_span_s"] == 7200.0
+    assert a["window_span_s"] == 3600.0 and a["window_bytes"] == 4096  # oldest part left out of the rate
     assert jc.archive_facts(tmp_path / "absent", 35.0, G, now, 86400)["present"] is False
+
+
+def test_archive_seed_part_does_not_inflate_the_rate(tmp_path):
+    # 2026-12-21 rollout: the apply-time seed (~33 h of security entries, 38 MB) sat in the 24 h window as if it were
+    # one hour, so the validator projected 2.2 d instead of the 35 d keep. Hourly parts of ~0.75 MB follow it.
+    d = tmp_path / "local"
+    d.mkdir()
+    base = 1797768000  # 2026-12-20T12:00Z
+    (d / "20261220T120000Z.export.zst").write_bytes(b"s" * (38 << 20))
+    for h in range(1, 13):
+        n = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(base + h * 3600))
+        (d / f"{n}.export.zst").write_bytes(b"h" * (768 << 10))
+    now = (base + 12 * 3600 + 600) * 10**6
+    a = jc.archive_facts(d, 35.0, 2 * G, now, 86400)
+    assert a["parts"] == 13 and a["disk_bytes"] >= 38 << 20
+    assert a["window_bytes"] < 10 << 20 and a["window_span_s"] == 12 * 3600.0
+    assert jc.archive_days(a, now, 2.0) == pytest.approx(35.0)
+    one = tmp_path / "one"
+    one.mkdir()
+    (one / "20261220T120000Z.export.zst").write_bytes(b"s" * 4096)
+    t1 = (base + 600) * 10**6
+    assert jc.archive_days(jc.archive_facts(one, 35.0, G, t1, 86400), t1, 2.0) is None
 
 
 # ---------------------------------------------------------------- metrics textfile

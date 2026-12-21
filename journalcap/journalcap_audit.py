@@ -22,7 +22,8 @@ grade applies the rules in RULES to the facts. Targets come from the facts' "tar
 
 Projected retention of a journal = cap / on-disk rate. The rate is measured from the journal's own files: bytes of
 the files whose head is inside the window, over the time those files cover (fallback: whole journal). A journal
-that is not at its cap yet is projected forward the same way. An archive is kept for KEEP_DAYS by its pruner, so
+that is not at its cap yet is projected forward the same way. An archive's rate comes from its parts in the window
+except the oldest part (the apply-time seed while the archive is young). An archive is kept for KEEP_DAYS by its pruner, so
 its retention is KEEP_DAYS when CAP >= rate * KEEP_DAYS (else CAP / rate), and it must have a part newer than
 archive_max_age_h (default 2 h) or it counts as stopped.
 
@@ -216,7 +217,11 @@ def archive_facts(adir, keep_days, cap, now_usec, window_s):
     if not parts:
         return {"present": False, "keep_days": keep_days, "cap_bytes": cap}
     lo = now_usec - window_s * 1_000_000
-    recent = [p for p in parts if p[1] >= lo]
+    # the oldest part never counts toward the rate: while the archive is younger than the window it is the seed
+    # (every security entry the journal still held at apply time, not one hour); in an archive older than the window
+    # it lies outside the window anyway. One part alone gives no rate (like a journal with < 1 h of data).
+    first = min(p[1] for p in parts)
+    recent = [p for p in parts if p[1] >= lo and p[1] != first]
     span = (max(p[1] for p in recent) - min(p[1] for p in recent)) / 1e6 + 3600 if recent else 0.0
     return {
         "present": True,

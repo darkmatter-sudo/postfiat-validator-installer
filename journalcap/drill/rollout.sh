@@ -22,7 +22,9 @@
 # The silence never matches the pipeline watchdog and is left to run out.
 #   bash journalcap/drill/rollout.sh 2>&1 | tee LOG     (from the live checkout's root, as the agent user)
 #   PREFLIGHT_ONLY=1 bash journalcap/drill/rollout.sh   (step 0 only; changes nothing; any checkout)
-# Env: KNOWN_PENDING (alert names already pending/firing that the preflight accepts, each printed), RUN_ID (marker id)
+# Env: KNOWN_PENDING (alert names already pending/firing that the preflight accepts, each printed), RUN_ID (marker id),
+#      UPDATE=1 (re-roll a newer HEAD over an applied install: the preflight expects journalcap applied, the rule
+#      group loaded and the conf present; earlier journalcap-rollout silences are allowed; apply must report changes)
 set -uo pipefail
 REPO="$(git rev-parse --show-toplevel)"; cd "$REPO" || exit 3
 export TZ=UTC
@@ -30,6 +32,7 @@ SHA="$(git rev-parse HEAD)"; SHORT="$(git rev-parse --short HEAD)"
 AM=http://127.0.0.1:9093; PROM=http://127.0.0.1:9090
 TASK=task_75c1d1a3
 KNOWN_PENDING="${KNOWN_PENDING:-}"
+UPDATE="${UPDATE:-0}"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 TT="pft-drill-jc-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 TF=/var/lib/pft-exporter/textfile
@@ -84,7 +87,7 @@ JC() { # HOST ARGS: run the checkout's pft-journalcap as root (validator: this c
 }
 jc_alerts() { curl -s -m 10 "$PROM/api/v1/alerts" | jq -r '.data.alerts[] | select(.labels.alertname | startswith("PFTJournalcap")) | "\(.labels.alertname) \(.labels.host) \(.state)"'; }
 
-echo "journalcap two-host rollout - $(date -u +%FT%TZ) - $(. /etc/os-release; echo "$PRETTY_NAME") - repo HEAD $SHA (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO)) - run id $RUN_ID"
+echo "journalcap two-host rollout$([ "$UPDATE" = 1 ] && echo ' (UPDATE over an applied install)') - $(date -u +%FT%TZ) - $(. /etc/os-release; echo "$PRETTY_NAME") - repo HEAD $SHA (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO)) - run id $RUN_ID"
 python3 -u "$REDACT" control --literals "$LIT" | tail -1
 [ -z "$(git status --short)" ] || { echo "dirty tree - stopping"; exit 3; }
 git fetch -q origin
@@ -101,9 +104,13 @@ x "srv_state"
 check "both nodes full (validator host RPC + Prometheus for both containers)" "$([ "$(grep -cE "$STATE_OK" <<<"$XOUT")" = 3 ] && echo 0 || echo 1)"
 NOTAPPLIED='for p in /var/lib/pft-journalcap/manifest /etc/pft-journalcap.env /etc/systemd/journald.conf.d/pft-journalcap.conf /etc/systemd/system/pft-journalcap-upload-node.service; do sudo -n test -e $p && echo "present $p" || echo "absent $p"; done'
 x "on validator '$NOTAPPLIED'; on sentry '$NOTAPPLIED'"
-check "journalcap not applied on either host (no manifest, conf, journald drop-in or units)" "$([ "$(grep -c '^absent ' <<<"$XOUT")" = 8 ] && echo 0 || echo 1)"
+if [ "$UPDATE" = 1 ]; then
+  check "UPDATE: journalcap applied on both hosts (manifest, conf, journald drop-in and units present)" "$([ "$(grep -c '^present ' <<<"$XOUT")" = 8 ] && echo 0 || echo 1)"
+else
+  check "journalcap not applied on either host (no manifest, conf, journald drop-in or units)" "$([ "$(grep -c '^absent ' <<<"$XOUT")" = 8 ] && echo 0 || echo 1)"
+fi
 x "curl -s -m 10 $PROM/api/v1/rules | jq -r '[.data.groups[] | select(.name == \"pft-journalcap\")] | length'"
-check "live Prometheus has no pft-journalcap rule group yet" "$([ "$XOUT" = 0 ] && echo 0 || echo 1)"
+check "live Prometheus has $([ "$UPDATE" = 1 ] && echo 'the' || echo 'no') pft-journalcap rule group$([ "$UPDATE" = 1 ] || echo ' yet')" "$([ "$XOUT" = "$UPDATE" ] && echo 0 || echo 1)"
 x "grep -c '^journalcap ' fleet/manifest.tsv; grep -c journalcap.rules.yml alerts/prometheus.yml; grep -c pft_journalcap rulecheck/pft-rulecheck.conf.example; grep -c pft_journalcap rulecheck/pft-rulecheck.sentry.conf.example; grep -cE '^allow tcp 19533 v4 +@(sentry|validator) ' fwaudit/policy/validator.policy fwaudit/policy/sentry.policy | cut -d: -f2"
 check "HEAD lists 4 journalcap manifest lines, the rule file, 3 + 2 rulecheck lines and 19533 in both fwaudit policies" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "4 1 3 2 1 1 " ] && echo 0 || echo 1)"
 TOOLS='for c in zstd ufw python3 jq /lib/systemd/systemd-journal-upload /lib/systemd/systemd-journal-remote; do command -v $c >/dev/null && echo y; done | wc -l; sudo -n test -f /etc/pft-rulecheck.conf && echo rc-conf; sudo -n test -f /etc/pft-logship/tls/host.key && echo tls'
@@ -136,10 +143,12 @@ echo "operator topics to read back: $(wc -l < "$OPS") (not printed)"
 check "operator topics found" "$([ -s "$OPS" ] && echo 0 || echo 1)"
 x "curl -s --max-time 10 $PROM/api/v1/alerts | jq -r .status; curl -s --max-time 10 $AM/api/v2/status | jq -r 'if (.uptime // \"\") != \"\" then \"up\" else \"down\" end'"
 check "Prometheus and Alertmanager answer (alert gates below fail closed)" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "success up " ] && echo 0 || echo 1)"
-x "curl -s $AM/api/v2/silences | jq -r '[.[] | select(.status.state == \"active\")] | length'; curl -s $AM/api/v2/silences | jq -r '.[] | select(.status.state == \"active\") | \"silence \\(.id[0:8]) ends \\(.endsAt) \\([.matchers[] | .name + (if .isRegex then \"=~\" else \"=\" end) + .value] | join(\",\"))\"'; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\(.labels.alertname) \(.state)\"' | sort | uniq -c"
+x "curl -s $AM/api/v2/silences | jq -r '[.[] | select(.status.state == \"active\")] | length'; curl -s $AM/api/v2/silences | jq -r '.[] | select(.status.state == \"active\") | \"silence \\(.id[0:8]) by \\(.createdBy) ends \\(.endsAt) \\([.matchers[] | .name + (if .isRegex then \"=~\" else \"=\" end) + .value] | join(\",\"))\"'; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\(.labels.alertname) \(.state)\"' | sort | uniq -c"
 echo "known pending/firing before the run (accepted by the preflight): ${KNOWN_PENDING:-none}"
 UNK="$(sed 1d <<<"$XOUT" | grep -v "^silence " | awk '{print $2}' | grep -vx PFTAlertPipelineWatchdog | while read -r a; do case " $KNOWN_PENDING " in *" $a "*) ;; *) echo "$a" ;; esac; done | wc -l)"
-check "no active silence; only the pipeline watchdog (+ KNOWN_PENDING) pending/firing in Prometheus" "$([ "$(head -1 <<<"$XOUT")" = 0 ] && [ "$UNK" = 0 ] && echo 0 || echo 1)"
+OTHERSIL="$(head -1 <<<"$XOUT")"
+[ "$UPDATE" = 1 ] && OTHERSIL="$(grep '^silence ' <<<"$XOUT" | grep -vc ' by journalcap-rollout ends ')"
+check "no active silence$([ "$UPDATE" = 1 ] && echo ' except earlier journalcap-rollout ones'); only the pipeline watchdog (+ KNOWN_PENDING) pending/firing in Prometheus" "$([ "$OTHERSIL" = 0 ] && [ "$UNK" = 0 ] && echo 0 || echo 1)"
 x "node_snap"
 BEFORE_SNAP="$XOUT"
 check "BEFORE snapshot complete (2 nodes running, 2 config hashes)" "$([ "$(grep -c 'status=running' <<<"$XOUT")" = 2 ] && [ "$(grep -cE ' config: [0-9a-f]{16}$' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
@@ -179,14 +188,22 @@ check "installed pft-journalcap + library + pft-logship = repo bytes on both hos
 
 [ "$FAILS" = 0 ] || { echo "a step failed - stopping before the first journald change (restore runs)"; exit 1; }
 echo; echo "== 4. /etc/pft-journalcap.env (root 600; validator: PULL_SSH copied from pft-statewatch, not printed) + confhash BEFORE"
+if [ "$UPDATE" = 1 ]; then
+  x "R 'sudo -n grep -cx HOST=sentry /etc/pft-journalcap.env; sudo -n stat -c \"%a %U\" /etc/pft-journalcap.env'"
+  check "UPDATE: sentry conf kept (HOST=sentry, root 600)" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "1 600 root " ] && echo 0 || echo 1)"
+  x "sudo -n bash -c 'grep -cx HOST=validator /etc/pft-journalcap.env; grep -c \"^PULL_SSH=\" /etc/pft-journalcap.env; stat -c \"%a %U\" /etc/pft-journalcap.env'"
+  check "UPDATE: validator conf kept (HOST=validator + one PULL_SSH, root 600)" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "1 1 600 root " ] && echo 0 || echo 1)"
+else
 x "R 'printf \"HOST=sentry\n\" | sudo -n tee /etc/pft-journalcap.env >/dev/null && sudo -n chmod 600 /etc/pft-journalcap.env && sudo -n stat -c \"%a %U %s\" /etc/pft-journalcap.env'"
 check "sentry conf written (HOST=sentry)" "$XRC"
 x "sudo -n bash -c 'printf \"HOST=validator\n\" > /etc/pft-journalcap.env && chmod 600 /etc/pft-journalcap.env && grep \"^PULL_SSH=\" /etc/pft-statewatch.env >> /etc/pft-journalcap.env; grep -c \"^PULL_SSH=\" /etc/pft-journalcap.env; stat -c \"%a %U\" /etc/pft-journalcap.env'"
 check "validator conf: HOST=validator + one PULL_SSH, root 600" "$(grep -qx 1 <<<"$XOUT" && grep -qx '600 root' <<<"$XOUT" && echo 0 || echo 1)"
+fi
 for h in sentry validator; do
   x "JC $h confhash"
   printf '%s\n' "$XOUT" > "$SEC/confhash-$h-before"
-  check "$h confhash BEFORE: every managed path listed, ufw rule absent" "$([ "$XRC" = 0 ] && grep -q 'ufw-rule-absent' <<<"$XOUT" && echo 0 || echo 1)"
+  UFWB=$([ "$UPDATE" = 1 ] && echo present || echo absent)
+  check "$h confhash BEFORE: every managed path listed, ufw rule $UFWB" "$([ "$XRC" = 0 ] && grep -q "ufw-rule-$UFWB" <<<"$XOUT" && echo 0 || echo 1)"
 done
 
 echo; echo "== 5. sentry: apply, then apply again (idempotent)"
@@ -281,6 +298,8 @@ x "sudo -n pft-schedaudit accept --reason '$TASK: pft-journalcap units + timers'
 x "R \"sudo -n pft-schedaudit accept --reason '$TASK: pft-journalcap units + timers' | tail -2; sudo -n pft-schedaudit collect | tail -1\""
 x "sudo -n pft-jobwatch inventory 2>&1 | grep -E 'journalcap|SUMMARY' | cut -c1-200; R 'sudo -n pft-jobwatch inventory 2>&1' | grep -E 'journalcap|SUMMARY' | cut -c1-200"
 check "jobwatch lists the journalcap timers (validator 3, sentry 2)" "$([ "$(grep -c 'journalcap' <<<"$XOUT")" -ge 5 ] && echo 0 || echo 1)"
+x "sudo -n pft-keyescrow escrow 2>&1 | tail -1"
+check "pft-keyescrow escrow PASS (apply rewrote the logship conf with DOCKER_NAMESPACE: re-seal both directions)" "$(grep -q '^RESULT: PASS' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -60"
 x "sudo -n pft-integrity accept --reason '$TASK: journalcap $SHORT applied (journald caps, node namespace, units, ufw 19533, conf, rulecheck.conf, sched items)' | tail -2"
 x "R 'sudo -n pft-integrity verify' | grep -E '^(WARN|FAIL|RESULT)|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -60"
@@ -325,8 +344,11 @@ check "the [MAINT] start and end lines of this window are in the digest spool (p
 x "sleep 5; curl -s --max-time 15 \"https://ntfy.sh/\$TT/json?poll=1&since=$since\" | jq -c 'select(.event == \"message\")' | wc -l"
 check "the throwaway topic received no message either" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 AL='Journalcap|Logship|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity|AppArmor|Seccomp|Privesc|Fwaudit|AuditTrail'
-x "for i in \$(seq 0 15 150); do n=\$(curl -s $PROM/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test(\"$AL\"))] | length'); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname | test(\"$AL\")) | \"still: \\(.labels.alertname) \\(.labels.host // .labels.instance) \\(.state)\"'; echo \$n"
-check "no journalcap/logship/rulecheck/fleet/aptrust/sched/jobwatch/keyescrow/confinement/privesc/fwaudit alert pending or firing (silence left to run out)" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
+# warm-up: a new node namespace / peer node store has < 1 h of data, so PFTJournalcapRetentionShort is PENDING (for: 2h)
+# until the next hourly metrics run grades it; it may be pending here, never firing
+WARM='select((.labels.alertname == "PFTJournalcapRetentionShort" and .state == "pending") | not)'
+x "for i in \$(seq 0 15 150); do n=\$(curl -s $PROM/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test(\"$AL\")) | $WARM] | length'); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname | test(\"$AL\")) | \"still: \\(.labels.alertname) \\(.labels.host // .labels.instance) \\(.labels.rule // \"-\") \\(.state)\"' | sort | uniq -c; echo \$n"
+check "no journalcap/logship/rulecheck/fleet/aptrust/sched/jobwatch/keyescrow/confinement/privesc/fwaudit alert pending or firing (warm-up: PFTJournalcapRetentionShort may be pending, not firing; silence left to run out)" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
 check "pft-integrity PASS on both hosts at the end" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "systemctl list-units --all --no-legend 'run-u*.service' 'run-u*.timer' | wc -l; R 'systemctl list-units --all --no-legend \"run-u*.service\" \"run-u*.timer\" | wc -l; ls -d ~/pft-journalcap-* 2>/dev/null | wc -l'"
