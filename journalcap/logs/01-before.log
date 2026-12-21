@@ -1,0 +1,144 @@
+journalcap BEFORE capture - 2026-12-21T13:14:49Z - repo HEAD 241e062ab8279e347a89a2b739ff53bea3a57d29 - tree 0 uncommitted
+REDACTION CONTROL: PASS (15/15)
+
+=== validator (2026-12-21T13:14:49Z)
+$ cd /tmp/tmp.kl3oN7wbnS && sha256sum journalcap_audit.py pft-journalcap.sh
+e67f095e0036fc0327be47af97b8fb362f2f276a4032679d631686a04f993074  journalcap_audit.py
+78a36a5f0f3907f269e2cd9d933a21cce7c87a90f9341bf396afd84bb99a83d2  pft-journalcap.sh
+[rc=0]
+$ cd /tmp/tmp.kl3oN7wbnS && bash pft-journalcap.sh version
+pft-journalcap 0.1.0
+[rc=0]
+$ systemd-analyze cat-config systemd/journald.conf | grep -Ev '^(#|$)'
+[Journal]
+[Journal]
+Storage=persistent
+Seal=yes
+Audit=yes
+[rc=0]
+$ ls /etc/systemd/journald.conf.d/ /etc/systemd/journald@*.conf 2>/dev/null | sed 's/^/  /'
+  /etc/systemd/journald.conf.d/:
+  pft-audittrail.conf
+[rc=0]
+$ sudo -n journalctl --disk-usage
+Archived and active journals take up 3.9G in the file system.
+[rc=0]
+$ TZ=UTC systemctl is-active systemd-journal-upload.service systemd-journal-remote.socket pft-logship-vacuum.timer pft-logship-check.timer 'pft-logship-dockerlog@*' | sort | uniq -c
+      5 active
+[rc=0]
+$ grep -h '^ExecStart' /etc/systemd/system/pft-logship-vacuum.service
+ExecStart=journalctl --directory=/var/log/journal/remote --vacuum-size=2G
+[rc=0]
+$ TZ=UTC systemctl show -p LogNamespace,SyslogIdentifier 'pft-logship-dockerlog@*'
+SyslogIdentifier=postfiatd
+LogNamespace=
+[rc=0]
+$ sudo -n pft-logship lag
+lag: 0s (last uploaded entry 2026-12-21T13:14:49Z, max 120 s)
+[rc=0]
+$ cd /tmp/tmp.kl3oN7wbnS && sudo -n bash pft-journalcap.sh audit --save-facts /tmp/tmp.kl3oN7wbnS/facts.json
+pft-journalcap audit - captured 2026-12-21T13:14:50Z
+store                disk       cap   rate/day    oldest  projected
+system               4.0G      4.0G       1.9G     52.1h      2.1 d
+node               absent
+peer_system          2.0G      2.0G       2.6G     18.8h      0.8 d
+peer_node          absent
+archive_local      absent
+archive_peer       absent
+identifiers, last hour of the system journal (bytes as JSON):
+  postfiatd                node         47999     58.3M
+  audit                    security     15437     13.6M
+  systemd                  other         6199      6.8M
+  other                    other         5822      6.3M
+  kernel                   security       187    129.6K
+  sudo                     security       110    111.8K
+  sshd                     security       101     96.8K
+  CRON                     other            8      7.9K
+  systemd-journal-remote   other            1      1.1K
+  auditd                   other            1      928B
+PASS storage_persistent     measured persistent need persistent
+PASS seal_on                measured yes        need yes
+FAIL system_cap_explicit    measured false      need true
+FAIL node_share_system      measured 68.3%      need <= 5%
+FAIL sec_local_days         measured 2.1 d      need >= 30 d
+FAIL sec_peer_days          measured 0.8 d      need >= 14 d
+PASS node_local_days        measured 2.1 d      need >= 2 d
+FAIL node_peer_days         measured 0.8 d      need >= 2 d
+PASS fs_use_at_caps         measured 79.1%      need <= 90%
+RESULT: FAIL fails=5
+[rc=1]
+CHECK ok   validator audit ran (rc 1 in 0/1, not 2)
+offline re-grade of data/before-validator.json: RESULT: FAIL fails=5 (5882e9da97e85c58)
+CHECK ok   validator facts file has numbers only (no path, machine id)
+
+=== sentry (2026-12-21T13:15:18Z)
+$ cd /tmp/tmp.9lCLL1nYwb && sha256sum journalcap_audit.py pft-journalcap.sh
+e67f095e0036fc0327be47af97b8fb362f2f276a4032679d631686a04f993074  journalcap_audit.py
+78a36a5f0f3907f269e2cd9d933a21cce7c87a90f9341bf396afd84bb99a83d2  pft-journalcap.sh
+[rc=0]
+$ cd /tmp/tmp.9lCLL1nYwb && bash pft-journalcap.sh version
+pft-journalcap 0.1.0
+[rc=0]
+$ systemd-analyze cat-config systemd/journald.conf | grep -Ev '^(#|$)'
+[Journal]
+[Journal]
+Storage=persistent
+Seal=yes
+Audit=yes
+[rc=0]
+$ ls /etc/systemd/journald.conf.d/ /etc/systemd/journald@*.conf 2>/dev/null | sed 's/^/  /'
+  /etc/systemd/journald.conf.d/:
+  pft-audittrail.conf
+[rc=0]
+$ sudo -n journalctl --disk-usage
+Archived and active journals take up 3.9G in the file system.
+[rc=0]
+$ TZ=UTC systemctl is-active systemd-journal-upload.service systemd-journal-remote.socket pft-logship-vacuum.timer pft-logship-check.timer 'pft-logship-dockerlog@*' | sort | uniq -c
+      5 active
+[rc=0]
+$ grep -h '^ExecStart' /etc/systemd/system/pft-logship-vacuum.service
+ExecStart=journalctl --directory=/var/log/journal/remote --vacuum-size=2G
+[rc=0]
+$ TZ=UTC systemctl show -p LogNamespace,SyslogIdentifier 'pft-logship-dockerlog@*'
+SyslogIdentifier=postfiatd-sentry
+LogNamespace=
+[rc=0]
+$ sudo -n pft-logship lag
+lag: 0s (last uploaded entry 2026-12-21T13:15:32Z, max 120 s)
+[rc=0]
+$ cd /tmp/tmp.9lCLL1nYwb && sudo -n bash pft-journalcap.sh audit --save-facts /tmp/tmp.9lCLL1nYwb/facts.json
+pft-journalcap audit - captured 2026-12-21T13:15:35Z
+store                disk       cap   rate/day    oldest  projected
+system               4.0G      4.0G       2.6G     36.7h      1.5 d
+node               absent
+peer_system          2.0G      2.0G       1.7G     26.9h      1.1 d
+peer_node          absent
+archive_local      absent
+archive_peer       absent
+identifiers, last hour of the system journal (bytes as JSON):
+  postfiatd-sentry         node         48346     59.9M
+  audit                    security     24326     23.8M
+  systemd                  other        18961     21.3M
+  sshd                     security      6219      6.0M
+  systemd-logind           security      3689      4.0M
+  other                    other         1712      1.7M
+  sudo                     security       637    821.9K
+  kernel                   security       191    131.9K
+  CRON                     other            3      3.0K
+  systemd-journal-remote   other            1      1.1K
+PASS storage_persistent     measured persistent need persistent
+PASS seal_on                measured yes        need yes
+FAIL system_cap_explicit    measured false      need true
+FAIL node_share_system      measured 50.9%      need <= 5%
+FAIL sec_local_days         measured 1.5 d      need >= 30 d
+FAIL sec_peer_days          measured 1.1 d      need >= 14 d
+FAIL node_local_days        measured 1.5 d      need >= 2 d
+FAIL node_peer_days         measured 1.1 d      need >= 2 d
+PASS fs_use_at_caps         measured 46.5%      need <= 90%
+RESULT: FAIL fails=6
+[rc=1]
+CHECK ok   sentry audit ran (rc 1 in 0/1, not 2)
+offline re-grade of data/before-sentry.json: RESULT: FAIL fails=6 (b0001b80a58665c6)
+CHECK ok   sentry facts file has numbers only (no path, machine id)
+
+RESULT fails=0
