@@ -42,7 +42,7 @@ SEC="$(mktemp -d -p "$HOME/.cache")"; chmod 700 "$SEC"; LIT="$SEC/literals.tsv";
   sudo -n sh -c '. /etc/pft-logship.env; printf "ip\t%s\nip\t%s\n" "$SELF_ADDR" "$PEER_ADDR"'
   printf 'user\t%s\n' "$TT"
 } | awk -F'\t' 'length($2) >= 3' | sort -u > "$LIT"; chmod 600 "$LIT"
-red() { python3 -u "$REDACT" filter --literals "$LIT" | sed -u -E "s#$HOME#~#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g"; }
+red() { sed -u -E "s#$HOME#~#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g" | python3 -u "$REDACT" filter --literals "$LIT"; }
 XRC=0; XOUT=""
 x() { echo "\$ $*" | red; XOUT="$(eval "$*" 2>&1)"; XRC=$?; printf '%s\n' "$XOUT" | red | sed 's/^/  /'; echo "  (exit $XRC)"; }
 FAILS=0
@@ -136,9 +136,9 @@ echo "operator topics to read back: $(wc -l < "$OPS") (not printed)"
 check "operator topics found" "$([ -s "$OPS" ] && echo 0 || echo 1)"
 x "curl -s --max-time 10 $PROM/api/v1/alerts | jq -r .status; curl -s --max-time 10 $AM/api/v2/status | jq -r 'if (.uptime // \"\") != \"\" then \"up\" else \"down\" end'"
 check "Prometheus and Alertmanager answer (alert gates below fail closed)" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "success up " ] && echo 0 || echo 1)"
-x "curl -s $AM/api/v2/silences | jq -r '[.[] | select(.status.state == \"active\")] | length'; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\(.labels.alertname) \(.state)\"' | sort | uniq -c"
+x "curl -s $AM/api/v2/silences | jq -r '[.[] | select(.status.state == \"active\")] | length'; curl -s $AM/api/v2/silences | jq -r '.[] | select(.status.state == \"active\") | \"silence \\(.id[0:8]) ends \\(.endsAt) \\([.matchers[] | .name + (if .isRegex then \"=~\" else \"=\" end) + .value] | join(\",\"))\"'; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | \"\(.labels.alertname) \(.state)\"' | sort | uniq -c"
 echo "known pending/firing before the run (accepted by the preflight): ${KNOWN_PENDING:-none}"
-UNK="$(sed 1d <<<"$XOUT" | awk '{print $2}' | grep -vx PFTAlertPipelineWatchdog | while read -r a; do case " $KNOWN_PENDING " in *" $a "*) ;; *) echo "$a" ;; esac; done | wc -l)"
+UNK="$(sed 1d <<<"$XOUT" | grep -v "^silence " | awk '{print $2}' | grep -vx PFTAlertPipelineWatchdog | while read -r a; do case " $KNOWN_PENDING " in *" $a "*) ;; *) echo "$a" ;; esac; done | wc -l)"
 check "no active silence; only the pipeline watchdog (+ KNOWN_PENDING) pending/firing in Prometheus" "$([ "$(head -1 <<<"$XOUT")" = 0 ] && [ "$UNK" = 0 ] && echo 0 || echo 1)"
 x "node_snap"
 BEFORE_SNAP="$XOUT"
