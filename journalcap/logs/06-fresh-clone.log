@@ -1,0 +1,88 @@
+fresh-clone start 2026-12-22T07:43:26Z pin 0fafbd10f0ca6b83c0b8712a955009c6e5c384aa
+  | 
+CHECK ok   anonymous clone
+  | 
+CHECK ok   checkout pin
+CHECK ok   HEAD = pin (0fafbd10f0ca6b83c0b8712a955009c6e5c384aa)
+sha256 of the key files at the pin:
+  e0cec65ab083fa29fa642a0e2a6d6202c854ce4cca2b2ae5f620cc0ef124253d  journalcap/pft-journalcap.sh
+  2c8bafa65ba2b0f94b0e2e5a7593367f44d762dc50280aeb7944aad9806b1fe9  journalcap/journalcap_apply.sh
+  fbbc5278555f7e49cc83745405f8e8a029d2f7c312deb9562e2691d0eb653945  journalcap/journalcap_archive.sh
+  a5873695a765e4af1740afd0c66c79342f7e52e4f52b04d6993bbe36cae0beaa  journalcap/journalcap_audit.py
+  54e0bd02cb2f18c36920429af67101cac048bf4a674e0303578c5d24eceb1fac  journalcap/drill/after.sh
+  7c0cbdb6cee61b02ae4dff84cad3f550aab8cc371408287dd7ec2776a8a79636  journalcap/drill/before.sh
+  cd6faffd657c9f1df2a2d222d4ebb3a953b84d789eec44158a8fca0f07190309  journalcap/drill/fresh-clone.sh
+  09338b095fb96dcfdb180c869998b2cf62c340dc54858b713fad78983131646e  journalcap/drill/live-cap-host.sh
+  c54a16bfd20dba64bcceada4a41d275d03d22e2488c416e0ee7724131035fa60  journalcap/drill/live-cap.sh
+  2ee3536a7674c1d60decd7c0ed5fc09164be101829fc8db39b5644ba2bf1255e  journalcap/drill/redgreen-rollback.sh
+  848bb01569918fb474576374875ea72439fa6c28e0486dd93951ea4734f18a9b  journalcap/drill/rollout.sh
+  5e3936d0f77697b0f71ec714ebb5263f55d3ff130c90110f6c4993a0de9a4bbc  journalcap/tests/run-tests.sh
+  b1b09867f858bd9a22b2e6e78c2a3b1764fbd91fc26ebed94db10f3be6ebb2df  journalcap/tests/test-apply.sh
+  3a1e77eadc45cd1295fc7191ccb1ef98836094856abe174a3b9e416d6a95429e  journalcap/tests/gen_promtool_tests.py
+  a5ae7395f485f8c41904a11852d837d287a757ca0dff255521461c836d8d5820  journalcap/tests/test_journalcap_audit.py
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0  logship/pft-logship.sh
+  6a29cf54a05b0a8ee4ce146e0eec0536e9ae98c881afae295c110e5e1b10c8b9  alerts/journalcap.rules.yml
+  28345974e3ebc9c9b4bd12668b1076015dea8fa67f4669fae86dd6cfb312c92e  alerts/journalcap.tests.yml
+sandbox used by the offline steps:
+  | 1: lo: <LOOPBACK> mtu 65536 qdisc noop state DOWN mode DEFAULT group default qlen 1000\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+CHECK ok   network probe inside unshare -cn fails (only lo, down)
+  | shellcheck: OK (12 files: drill/after.sh drill/before.sh drill/fresh-clone.sh drill/live-cap-host.sh drill/live-cap.sh drill/redgreen-rollback.sh drill/rollout.sh journalcap_apply.sh journalcap_archive.sh pft-journalcap.sh tests/run-tests.sh tests/test-apply.sh)
+CHECK ok   shellcheck -x of every journalcap shell file (no network)
+  | ok   red: pull validation refuses the same file for host validator (label mismatch)
+  | ok   red: pull validation refuses a non-pft_journalcap sample
+  | RESULT: 55 checks, fails=0
+  | journalcap tests: OK
+CHECK ok   offline suite: shellcheck, ruff, pytest, wrapper exit codes, test-apply.sh (no network)
+  |   SUCCESS: 3 rules found
+  |   SUCCESS
+  | promtool red control: OK (mutated archive threshold fails the PFTJournalcapArchiveStale case)
+  | journalcap tests: OK
+CHECK ok   promtool check + test + red control (docker run --network none), tests file = generator output
+  | RESULT: FAIL fails=6
+  | rc=1 want 1
+CHECK ok   offline re-grade journalcap/data/before-sentry.json: FAIL (rc 1) as captured
+  | RESULT: FAIL fails=5
+  | rc=1 want 1
+CHECK ok   offline re-grade journalcap/data/before-validator.json: FAIL (rc 1) as captured
+  | RESULT: PASS fails=0
+  | rc=0 want 0
+CHECK ok   offline re-grade journalcap/data/after-sentry.json: PASS (rc 0)
+  | RESULT: PASS fails=0
+  | rc=0 want 0
+CHECK ok   offline re-grade journalcap/data/after-validator.json: PASS (rc 0)
+  | tests/run-tests.sh: OK
+  | tests/test-apply.sh: OK
+  | tests/test_journalcap_audit.py: OK
+  | files: 29
+CHECK ok   journalcap/SHA256SUMS verifies every listed file
+  | rollout done 2026-12-21T17:52:44Z: 0 check(s) failed -> PASS fails=0
+  | RESULT fails=0
+  | after done 2026-12-22T07:15:20Z: 0 check(s) failed -> PASS fails=0
+  | CHECK FAIL lines in logs 01-05: 0
+CHECK ok   committed logs end in PASS (01 BEFORE fails=0, 02 live cap, 03 rollout, 04 rollback-fix red/green, 05 AFTER)
+  | CHECK ok   red: both new checks FAIL on the old cleanup line (and only they)
+  | CHECK ok   red: the empty-prefix check fails for the live reason ('R: parameter null or not set')
+  | CHECK ok   green: every test-apply check passes at HEAD
+  | RESULT fails=0
+CHECK ok   red/green of the live-rollback fix re-run (old cleanup line fails both new checks, HEAD passes)
+  | PASS restore impossible: exit 6 (rollback mismatch)
+  | PASS restore impossible: ROLLBACK FAIL line
+  | PASS restore impossible: names the backup dir
+  | RESULT: 93 passed, 0 failed
+CHECK ok   fleet suite (journalcap manifest rows)
+  | ok   - unknown command -> exit 3
+  | ok   - unknown option -> exit 3
+  | 
+  | 60 passed, 0 failed
+CHECK ok   logship suite (DOCKER_NAMESPACE)
+  | ........................................................................ [ 56%]
+  | ........................................................                 [100%]
+  | 128 passed in 71.29s (0:01:11)
+CHECK ok   fwaudit suite (19533 @peer in both policies)
+  | count secret-key         0
+  | count utc-offset         0
+  | count redaction-padding  0
+  | RESULT: CLEAN - 0 finding(s) in 30 file(s) skipped: none -> exit 0
+CHECK ok   pubscan over journalcap/ (logs and data incl.)
+
+RERUN_RESULT pin=0fafbd10f0ca6b83c0b8712a955009c6e5c384aa fails=0 (2026-12-22T07:46:44Z)
