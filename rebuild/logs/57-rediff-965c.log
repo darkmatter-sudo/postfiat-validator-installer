@@ -1,0 +1,44 @@
+# Offline re-diff of drill run 56 (run dir 20261222T121400Z, commit f9ff959) with the exception row added after it
+# 2026-12-22T14:19:43Z on the validator host; inputs = the run's saved manifests (copies, hashes below)
+$ sha256sum live-manifest.tsv sandbox-manifest.tsv live-fleet.json sandbox-fleet.json
+721651dc7eb203b59efaca4cee1c8c4f47f5b76a8d017e71e76016437b2454a7  live-manifest.tsv
+ac184cc52d141915c67fefb33536cac5173452840e87e29158184f3c82db5746  sandbox-manifest.tsv
+92f77a4491980d776836d69d7a95ca4bed88d846e7430a7e50cebb611bd9864f  live-fleet.json
+5f292da2f7f1c7cbb0f3f30d06aadb7afe9a511887f0465bb1f1048bad8c0749  sandbox-fleet.json
+(exit 0)
+$ sudo sha256sum <run dir>/live-manifest.tsv <run dir>/sandbox-manifest.tsv <run dir>/live-fleet.json <run dir>/sandbox-fleet.json
+721651dc7eb203b59efaca4cee1c8c4f47f5b76a8d017e71e76016437b2454a7  <run dir>/live-manifest.tsv
+ac184cc52d141915c67fefb33536cac5173452840e87e29158184f3c82db5746  <run dir>/sandbox-manifest.tsv
+92f77a4491980d776836d69d7a95ca4bed88d846e7430a7e50cebb611bd9864f  <run dir>/live-fleet.json
+5f292da2f7f1c7cbb0f3f30d06aadb7afe9a511887f0465bb1f1048bad8c0749  <run dir>/sandbox-fleet.json
+$ git -C $G diff -U0 f9ff959 -- rebuild/exceptions.list
+diff --git a/rebuild/exceptions.list b/rebuild/exceptions.list
+index 1f801aa..01bc2cd 100644
+--- a/rebuild/exceptions.list
++++ b/rebuild/exceptions.list
+@@ -12,0 +13 @@ dropin:pft-*.service.d/pull.conf  *   validator pull drop-in (PFT_*_PULL=1: the
++dropin:pft-*-pull.service.d/50-unitguard.conf  *   unitguard drop-in of a cross-host pull unit (unitguard apply writes it only for an installed unit; the pull unit itself is excepted above)
+(exit 0)
+$ git -C $G show f9ff959:rebuild/exceptions.list > exc-f9ff959.list
+(exit 0)
+$ python3 $G/rebuild/rebuild_lib.py diff live-manifest.tsv sandbox-manifest.tsv --live-fleet live-fleet.json --sandbox-fleet sandbox-fleet.json --exceptions exc-f9ff959.list > out.txt
+(exit 1)
+$ grep -E '^(MISSING|DIFFERENT|EXTRA) ' out.txt | grep -vc '\[exception'
+1
+(exit 0)
+$ grep -E '^(MISSING|DIFFERENT|EXTRA) ' out.txt | grep -v '\[exception'
+MISSING     dropin:pft-limitwatch-pull.service.d/50-unitguard.conf
+(exit 0)
+$ tail -1 out.txt
+SUMMARY: REPRODUCED=592 MISSING=187 EXTRA=0 DIFFERENT=116 excepted=302 open=1
+(exit 0)
+$ python3 $G/rebuild/rebuild_lib.py diff live-manifest.tsv sandbox-manifest.tsv --live-fleet live-fleet.json --sandbox-fleet sandbox-fleet.json --exceptions $G/rebuild/exceptions.list > out.txt
+(exit 0)
+$ grep -E '^(MISSING|DIFFERENT|EXTRA) ' out.txt | grep -vc '\[exception'
+0
+(exit 1)
+$ grep -E '^(MISSING|DIFFERENT|EXTRA) ' out.txt | grep -v '\[exception'
+(exit 1)
+$ tail -1 out.txt
+SUMMARY: REPRODUCED=592 MISSING=187 EXTRA=0 DIFFERENT=116 excepted=303 open=0
+(exit 0)
