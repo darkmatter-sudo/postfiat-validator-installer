@@ -108,7 +108,11 @@
 316 valwatch      exporter        bash valwatch/install.sh --container postfiatd && LEGACY_DIGEST=1 bash valwatch/install.sh --digest
 317 digest        authwatch,valwatch,upstreamwatch  bash digest/install.sh
 318 monimages     alerts,alertpath,valwatch,upstreamwatch  PROM_IMAGE=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 AM_IMAGE=prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c bash alerts/run-stack.sh up && docker tag prom/prometheus@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 prom/prometheus:v3.16.0 && docker tag prom/alertmanager@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c prom/alertmanager:v0.35.0
+319 metamon       monimages  bash metamon/install.sh
 320 watchdog      base            rb-manifest watchdog
+321 journalcap    logship    rb-manifest journalcap && printf 'HOST=validator\n' | install -m 600 -o root -g root /dev/stdin /etc/pft-journalcap.env && { e="$(pft-journalcap plan 2>&1 >/dev/null)"; rc=$?; echo "journalcap plan rc $rc: $e"; [ "$rc" = 3 ] && grep -q 'PEER_ADDR not set' <<< "$e"; }
+322 limitwatch    exporter   bash limitwatch/install.sh --role validator
+324 ntfyaudit     quiet-alerts  bash ntfyaudit/install.sh
 330 fleet         base            rb-fleet-conf && bash fleet/install.sh
 332 baseline      integrity       pft-integrity baseline
 334 firstrun      backup,baseline  systemctl start pft-backup.service pft-integrity.service

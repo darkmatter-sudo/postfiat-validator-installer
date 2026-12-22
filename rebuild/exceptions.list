@@ -32,11 +32,16 @@ image:local:python:3.12-slim      *   unused image left by earlier test work on 
 image:local:pft-exporter:latest   *   unused image of the exporter's optional Dockerfile; the live exporter runs as the systemd unit
 image:local:node:22-bookworm-slim  *   review build image of the published PR reviews (pft-ledger-stats reviews/*/review-run.sh: offline node tests); no container uses it (docker ps -a)
 image:local:rust:1.95.0-bookworm   *   review build image of the published PR reviews (pft-ledger-stats reviews/*/l1v2-cargo.sh: throwaway cargo runs); no container uses it (docker ps -a)
+image:local:node:20.20.2-bookworm   *   review build image of the PR #795 review (task_69c1, node tests in a throwaway container); no container uses it (docker ps -a)
+image:local:node:20.20.2-bookworm-slim  *   review build image of the PR #795 review (task_69c1, node tests in a throwaway container); no container uses it (docker ps -a)
+image:local:koalaman/shellcheck:v0.8.0  *   the CI gate's pinned shellcheck image (ci/run-local.sh shell, local reproduction of the Actions job); not part of a host install
 # --- cross-host: add-ons whose apply needs the sentry as a peer (sandbox is one host, must not reach the live sentry) ---
 unit:pft-logship-*                *   logship apply pairs two hosts (mutual TLS keys + the peer's journal-remote); needs the sentry
 sched:/usr/local/sbin/pft-logship  *   timers of logship apply, which pairs two hosts (mutual TLS keys + the peer's journal-remote); needs the sentry
 dropin:pft-logship-*              *   unitguard drop-in of a logship unit, and logship apply needs the sentry (no unit to guard)
-fw:ufw                            *   the only extra live rule is logship's 19532/tcp ALLOW from the sentry's address (logship apply, cross-host)
+fw:ufw                            *   the only extra live rules are logship's 19532/tcp and journalcap's 19533/tcp ALLOW from the sentry's address (both applies are cross-host)
+unit:pft-journalcap-*             *   journalcap apply refuses without pft-logship's PEER_ADDR + TLS keys (journalcap_apply.sh need_conf; stack step 321 asserts that rc 3), which only logship apply pairing with the sentry writes
+sched:/usr/local/sbin/pft-journalcap  *   timers of journalcap apply, which refuses without pft-logship's peer pairing (cross-host; stack step 321 asserts the refusal)
 unit:pft-keyescrow-escrow.*       *   install.sh --escrow-host runs a real escrow to the peer (age recipient + PEER_SSH of the sentry)
 unit-enabled:pft-keyescrow-escrow.*  *   install.sh --escrow-host runs a real escrow to the peer (age recipient + PEER_SSH of the sentry)
 file:/etc/systemd/system/pft-keyescrow-escrow.*  *   install.sh --escrow-host runs a real escrow to the peer (age recipient + PEER_SSH of the sentry)
