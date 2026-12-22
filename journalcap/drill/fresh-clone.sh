@@ -52,12 +52,14 @@ regrade() { # FILE WANT_RC
 for f in journalcap/data/before-*.json; do x "offline re-grade $f: FAIL (rc 1) as captured" off bash -c "$(declare -f regrade); regrade $f 1"; done
 for f in journalcap/data/after-*.json; do x "offline re-grade $f: PASS (rc 0)" off bash -c "$(declare -f regrade); regrade $f 0"; done
 x "journalcap/SHA256SUMS verifies every listed file" bash -c 'cd journalcap && sha256sum -c --strict SHA256SUMS | tail -n 3 && echo "files: $(wc -l < SHA256SUMS)"'
-x "committed logs end in PASS (01 BEFORE fails=0, 02 live cap, 03 rollout, 04 AFTER)" bash -c '
+x "committed logs end in PASS (01 BEFORE fails=0, 02 live cap, 03 rollout, 04 rollback-fix red/green, 05 AFTER)" bash -c '
   grep -x "RESULT fails=0" journalcap/logs/01-before.log &&
   grep -x "RESULT fails=0 host_rc=0" journalcap/logs/02-live-cap-sentry.log &&
   grep -E "^rollout done .* -> PASS fails=0$" journalcap/logs/03-rollout.log &&
-  grep -E "^after done .* -> PASS fails=0$" journalcap/logs/04-after.log &&
-  [ "$(cat journalcap/logs/0[1-4]-*.log | grep -c "^CHECK FAIL")" = 0 ] && echo "CHECK FAIL lines in logs 01-04: 0"'
+  grep -x "RESULT fails=0" journalcap/logs/04-rollback-fix-redgreen.log &&
+  grep -E "^after done .* -> PASS fails=0$" journalcap/logs/05-after.log &&
+  [ "$(cat journalcap/logs/0[1-5]-*.log | grep -c "^CHECK FAIL")" = 0 ] && echo "CHECK FAIL lines in logs 01-05: 0"'
+x "red/green of the live-rollback fix re-run (old cleanup line fails both new checks, HEAD passes)" off bash journalcap/drill/redgreen-rollback.sh f4499eab6bd996e7f67f1b47782bc11b2490431a
 x "fleet suite (journalcap manifest rows)" off bash fleet/tests/run-tests.sh
 x "logship suite (DOCKER_NAMESPACE)" off bash logship/tests/run-tests.sh
 x "fwaudit suite (19533 @peer in both policies)" off python3 -m pytest -q -p no:cacheprovider --basetemp "$S/pt-fw" fwaudit/tests
