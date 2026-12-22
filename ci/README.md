@@ -92,8 +92,8 @@ fresh-clone log that reproduces the failure and the fix.
 
 | Folder | Symptom | Cause | Resolution | Red/green |
 |---|---|---|---|---|
-| `feewatch` | pytest rc 2, `AttributeError: 'NoneType'` at collection | script-style suite: reads `sys.argv[1]` at import and runs under `__main__` (README "Tests": `python3 tests/test_report_feewatch.py`) | run as documented, `python3 -u FILE` via `script-suites.tsv` (`65fbb9c`); no test changed | log 5a |
-| `sysattr` | same as feewatch | same as feewatch (README: `python3 tests/test_sysattr.py`) | same as feewatch (`65fbb9c`) | log 5a |
+| `feewatch` | pytest rc 2, `AttributeError: 'NoneType'` at collection | script-style suite: reads `sys.argv[1]` at import and runs under `__main__` (feewatch/README "Tests", run in the folder: `feewatch/tests/test_report_feewatch.py` as a script) | run as documented, `python3 -u FILE` via `script-suites.tsv` (`65fbb9c`); no test changed | log 5a |
+| `sysattr` | same as feewatch | same as feewatch (sysattr/README, run in the folder: `sysattr/tests/test_sysattr.py` as a script) | same as feewatch (`65fbb9c`) | log 5a |
 | `uninstfix` | local only: stub binaries `Permission denied` | the suites execute stubs from their temp dirs, and the hosts mount `/tmp` `noexec`; green on the runner | base temp + `TMPDIR` under `CI_TMPDIR` (default `~/.cache`) (`d1a8f14`) | log 5b |
 | `peertls` | local only: same as uninstfix (`REFUSED` with no maint window = the stub never ran) | same as uninstfix | same as uninstfix (`d1a8f14`) | log 5b |
 | `backupwatch`, `kernwatch`, `schedaudit`, `statewatch`, `jobwatch` (part), `rebuild` (part) | pytest rc 5 (no tests) or rc 3 (`SystemExit`) | script-style suites, as each README documents | `script-suites.tsv` (`65fbb9c`) | runner + log 3 |
