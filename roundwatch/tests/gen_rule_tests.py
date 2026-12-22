@@ -153,7 +153,10 @@ tests = [
     {
         "name": "LedgerStreamStall fires when no new ledger arrives from 30m and resolves when ledgers resume at 50m",
         "series": histogram([(0, "normal")]) + health(since=lambda m: 60 * (m - 30) if 30 <= m < 50 else 2) + [maint()],
-        "cases": [case("PFTLedgerStreamStall", 32), case("PFTLedgerStreamStall", 36, STALL)]
+        "cases": [case("PFTLedgerStreamStall", 32)]
+        # for-hold (alertcov C3): still pending one minute before the 2m hold ends, fires at 34m
+        + [case("PFTLedgerStreamStall", 33), case("PFTLedgerStreamStall", 34, STALL)]
+        + [case("PFTLedgerStreamStall", 36, STALL)]
         + [case("PFTLedgerStreamStall", 49, STALL), case("PFTLedgerStreamStall", 52)]
         + [case("PFTRoundwatchDown", 40)],
     },
