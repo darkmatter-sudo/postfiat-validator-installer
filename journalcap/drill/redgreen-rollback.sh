@@ -14,12 +14,12 @@ S="$(mktemp -d -p "$TMPDIR" jc-rg.XXXXXX)"; trap 'rm -rf "$S"' EXIT
 FAILS=0
 check() { if [ "$2" = 0 ]; then echo "CHECK ok   $1"; else echo "CHECK FAIL $1"; FAILS=$((FAILS + 1)); fi; }
 NEW1='rollback state cleanup works with an empty path prefix'
-NEW2='no :? guard on the path prefix R in the programs'
+NEW2='no :[?] guard on the path prefix R in the programs'
 echo "redgreen-rollback $(date -u +%FT%TZ) old $OLD head $(git rev-parse HEAD) (clean: $([ -z "$(git status --short journalcap)" ] && echo yes || echo NO))"
 echo "old line at $OLD:"
 git show "$OLD:journalcap/journalcap_apply.sh" | grep -nF 'rm -rf "${R:?}$BACKUP_DIR"' | sed 's/^/  /'
 mkdir -p "$S/red" "$S/green"
-git archive HEAD journalcap | tar -x -C "$S/red"; git archive HEAD journalcap | tar -x -C "$S/green"
+git archive HEAD journalcap logship | tar -x -C "$S/red"; git archive HEAD journalcap logship | tar -x -C "$S/green"   # apply installs ../logship
 # red tree: HEAD's tests + the old library with its cleanup line wrapped (verbatim) as drop_state
 git show "$OLD:journalcap/journalcap_apply.sh" | python3 -I -c '
 import sys
