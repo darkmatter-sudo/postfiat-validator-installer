@@ -1,0 +1,23 @@
+redgreen-rollback 2026-12-22T06:43:23Z old f4499eab6bd996e7f67f1b47782bc11b2490431a head 823c455276e70065a692c869abfe90d069b22c37 (clean: yes)
+old line at f4499eab6bd996e7f67f1b47782bc11b2490431a:
+  334:    rm -rf "${R:?}$BACKUP_DIR" && rm -f "$R$MANIFEST"
+red tree drop_state (old line verbatim):
+  303:drop_state() {
+  304-    rm -rf "${R:?}$BACKUP_DIR" && rm -f "$R$MANIFEST"
+  305-}
+green tree drop_state (HEAD):
+  303:drop_state() { # after a complete rollback: remove the backups and the manifest. R is empty on a live host (only the
+  304-  # tests set a prefix), so guard the constants, never R itself (a :? guard on R aborted every live rollback here)
+  305-  rm -rf "$R${BACKUP_DIR:?}" && rm -f "$R${MANIFEST:?}"
+  306-}
+red: rc=1 RESULT: 55 checks, fails=2
+  red: FAIL rollback state cleanup works with an empty path prefix (live host, R="")
+  red: FAIL no :? guard on the path prefix R in the programs (R is empty on a live host)
+  red stderr: SCRATCH/red/journalcap/journalcap_apply.sh: line 304: R: parameter null or not set
+green: rc=0 RESULT: 55 checks, fails=0
+  green: ok   rollback state cleanup works with an empty path prefix (live host, R="")
+  green: ok   no :? guard on the path prefix R in the programs (R is empty on a live host)
+CHECK ok   red: both new checks FAIL on the old cleanup line (and only they)
+CHECK ok   red: the empty-prefix check fails for the live reason ('R: parameter null or not set')
+CHECK ok   green: every test-apply check passes at HEAD
+RESULT fails=0
