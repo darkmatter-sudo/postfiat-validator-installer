@@ -57,10 +57,10 @@ run_rules() {
   grade "amtool check-config alerts/alertmanager.yml" $?
 }
 
-offline() {   # CMD... in a netns with only lo, as the calling user (sudo resets env: pass what pytest needs)
-  sudo unshare -n -- sh -c 'ip link set lo up && u="$1" g="$2" h="$3" p="$4" && shift 4 &&
-    exec setpriv --reuid="$u" --regid="$g" --init-groups env HOME="$h" PATH="$p" PYTHONDONTWRITEBYTECODE=1 "$@"' \
-    sh "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$@"
+offline() {   # CMD... in a netns with only lo, as the calling user (sudo resets env: pass what the suites need)
+  sudo unshare -n -- sh -c 'ip link set lo up && u="$1" g="$2" h="$3" p="$4" t="$5" && shift 5 &&
+    exec setpriv --reuid="$u" --regid="$g" --init-groups env HOME="$h" PATH="$p" TMPDIR="$t" PYTHONDONTWRITEBYTECODE=1 "$@"' \
+    sh "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$TMPDIR" "$@"
 }
 
 py() {   # ARGS... -> python3 ARGS, offline unless CI_OFFLINE=0
@@ -72,7 +72,12 @@ run_pytest() {   # per folder: script-style files (ci/script-suites.tsv) as pyth
   [ $# -gt 0 ] || mapfile -t dirs < <(ci/list-suites.sh pytest)
   [ $# -gt 0 ] && dirs=("$@")
   mapfile -t scripts < <(ci/list-suites.sh scripts)
-  bt="$(mktemp -d)"
+  # Suites write stub binaries into their temp dirs and execute them; hardened hosts mount /tmp noexec (this
+  # repo's own hosts do), which turns every stub into "Permission denied". So base temp and TMPDIR live under an
+  # exec-capable directory: CI_TMPDIR, default ~/.cache.
+  mkdir -p "${CI_TMPDIR:-$HOME/.cache}" || return
+  bt="$(mktemp -d "${CI_TMPDIR:-$HOME/.cache}/pft-ci.XXXXXX")" || return
+  mkdir -p "$bt/tmp"; export TMPDIR="$bt/tmp"
   for d in "${dirs[@]}"; do
     ign=()
     for f in "${scripts[@]}"; do
