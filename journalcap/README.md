@@ -37,6 +37,10 @@ does not fit on the validator's disk. The same entries exported and zstd-compres
 | `drill/before.sh` | the recorder of the BEFORE capture (`logs/01-before.log`, `data/before-*.json`) |
 | `drill/live-cap.sh`, `drill/live-cap-host.sh` | the live namespace-cap test (throwaway namespace, `logs/02-live-cap-sentry.log`) |
 | `drill/rollout.sh` | the recorder of the two-host rollout (sentry first; `PREFLIGHT_ONLY=1` changes nothing) |
+| `drill/after.sh` | the recorder of the AFTER run >= 12 h later: audits, markers in the archives, sentry rollback/re-apply (`logs/05-after.log`, `data/after-*.json`) |
+| `drill/redgreen-rollback.sh` | red/green of the live-rollback fix (`logs/04-rollback-fix-redgreen.log`) |
+| `drill/fresh-clone.sh` | re-runs every offline check from a fresh anonymous clone at a pinned commit (`logs/06-fresh-clone.log`) |
+| `SHA256SUMS` | sha256 of every other file in this folder at the pinned commit (`sha256sum -c SHA256SUMS`) |
 | `../alerts/journalcap.rules.yml`, `../alerts/journalcap.tests.yml` | the three digest-only alerts and their promtool tests |
 
 ## What apply changes
@@ -95,3 +99,46 @@ stub journalctl, metrics), the wrapper's exit codes, `test-apply.sh`, and promto
 naming, the first-apply seed (before the journald restart and vacuum), cursor continuity, failure, age and size pruning, a real `systemd-journal-remote` restore, and pull
 validation. promtool has its own red control: the rules with a mutated threshold must fail. `/tmp` is noexec on
 these hosts, so the suite uses `TMPDIR=$HOME/.cache` by default.
+
+## Evidence (task_75c1)
+
+Base `61ceffc88a07689ab1ac112d7a9acad62fba93c2`. Every log is UTC and redacted (no addresses, host names or secrets;
+`pubscan` CLEAN over this folder). Each one ends in a RESULT line with `fails=0`.
+
+| Log | What it records |
+|-----|-----------------|
+| `logs/01-before.log`, `data/before-*.json` | BEFORE audits of both hosts |
+| `logs/02-live-cap-sentry.log` | live namespace-cap test (throwaway namespace `jcaptest`, 64M cap, ~200 MB written) |
+| `logs/03-rollout.log` | two-host rollout, sentry first, then validator |
+| `logs/04-rollback-fix-redgreen.log` | red/green of the rollback fix below |
+| `logs/05-after.log`, `data/after-*.json` | AFTER run 793 min after the rollout: audits, markers, sentry rollback/re-apply |
+| `logs/06-fresh-clone.log` | fresh anonymous clone of the pinned commit, every offline check re-run (`RERUN_RESULT ... fails=0`) |
+
+Found and fixed during the AFTER run: the first live `pft-journalcap rollback` restored every file but then stopped in
+`drop_state` (`${R:?}` with the empty live path prefix), leaving the manifest and backups behind. The fake-root
+tests always set a prefix, so they could not see it. Fix: `journalcap_apply.sh:303-306` guards the constants; two
+tests source the library with `R=""`; red/green in `logs/04-rollback-fix-redgreen.log:20-23`; the live rollback in
+`logs/05-after.log:348` and `:388` then passed.
+
+Claim table (card clause -> file:line / log:line):
+
+| Card clause | Code | Log |
+|-------------|------|-----|
+| 1. BEFORE audits: disk, caps, rates, oldest, projected | `journalcap_audit.py:269` (collect), `:474` (text) | `01-before.log:40-68` (validator, FAIL 5), `:110-138` (sentry, FAIL 6), `:144` |
+| 2. audit JSON/text, exit codes | `pft-journalcap.sh:60-61`, `journalcap_audit.py:563-613` (0 pass / 1 fail / 2 error) | `tests/run-tests.sh:17-24` (wrapper 0/1/2) |
+| 2. per-journal + per-identifier measurements | `journalcap_audit.py:174` (journal_facts), `:205` (archive_facts), `:239` (window_counts) | `01-before.log:49-58`, `05-after.log:117-129` |
+| 2. grading rules + red/green offline tests | `journalcap_audit.py:387-441`; `tests/test_journalcap_audit.py:65`, `:93` (one red control per rule) | `06-fresh-clone.log` (offline suite, re-grade BEFORE rc 1 / AFTER rc 0) |
+| 3. dry-run, backed-up, idempotent apply/rollback | `journalcap_apply.sh:163` (act), `:170` (remember), `:182` (put), `:233` (apply), `:307` (rollback), `:349` (confhash); `tests/test-apply.sh:75`, `:114-115`, `:132`, `:141` | `03-rollout.log:121`, `:158` (plan), `:345`/`:370` (sentry apply, re-apply no-op), `:419`/`:446` (validator) |
+| 3. node-log namespaces | `journalcap_apply.sh:66` (ns conf), `:71` (bridge drop-in), `:75` (DOCKER_NAMESPACE) | `03-rollout.log:480`, `:490`, `:504`, `:509` |
+| 3. separately capped peer forwarding | `journalcap_apply.sh:79`, `:97`, `:102`, `:117-124` (vacuum), `:149` (UFW, peer only) | `03-rollout.log:499`, `:563`, `:569` |
+| 3. oldest-entry metrics | `journalcap_audit.py:504` (metrics_text) | `03-rollout.log:574`, `:618` |
+| 3. digest-only alerts + promtool tests | `../alerts/journalcap.rules.yml:4`, `:14`, `:23`, `:32`; `tests/run-tests.sh:35-42` (red control) | `03-rollout.log:625`, `:631`; `06-fresh-clone.log` (promtool) |
+| 3. live namespace-cap test | `drill/live-cap.sh`, `drill/live-cap-host.sh` | `02-live-cap-sentry.log:50-54`, `:68-69`, `:73` |
+| 4. sentry first, validator second | `drill/rollout.sh` | `03-rollout.log:320-390` (sentry), `:392-468` (validator), `:982` |
+| 4. marker routing | | `03-rollout.log:525-541`; after 12 h: `05-after.log:200-215` |
+| 4. sealed journals, logship, integrity | | `03-rollout.log:583`, `:592`, `:679`, `:969`; `05-after.log:254`, `:259`, `:657`, `:684` |
+| 4. node `full` throughout, no postfiatd restart | | `03-rollout.log:849`, `:856`, `:862`; `05-after.log:244-245`, `:694`, `:701`, `:707` |
+| 4. AFTER audits after >= 12 h | `drill/after.sh` | `05-after.log:17` (793 min), `:109-143` (validator PASS), `:186` (sentry PASS), `:223-235` |
+| 4. sentry rollback/re-apply SHA256 equality | `journalcap_apply.sh:349` (confhash) | `05-after.log:388` (rolled back == originals), `:501` (re-applied == applied), `:503-569` (listings) |
+| 5. README, `.gitignore`, UTC logs, SHA256SUMS | this file, `.gitignore`, `SHA256SUMS` | `06-fresh-clone.log` (SHA256SUMS, pubscan) |
+| 5. fresh public-clone transcript `fails=0` | `drill/fresh-clone.sh` | `06-fresh-clone.log` (`RERUN_RESULT ... fails=0`) |

@@ -41,6 +41,7 @@ echo "sandbox used by the offline steps:"
 off ip -o link | sed 's/^/  | /'
 if off curl -s -m 5 -o /dev/null https://github.com; then echo "CHECK FAIL network reachable inside unshare -cn"; FAILS=$((FAILS + 1))
 else echo "CHECK ok   network probe inside unshare -cn fails (only lo, down)"; fi
+x "shellcheck -x of every journalcap shell file (no network)" off bash -c 'cd journalcap && f=$(git ls-files "*.sh") && shellcheck -x $f && echo "shellcheck: OK ($(echo $f | wc -w) files: $(echo $f))"'
 x "offline suite: shellcheck, ruff, pytest, wrapper exit codes, test-apply.sh (no network)" off env SKIP_PROMTOOL=1 bash journalcap/tests/run-tests.sh
 printf '#!/bin/sh\nif [ "$1" = run ]; then shift; exec docker run --network none "$@"; fi\nexec docker "$@"\n' > "$S/docker-nonet"
 chmod 755 "$S/docker-nonet"
