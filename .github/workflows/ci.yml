@@ -53,10 +53,14 @@ jobs:
         with:
           python-version: "3.10"  # Ubuntu 22.04's python3, what the validator and sentry hosts run
       # a runner's third-party apt source (packages.microsoft.com) can be unreachable and fail `update` (seen
-      # 2026-12-22); the Ubuntu indexes that carry ci/apt-packages.txt still update, so install anyway
-      - run: |
-          sudo apt-get update -q || echo "apt-get update reported errors; installing from the indexes that updated"
-          sudo apt-get install -y --no-install-recommends $(grep -v '^#' ci/apt-packages.txt)
+      # 2026-12-22); the Ubuntu indexes that carry ci/apt-packages.txt still update, so install anyway.
+      # A stalled mirror fetch once hung `update` until the 20-min job timeout (run 51095366205), so every
+      # apt fetch is bounded (30 s per connection, 3 retries) and the step itself gets 8 minutes.
+      - timeout-minutes: 8
+        run: |
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo apt-get $APT_OPTS update -q || echo "apt-get update reported errors; installing from the indexes that updated"
+          sudo apt-get $APT_OPTS install -y --no-install-recommends $(grep -v '^#' ci/apt-packages.txt)
       - run: python -m pip install --disable-pip-version-check -r ci/requirements.txt
       - env:
           DIR: ${{ matrix.dir }}
