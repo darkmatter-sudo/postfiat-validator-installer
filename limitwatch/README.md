@@ -73,9 +73,9 @@ refused above 64 KiB (about 7.5 KiB on the live hosts).
 
 | alert | when | routing |
 |---|---|---|
-| `PFTLimitwatchRuleMissing` | `layer_ok == 0 and layer_expected == 1` for 15 min | critical, `page="yes"` (security: the port is open without its limit). In `../quiet-alerts/page-set.txt` |
+| `PFTLimitwatchRuleMissing` | `layer_ok == 0 and layer_expected == 1` for 15 min | critical, `page="yes"` (security: the port is open without its limit). In `../quiet-alerts/page-set.txt`. First: `sudo pft-limitwatch status` |
 | `PFTLimitwatchDropping` | `increase(rule_packets_total{action="drop"}[30m]) > 30` per host/family/layer, for 15 min | warning, daily digest |
-| `PFTLimitwatchCollectorError` | `up == 0` for 15 min | warning, daily digest |
+| `PFTLimitwatchCollectorError` | `up == 0` for 15 min | warning, daily digest. First: `journalctl -u pft-limitwatch.service -n 50` |
 
 A stopped timer or failing pull is graded by pft-rulecheck (`textfile pft_limitwatch_*.prom 20m`), not by a limitwatch
 alert. `increase()` handles counter resets itself; the promtool tests include a reset that must stay quiet and drops

@@ -84,8 +84,12 @@ stays <= 90% even with every store at its cap). Exit 0 = all PASS, 1 = a rule fa
 ## Alerts
 
 All three alerts are digest-only (quiet-alerts policy: no `page="yes"`, so they never push):
-`PFTJournalcapRetentionShort` (a rule has failed for 2h), `PFTJournalcapArchiveStale` (no archive part newer than
-3 h), `PFTJournalcapMetricsStale` (textfile older than 3 h, missing for a host, or collector `up 0`).
+
+| alert | fires when | first command on that host |
+|---|---|---|
+| `PFTJournalcapRetentionShort` | a rule has failed for 2h | `sudo pft-journalcap audit` (prints every rule with PASS/FAIL and the measured days) |
+| `PFTJournalcapArchiveStale` | no archive part newer than 3 h | `sudo pft-journalcap archive` (one archive run; prints the step that fails) |
+| `PFTJournalcapMetricsStale` | textfile older than 3 h, missing for a host, or collector `up 0` | `sudo pft-journalcap metrics` (prints the textfile it would write) |
 
 ## Tests
 

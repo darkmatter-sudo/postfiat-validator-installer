@@ -96,17 +96,19 @@ files) it is replaced by `up 0`. It is written to a temp file in the same direct
 
 ## Alerts
 
-`../alerts/dockerdisk.rules.yml`. All five carry `notify="digest"`: Alertmanager routes them to the digest receiver
-(never paged; `../alertcov` checks the routing) and the PFTAlertFlapping digest list includes them.
+`../alerts/dockerdisk.rules.yml`. The five `PFTDockerDisk*` alerts carry `notify="digest"`: Alertmanager routes them to
+the digest receiver (never paged; `../alertcov` checks the routing) and the PFTAlertFlapping digest list includes them.
+`PFTHostDiskAbove90` (added by `../quiet-alerts`) is `severity="critical"`, `page="yes"` and pages.
 
-| Alert | Type | Fires when | for |
-|---|---|---|---|
-| `PFTDockerDiskReclaimableGrowth` (reason `reclaimable`) | growth | reclaimable total >= 4 GiB above its 24 h minimum | 30m |
-| `PFTDockerDiskReclaimableGrowth` (reason `dangling_volumes`) | growth | >= 25 more dangling volumes than the 24 h minimum | 30m |
-| `PFTDockerDiskReclaimableHigh` | threshold | reclaimable total >= 10% of the Docker filesystem and >= 5 GiB | 1h |
-| `PFTDockerDiskNodeVolumeAboveBaseline` | baseline | node data volume >= 2x its 7-day minimum and >= 1 GiB above it | 1h |
-| `PFTDockerDiskStale` | stale | newest report older than 45 min | 5m |
-| `PFTDockerDiskCollectorFailing` | failure | `up == 0` | 30m |
+| Alert | Type | Fires when | for | First command on that host |
+|---|---|---|---|---|
+| `PFTDockerDiskReclaimableGrowth` (reason `reclaimable`) | growth | reclaimable total >= 4 GiB above its 24 h minimum | 30m | `sudo pft-dockerdisk report` |
+| `PFTDockerDiskReclaimableGrowth` (reason `dangling_volumes`) | growth | >= 25 more dangling volumes than the 24 h minimum | 30m | `sudo pft-dockerdisk report` |
+| `PFTDockerDiskReclaimableHigh` | threshold | reclaimable total >= 10% of the Docker filesystem and >= 5 GiB | 1h | `sudo pft-dockerdisk report` |
+| `PFTDockerDiskNodeVolumeAboveBaseline` | baseline | node data volume >= 2x its 7-day minimum and >= 1 GiB above it | 1h | `sudo pft-dockerdisk report` |
+| `PFTDockerDiskStale` | stale | newest report older than 45 min | 5m | `systemctl status pft-dockerdisk-collect.timer` |
+| `PFTDockerDiskCollectorFailing` | failure | `up == 0` | 30m | `journalctl -u pft-dockerdisk-collect.service -n 50` |
+| `PFTHostDiskAbove90` | threshold, pages | the filesystem holding DockerRootDir is > 90% used | 15m | `sudo pft-dockerdisk report` |
 
 `dockerdisk.tests.yml` has 9 promtool tests with hand-computed boundaries: each alert fires at the computed minute and
 not one minute earlier, and each threshold has a negative control one unit below it (4 GiB - 1 byte, +24 volumes,

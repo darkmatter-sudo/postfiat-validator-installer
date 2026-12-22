@@ -58,6 +58,7 @@ pft-resources), the same as a timer run.
 | alert | expression (short) | for | severity | first check |
 |---|---|---|---|---|
 | PFTStatewatchCollectorFailing | `pft_statewatch_up == 0` | 5m | warning | `sudo pft-statewatch collect --container NAME --stdout` prints the failing step (docker, RPC, field) |
+| PFTNodeNotFullAny | server_state not full/validating/proposing (`reason="not-full"`) or server_info unreadable (`reason="unreadable"`), any node statewatch collects | 30m | critical, `page="yes"` | `sudo postfiat-health` on that host, then `sudo pft-statewatch collect --container NAME --stdout` |
 | PFTStatewatchStale | last collection older than 300 s | 2m | warning | `systemctl list-timers 'pft-statewatch*'`; sentry series: `sudo journalctl -u pft-statewatch-pull@postfiatd-sentry --utc -n 20` on the validator |
 | PFTNodeBriefFullExit | `increase(full_exits[10m]) > 0` and every 1-minute sample of server_state in those 10 min was full | - | warning | `sudo pft-statewatch collect --container NAME --stdout \| grep -E 'full_exits\|io_latency\|peer_disconnects'`, then `sudo docker logs --since 30m NAME` around the exit |
 | PFTNodeStateFlapping | `increase(full_exits[1h]) >= 3` | - | critical | `sudo ./peers/pft-peers.py --container NAME` (peer count/quality), `sudo pft-statewatch collect --container NAME --stdout \| grep -E 'state_transitions\|jq_trans_overflow\|io_latency'` |
@@ -66,7 +67,8 @@ pft-resources), the same as a timer run.
 | PFTPeerDisconnectRateHigh | `increase(peer_disconnects[1h]) > 30` | - | warning | `sudo pft-peerwatch status --container NAME`, `sudo pft-statewatch collect --container NAME --stdout \| grep peer_disconnects` (resources share) |
 
 `PFTNodeBriefFullExit` is the exit that scrape-time monitoring cannot see; a longer exit (server_state sampled as
-not full) is `PFTNodeNotFull`'s job in `../alerts/postfiat.rules.yml` and is not reported twice. Counter rules use
+not full) is `PFTNodeNotFull`'s job in `../alerts/postfiat.rules.yml` (validator) and `PFTNodeNotFullAny`'s (every node,
+30 min) and is not reported as a brief exit. Counter rules use
 `increase()`, which treats a drop as a reset and only counts what came after it.
 
 ## Install
