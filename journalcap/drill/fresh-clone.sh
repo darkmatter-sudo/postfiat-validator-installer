@@ -3,7 +3,7 @@
 # fresh-clone: re-run every offline journalcap check from a fresh anonymous clone of the public repo (card step 5).
 # Usage: bash journalcap/drill/fresh-clone.sh PIN_SHA [SCRATCH_PARENT] 2>&1 | tee LOG
 #   SCRATCH_PARENT must allow exec (/tmp is noexec on these hosts; the suite runs helper scripts from TMPDIR).
-# Network: only the clone uses it. Every test step runs under `unshare -rn` (new user + network namespace: only a
+# Network: only the clone uses it. Every test step runs under `unshare -cn` (new user namespace mapping the same uid + network namespace: only a
 # down loopback link, printed below with a failing network probe); promtool runs in Docker with --network none.
 # Checks: clone HEAD = PIN; sha256 of the key files; the offline suite (shellcheck, ruff, pytest, wrapper exit codes,
 # test-apply.sh) without network; promtool check/test + red control; offline re-grade of the committed facts
@@ -26,7 +26,7 @@ x() { # description, command... -> CHECK line graded on the command's own exit c
   if [ "$rc" = 0 ]; then printf '%s\n' "$out" | tail -n 4; else printf '%s\n' "$out" | tail -n 40; fi | sed "s|$S|SCRATCH|g; s|$HOME|~|g; s/^/  | /"
   if [ "$rc" = 0 ]; then echo "CHECK ok   $d"; else echo "CHECK FAIL $d (rc=$rc)"; FAILS=$((FAILS + 1)); fi
 }
-off() { unshare -rn "$@"; }   # no network for the wrapped command
+off() { unshare -cn "$@"; }   # no network for the wrapped command (own uid kept: the test stubs refuse to run as root)
 echo "fresh-clone start $(ts) pin $PIN"
 x "anonymous clone" env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q "$URL" "$S/repo"
 C="$S/repo"
@@ -39,8 +39,8 @@ sha256sum journalcap/pft-journalcap.sh journalcap/journalcap_*.sh journalcap/jou
   journalcap/tests/*.sh journalcap/tests/*.py logship/pft-logship.sh alerts/journalcap.rules.yml alerts/journalcap.tests.yml | sed 's/^/  /'
 echo "sandbox used by the offline steps:"
 off ip -o link | sed 's/^/  | /'
-if off curl -s -m 5 -o /dev/null https://github.com; then echo "CHECK FAIL network reachable inside unshare -rn"; FAILS=$((FAILS + 1))
-else echo "CHECK ok   network probe inside unshare -rn fails (only lo, down)"; fi
+if off curl -s -m 5 -o /dev/null https://github.com; then echo "CHECK FAIL network reachable inside unshare -cn"; FAILS=$((FAILS + 1))
+else echo "CHECK ok   network probe inside unshare -cn fails (only lo, down)"; fi
 x "offline suite: shellcheck, ruff, pytest, wrapper exit codes, test-apply.sh (no network)" off env SKIP_PROMTOOL=1 bash journalcap/tests/run-tests.sh
 printf '#!/bin/sh\nif [ "$1" = run ]; then shift; exec docker run --network none "$@"; fi\nexec docker "$@"\n' > "$S/docker-nonet"
 chmod 755 "$S/docker-nonet"
@@ -51,7 +51,7 @@ regrade() { # FILE WANT_RC
 }
 for f in journalcap/data/before-*.json; do x "offline re-grade $f: FAIL (rc 1) as captured" off bash -c "$(declare -f regrade); regrade $f 1"; done
 for f in journalcap/data/after-*.json; do x "offline re-grade $f: PASS (rc 0)" off bash -c "$(declare -f regrade); regrade $f 0"; done
-x "journalcap/SHA256SUMS verifies every listed file" bash -c 'cd journalcap && sha256sum -c --strict SHA256SUMS | tail -n 3 && echo "files: $(wc -l < SHA256SUMS)"'
+x "journalcap/SHA256SUMS verifies every listed file" bash -c 'set -o pipefail; cd journalcap && [ -s SHA256SUMS ] && sha256sum -c --strict SHA256SUMS | tail -n 3 && echo "files: $(wc -l < SHA256SUMS)"'
 x "committed logs end in PASS (01 BEFORE fails=0, 02 live cap, 03 rollout, 04 rollback-fix red/green, 05 AFTER)" bash -c '
   grep -x "RESULT fails=0" journalcap/logs/01-before.log &&
   grep -x "RESULT fails=0 host_rc=0" journalcap/logs/02-live-cap-sentry.log &&
