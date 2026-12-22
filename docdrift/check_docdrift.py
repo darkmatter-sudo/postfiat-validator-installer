@@ -96,19 +96,29 @@ def tool_name(path: Path) -> str | None:
 
 
 def shell_subcommands(text: str) -> set[str]:
-    """Words a script dispatches on: column-0 `case` blocks (incl. one-line ones) and `[ "$cmd" = word ]` tests."""
+    """Words a script dispatches on: column-0 `case` blocks (incl. one-line ones), the same blocks indented inside a
+    top-level `main()` (the `main "$@"` style), and `[ "$cmd" = word ]` tests."""
     words: set[str] = set()
     cur: set[str] | None = None
+    end = ""
+    in_main = False
     for line in text.splitlines():
+        if re.match(r"^main\(\)\s*\{", line):
+            in_main = True
+        elif re.match(r"^\}", line):
+            in_main = False
         if cur is None:
-            one = re.match(DISPATCH_CASE + r".*?\bin\s+(.*\besac\b.*)$", line)
+            ind = re.match(r"^(\s*)", line).group(1) if in_main else ""
+            head = "^" + ind + DISPATCH_CASE[1:]
+            one = re.match(head + r".*?\bin\s+(.*\besac\b.*)$", line)
             if one:
                 for pat in re.findall(r"([A-Za-z0-9_|.\-\"' ]+)\)", one.group(1)):
                     words |= {w.strip().strip("\"'") for w in pat.split("|")}
-            elif re.match(DISPATCH_CASE, line):
+            elif re.match(head, line):
                 cur = set()
+                end = "^" + ind + r"esac\b"
             continue
-        if re.match(r"^esac\b", line):
+        if re.match(end, line):
             words |= cur
             cur = None
             continue

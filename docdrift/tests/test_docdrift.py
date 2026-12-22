@@ -92,6 +92,18 @@ def test_function_argument_is_not_a_subcommand(repo, capsys):
     assert open_findings(out) == [("unknown-subcommand", "inner")]
 
 
+def test_case_dispatch_inside_main_counts_but_helper_case_does_not():
+    # pft-push style: the dispatch `case "$cmd"` sits in main(); a helper's `case "$1"` is that helper's argument.
+    text = (
+        'helper() {\n  case "$1" in\n    inner) : ;;\n  esac\n}\n'
+        'main() {\n  local cmd="${1:-}"\n  case "$cmd" in\n    page) cmd_page ;;\n    digest|spool) : ;;\n  esac\n}\n'
+        'main "$@"\n'
+    )
+    words = dd.shell_subcommands(text)
+    assert {"page", "digest", "spool"} <= words
+    assert "inner" not in words
+
+
 def test_non_shell_fence_ignored(repo, capsys):
     # The fixture's yaml fence already holds "pft-demo bogus --nope"; the clean run proves it is skipped.
     assert "pft-demo bogus --nope" in (repo / "demo/README.md").read_text()
