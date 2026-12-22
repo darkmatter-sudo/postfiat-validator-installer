@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# One entry point for the CI gate, used unchanged by .github/workflows/ci.yml and by a local run:
+#   ci/run-local.sh shell              shellcheck (pinned image) on every script from list-suites.sh shell
+#   ci/run-local.sh rules              promtool check rules / test rules, promtool check config, amtool check-config
+#   ci/run-local.sh pytest [DIR...]    offline pytest per folder (default: every folder from list-suites.sh pytest)
+#   ci/run-local.sh all                all three
+# Needs docker for shell/rules (images pinned by digest below). pytest runs each folder in a private network
+# namespace that holds only an up loopback (sudo unshare -n, then back to the calling user), so a test that
+# reaches for the network fails here as it would offline; CI_OFFLINE=0 skips the namespace (no sudo needed).
+# Prints one "CHECK ok|FAIL <what>" line per check and "RESULT: fails=N checks=M"; exit 0 only if fails=0.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
+SHELLCHECK_IMAGE="koalaman/shellcheck:v0.8.0@sha256:4c4427336d2b4bdb054a1e97396fa2e9ca0c329a1f43f831b99bcaae4ac24fcd"
+PROM_IMAGE="prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06"
+AM_IMAGE="prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c"
+DOCKER="${CI_DOCKER:-docker}"
+fails=0; checks=0
+
+grade() {   # NAME RC
+  checks=$((checks + 1))
+  if [ "$2" -eq 0 ]; then printf 'CHECK ok   %s\n' "$1"; else fails=$((fails + 1)); printf 'CHECK FAIL %s (rc=%s)\n' "$1" "$2"; fi
+}
+
+run_shell() {
+  local list out rc n
+  list="$(mktemp)"; ci/list-suites.sh shell > "$list" || { grade "list-suites shell" 2; rm -f "$list"; return; }
+  n="$(wc -l < "$list")"
+  echo "== shellcheck $SHELLCHECK_IMAGE -S warning -x -P SCRIPTDIR on $n file(s)"
+  # -x -P SCRIPTDIR: follow each script's `# shellcheck source=` directive relative to the script, as every
+  # folder README's lint step does (cd FOLDER && shellcheck -x ...), so variables set for a sourced library count.
+  out="$(tr '\n' '\0' < "$list" | xargs -0 -n 40 -P 4 "$DOCKER" run --rm --network none -v "$PWD:/mnt:ro" -w /mnt \
+    "$SHELLCHECK_IMAGE" -S warning -x -P SCRIPTDIR -f gcc 2>&1)"; rc=$?
+  [ -n "$out" ] && printf '%s\n' "$out"
+  echo "findings: $(printf '%s' "$out" | grep -c ': \(warning\|error\): ')"
+  # rc 0 = no findings; xargs returns 123 when any shellcheck call exits 1 (findings) and 124+ when it could not run
+  grade "shellcheck $n files" "$rc"
+  rm -f "$list"
+}
+
+promtool() { "$DOCKER" run --rm --network none --entrypoint promtool -v "$PWD:/w:ro" -w "/w/$1" "$PROM_IMAGE" "${@:2}"; }
+
+run_rules() {
+  local f rc
+  echo "== promtool check rules ($PROM_IMAGE)"
+  mapfile -t rf < <(ci/list-suites.sh rulefiles)
+  promtool . check rules "${rf[@]}"; grade "promtool check rules ${#rf[@]} files" $?
+  echo "== promtool test rules (each file from its own folder, as rule_files paths are relative)"
+  while IFS= read -r f; do
+    promtool "$(dirname "$f")" test rules "$(basename "$f")"; rc=$?
+    grade "promtool test rules $f" "$rc"
+  done < <(ci/list-suites.sh rules)
+  echo "== promtool check config --syntax-only (rule_files point at host paths)"
+  promtool alerts check config --syntax-only prometheus.yml; grade "promtool check config alerts/prometheus.yml" $?
+  echo "== amtool check-config ($AM_IMAGE)"
+  "$DOCKER" run --rm --network none --entrypoint amtool -v "$PWD/alerts:/w:ro" "$AM_IMAGE" check-config /w/alertmanager.yml
+  grade "amtool check-config alerts/alertmanager.yml" $?
+}
+
+offline() {   # CMD... in a netns with only lo, as the calling user (sudo resets env: pass what pytest needs)
+  sudo unshare -n -- sh -c 'ip link set lo up && u="$1" g="$2" h="$3" p="$4" && shift 4 &&
+    exec setpriv --reuid="$u" --regid="$g" --init-groups env HOME="$h" PATH="$p" PYTHONDONTWRITEBYTECODE=1 "$@"' \
+    sh "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$@"
+}
+
+run_pytest() {
+  local d bt rc
+  [ $# -gt 0 ] || mapfile -t dirs < <(ci/list-suites.sh pytest)
+  [ $# -gt 0 ] && dirs=("$@")
+  bt="$(mktemp -d)"
+  for d in "${dirs[@]}"; do
+    echo "== pytest $d"
+    set -- python3 -m pytest -q -p no:cacheprovider --basetemp "$bt/$d" "$d"
+    if [ "${CI_OFFLINE:-1}" = 0 ]; then PYTHONDONTWRITEBYTECODE=1 "$@"; else offline "$(command -v python3)" "${@:2}"; fi
+    rc=$?
+    grade "pytest $d" "$rc"
+  done
+  rm -rf "$bt"
+}
+
+case "${1:-}" in
+  shell) run_shell ;;
+  rules) run_rules ;;
+  pytest) shift; run_pytest "$@" ;;
+  all) run_shell; run_rules; run_pytest ;;
+  *) echo "usage: ci/run-local.sh shell|rules|pytest [DIR...]|all" >&2; exit 2 ;;
+esac
+echo "RESULT: fails=$fails checks=$checks"
+[ "$fails" -eq 0 ]
