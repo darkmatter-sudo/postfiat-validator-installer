@@ -331,16 +331,24 @@ check "the [MAINT] start and end lines of this window are in the digest spool (n
 x "sleep 5; curl -s --max-time 15 \"https://ntfy.sh/\$TT/json?poll=1&since=$since\" | jq -c 'select(.event == \"message\")' | wc -l"
 check "the throwaway topic received no message either" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 AL='Journalcap|Logship|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity|AppArmor|Seccomp|Privesc|Fwaudit|AuditTrail'
-x "for i in \$(seq 0 15 300); do n=\$(curl -s $PROM/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test(\"$AL\"))] | length'); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname | test(\"$AL\")) | \"still: \\(.labels.alertname) \\(.labels.host // .labels.instance) \\(.state)\"' | sort | uniq -c; echo \$n"
-check "no journalcap/logship/rulecheck/fleet/aptrust/sched/jobwatch/keyescrow/integrity/confinement/fwaudit alert pending or firing (silence left to run out)" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
+# expected after a rollback: node lines went to the sentry's system journal while it was rolled back, so the last-hour
+# node_share_system rule of the sentry may grade FAIL until that hour ages out -> PFTJournalcapRetentionShort (for: 2h,
+# digest route) may be PENDING for host=sentry rule=node_share_system only; never firing, never another rule or host
+RB='select((.labels.alertname == "PFTJournalcapRetentionShort" and .labels.host == "sentry" and .labels.rule == "node_share_system" and .state == "pending") | not)'
+x "for i in \$(seq 0 15 300); do n=\$(curl -s $PROM/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test(\"$AL\")) | $RB] | length'); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname | test(\"$AL\")) | \"still: \\(.labels.alertname) \\(.labels.host // .labels.instance) \\(.labels.rule // \"-\") \\(.state)\"' | sort | uniq -c; echo \$n"
+check "no journalcap/logship/rulecheck/fleet/aptrust/sched/jobwatch/keyescrow/integrity/confinement/fwaudit alert pending or firing (allowed: the sentry's node_share_system RetentionShort PENDING after the rollback hour; silence left to run out)" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 x "systemctl list-units --all --no-legend 'run-u*.service' 'run-u*.timer' | wc -l; R 'systemctl list-units --all --no-legend \"run-u*.service\" \"run-u*.timer\" | wc -l; ls -d ~/pft-journalcap-* 2>/dev/null | wc -l'"
 check "no transient run-u services/timers on either host, no copy left on the sentry" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "0 0 0 " ] && echo 0 || echo 1)"
 echo "operator topic read-back waits 90 s (>= group_interval + 30 s after the last change)"; sleep 90
+# the scheduled daily digest (pft-push, once a day) is counted and shown by title + time, not graded: it is sent at a
+# fixed hour whether or not a drill runs. Any other message on an operator topic fails the run.
 i=0; OPN=0
 while read -r t; do
-  i=$((i + 1)); n="$(curl -s --max-time 20 "https://ntfy.sh/$t/json?poll=1&since=$since" | jq -c 'select(.event == "message")' | wc -l)"
-  echo "  operator #$i topic: $n message(s)"; [ "$n" = 0 ] || OPN=$((OPN + 1))
+  i=$((i + 1)); m="$(curl -s --max-time 20 "https://ntfy.sh/$t/json?poll=1&since=$since" | jq -r 'select(.event == "message") | "\(.time | todate) \(.title // "-")"')"
+  d="$(grep -c ' Daily digest [0-9-]*$' <<<"$m")"; n="$(grep -c . <<<"$m")"
+  echo "  operator #$i topic: $n message(s), $d of them the scheduled daily digest"; grep ' Daily digest [0-9-]*$' <<<"$m" | sed 's/^/    digest: /'
+  [ "$((n - d))" = 0 ] || OPN=$((OPN + 1))
 done < "$OPS"
-check "operator topics received nothing during the run" "$([ "$OPN" = 0 ] && echo 0 || echo 1)" "$i topic(s), $OPN with messages"
+check "operator topics received nothing from the run (the scheduled daily digest is listed above, not graded)" "$([ "$OPN" = 0 ] && echo 0 || echo 1)" "$i topic(s), $OPN with other messages"
 echo; echo "after done $(date -u +%FT%TZ): $FAILS check(s) failed -> $([ "$FAILS" = 0 ] && echo PASS || echo FAIL) fails=$FAILS"
 [ "$FAILS" = 0 ]
