@@ -443,12 +443,15 @@ class TestPullValidate(Env):
     def test_pull_copies_a_valid_file_and_refuses_a_bad_one(self):
         remote = os.path.join(self.d, "remote")
         os.mkdir(remote)
-        self.write(os.path.join("remote", "pft_dockerdisk_sentry.prom"), self.good("sentry"))
+        # one rendering: good() runs the collector, whose query_duration_seconds is measured wall time, so a second
+        # call can differ by 0.001 s on a busy host (seen 2026-12-22) and the copy would look wrong when it is not
+        good = self.good("sentry")
+        self.write(os.path.join("remote", "pft_dockerdisk_sentry.prom"), good)
         env = dict(self.env, PFT_DD_PULL_SSH="env", PFT_DD_REMOTE_DIR=remote, PFT_DD_TEXTFILE_DIR=self.tf)
         p = self.run_sh("pull", "--host", "sentry", env=env)
         self.assertEqual(p.returncode, 0, p.stderr)
         with open(os.path.join(self.tf, "pft_dockerdisk_sentry.prom"), encoding="utf-8") as fh:
-            self.assertEqual(fh.read(), self.good("sentry"))
+            self.assertEqual(fh.read(), good)
         self.write(os.path.join("remote", "pft_dockerdisk_sentry.prom"), 'pft_dockerdisk_up{host="validator"} 1\n')
         p = self.run_sh("pull", "--host", "sentry", env=env)
         self.assertEqual(p.returncode, 2)
