@@ -15,6 +15,8 @@
 #   installs hmac.key and ntfy.env (NTFY_SERVER/NTFY_TOPIC[/NTFY_TOKEN]) as 0600 root, and the 60s check timer.
 # Remove:  sudo ./install.sh uninstall validator|sentry [--purge]   (--purge also deletes keys and state)
 set -euo pipefail
+# ci-red-demo: deliberate shell error (missing space before ]) - this PR is closed unmerged
+if [ "${1:-}" = "--ci-red-demo"]; then echo demo; fi
 umask 077
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CONF_DIR=/etc/pft-alertpath
