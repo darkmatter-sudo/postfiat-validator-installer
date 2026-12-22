@@ -21,7 +21,7 @@ calls `ci/run-local.sh`, so a workstation runs exactly what CI runs.
 | `script-suites.tsv` | test files that run their own suite (`python3 -u FILE`, as their README says) and are not pytest-collectable |
 | `requirements.txt` | `pytest==9.1.1`, `PyYAML==6.0.2`: the only non-stdlib imports of the suites |
 | `apt-packages.txt` | `age`: needed by histarchive's suite, not on the GitHub image |
-| `fresh-clone.sh` | `ci/fresh-clone.sh PIN`: anonymous clone at PIN, the 22 findings re-derived, `run-local.sh all`, and every red/green below; ends `CLONE_RESULT fails=N` |
+| `fresh-clone.sh` | `ci/fresh-clone.sh PIN`: anonymous clone at PIN, the 22 findings re-derived, `run-local.sh all`, and every red/green below; ends `CLONE_RESULT fails=N`. Only its own `CHECK` lines start at column 0; quoted tool output (including the intended `CHECK FAIL` lines of each red half) is prefixed `    | ` |
 | `logs/` | the recorded fresh-clone run on the validator host |
 
 ## Run it locally

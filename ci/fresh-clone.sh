@@ -21,6 +21,8 @@ for t in git python3 sha256sum docker sudo mktemp findmnt; do
 done
 SC="koalaman/shellcheck:v0.8.0@sha256:4c4427336d2b4bdb054a1e97396fa2e9ca0c329a1f43f831b99bcaae4ac24fcd"
 fails=0
+# inner tool output is quoted with a "    | " prefix, so only this script's own CHECK lines start a line
+q() { sed 's/^/    | /'; }
 check() { local name=$1; shift; if "$@"; then echo "CHECK ok   $name"; else echo "CHECK FAIL $name"; fails=$((fails + 1)); fi; }
 # scratch under ~/.cache (/tmp is noexec on the hosts), readable for the pinned containers
 mkdir -p "$HOME/.cache"
@@ -34,7 +36,7 @@ git -c advice.detachedHead=false checkout -q "$pin" || { echo "CHECK FAIL checko
 echo "HEAD $(git rev-parse HEAD) $(git log -1 --format=%cI)"
 check head-is-pin test "$(git rev-parse HEAD)" = "$(git rev-parse "$pin^{commit}")"
 echo "--- sha256"
-git ls-files ci .github/workflows | LC_ALL=C sort | grep -v '^ci/logs/' | xargs sha256sum
+git ls-files ci .github/workflows | LC_ALL=C sort | grep -v '^ci/logs/' | xargs sha256sum | q
 
 echo "--- 2. the 22 shellcheck findings (0.8.0, -S warning, no -x) and the gate's -x call"
 ci/list-suites.sh shell > "$w/shell.txt"
@@ -42,7 +44,7 @@ echo "tracked shell scripts: $(wc -l < "$w/shell.txt")"
 noX="$(tr '\n' '\0' < "$w/shell.txt" | xargs -0 -n 40 docker run --rm --network none -v "$PWD:/mnt:ro" -w /mnt \
   "$SC" -S warning -f gcc 2>&1)"
 printf '%s\n' "$noX" | grep -E ': (warning|error): ' > "$w/noX.txt"
-cat "$w/noX.txt"
+q < "$w/noX.txt"
 n=$(wc -l < "$w/noX.txt")
 echo "findings without -x: $n"
 check "without -x: exactly 22 findings" test "$n" -eq 22
@@ -55,7 +57,7 @@ check "with -x -P SCRIPTDIR: journalcap/pft-journalcap.sh has 0 findings (rc 0)"
 
 echo "--- 3. all three jobs: ci/run-local.sh all"
 ci/run-local.sh all > "$w/all.txt" 2>&1; rc=$?
-cat "$w/all.txt"
+q < "$w/all.txt"
 check "ci/run-local.sh all exit 0" test "$rc" -eq 0
 check "ci/run-local.sh all RESULT: fails=0" grep -qE '^RESULT: fails=0 checks=[0-9]+$' "$w/all.txt"
 
@@ -64,13 +66,13 @@ redgreen() {   # NAME FIX FOLDER EXPECT PATHS...: parent of FIX on PATHS -> red 
   echo "--- 4. red/green $name: $* back to $(git rev-parse --short "$fix^") (parent of $(git rev-parse --short "$fix"))"
   git checkout -q "$fix^" -- "$@"
   ci/run-local.sh pytest "$dir" > "$w/red.txt" 2>&1; rc=$?
-  grep -E '^(FAIL|FAILED|ERROR|CHECK|RESULT)' "$w/red.txt"
+  grep -E '^(FAIL|FAILED|ERROR|CHECK|RESULT)' "$w/red.txt" | q
   check "$name red: ci/run-local.sh pytest $dir exit != 0" test "$rc" -ne 0
   check "$name red: reason '$expect'" grep -qF -- "$expect" "$w/red.txt"
   git checkout -q "$pin" -- "$@"
   check "$name: tree clean after restore" test -z "$(git status --porcelain)"
   ci/run-local.sh pytest "$dir" > "$w/green.txt" 2>&1; rc=$?
-  grep -E '^(CHECK|RESULT)' "$w/green.txt"
+  grep -E '^(CHECK|RESULT)' "$w/green.txt" | q
   check "$name green: ci/run-local.sh pytest $dir exit 0" test "$rc" -eq 0
 }
 redgreen roundwatch 2f399a0 roundwatch \
@@ -90,11 +92,11 @@ echo "--- 5a. script-style suites: plain pytest (red) vs ci/run-local.sh (green)
 mkdir -p "$w/tmp"
 for d in feewatch sysattr; do
   TMPDIR="$w/tmp" python3 -m pytest -q -p no:cacheprovider "$d" > "$w/red.txt" 2>&1; rc=$?
-  grep -E '^(ERROR|[0-9]+ error)' "$w/red.txt"
+  grep -E '^(ERROR|[0-9]+ error)' "$w/red.txt" | q
   check "$d red: plain pytest exit 2 (collection error)" test "$rc" -eq 2
   check "$d red: reason 'AttributeError: 'NoneType'' at collection" grep -qE "^ERROR $d/tests/test_[a-z_]+\.py - AttributeError: 'NoneType'" "$w/red.txt"
   ci/run-local.sh pytest "$d" > "$w/green.txt" 2>&1; rc=$?
-  grep -E '^(CHECK|RESULT)' "$w/green.txt"
+  grep -E '^(CHECK|RESULT)' "$w/green.txt" | q
   check "$d green: ci/run-local.sh pytest $d exit 0" test "$rc" -eq 0
 done
 
@@ -106,12 +108,12 @@ check "/tmp is mounted noexec on this host" grep -qw noexec <<<"$(findmnt -no OP
 for spec in "peertls|REFUSED - no active pft-maint window" "uninstfix|Permission denied"; do
   d=${spec%%|*}; why=${spec#*|}
   CI_TMPDIR=/tmp ci/run-local.sh pytest "$d" > "$w/red.txt" 2>&1; rc=$?
-  grep -E '^(FAILED|CHECK|RESULT)' "$w/red.txt"
+  grep -E '^(FAILED|CHECK|RESULT)' "$w/red.txt" | q
   echo "$d red: lines with '$why': $(grep -cF -- "$why" "$w/red.txt")"
   check "$d red: CI_TMPDIR=/tmp exit != 0" test "$rc" -ne 0
   check "$d red: reason '$why'" grep -qF -- "$why" "$w/red.txt"
   ci/run-local.sh pytest "$d" > "$w/green.txt" 2>&1; rc=$?
-  grep -E '^(CHECK|RESULT)' "$w/green.txt"
+  grep -E '^(CHECK|RESULT)' "$w/green.txt" | q
   check "$d green: default CI_TMPDIR exit 0" test "$rc" -eq 0
 done
 check "tree clean at the end" test -z "$(git status --porcelain)"
