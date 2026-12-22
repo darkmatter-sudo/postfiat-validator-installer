@@ -116,3 +116,12 @@ Only suites that need root, Docker, a live node or an external checkout are excl
 | pytest | `upstream-rollback` | runs the guide's blocks against a docker shim that renders through the real `docker compose config` (external guide + Docker) |
 
 No shell script or rule file is excluded.
+
+## Proof (red/green)
+
+| What | Run | Result |
+|---|---|---|
+| green: final CI commit `6e246bc` pushed to `main` (fast-forward from `ade5d63`) | [51102538744](https://github.com/darkmatter-sudo/postfiat-validator-installer/actions/runs/51102538744) | all 55 jobs success |
+| red: throwaway [PR #1](https://github.com/darkmatter-sudo/postfiat-validator-installer/pull/1) (`ci-red-demo` `774da10`, closed unmerged, branch kept) | [51102601423](https://github.com/darkmatter-sudo/postfiat-validator-installer/actions/runs/51102601423) | `shellcheck` failed on the injected `alertpath/install.sh:19` (SC1073/SC1020/SC1072, error); `rules` failed on the injected `alerts/alertpath.tests.yml` expectation (`severity: page`, rule says `none`); other 53 jobs success |
+| fresh clone on the validator host at `6e246bc` | `logs/01-fresh-clone.log` | `CLONE_RESULT fails=0` |
+
