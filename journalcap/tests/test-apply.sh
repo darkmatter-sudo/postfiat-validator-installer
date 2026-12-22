@@ -146,6 +146,11 @@ jc "$R1" rollback; rc=$?
 check "red: rollback with a tampered backup exits 1 and names the file" \
   "[ $rc -eq 1 ] && grep -q 'FAIL restored /etc/pft-logship.env does not match its backup hash' '$T/out'"
 check "red: a failed rollback keeps the manifest (so it can be retried)" "[ -f '$R1/var/lib/pft-journalcap/manifest' ]"
+# live hosts run with an empty path prefix (R=""): the state cleanup must not depend on R being set
+mkdir -p "$T/live/backup"; : > "$T/live/manifest"
+check "rollback state cleanup works with an empty path prefix (live host, R=\"\")" \
+  "bash -c 'set -u; R=\"\"; . \"\$1/journalcap_apply.sh\"; BACKUP_DIR=\"\$2/backup\"; MANIFEST=\"\$2/manifest\"; drop_state' _ '$SRC' '$T/live' && [ ! -e '$T/live/backup' ] && [ ! -e '$T/live/manifest' ]"
+check "no :? guard on the path prefix R in the programs (R is empty on a live host)" "! grep -nF '\${R:?}' '$SRC'/journalcap_*.sh '$SRC/pft-journalcap.sh'"
 
 # ---------------------------------------------------------------- validator role + configuration errors
 R2="$T/root2"; mkroot "$R2" validator; rm -f "$JC_UFW_STATE"

@@ -300,6 +300,10 @@ do_apply() {
   return $rc
 }
 
+drop_state() { # after a complete rollback: remove the backups and the manifest. R is empty on a live host (only the
+  # tests set a prefix), so guard the constants, never R itself (a :? guard on R aborted every live rollback here)
+  rm -rf "$R${BACKUP_DIR:?}" && rm -f "$R${MANIFEST:?}"
+}
 do_rollback() {
   local kind p sum c rc=0 units
   echo "pft-journalcap rollback$([ "$DRY" -eq 1 ] && echo ' --dry-run') - $(date -u +%FT%TZ)"
@@ -331,7 +335,7 @@ do_rollback() {
   for c in $BRIDGES; do act "$SYSTEMCTL" restart "pft-logship-dockerlog@$c.service" || rc=1; done
   act "$SYSTEMCTL" stop "systemd-journald@$NODE_NAMESPACE.service" || rc=1
   if [ "$rc" -eq 0 ] && [ "$DRY" -eq 0 ]; then
-    rm -rf "${R:?}$BACKUP_DIR" && rm -f "$R$MANIFEST"
+    drop_state
   fi
   if [ "$PURGE_DATA" -eq 1 ]; then
     act rm -rf "$R$ARCHIVE_DIR" "$R$PEER_NODE_DIR" "$R$(ns_dir)" || rc=1

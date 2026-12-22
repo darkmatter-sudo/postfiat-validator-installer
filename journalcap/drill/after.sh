@@ -239,12 +239,14 @@ cmp_manifest() { # every manifest path: existed -> same sha256 now; absent -> AB
 x "cmp_manifest"
 check "ROLLED-BACK == original: every path apply wrote has its pre-apply sha256 again (or is absent again), UFW rule gone, every other managed path unchanged" "$XRC"
 x "sha256sum $SEC/applied $SEC/rolledback | sed 's#$SEC/##'"
-ROLLQ='systemctl is-enabled pft-journalcap-upload-node.service pft-journalcap-remote-node.socket pft-journalcap-archive.timer pft-journalcap-vacuum-node.timer 2>&1 | sed "s/^/enabled: /"; for u in $(systemctl list-units --plain --no-legend "pft-logship-dockerlog@*" | awk "{print \$1}"); do echo "$(systemctl is-active $u) bridge LogNamespace=$(systemctl show -p LogNamespace --value $u)"; done; sudo -n ufw status | grep -c "^19533/tcp" | sed "s/^/ufw19533 /"'
+ROLLQ='for u in pft-journalcap-upload-node.service pft-journalcap-remote-node.socket pft-journalcap-archive.timer pft-journalcap-vacuum-node.timer; do echo "enabled: $u $(systemctl is-enabled $u 2>/dev/null || echo no-unit-file)"; done; for u in $(systemctl list-units --plain --no-legend "pft-logship-dockerlog@*" | awk "{print \$1}"); do echo "$(systemctl is-active $u) bridge LogNamespace=$(systemctl show -p LogNamespace --value $u)"; done; sudo -n ufw status | grep -c "^19533/tcp" | sed "s/^/ufw19533 /"'
 x "on sentry '$ROLLQ'"
-check "sentry rolled back live: journalcap units not enabled, bridges active in the system journal (no LogNamespace), no 19533 UFW rule" "$([ "$(grep -cE '^enabled: (not-found|disabled)' <<<"$XOUT")" = 4 ] && [ "$(grep -c '^active bridge LogNamespace=$' <<<"$XOUT")" -ge 1 ] && ! grep -q 'LogNamespace=pftnode' <<<"$XOUT" && grep -qx 'ufw19533 0' <<<"$XOUT" && echo 0 || echo 1)"
-NODEQ='s=$(date +%s); sleep 30; c=$(sudo -n docker ps --format "{{.Names}}" | grep -m1 "^postfiatd"); echo "system $(sudo -n journalctl -t $c --since @$s -q --no-pager | wc -l)"; echo "namespace $(sudo -n journalctl --namespace=pftnode -t $c --since @$s -q --no-pager 2>/dev/null | wc -l)"'
-x "on sentry '$NODEQ'"
-check "sentry rolled back: node log lines of a 30 s window are in the system journal again, none in the namespace" "$([ "$(awk '$1 == "system" {print $2}' <<<"$XOUT")" -gt 0 ] && [ "$(awk '$1 == "namespace" {print $2}' <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
+check "sentry rolled back live: the 4 journalcap units have no unit file, bridges active in the system journal (no LogNamespace), no 19533 UFW rule" "$([ "$(grep -cE '^enabled: pft-journalcap-[a-z-]+\.(service|socket|timer) no-unit-file$' <<<"$XOUT")" = 4 ] && [ "$(grep -c '^active bridge LogNamespace=$' <<<"$XOUT")" -ge 1 ] && ! grep -q 'LogNamespace=pftnode' <<<"$XOUT" && grep -qx 'ufw19533 0' <<<"$XOUT" && echo 0 || echo 1)"
+# the log bridge resumes with `docker logs --since` and writes nothing for up to ~70 s after a restart (seen on the
+# sentry), so wait until the expected store ($1) has node lines from after the mark, at most 180 s, then count both
+NODEQ='want=$1; s=$(date +%s); c=$(sudo -n docker ps --format "{{.Names}}" | grep -m1 "^postfiatd"); for i in $(seq 1 18); do sleep 10; sy=$(sudo -n journalctl -t $c --since @$s -q --no-pager | wc -l); ns=$(sudo -n journalctl --namespace=pftnode -t $c --since @$s -q --no-pager 2>/dev/null | wc -l); if [ "$want" = system ]; then [ "$sy" -gt 0 ] && break; else [ "$ns" -gt 0 ] && break; fi; done; echo "waited $((i * 10)) s for $want"; echo "system $sy"; echo "namespace $ns"'
+x "on sentry 'bash -c $(printf %q "$NODEQ") _ system'"
+check "sentry rolled back: node log lines since the mark are in the system journal again, none in the namespace" "$([ "$(awk '$1 == "system" {print $2}' <<<"$XOUT")" -gt 0 ] && [ "$(awk '$1 == "namespace" {print $2}' <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 x "R 'sudo -n pft-logship check | tail -1'"
 check "sentry pft-logship check PASS in the rolled-back state (restored conf, bridge lines in the system journal)" "$(grep -q 'RESULT: PASS' <<<"$XOUT" && echo 0 || echo 1)"
 
@@ -268,8 +270,8 @@ for h in sentry validator; do
   x "on $h '$UNITS'"
   check "$h: namespace journald, receiver socket, upload, vacuum + archive timers active; every bridge in namespace pftnode" "$([ "$(grep -cx active <<<"$XOUT")" = 5 ] && [ "$(grep -c '^active bridge LogNamespace=pftnode$' <<<"$XOUT")" -ge 1 ] && ! grep -q 'bridge LogNamespace=$' <<<"$XOUT" && echo 0 || echo 1)"
 done
-x "on sentry '$NODEQ'"
-check "sentry re-applied: node log lines of a 30 s window in the namespace, none in the system journal" "$([ "$(awk '$1 == "system" {print $2}' <<<"$XOUT")" = 0 ] && [ "$(awk '$1 == "namespace" {print $2}' <<<"$XOUT")" -gt 0 ] && echo 0 || echo 1)"
+x "on sentry 'bash -c $(printf %q "$NODEQ") _ namespace'"
+check "sentry re-applied: node log lines since the mark in the namespace, none in the system journal" "$([ "$(awk '$1 == "system" {print $2}' <<<"$XOUT")" = 0 ] && [ "$(awk '$1 == "namespace" {print $2}' <<<"$XOUT")" -gt 0 ] && echo 0 || echo 1)"
 MARKQ='echo "ns $(sudo -n journalctl --namespace=pftnode -t pft-jc-marker -q --no-pager -o cat | grep -cx "$1")"; echo "sys-node $(sudo -n journalctl -t pft-jc-marker -q --no-pager -o cat | grep -c "$1")"; echo "sys-sec $(sudo -n journalctl _TRANSPORT=audit -q --no-pager -o cat --since -10min | grep -c "$2")"'
 PEERQ='echo "peer-node $(sudo -n journalctl --directory=/var/log/journal/remote-pftnode -t pft-jc-marker -q --no-pager -o cat | grep -cx "$1")"; echo "peer-sec $(sudo -n journalctl --directory=/var/log/journal/remote _TRANSPORT=audit -q --no-pager -o cat --since -10min | grep -c "$2")"'
 for h in sentry validator; do
@@ -301,7 +303,8 @@ check "pft-integrity PASS on both hosts" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOU
 x "sudo -n pft-schedaudit audit | grep -E '^SUMMARY'; R 'sudo -n pft-schedaudit audit' | grep -E '^SUMMARY'"
 check "schedaudit on both hosts: 0 unexpected, 0 new/removed (same units as before the rollback)" "$([ "$(grep -c '^SUMMARY .* unexpected_findings=0 new=0 removed=0 ' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "R 'sudo -n systemctl start pft-keyescrow.service'; sudo -n systemctl start pft-keyescrow.service pft-keyescrow-pull.service; grep -h '^pft_keyescrow_drift_items' $TF/pft_keyescrow.prom $TF/pft_keyescrow_sentry.prom"
-check "keyescrow re-run on both hosts + pulled: drift_items 0 for validator and sentry (logship conf restored byte-identically)" "$([ "$(grep -c '} 0$' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+# the validator's own inventory differs while this run's throwaway ntfy.env is in place: graded after the restore (B7)
+check "keyescrow re-run on the sentry + pulled: sentry drift_items 0 (logship conf restored byte-identically)" "$(grep -qx 'pft_keyescrow_drift_items{node=\"sentry\"} 0' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n pft-fwaudit audit | tail -1; R 'sudo -n pft-fwaudit audit | tail -1'"
 check "pft-fwaudit audit PASS on both hosts (19533 back, peer only)" "$([ "$(grep -c 'PASS' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "sudo -n pft-logship check | tail -1; R 'sudo -n pft-logship check | tail -1'"
