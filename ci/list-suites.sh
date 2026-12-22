@@ -8,11 +8,13 @@
 #   ci/list-suites.sh rulefiles    tracked Prometheus rule files (*.rules.yml)
 #   ci/list-suites.sh pytest       top-level folders that hold test_*.py / *_test.py files, minus pytest exclusions
 #   ci/list-suites.sh pytest-json  the same as a compact JSON array (the workflow's matrix)
+#   ci/list-suites.sh scripts      script-style test files from ci/script-suites.tsv (run as python3 -u FILE)
 #   ci/list-suites.sh excluded     the exclusions, one "KIND PATH" per line
 # Exit 2 on a bad mode or a malformed/stale exclude.tsv.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 EXCL=ci/exclude.tsv
+SCRIPTS=ci/script-suites.tsv
 
 die() { printf 'list-suites: %s\n' "$1" >&2; exit 2; }
 
@@ -29,6 +31,16 @@ check_exclude() {
     if [ -z "$path" ] || [ -z "$reason" ]; then die "$EXCL:$n: needs KIND<TAB>PATH<TAB>REASON"; fi
     git ls-files --error-unmatch -- "$path" >/dev/null 2>&1 || die "$EXCL:$n: '$path' is not tracked"
   done < "$EXCL"
+}
+
+script_files() {   # tracked, and inside a folder the pytest matrix runs
+  local f n=0
+  while IFS=$'\t' read -r f _; do
+    n=$((n + 1))
+    case "$f" in ''|'#'*) continue ;; esac
+    git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || die "$SCRIPTS:$n: '$f' is not tracked"
+    printf '%s\n' "$f"
+  done < "$SCRIPTS"
 }
 
 minus() {   # stdin minus the KIND exclusions (exact match)
@@ -56,7 +68,8 @@ case "${1:-}" in
   rules) git ls-files | grep -E '(^|/)([^/]+\.)?tests\.ya?ml$' | minus rules ;;
   rulefiles) git ls-files | grep -E '\.rules\.ya?ml$' ;;
   pytest) pytest_dirs ;;
+  scripts) script_files ;;
   pytest-json) pytest_dirs | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))' ;;
   excluded) awk -F'\t' '!/^#/ && NF {print $1, $2}' "$EXCL" ;;
-  *) die "usage: ci/list-suites.sh shell|rules|rulefiles|pytest|pytest-json|excluded" ;;
+  *) die "usage: ci/list-suites.sh shell|rules|rulefiles|pytest|pytest-json|scripts|excluded" ;;
 esac

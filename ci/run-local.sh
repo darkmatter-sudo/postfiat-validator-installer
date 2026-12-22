@@ -2,7 +2,8 @@
 # One entry point for the CI gate, used unchanged by .github/workflows/ci.yml and by a local run:
 #   ci/run-local.sh shell              shellcheck (pinned image) on every script from list-suites.sh shell
 #   ci/run-local.sh rules              promtool check rules / test rules, promtool check config, amtool check-config
-#   ci/run-local.sh pytest [DIR...]    offline pytest per folder (default: every folder from list-suites.sh pytest)
+#   ci/run-local.sh pytest [DIR...]    offline tests per folder (default: every folder from list-suites.sh pytest):
+#                                      pytest, plus script-style suites from ci/script-suites.tsv as python3 -u FILE
 #   ci/run-local.sh all                all three
 # Needs docker for shell/rules (images pinned by digest below). pytest runs each folder in a private network
 # namespace that holds only an up loopback (sudo unshare -n, then back to the calling user), so a test that
@@ -62,16 +63,28 @@ offline() {   # CMD... in a netns with only lo, as the calling user (sudo resets
     sh "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$@"
 }
 
-run_pytest() {
-  local d bt rc
+py() {   # ARGS... -> python3 ARGS, offline unless CI_OFFLINE=0
+  if [ "${CI_OFFLINE:-1}" = 0 ]; then PYTHONDONTWRITEBYTECODE=1 python3 "$@"; else offline "$(command -v python3)" "$@"; fi
+}
+
+run_pytest() {   # per folder: script-style files (ci/script-suites.tsv) as python3 -u FILE, the rest with pytest
+  local d f bt rc ign left
   [ $# -gt 0 ] || mapfile -t dirs < <(ci/list-suites.sh pytest)
   [ $# -gt 0 ] && dirs=("$@")
+  mapfile -t scripts < <(ci/list-suites.sh scripts)
   bt="$(mktemp -d)"
   for d in "${dirs[@]}"; do
+    ign=()
+    for f in "${scripts[@]}"; do
+      case "$f" in "$d"/*) ;; *) continue ;; esac
+      echo "== script suite $f"
+      py -u "$f"; grade "script $f" $?
+      ign+=(--ignore="$f")
+    done
+    left="$(git ls-files -- "$d" | grep -E '(^|/)(test_[^/]*|[^/]*_test)\.py$' | grep -cvxF -f <(printf '%s\n' "${scripts[@]}" '//none//'))"
+    [ "$left" -gt 0 ] || continue
     echo "== pytest $d"
-    set -- python3 -m pytest -q -p no:cacheprovider --basetemp "$bt/$d" "$d"
-    if [ "${CI_OFFLINE:-1}" = 0 ]; then PYTHONDONTWRITEBYTECODE=1 "$@"; else offline "$(command -v python3)" "${@:2}"; fi
-    rc=$?
+    py -m pytest -q -p no:cacheprovider --basetemp "$bt/$d" "${ign[@]}" "$d"; rc=$?
     grade "pytest $d" "$rc"
   done
   rm -rf "$bt"
