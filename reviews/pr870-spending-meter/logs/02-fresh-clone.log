@@ -1,0 +1,588 @@
+pr870 fresh clone - 2026-12-23T21:11:11Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ c0975483dfabeab8ece0c6cda44ca1371ad3cbf0
+## A. anonymous clone of the review repo, checksums
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/pvi && git -C <tmp>/pvi checkout -q c0975483dfabeab8ece0c6cda44ca1371ad3cbf0
+CHECK ok   HEAD = c0975483dfabeab8ece0c6cda44ca1371ad3cbf0
+$ (cd reviews/pr870-spending-meter && sha256sum -c SHA256SUMS)
+.gitignore: OK
+README.md: OK
+fresh-clone.sh: OK
+inner.sh: OK
+logs/01-recorded-run.log: OK
+review-run.sh: OK
+review_mutants.py: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+## B. anonymous postfiatl1v2 clone, cloned review-run.sh (fresh scratch)
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git <tmp>/l1v2
+$ reviews/pr870-spending-meter/review-run.sh <tmp>/l1v2 <tmp>/scratch <tmp>/out
+pr870 spending-meter review run - 2026-12-23T21:11:59Z
+head 4b16ccca2c505d55ed748ffac43178656f941197
+base 85c307b1784b60bd532f203ed9c4a4119484ce99
+main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35
+bundle files: review-run.sh=78586807dc65ed86 inner.sh=5f5851f0c99576ca review_mutants.py=8401cebc00167fbb 
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69
+
+## 1. pins, diff scope, source.sha256, merge onto main
+ls-remote 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35	refs/heads/main
+ls-remote 4b16ccca2c505d55ed748ffac43178656f941197	refs/pull/870/head
+CHECK ok   PR #870 head is still 4b16ccca2c505d55ed748ffac43178656f941197
+api state=open merged=False head=4b16ccca2c505d55ed748ffac43178656f941197 base_ref=main author=kwandoletcher changed_files=18 additions=863 deletions=0
+CHECK ok   API: PR open, unmerged, head 4b16ccca2c505d55ed748ffac43178656f941197, base branch main
+CHECK ok   merge-base(head, base) = base 85c307b1784b60bd532f203ed9c4a4119484ce99
+diff A	formal/lean-extraction/spending-meter/.gitignore
+diff A	formal/lean-extraction/spending-meter/README.md
+diff A	formal/lean-extraction/spending-meter/SpendExtraction.lean
+diff A	formal/lean-extraction/spending-meter/SpendExtraction/Axioms.lean
+diff A	formal/lean-extraction/spending-meter/SpendExtraction/Controls.lean
+diff A	formal/lean-extraction/spending-meter/SpendExtraction/Exact.lean
+diff A	formal/lean-extraction/spending-meter/SpendExtraction/Funs.lean
+diff A	formal/lean-extraction/spending-meter/SpendExtraction/FunsExternal.lean
+diff A	formal/lean-extraction/spending-meter/SpendExtraction/FunsExternal_Template.lean
+diff A	formal/lean-extraction/spending-meter/SpendExtraction/Limit.lean
+diff A	formal/lean-extraction/spending-meter/SpendExtraction/Types.lean
+diff A	formal/lean-extraction/spending-meter/altered_copies.py
+diff A	formal/lean-extraction/spending-meter/lake-manifest.json
+diff A	formal/lean-extraction/spending-meter/lakefile.toml
+diff A	formal/lean-extraction/spending-meter/lean-toolchain
+diff A	formal/lean-extraction/spending-meter/regenerate.sh
+diff A	formal/lean-extraction/spending-meter/source.sha256
+diff A	formal/lean-extraction/spending-meter/translate.sh
+files changed=18; outside formal/lean-extraction/spending-meter/: 0
+CHECK ok   18 files changed, all under formal/lean-extraction/spending-meter/
+CHECK ok   formal/lean-extraction/spending-meter/ does not exist at base (the PR adds the whole folder)
+source.sha256: 5642c95afa8ed8f3e7bdb942db1f01d423e46b117d8935415fd4dea861e3972e  crates/types/src/root_accounts.rs
+source.sha256: 41483ff6ce74c517fdeec4c9dfc3c97bc4f8eb4883a47e5b80dbb157b270d135  formal/lean/account-gov-v1/AccountGovV1/Types.lean
+$ (cd <base> && sha256sum -c <head>/formal/lean-extraction/spending-meter/source.sha256)
+crates/types/src/root_accounts.rs: OK
+formal/lean/account-gov-v1/AccountGovV1/Types.lean: OK
+CHECK ok   source.sha256 (root_accounts.rs + account-gov-v1 Types.lean) matches the base tree
+$ git merge --no-ff --no-edit 4b16ccca2c505d55ed748ffac43178656f941197   (on main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35)
+Merge made by the 'ort' strategy.
+ formal/lean-extraction/spending-meter/.gitignore   |   2 +
+ formal/lean-extraction/spending-meter/README.md    |  75 +++++++++++
+ .../spending-meter/SpendExtraction.lean            |   1 +
+ .../spending-meter/SpendExtraction/Axioms.lean     |   9 ++
+ .../spending-meter/SpendExtraction/Controls.lean   |  46 +++++++
+ .../spending-meter/SpendExtraction/Exact.lean      | 119 +++++++++++++++++
+ .../spending-meter/SpendExtraction/Funs.lean       | 117 +++++++++++++++++
+ .../SpendExtraction/FunsExternal.lean              |  10 ++
+ .../SpendExtraction/FunsExternal_Template.lean     |  31 +++++
+ .../spending-meter/SpendExtraction/Limit.lean      |  98 ++++++++++++++
+ .../spending-meter/SpendExtraction/Types.lean      |  39 ++++++
+ .../spending-meter/altered_copies.py               | 146 +++++++++++++++++++++
+ .../spending-meter/lake-manifest.json              | 106 +++++++++++++++
+ .../lean-extraction/spending-meter/lakefile.toml   |  17 +++
+ .../lean-extraction/spending-meter/lean-toolchain  |   1 +
+ .../lean-extraction/spending-meter/regenerate.sh   |  20 +++
+ .../lean-extraction/spending-meter/source.sha256   |   2 +
+ formal/lean-extraction/spending-meter/translate.sh |  24 ++++
+ 18 files changed, 863 insertions(+)
+ create mode 100644 formal/lean-extraction/spending-meter/.gitignore
+ create mode 100644 formal/lean-extraction/spending-meter/README.md
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction.lean
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction/Axioms.lean
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction/Controls.lean
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction/Exact.lean
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction/Funs.lean
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction/FunsExternal.lean
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction/FunsExternal_Template.lean
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction/Limit.lean
+ create mode 100644 formal/lean-extraction/spending-meter/SpendExtraction/Types.lean
+ create mode 100755 formal/lean-extraction/spending-meter/altered_copies.py
+ create mode 100644 formal/lean-extraction/spending-meter/lake-manifest.json
+ create mode 100644 formal/lean-extraction/spending-meter/lakefile.toml
+ create mode 100644 formal/lean-extraction/spending-meter/lean-toolchain
+ create mode 100755 formal/lean-extraction/spending-meter/regenerate.sh
+ create mode 100644 formal/lean-extraction/spending-meter/source.sha256
+ create mode 100755 formal/lean-extraction/spending-meter/translate.sh
+CHECK ok   PR merges onto main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 without conflicts (rc=0)
+CHECK ok   merge commit changes exactly the PR's 18 files relative to main
+base..main touches root_accounts.rs or account-gov-v1: 0 files
+crates/types/src/root_accounts.rs: OK
+formal/lean/account-gov-v1/AccountGovV1/Types.lean: OK
+CHECK ok   source.sha256 still matches on the merge
+CHECK ok   formal/lean-extraction/spending-meter/ on the merge is identical to head
+
+## 2. pinned tools, build head and merge, theorem statements, #print axioms, regeneration
+$ curl -fsSL -o <scratch>/lean-4.36.0-linux.tar.zst https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst
+lean tarball sha256 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb; GitHub asset digest 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb; pinned here 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
+CHECK ok   Lean v4.36.0 tarball = GitHub release asset digest = pinned SHA-256
+CHECK ok   package lean-toolchain is leanprover/lean4:v4.36.0
+aeneas: translate.sh pin 95f26748677273e24d451bc9e2e02367343121b0a6011b6f842f9f166b40ee97; GitHub asset digest 95f26748677273e24d451bc9e2e02367343121b0a6011b6f842f9f166b40ee97
+CHECK ok   translate.sh Aeneas pin = GitHub release asset digest (nightly-2026.12.21-6aaefc2)
+CHECK ok   lakefile requires the same Aeneas tag (nightly-2026.12.21-6aaefc2)
+$ rustup toolchain install nightly-2026-11-25 --profile minimal -c rustc-dev,llvm-tools,rust-src
+  nightly-2026-11-25-x86_64-unknown-linux-gnu installed - rustc 1.102.0-nightly (739adecd4 2026-11-24)
+info: checking for self-update (current version: 1.29.0)
+STEP rustup rc=0
+$ lean --version
+Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
+STEP leanver rc=0
+$ lake --version
+Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+STEP lakever rc=0
+lean-toolchain: leanprover/lean4:v4.36.0
+CHECK ok   rustup nightly-2026-11-25 installed (Charon's compiler)
+CHECK ok   lean --version is 4.36.0
+$ lake exe cache get
+info: aeneas: materializing new dependency
+info: aeneas: fetching revision '6aaefc2be07fd1dc53a4074c383c29b33ff369fb' from https://github.com/AeneasVerif/aeneas
+info: aeneas: checking out revision '6aaefc2be07fd1dc53a4074c383c29b33ff369fb'
+info: mathlib: materializing new dependency
+info: mathlib: fetching revision 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842' from https://github.com/leanprover-community/mathlib4.git
+info: mathlib: checking out revision 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842'
+info: plausible: materializing new dependency
+info: plausible: fetching revision '054b228ce0ac61d767c6e71ba73a24728f191b72' from https://github.com/leanprover-community/plausible
+info: plausible: checking out revision '054b228ce0ac61d767c6e71ba73a24728f191b72'
+info: LeanSearchClient: materializing new dependency
+info: LeanSearchClient: fetching revision '4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9' from https://github.com/leanprover-community/LeanSearchClient
+info: LeanSearchClient: checking out revision '4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9'
+info: importGraph: materializing new dependency
+info: importGraph: fetching revision '8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0' from https://github.com/leanprover-community/import-graph
+info: importGraph: checking out revision '8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0'
+info: proofwidgets: materializing new dependency
+info: proofwidgets: fetching revision '2f0f3520daeac2d9310ff25b7a877a0e5cdaa203' from https://github.com/leanprover-community/ProofWidgets4
+info: proofwidgets: checking out revision '2f0f3520daeac2d9310ff25b7a877a0e5cdaa203'
+info: aesop: materializing new dependency
+info: aesop: fetching revision '66ff77cf0c4c898799e4b94d14db55f7a02d0c5a' from https://github.com/leanprover-community/aesop
+info: aesop: checking out revision '66ff77cf0c4c898799e4b94d14db55f7a02d0c5a'
+info: Qq: materializing new dependency
+info: Qq: fetching revision 'ff055a2fcc835935e0ae607339b455a5f5896b4b' from https://github.com/leanprover-community/quote4
+info: Qq: checking out revision 'ff055a2fcc835935e0ae607339b455a5f5896b4b'
+info: batteries: materializing new dependency
+info: batteries: fetching revision 'b4b25a3886a16daacaf6615c2eea7170a6e8f458' from https://github.com/leanprover-community/batteries
+info: batteries: checking out revision 'b4b25a3886a16daacaf6615c2eea7170a6e8f458'
+info: Cli: materializing new dependency
+info: Cli: fetching revision '50810f72af7618bee62fe9800dc26e806c188703' from https://github.com/leanprover/lean4-cli
+info: Cli: checking out revision '50810f72af7618bee62fe9800dc26e806c188703'
+✔ [4/61] Built Cache.Cli (5.6s)
+✔ [6/61] Built Cache.Env (4.5s)
+✔ [8/61] Built Cache.Lean (6.7s)
+✔ [10/61] Built Cache.Infra (3.0s)
+✔ [12/61] Built Cache.Cli:c.o (6.1s)
+✔ [13/61] Built Cache.Env:c.o (5.3s)
+✔ [14/61] Built Cache.Lean:c.o (915ms)
+✔ [15/61] Built Batteries.Tactic.OpenPrivate (10s)
+✔ [17/61] Built Cache.Infra:c.o (654ms)
+✔ [18/61] Built Cache.Location (4.7s)
+✔ [20/61] Built Cache.Location:c.o (1.1s)
+✔ [21/61] Built Batteries.Tactic.OpenPrivate:c.o (7.4s)
+✔ [22/61] Built Cache.IO (13s)
+✔ [24/61] Built Cache.Hashing (4.0s)
+✔ [26/61] Built Cache.IO:c.o (7.0s)
+✔ [27/61] Built Cache.Hashing:c.o (3.7s)
+✔ [28/61] Built Cache.Requests (8.1s)
+✔ [30/61] Built Cache.Marker (3.7s)
+✔ [32/61] Built Cache.Marker:c.o (1.7s)
+✔ [33/61] Built Cache.Query (6.3s)
+✔ [35/61] Built Cache.Upload.Curl (6.2s)
+✔ [37/61] Built Cache.Upload.Rclone (7.9s)
+✔ [39/61] Built Cache.Query:c.o (2.7s)
+✔ [40/61] Built Cache.Upload.Curl:c.o (1.7s)
+✔ [41/61] Built Cache.Upload.Rclone:c.o (1.8s)
+✔ [42/61] Built Cache.Upload.Azure (3.2s)
+✔ [44/61] Built Cache.Warning (5.0s)
+✔ [46/61] Built Cache.Upload.Azure:c.o (1.1s)
+✔ [47/61] Built Cache.Warning:c.o (1.1s)
+✔ [48/61] Built Cache.Upload.S3 (3.3s)
+✔ [50/61] Built Cache.Upload.S3:c.o (1.4s)
+✔ [51/61] Built Cache.Requests:c.o (20s)
+✔ [52/61] Built Cache.Upload.Defs (2.1s)
+✔ [54/61] Built Cache.Upload.Defs:c.o (575ms)
+✔ [55/61] Built Cache.Upload (1.4s)
+✔ [57/61] Built Cache.Upload:c.o (290ms)
+✔ [58/61] Built Cache.Main (3.2s)
+✔ [60/61] Built Cache.Main:c.o (3.5s)
+✔ [61/61] Built cache:exe (12s)
+Current branch: HEAD
+Using cache from origin: (some leanprover-community/mathlib4)
+Attempting to download 9117 file(s) from leanprover-community/mathlib4 cache at https://cache.mathlib.org/mathlib4-master
+Still decompressing downloaded files...
+Decompressed 9117 file(s)
+Already decompressed 9117 file(s)
+STEP cache rc=0
+CHECK ok   head: lake exe cache get
+$ lake build --wfail
+✔ [3612/3630] Built AccountGovV1.Types (6.5s)
+✔ [3614/3630] Built SpendExtraction.Types (115s)
+✔ [3616/3630] Built SpendExtraction.FunsExternal (8.8s)
+✔ [3618/3630] Built SpendExtraction.Funs (10s)
+✔ [3620/3630] Built SpendExtraction.Exact (17s)
+✔ [3622/3630] Built SpendExtraction.Limit (15s)
+✔ [3624/3630] Built SpendExtraction.Controls (9.8s)
+ℹ [3626/3630] Built SpendExtraction.Axioms (6.8s)
+info: SpendExtraction/Axioms.lean:8:0: 'postfiat_types.after_debit_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: SpendExtraction/Axioms.lean:9:0: 'postfiat_types.spending_limit_holds' depends on axioms: [propext, Classical.choice, Quot.sound]
+✔ [3628/3630] Built SpendExtraction (7.8s)
+Build completed successfully (3630 jobs).
+STEP build rc=0
+CHECK ok   head: lake build --wfail succeeds
+CHECK ok   head: #print axioms after_debit_exact = [propext, Classical.choice, Quot.sound]
+CHECK ok   head: #print axioms spending_limit_holds = [propext, Classical.choice, Quot.sound]
+CHECK ok   head: no sorry and no warning in the build output
+$ ./regenerate.sh
+crates/types/src/root_accounts.rs: OK
+formal/lean/account-gov-v1/AccountGovV1/Types.lean: OK
+<scratch>/aeneas-tools/aeneas.tar.gz: OK
+warning: `cargo miri setup` failed for target `x86_64-unknown-linux-gnu`; falling back to rustc's default sysroot: error: 'cargo-miri' is not installed for the toolchain 'nightly-2026-11-25-x86_64-unknown-linux-gnu'.
+help: run `rustup component add --toolchain nightly-2026-11-25-x86_64-unknown-linux-gnu miri` to install it
+    Finished `dev` profile [unoptimized] target(s) in 2m 14s
+[Info ] Imported: /tmp/tmp.NIBgobzPLH/meter.llbc
+[Info ] Creating missing directory: /tmp/tmp.NIBgobzPLH/SpendExtraction
+[Info ] Generated: /tmp/tmp.NIBgobzPLH/SpendExtraction/Types.lean
+[Info ] Generated: /tmp/tmp.NIBgobzPLH/SpendExtraction/FunsExternal_Template.lean
+[Info ] Generated: /tmp/tmp.NIBgobzPLH/SpendExtraction/Funs.lean
+[Info ] Total execution time: 4.168311 seconds
+Types.lean is identical to a fresh translation: ec12ee346445f414eacc38985a6ff8a29d7820e0275633c5c7219ed7e79c8b69
+Funs.lean is identical to a fresh translation: 8df559d13c21da23775ce3ff0816f852a3416eda3498fbbdba7cc9d8ed9db121
+FunsExternal_Template.lean is identical to a fresh translation: ab0dd7387cf30464813e2136cac0a5f94773fb51321c91cadb0b2c2abde7fe4c
+STEP regen rc=0
+CHECK ok   head: ./regenerate.sh exit 0
+CHECK ok   head: Types.lean byte-identical to a fresh Charon/Aeneas translation (no diff hunk)
+CHECK ok   head: Funs.lean byte-identical to a fresh Charon/Aeneas translation (no diff hunk)
+CHECK ok   head: FunsExternal_Template.lean byte-identical to a fresh Charon/Aeneas translation (no diff hunk)
+theorem statements (head):
+Exact.lean:21  /-- Every meter, height, width and debit: `after_debit` refuses a bad height, then a `u128` overflow, and otherwise
+Exact.lean:22      does what the model does. It never panics. The overflow case is the one the model leaves out. -/
+Exact.lean:23  theorem after_debit_exact (m : SpendingMeter) (h w : U64) (d : U128) :
+Exact.lean:24      if h.val = 0 ∨ w.val = 0 ∨ (h.val - 1) / w.val < m.window.val then
+Exact.lean:25        SpendingMeter.after_debit m h w d = ok (.Err (toStr "bad_guard_height"))
+Exact.lean:26      else if U128.max < prior m h w + d.val then
+Exact.lean:27        SpendingMeter.after_debit m h w d = ok (.Err (toStr "guard_meter_overflow"))
+Exact.lean:28      else match (abs m).afterDebit h.val w.val d.val with
+Exact.lean:29        | .error _ => SpendingMeter.after_debit m h w d = ok (.Err (toStr "guard_limit_exceeded"))
+Exact.lean:30        | .ok n => ∃ r, SpendingMeter.after_debit m h w d = ok (.Ok r) ∧ abs r = n := by
+Limit.lean:62  /-- A list of debits, each at its own block height, that the meter accepts one after the other. -/
+Limit.lean:63  def Accepts (w : U64) : SpendingMeter → List (U64 × U128) → Prop
+Limit.lean:64    | _, [] => True
+Limit.lean:65    | m, (h, d) :: rest => ∃ r, SpendingMeter.after_debit m h w d = ok (.Ok r) ∧ Accepts w r rest
+Limit.lean:66  
+Limit.lean:67  /-- The sum of the debits whose height falls in window `k`. -/
+Limit.lean:68  def spent (w : U64) (k : Nat) : List (U64 × U128) → Nat
+Limit.lean:69    | [] => 0
+Limit.lean:70    | (h, d) :: rest => (if (h.val - 1) / w.val = k then d.val else 0) + spent w k rest
+Limit.lean:92  /-- Whatever the heights and amounts, the debits the Rust accepts in one window never total more than the limit. -/
+Limit.lean:93  theorem spending_limit_holds (w L : U64) (m : SpendingMeter) (ds : List (U64 × U128)) (k : Nat)
+Limit.lean:94      (hl : m.limit = some L) (ha : Accepts w m ds) : spent w k ds ≤ L.val := by
+CHECK ok   Exact.lean:23 states after_debit_exact over every meter, height, width and debit
+CHECK ok   Limit.lean:93-94 states spending_limit_holds as in the PR README
+
+## 3. mutants on the head package (PR's altered copies 0-10, review Rust mutants M1-M6, Lean statement mutants L1-L2)
+mutant 0	PR copy	nothing (unedited file)	expect none (all proofs pass)
+mutant 1	PR copy	window starts one block early	expect after_debit_exact
+mutant 2	PR copy	an earlier window is accepted	expect after_debit_exact
+mutant 3	PR copy	spending carries over into a new window	expect after_debit_exact
+mutant 4	PR copy	spending in the same window is forgotten	expect after_debit_exact
+mutant 5	PR copy	the total wraps instead of refusing	expect after_debit_exact
+mutant 6	PR copy	one atom over the limit is accepted	expect after_debit_exact
+mutant 7	PR copy	the limit applies to each debit, not the total	expect after_debit_exact
+mutant 8	PR copy	a zero debit is refused over the limit	expect after_debit_exact
+mutant 9	PR copy	the new total is not stored	expect after_debit_exact
+mutant 10	PR copy	the new window is not stored	expect after_debit_exact
+mutant M1	limit	reaching the limit exactly is refused	expect after_debit_exact
+mutant M1	-	'used > u128::from(limit)'
+mutant M1	+	'used >= u128::from(limit)'
+mutant M2	limit	the limit is compared before adding the debit	expect after_debit_exact
+mutant M2	-	'used > u128::from(limit)'
+mutant M2	+	'prior > u128::from(limit)'
+mutant M3	window	height 0 is read as block 1	expect after_debit_exact
+mutant M3	-	'            .checked_sub(1)\n'
+mutant M3	+	'            .saturating_sub(1).checked_add(0)\n'
+mutant M4	window	width 0 is read as width 1	expect after_debit_exact
+mutant M4	-	'.and_then(|h| h.checked_div(width))'
+mutant M4	+	'.and_then(|h| h.checked_div(if width == 0 { 1 } else { width }))'
+mutant M5	overflow	the total saturates at u128::MAX instead of refusing	expect after_debit_exact
+mutant M5	-	'prior.checked_add(debit).ok_or("guard_meter_overflow")?'
+mutant M5	+	'prior.saturating_add(debit)'
+mutant M6	zero-debit	a debit of 1 over the limit is let through like a zero debit	expect after_debit_exact
+mutant M6	-	'&& debit != 0 {'
+mutant M6	+	'&& debit > 1 {'
+mutant L1	lean statement	the window total stays strictly below the limit	expect spending_limit_holds
+mutant L1	-	'(hl : m.limit = some L) (ha : Accepts w m ds) : spent w k ds ≤ L.val := by'
+mutant L1	+	'(hl : m.limit = some L) (ha : Accepts w m ds) : spent w k ds < L.val := by'
+mutant L2	lean statement	the limit bounds the total over all windows, not one window	expect spent_inv
+mutant L2	-	'  | (h, d) :: rest => (if (h.val - 1) / w.val = k then d.val else 0) + spent w k rest'
+mutant L2	+	'  | (h, d) :: rest => d.val + spent w k rest'
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 0
+PASS  copy 0: nothing (unedited file): all proofs pass
+STEP copies-0 rc=0
+CHECK ok   copy 0 (unedited Rust, re-translated): all proofs pass
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 1
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:33:9: error: unsolved goals
+KILL SpendExtraction/Exact.lean:33 in after_debit_exact: | none =>
+PASS  copy 1: window starts one block early: proof fails at after_debit_exact; used 60 in window 0, block 10, debit 41: [refuses, guard_limit_exceeded] became [accepts, window 1, used 41]
+STEP copies-1 rc=0
+CHECK ok   copy 1 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:33
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 2
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:58:6: error: unsolved goals
+KILL SpendExtraction/Exact.lean:58 in after_debit_exact: · simp [h0, hw, ← hwv, hback, SpendingMeter.after_debit, ha, hb, lift, core.option.Option.and_then,
+PASS  copy 2: an earlier window is accepted: proof fails at after_debit_exact; used 60 in window 1, block 10, debit 100: [refuses, bad_guard_height] became [accepts, window 0, used 100]
+STEP copies-2 rc=0
+CHECK ok   copy 2 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:58
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 3
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:70:15: error: unsolved goals
+KILL SpendExtraction/Exact.lean:70 in after_debit_exact: | none =>
+PASS  copy 3: spending carries over into a new window: proof fails at after_debit_exact; used 60 in window 0, block 11, debit 41: [accepts, window 1, used 41] became [refuses, guard_limit_exceeded]
+STEP copies-3 rc=0
+CHECK ok   copy 3 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:70
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 4
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:70:15: error: unsolved goals
+KILL SpendExtraction/Exact.lean:70 in after_debit_exact: | none =>
+PASS  copy 4: spending in the same window is forgotten: proof fails at after_debit_exact; used 60 in window 0, block 10, debit 41: [refuses, guard_limit_exceeded] became [accepts, window 0, used 41]
+STEP copies-4 rc=0
+CHECK ok   copy 4 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:70
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 5
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:70:15: error: unsolved goals
+KILL SpendExtraction/Exact.lean:70 in after_debit_exact: | none =>
+PASS  copy 5: the total wraps instead of refusing: proof fails at after_debit_exact; used u128::MAX in window 0, block 10, debit 41: [refuses, guard_meter_overflow] became [accepts, window 0, used 40]
+STEP copies-5 rc=0
+CHECK ok   copy 5 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:70
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 6
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:106:19: error: unsolved goals
+KILL SpendExtraction/Exact.lean:106 in after_debit_exact: | some L =>
+PASS  copy 6: one atom over the limit is accepted: proof fails at after_debit_exact; used 60 in window 0, block 10, debit 41: [refuses, guard_limit_exceeded] became [accepts, window 0, used 101]
+STEP copies-6 rc=0
+CHECK ok   copy 6 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:106
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 7
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:88:72: error: unsolved goals
+KILL SpendExtraction/Exact.lean:88 in after_debit_exact: else ok (.Ok { m with window := win, used := u })) := by
+PASS  copy 7: the limit applies to each debit, not the total: proof fails at after_debit_exact; used 60 in window 0, block 10, debit 100: [refuses, guard_limit_exceeded] became [accepts, window 0, used 160]
+STEP copies-7 rc=0
+CHECK ok   copy 7 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:88
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 8
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:88:72: error: unsolved goals
+KILL SpendExtraction/Exact.lean:88 in after_debit_exact: else ok (.Ok { m with window := win, used := u })) := by
+PASS  copy 8: a zero debit is refused over the limit: proof fails at after_debit_exact; used 101 in window 0, block 10, debit 0: [accepts, window 0, used 101] became [refuses, guard_limit_exceeded]
+STEP copies-8 rc=0
+CHECK ok   copy 8 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:88
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 9
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:88:72: error: unsolved goals
+KILL SpendExtraction/Exact.lean:88 in after_debit_exact: else ok (.Ok { m with window := win, used := u })) := by
+PASS  copy 9: the new total is not stored: proof fails at after_debit_exact; used 60 in window 0, block 10, debit 40: [accepts, window 0, used 100] became [accepts, window 0, used 60]
+STEP copies-9 rc=0
+CHECK ok   copy 9 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:88
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run 10
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:88:72: error: unsolved goals
+KILL SpendExtraction/Exact.lean:88 in after_debit_exact: else ok (.Ok { m with window := win, used := u })) := by
+PASS  copy 10: the new window is not stored: proof fails at after_debit_exact; used 60 in window 0, block 11, debit 100: [accepts, window 1, used 100] became [accepts, window 0, used 100]
+STEP copies-10 rc=0
+CHECK ok   copy 10 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:88
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run M1
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:106:19: error: unsolved goals
+KILL SpendExtraction/Exact.lean:106 in after_debit_exact: | some L =>
+PASS  copy M1: [limit] reaching the limit exactly is refused: proof fails at after_debit_exact; used 60 in window 0, block 10, debit 40: [accepts, window 0, used 100] became [refuses, guard_limit_exceeded]
+STEP copies-M1 rc=0
+CHECK ok   copy M1 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:106
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run M2
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:88:72: error: unsolved goals
+KILL SpendExtraction/Exact.lean:88 in after_debit_exact: else ok (.Ok { m with window := win, used := u })) := by
+PASS  copy M2: [limit] the limit is compared before adding the debit: proof fails at after_debit_exact; used 60 in window 0, block 10, debit 41: [refuses, guard_limit_exceeded] became [accepts, window 0, used 101]
+STEP copies-M2 rc=0
+CHECK ok   copy M2 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:88
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run M3
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:33:9: error: unsolved goals
+KILL SpendExtraction/Exact.lean:33 in after_debit_exact: | none =>
+PASS  copy M3: [window] height 0 is read as block 1: proof fails at after_debit_exact; used 60 in window 0, block 0, debit 40: [refuses, bad_guard_height] became [accepts, window 0, used 100]
+STEP copies-M3 rc=0
+CHECK ok   copy M3 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:33
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run M4
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:46:11: error: unsolved goals
+KILL SpendExtraction/Exact.lean:46 in after_debit_exact: | none =>
+PASS  copy M4: [window] width 0 is read as width 1: proof fails at after_debit_exact
+STEP copies-M4 rc=0
+CHECK ok   copy M4 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:46
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run M5
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:70:15: error: unsolved goals
+KILL SpendExtraction/Exact.lean:70 in after_debit_exact: | none =>
+PASS  copy M5: [overflow] the total saturates at u128::MAX instead of refusing: proof fails at after_debit_exact; used u128::MAX in window 0, block 10, debit 41: [refuses, guard_meter_overflow] became [refuses, guard_limit_exceeded]
+STEP copies-M5 rc=0
+CHECK ok   copy M5 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:70
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter run M6
+LEAN SpendExtraction/Exact.lean: SpendExtraction/Exact.lean:88:72: error: unsolved goals
+KILL SpendExtraction/Exact.lean:88 in after_debit_exact: else ok (.Ok { m with window := win, used := u })) := by
+PASS  copy M6: [zero-debit] a debit of 1 over the limit is let through like a zero debit: proof fails at after_debit_exact; used 100 in window 0, block 10, debit 1: [refuses, guard_limit_exceeded] became [accepts, window 0, used 101]
+STEP copies-M6 rc=0
+CHECK ok   copy M6 killed in after_debit_exact, kill line: SpendExtraction/Exact.lean:88
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter lean L1
+APPLIED L1 (the window total stays strictly below the limit) to SpendExtraction/Limit.lean
+  - (hl : m.limit = some L) (ha : Accepts w m ds) : spent w k ds ≤ L.val := by
+  + (hl : m.limit = some L) (ha : Accepts w m ds) : spent w k ds < L.val := by
+LEAN lake build --wfail rc=1: error: SpendExtraction/Limit.lean:96:24: omega could not prove the goal:
+KILL SpendExtraction/Limit.lean:96 in spending_limit_holds: split_ifs at this <;> omega
+PASS  L1: the window total stays strictly below the limit: proof fails at spending_limit_holds (expected spending_limit_holds)
+STEP lean-L1 rc=0
+CHECK ok   Lean mutant L1 rejected in the expected theorem, kill line: SpendExtraction/Limit.lean:96 in spending_limit_holds
+$ python3 -u /b/review_mutants.py <scratch>/head/formal/lean-extraction/spending-meter lean L2
+APPLIED L2 (the limit bounds the total over all windows, not one window) to SpendExtraction/Limit.lean
+  -   | (h, d) :: rest => (if (h.val - 1) / w.val = k then d.val else 0) + spent w k rest
+  +   | (h, d) :: rest => d.val + spent w k rest
+LEAN lake build --wfail rc=1: error: SpendExtraction/Limit.lean:90:23: omega could not prove the goal:
+KILL SpendExtraction/Limit.lean:90 in spent_inv: split_ifs at * <;> omega
+PASS  L2: the limit bounds the total over all windows, not one window: proof fails at spent_inv (expected spent_inv)
+STEP lean-L2 rc=0
+CHECK ok   Lean mutant L2 rejected in the expected theorem, kill line: SpendExtraction/Limit.lean:90 in spent_inv
+CHECK ok   head tree unchanged after all mutants
+(removed the head package's .lake before the merge build: disk)
+$ lake exe cache get
+info: aeneas: materializing new dependency
+info: aeneas: fetching revision '6aaefc2be07fd1dc53a4074c383c29b33ff369fb' from https://github.com/AeneasVerif/aeneas
+info: aeneas: checking out revision '6aaefc2be07fd1dc53a4074c383c29b33ff369fb'
+info: mathlib: materializing new dependency
+info: mathlib: fetching revision 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842' from https://github.com/leanprover-community/mathlib4.git
+info: mathlib: checking out revision 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842'
+info: plausible: materializing new dependency
+info: plausible: fetching revision '054b228ce0ac61d767c6e71ba73a24728f191b72' from https://github.com/leanprover-community/plausible
+info: plausible: checking out revision '054b228ce0ac61d767c6e71ba73a24728f191b72'
+info: LeanSearchClient: materializing new dependency
+info: LeanSearchClient: fetching revision '4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9' from https://github.com/leanprover-community/LeanSearchClient
+info: LeanSearchClient: checking out revision '4fb58e749ef3fc0395fe274f6cab70c2ea85f1c9'
+info: importGraph: materializing new dependency
+info: importGraph: fetching revision '8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0' from https://github.com/leanprover-community/import-graph
+info: importGraph: checking out revision '8370c640afcd1cc3fb1cb9bf1560cc66eafee5e0'
+info: proofwidgets: materializing new dependency
+info: proofwidgets: fetching revision '2f0f3520daeac2d9310ff25b7a877a0e5cdaa203' from https://github.com/leanprover-community/ProofWidgets4
+info: proofwidgets: checking out revision '2f0f3520daeac2d9310ff25b7a877a0e5cdaa203'
+info: aesop: materializing new dependency
+info: aesop: fetching revision '66ff77cf0c4c898799e4b94d14db55f7a02d0c5a' from https://github.com/leanprover-community/aesop
+info: aesop: checking out revision '66ff77cf0c4c898799e4b94d14db55f7a02d0c5a'
+info: Qq: materializing new dependency
+info: Qq: fetching revision 'ff055a2fcc835935e0ae607339b455a5f5896b4b' from https://github.com/leanprover-community/quote4
+info: Qq: checking out revision 'ff055a2fcc835935e0ae607339b455a5f5896b4b'
+info: batteries: materializing new dependency
+info: batteries: fetching revision 'b4b25a3886a16daacaf6615c2eea7170a6e8f458' from https://github.com/leanprover-community/batteries
+info: batteries: checking out revision 'b4b25a3886a16daacaf6615c2eea7170a6e8f458'
+info: Cli: materializing new dependency
+info: Cli: fetching revision '50810f72af7618bee62fe9800dc26e806c188703' from https://github.com/leanprover/lean4-cli
+info: Cli: checking out revision '50810f72af7618bee62fe9800dc26e806c188703'
+✔ [4/61] Built Cache.Cli (2.4s)
+✔ [6/61] Built Cache.Lean (2.6s)
+✔ [8/61] Built Cache.Env (1.9s)
+✔ [10/61] Built Cache.Cli:c.o (2.0s)
+✔ [11/61] Built Cache.Lean:c.o (1.9s)
+✔ [12/61] Built Cache.Env:c.o (1.6s)
+✔ [13/61] Built Batteries.Tactic.OpenPrivate (4.1s)
+✔ [15/61] Built Cache.Infra (1.2s)
+✔ [17/61] Built Cache.Infra:c.o (761ms)
+✔ [18/61] Built Cache.Location (1.8s)
+✔ [20/61] Built Cache.Location:c.o (885ms)
+✔ [21/61] Built Batteries.Tactic.OpenPrivate:c.o (4.3s)
+✔ [22/61] Built Cache.IO (5.1s)
+✔ [24/61] Built Cache.Hashing (1.7s)
+✔ [26/61] Built Cache.Hashing:c.o (2.2s)
+✔ [27/61] Built Cache.IO:c.o (4.9s)
+✔ [28/61] Built Cache.Requests (5.4s)
+✔ [30/61] Built Cache.Marker (913ms)
+✔ [32/61] Built Cache.Marker:c.o (636ms)
+✔ [33/61] Built Cache.Upload.Curl (6.4s)
+✔ [35/61] Built Cache.Upload.Rclone (7.3s)
+✔ [37/61] Built Cache.Query (7.9s)
+✔ [39/61] Built Cache.Upload.Curl:c.o (1.2s)
+✔ [40/61] Built Cache.Upload.Rclone:c.o (1.3s)
+✔ [41/61] Built Cache.Upload.Azure (2.5s)
+✔ [43/61] Built Cache.Query:c.o (1.6s)
+✔ [44/61] Built Cache.Upload.Azure:c.o (874ms)
+✔ [45/61] Built Cache.Upload.S3 (3.4s)
+✔ [47/61] Built Cache.Warning (4.1s)
+✔ [49/61] Built Cache.Upload.S3:c.o (2.3s)
+✔ [50/61] Built Cache.Upload.Defs (3.3s)
+✔ [52/61] Built Cache.Upload.Defs:c.o (1.1s)
+✔ [53/61] Built Cache.Warning:c.o (2.1s)
+✔ [54/61] Built Cache.Upload (2.3s)
+✔ [56/61] Built Cache.Requests:c.o (18s)
+✔ [57/61] Built Cache.Upload:c.o (421ms)
+✔ [58/61] Built Cache.Main (3.3s)
+✔ [60/61] Built Cache.Main:c.o (2.5s)
+✔ [61/61] Built cache:exe (8.9s)
+Current branch: HEAD
+Using cache from origin: (some leanprover-community/mathlib4)
+Decompressing 9116 already-cached file(s) (1 already decompressed)
+No files to download
+Decompressed 9116 already-cached file(s)
+Completed successfully in 126599 ms!
+STEP cache rc=0
+CHECK ok   merge: lake exe cache get
+$ lake build --wfail
+✔ [3612/3630] Built AccountGovV1.Types (4.8s)
+✔ [3614/3630] Built SpendExtraction.Types (53s)
+✔ [3616/3630] Built SpendExtraction.FunsExternal (9.1s)
+✔ [3618/3630] Built SpendExtraction.Funs (8.2s)
+✔ [3620/3630] Built SpendExtraction.Exact (9.8s)
+✔ [3622/3630] Built SpendExtraction.Limit (7.5s)
+✔ [3624/3630] Built SpendExtraction.Controls (6.2s)
+ℹ [3626/3630] Built SpendExtraction.Axioms (7.1s)
+info: SpendExtraction/Axioms.lean:8:0: 'postfiat_types.after_debit_exact' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: SpendExtraction/Axioms.lean:9:0: 'postfiat_types.spending_limit_holds' depends on axioms: [propext, Classical.choice, Quot.sound]
+✔ [3628/3630] Built SpendExtraction (12s)
+Build completed successfully (3630 jobs).
+STEP build rc=0
+CHECK ok   merge: lake build --wfail succeeds
+CHECK ok   merge: #print axioms after_debit_exact = [propext, Classical.choice, Quot.sound]
+CHECK ok   merge: #print axioms spending_limit_holds = [propext, Classical.choice, Quot.sound]
+CHECK ok   merge: no sorry and no warning in the build output
+$ ./regenerate.sh
+crates/types/src/root_accounts.rs: OK
+formal/lean/account-gov-v1/AccountGovV1/Types.lean: OK
+warning: `cargo miri setup` failed for target `x86_64-unknown-linux-gnu`; falling back to rustc's default sysroot: error: 'cargo-miri' is not installed for the toolchain 'nightly-2026-11-25-x86_64-unknown-linux-gnu'.
+help: run `rustup component add --toolchain nightly-2026-11-25-x86_64-unknown-linux-gnu miri` to install it
+    Finished `dev` profile [unoptimized] target(s) in 1m 25s
+[Info ] Imported: /tmp/tmp.GzyLuCRtWo/meter.llbc
+[Info ] Creating missing directory: /tmp/tmp.GzyLuCRtWo/SpendExtraction
+[Info ] Generated: /tmp/tmp.GzyLuCRtWo/SpendExtraction/Types.lean
+[Info ] Generated: /tmp/tmp.GzyLuCRtWo/SpendExtraction/FunsExternal_Template.lean
+[Info ] Generated: /tmp/tmp.GzyLuCRtWo/SpendExtraction/Funs.lean
+[Info ] Total execution time: 1.880901 seconds
+Types.lean is identical to a fresh translation: ec12ee346445f414eacc38985a6ff8a29d7820e0275633c5c7219ed7e79c8b69
+Funs.lean is identical to a fresh translation: 8df559d13c21da23775ce3ff0816f852a3416eda3498fbbdba7cc9d8ed9db121
+FunsExternal_Template.lean is identical to a fresh translation: ab0dd7387cf30464813e2136cac0a5f94773fb51321c91cadb0b2c2abde7fe4c
+STEP regen rc=0
+CHECK ok   merge: ./regenerate.sh exit 0
+CHECK ok   merge: Types.lean byte-identical to a fresh Charon/Aeneas translation (no diff hunk)
+CHECK ok   merge: Funs.lean byte-identical to a fresh Charon/Aeneas translation (no diff hunk)
+CHECK ok   merge: FunsExternal_Template.lean byte-identical to a fresh Charon/Aeneas translation (no diff hunk)
+
+## 4. Rust lines cited in the review (pinned head)
+CHECK ok   proved function: crates/types/src/root_accounts.rs:116 contains 'pub fn after_debit(&self, height: u64, width: u64, debit: u128) -> Result<Self> {'
+CHECK ok   limit check: crates/types/src/root_accounts.rs:126 contains 'if self.limit.is_some_and(|limit| used > u128::from(limit)) && debit != 0 {'
+CHECK ok   C1 transfer: width from genesis: crates/execution/src/entrypoints.rs:418 contains '.map_or(100, |width| width.get());'
+CHECK ok   C1 transfer: block height: crates/execution/src/entrypoints.rs:421 contains 'Some(h) if h != 0 => h,'
+CHECK ok   C1 heightless projection: first block of the meter's window: crates/execution/src/entrypoints.rs:425 contains '.checked_mul(width)'
+CHECK ok   C1 transfer: result stored: crates/execution/src/entrypoints.rs:429 contains 'auth.spending = auth.spending.after_debit(height, width, amount)?;'
+CHECK ok   C2 swap fee: computed in prepare: crates/execution/src/entrypoints.rs:2423 contains '.after_debit(block_height, width, u128::from(leg.fee))'
+CHECK ok   C2 swap fee: stored in apply: crates/execution/src/entrypoints.rs:2457 contains 'auth.spending = spending;'
+CHECK ok   C2 the two legs have different owners: crates/types/src/transactions_mempool_receipts.rs:5486 contains 'if self.leg_0.owner == self.leg_1.owner {'
+CHECK ok   C3 FastPay bridge deposit: finalized height: crates/execution/src/fastswap_bridge.rs:800 contains 'finalized_height,'
+CHECK ok   C4 owned deposit: finalized height: crates/execution/src/owned_transfer.rs:1656 contains 'auth.spending = auth.spending.after_debit(finalized_height, compatibility.account_window_blocks, debit.into())'
+CHECK ok   C4 first spend height = finalized + 1: crates/execution/src/owned_transfer.rs:1559 contains 'let first_spend = finalized_height'
+CHECK ok   C4 guarded source (root approval) not metered: crates/execution/src/owned_transfer.rs:1655 contains 'if !source_guarded {'
+CHECK ok   C3/C4 width from genesis: crates/execution/src/nft_escrow_asset_execution.rs:1058 contains 'self.account_window_blocks = genesis.account_window_blocks.map_or(100, |w| w.get());'
+CHECK ok   C5 governance fee: crates/node/src/execution_actions.rs:2023 contains '.after_debit('
+CHECK ok   width is NonZeroU64 in genesis: crates/types/src/core_chain.rs:402 contains 'pub account_window_blocks: Option<std::num::NonZeroU64>,'
+CHECK ok   G1 limit set at first appointment: crates/execution/src/root_accounts.rs:104 contains 'spending.limit = op.initial_limit;'
+CHECK ok   G1 limit replaced by a guard edit, window and used kept: crates/execution/src/root_accounts.rs:273 contains 'auth.spending.limit = edit.spending_limit();'
+files calling after_debit( at head: crates/execution/src/account_profile_tests.rs crates/execution/src/entrypoints.rs crates/execution/src/fastswap_bridge.rs crates/execution/src/owned_transfer.rs crates/node/src/execution_actions.rs crates/types/src/root_accounts.rs 
+CHECK ok   5 production call sites in the 4 files above
+
+RERUN_RESULT fails=0
+CHECK ok   cloned review-run.sh exit 0
+CHECK ok   cloned review-run.sh RESULT fails=0
+# CHECK lines in the cloned run: 75 ok, 0 FAIL
+## C. raw URLs pinned to c0975483dfabeab8ece0c6cda44ca1371ad3cbf0 (unauthenticated)
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/.gitignore
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/README.md
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/SHA256SUMS
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/fresh-clone.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/inner.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/logs/01-recorded-run.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/review-run.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/review_mutants.py
+# raw URLs checked: 8
+## D. PR #870 review 6487018463 (unauthenticated)
+200 https://github.com/postfiatorg/postfiatl1v2/pull/870#pullrequestreview-6487018463
+200 https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/870/reviews/6487018463
+single-review API status line: HTTP/2 200 
+review state=COMMENTED user=darkmatter-sudo commit_id=4b16ccca2c505d55ed748ffac43178656f941197 submitted_at=2026-12-23T21:10:42Z
+review body L1: Independent Linux review of head 4b16ccca (base 85c307b1, merged onto main 81ce9a9f). Thanks @kwandoletcher: the package rebuilt and re-translated byte for byte here, and every extra mutant I tried was rejected in the expected theorem. Prepared by an AI coding agent operated by darkmatter-sudo. Everything below comes from one recorded run in throwaway rust:1.95.0-bookworm containers (no node, keys or wallets), `RESULT fails=0`, 75 `CHECK ok`, 0 `CHECK FAIL`:
+review body L2: - log: https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/c0975483dfabeab8ece0c6cda44ca1371ad3cbf0/reviews/pr870-spending-meter/logs/01-recorded-run.log
+
+FRESH CLONE c0975483dfabeab8ece0c6cda44ca1371ad3cbf0 fails=0
+exit=0
