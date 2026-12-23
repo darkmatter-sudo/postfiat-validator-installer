@@ -234,6 +234,42 @@ redacted to `<port>`; the test fixtures under `tests/` are synthetic stub output
 | real finding found/fixed/verified | | none found: L438 fwaudit PASS both hosts (see above) |
 | deviations | | none from the card |
 
+### ISOLATED_NS drill and results (task_4a78)
+
+[`drill/isolated-ns-drill.sh`](drill/isolated-ns-drill.sh) records: the false alert reproduced with the pre-fix
+code (a root-owned copy of `pft-sockwatch.sh` at base `fececb3`), the fix deployed with `install.sh` on both hosts
+(pft-integrity accept + verify PASS), then the drill on the validator: a `--network none` container and a bridge
+control, each listening on `127.0.0.1:<drill-port>` inside, graded through the CLI, the sandboxed unit's textfile,
+Prometheus and the alert state. Pushes go only to a throwaway ntfy topic (`[DRILL]` prefix); no node restart.
+
+| Log | What it shows |
+|---|---|
+| [`logs/06-isolated-ns-drill.log`](logs/06-isolated-ns-drill.log) | recorded run 02 at b948d2c: 56 `CHECK ok`, 0 `CHECK FAIL`, `PASS fails=0` (L364) |
+| [`logs/06-isolated-ns-drill.run01-stopped.log`](logs/06-isolated-ns-drill.run01-stopped.log) | run 01 at 7f8953c, stopped by its own gate after step 3: the integrity grader expected only the binary, but `install.sh` also rewrites the two unit files (same bytes, new mtime: L128-130, L154-156). This is the run that changed the installed binary from the pre-fix to the fixed bytes (`[FAIL] bin:pft-sockwatch changed mtime, sha256`), accepted with pft-integrity on both hosts (L135-137, L161-164). Fixed in b948d2c (grader allows the two units, mtime only; the pre-fix repro runs a copy of the base script so a rerun still reproduces); run 02 then reinstalled the same bytes |
+| `logs/07-isolated-ns-fresh-clone.log` | anonymous clone of the commit that adds this table: shellcheck, the 114-check suite, the 9 mutants, pytest, promtool, uninstcheck, runbookcheck, and a re-grade of both committed drill transcripts (added in the next, log-only commit) |
+
+| Clause (task_4a78) | Code / test | Evidence (`logs/06-isolated-ns-drill.log`) |
+|---|---|---|
+| reproduce the false alert + non-isolated control at the base | `drill/isolated-ns-drill.sh` step 2 | L90 base copy sha256 = `fececb3`; L93/L98 interfaces `lo` / `lo eth0`; L103-106 both `NEW_LISTENER`, exit 1; L109-110 |
+| interface-based classification, `ISOLATED_NS=skip\|watch`, default skip | `pft-sockwatch.sh` L19-25, L73, L171-175, L194-198 | tests (a) L327-336, (c) L342-344 |
+| skipped listeners/outbound excluded on both sides | `pft-sockwatch.sh` L249-260 | tests (a) L330, baseline-of-now-isolated L365-370 |
+| one INFO line per skipped namespace (name, listener count) | `pft-sockwatch.sh` L345, L387 | test L331; drill L225, L258 |
+| `pft_sockwatch_isolated_ns_skipped` | `pft-sockwatch.sh` L294-296 | test L332; drill L238 (textfile 1), L242 (Prometheus 1), L297/L308 (0 after cleanup) |
+| watched again when a non-lo interface appears | `pft-sockwatch.sh` L171-175 (every run) | test (d) L346-354 (incl. empty/unreadable list -> watched) |
+| invalid value -> exit 2 | `pft-sockwatch.sh` L114 | test (f) L371-378 |
+| host + watched-namespace semantics unchanged | | test (e) L356-360; the 89 checks before the `== isolated` section unchanged and passing |
+| six offline cases | `tests/run-tests.sh` L312-379 | (a)-(f) above; suite `RESULT: fails=0 checks=114` in `07-isolated-ns-fresh-clone.log` |
+| >= 5 mutants killed | [`tests/mutants.sh`](tests/mutants.sh) | 9/9 killed + unmodified control passes, in `07-isolated-ns-fresh-clone.log` |
+| shellcheck + complete existing suite | `tests/run-tests.sh` L124 | `07-isolated-ns-fresh-clone.log` |
+| drill: isolated container -> exit 0, INFO, metric 1, no drift alert | | L222-249 (L249: no `PFTSockwatchDrift` over 90 s = 6 evaluations) |
+| drill: bridge control -> NEW_LISTENER, exit 1, pending alert | | L255-280 (L259-261 finding + `[DRILL]` push, L267 unit exit 1, L278 `NEW_LISTENER pending`) |
+| throwaway topic only | | L83 drill env copy (real env not edited), L315-324 read-back, L332 pft-maint spooled, L362 operator topics 0 messages |
+| cleanup -> exit 0, byte-identical baseline | | L285-311 (L301-302 baseline + env sha256 = L59-60, L305; L311 alert gone, never fired) |
+| deploy through install.sh on both hosts | `install.sh` | L120-158, L178 installed bytes = repo on both hosts, L185 baselines kept, L193-197 fleet CURRENT |
+| pft-integrity accept, verify PASS | | L134-145 sentry, L160-172 validator, L334-337 at the end |
+| no node restart | | L339-342 node ids/StartedAt/RestartCount = BEFORE (L54-55), L348 both full |
+| deviations | | the pre-fix repro runs the base script from a root-owned copy (`/run/pft-sockwatch-base.sh`) instead of the installed binary, because run 01 had already deployed the fix; run 01 is published above |
+
 ## Limits
 
 - TCP outbound only: UDP (DNS, NTP) is connectionless and not classified. Listeners are TCP and UDP.

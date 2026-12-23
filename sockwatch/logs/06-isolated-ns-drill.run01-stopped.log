@@ -1,0 +1,197 @@
+sockwatch ISOLATED_NS drill - 2026-12-23T11:08:34Z - repo HEAD 7f8953c328264e905742b50642c3f5393e2411c5 (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/tests/run-tests.sh sockwatch/tests/mutants.sh sockwatch/drill/isolated-ns-drill.sh
+  fb32526d1984e944ba1185e2c3919dd9b51fe0584b30b4500541eba72364fb4f  sockwatch/pft-sockwatch.sh
+  1247dea0440be45525d7a2557df6f5726084a738473492d6b3e7eddacb8c7c74  sockwatch/install.sh
+  5735d401e375d1a4aa557c66770b076bf124d578deeac2dd1e44810127046989  sockwatch/tests/run-tests.sh
+  c04805f7b30bfc4e4a834390be27b14bd632d3fe89cd8405a67a217a2ae66f86  sockwatch/tests/mutants.sh
+  eee75cde5f90bcce7ff0f5b9c4e4d0603f24514fc3ec53155739ccaed73b3bf1  sockwatch/drill/isolated-ns-drill.sh
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 354 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts before the change
+$ srv_state
+  validator-rpc full
+  prometheus postfiatd full
+  prometheus postfiatd-sentry full
+  (exit 0)
+CHECK ok   both nodes full (validator host RPC + Prometheus for both containers)
+$ git show fececb3cb59ee1bec006febd8d53c508843af5ba:sockwatch/pft-sockwatch.sh | sha256sum | cut -c1-64; sudo -n sha256sum /usr/local/bin/pft-sockwatch | cut -c1-64; R 'sha256sum /usr/local/bin/pft-sockwatch' | cut -c1-64; sha256sum < sockwatch/pft-sockwatch.sh | cut -c1-64
+  10b2d582def4003048a5aef558328053e777f6cce06a6f8722795fad5f6cd017
+  10b2d582def4003048a5aef558328053e777f6cce06a6f8722795fad5f6cd017
+  10b2d582def4003048a5aef558328053e777f6cce06a6f8722795fad5f6cd017
+  fb32526d1984e944ba1185e2c3919dd9b51fe0584b30b4500541eba72364fb4f
+  (exit 0)
+CHECK ok   installed binary on both hosts = pft-sockwatch.sh at base fececb3 (pre-fix), HEAD differs
+$ sudo -n grep -c '^ISOLATED_NS=' /etc/pft-sockwatch.env; R "sudo -n grep -c '^ISOLATED_NS=' /etc/pft-sockwatch.env"; systemctl is-active pft-sockwatch.timer; R 'systemctl is-active pft-sockwatch.timer'
+  0
+  0
+  active
+  active
+  (exit 0)
+CHECK ok   no ISOLATED_NS line in either env file (default skip applies), timers active
+$ sudo -n docker image inspect -f '{{.Id}}' python:3.12-alpine | cut -c1-19; ctr_count
+  sha256:1b668429b351
+  0
+  (exit 0)
+CHECK ok   drill image present locally (no pull), no drill container yet
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found, the throwaway topic is none of them
+$ curl -s --max-time 10 http://<redacted-ip>:<port>/api/v1/alerts | jq -r .status; curl -s --max-time 10 http://<redacted-ip>:<port>/api/v2/status | jq -r 'if (.uptime // "") != "" then "up" else "down" end'
+  success
+  up
+  (exit 0)
+CHECK ok   Prometheus and Alertmanager answer
+$ curl -s http://<redacted-ip>:<port>/api/v1/alerts | jq -r '[.data.alerts[] | select(.state == "firing" and .labels.alertname != "PFTAlertPipelineWatchdog" and (.labels.page // "") == "yes")] | length'
+  0
+  (exit 0)
+CHECK ok   no paging alert firing (besides the pipeline watchdog)
+$ node_snap
+  validator node: c28f9e6ae717 started=2026-12-16T08:11:23.367924252Z restarts=0 status=running
+  sentry node: 46f57e367e58 started=2026-12-22T14:11:52.326812785Z restarts=0 status=running
+  (exit 0)
+CHECK ok   BEFORE snapshot: both nodes running
+$ sudo -n sha256sum /var/lib/pft-sockwatch/baseline.json /etc/pft-sockwatch.env | cut -c1-64; R "sudo -n sha256sum /var/lib/pft-sockwatch/baseline.json /etc/pft-sockwatch.env | cut -c1-64"
+  ade8137f03e792cb9a5137943d76cf5de101bf7af8558b29cda79bf0bc62fb09
+  67584f31f37f288b852d01af92d8274781239d4efe31a4d9f35d6ed1a85386ac
+  962a4ea22fe3796b8cebb0ed25ec06778e6faeaa358f9416e0c3010a2ae2d496
+  15464a2344adde136d4d5d9a4aa44f498b503993e671c768f191efd1da02e66d
+  (exit 0)
+CHECK ok   baseline + env sha256 recorded on both hosts
+
+== 1. silence (Prometheus still evaluates: pending is graded below) + pft-maint window, throwaway target
+CHECK ok   Alertmanager silence created until 2026-12-23T12:24:19Z (not the watchdog)
+real /etc/pft-maint/ntfy.env present before: 0
+$ { [ $HAD = 0 ] || sudo -n cp -p $NE $BK; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' "$TT" | sudo -n tee $NE >/dev/null && sudo -n chmod 600 $NE && sudo -n stat -c '%a %U' $NE
+  600 root
+  (exit 0)
+CHECK ok   throwaway target installed for pft-maint
+$ sudo -n pft-maint start --ttl 70m --reason 'task_4a784ced sockwatch ISOLATED_NS deploy + drill'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1798024160-1130679 until 2026-12-23T12:19:20Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window after 20s
+$ sudo -n bash -c 'cp /etc/pft-sockwatch.env /run/pft-sockwatch-drill.env && chmod 600 /run/pft-sockwatch-drill.env && printf "NOTIFY_TOPIC=%s\nNOTIFY_PREFIX=[DRILL]\n" <throwaway-topic> >> /run/pft-sockwatch-drill.env && grep -c ^NOTIFY_ /run/pft-sockwatch-drill.env && stat -c "%a %U" /run/pft-sockwatch-drill.env'
+  2
+  600 root
+  (exit 0)
+CHECK ok   drill env copy /run/pft-sockwatch-drill.env: throwaway topic + [DRILL] prefix, 600 root (the real env is not edited)
+
+== 2. reproduce with the installed pre-fix binary (base fececb3): isolated container + bridge control
+$ ctr sw-iso-drill none
+  /sw-iso-drill running=true network=none
+  interfaces: lo 
+  (exit 0)
+CHECK ok   isolated container running, --network none, interfaces: lo only
+$ ctr sw-ctl-drill bridge
+  /sw-ctl-drill running=true network=bridge
+  interfaces: lo eth0 
+  (exit 0)
+CHECK ok   control container running, bridge, interfaces: lo + eth0
+$ sudo -n env SW_CONF=/run/pft-sockwatch-drill.env pft-sockwatch check --redact --notify; echo rc=$?
+  pft-sockwatch check host=validator listeners=25 outbound_classes=5 namespaces=4 allowlisted=0
+  FINDING sw-3ca8fb97f2db NEW_LISTENER ns=sw-ctl-drill proto=tcp port=<port> proc=python3 scope=none->loopback
+  FINDING sw-4384f3cf9bf5 NEW_LISTENER ns=sw-iso-drill proto=tcp port=<port> proc=python3 scope=none->loopback
+  RESULT: DRIFT findings=2 (new 2 widened 0 gone 0 outbound 0) allowlisted=0 -> exit 1
+  notify: sent "[DRILL] sockwatch validator: 2 drift finding(s)"
+  rc=1
+  (exit 0)
+CHECK ok   pre-fix: the isolated container IS reported (the false alert): NEW_LISTENER ns=sw-iso-drill
+CHECK ok   pre-fix: the control is reported too (NEW_LISTENER ns=sw-ctl-drill), 2 findings, exit 1, pushed, no INFO line
+$ sudo -n docker rm -f sw-iso-drill sw-ctl-drill >/dev/null; ctr_count; sudo -n env SW_CONF=/run/pft-sockwatch-drill.env pft-sockwatch check --redact --notify; echo rc=$?
+  0
+  pft-sockwatch check host=validator listeners=23 outbound_classes=5 namespaces=2 allowlisted=0
+  RESULT: OK findings=0 (new 0 widened 0 gone 0 outbound 0) allowlisted=0 -> exit 0
+  rc=0
+  (exit 0)
+CHECK ok   both removed: pre-fix check exit 0 again
+
+== 3. deploy with install.sh: sentry, then validator; integrity accept; baselines kept
+$ git archive 7f8953c328264e905742b50642c3f5393e2411c5 sockwatch | R 'rm -rf ~/pft-sockwatch-7f8953c && mkdir -m 700 ~/pft-sockwatch-7f8953c && tar -x -C ~/pft-sockwatch-7f8953c' && R 'sudo -n bash ~/pft-sockwatch-7f8953c/sockwatch/install.sh --host sentry'
+  2026-12-23T11:09:54Z installed pft-sockwatch.sh (sha256 fb32526d1984e944ba1185e2c3919dd9b51fe0584b30b4500541eba72364fb4f)
+  2026-12-23T11:09:54Z baseline kept (962a4ea22fe3796b8cebb0ed25ec06778e6faeaa358f9416e0c3010a2ae2d496); re-record with: sudo pft-sockwatch snapshot
+  2026-12-23T11:09:55Z first check (through the sandboxed unit, HOST_LABEL=sentry):
+  pft_sockwatch_up{host="sentry"} 1
+  pft_sockwatch_findings{host="sentry",class="NEW_LISTENER"} 0
+  pft_sockwatch_findings{host="sentry",class="WIDENED_BIND"} 0
+  pft_sockwatch_findings{host="sentry",class="GONE_LISTENER"} 0
+  pft_sockwatch_findings{host="sentry",class="UNEXPECTED_OUTBOUND"} 0
+  2026-12-23T11:09:57Z enabled pft-sockwatch.timer (every 10 min at :03/10 UTC + up to 30 s)
+  2026-12-23T11:09:57Z remember: sudo pft-integrity accept --reason 'pft-sockwatch installed'; pft-schedaudit accept + collect; pft-jobwatch inventory
+  (exit 0)
+CHECK ok   sentry install.sh exit 0, baseline kept, first check up 1
+$ R 'sudo -n pft-integrity verify' | grep -E '\[(WARN|FAIL)\]|^RESULT' | sed -E 's/ +sha256.*//' | cut -c1-140
+    [FAIL] bin:pft-sockwatch                            changed  mtime,
+    [WARN] unit:pft-sockwatch.service                   changed  mtime
+    [WARN] unit:pft-sockwatch.timer                     changed  mtime
+  RESULT: FAIL - 206 unchanged, 2 warn, 1 fail -> exit 2
+  (exit 2)
+CHECK FAIL sentry integrity: the only changed item is the pft-sockwatch binary
+$ R "sudo -n pft-integrity accept --reason 'task_4a784ced: pft-sockwatch 7f8953c (ISOLATED_NS) installed with install.sh'" | tail -2; R 'sudo -n pft-integrity verify | tail -1'
+  pft-integrity accept - 2026-12-23T11:10:32Z: re-baselined 209 items by root
+  manifest sha256: e052ee053839b28ed0f3550c3eb3cf578a5718820ac7d6c29406a22aa72325b8 -> d088de61029ba067ba3c4e787204a276ccd87a3d25dcb3b40738fe54ff456c51 (logged to accept.log)
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   sentry pft-integrity accept + verify PASS
+$ sudo -n bash sockwatch/install.sh --host validator
+  2026-12-23T11:10:47Z installed pft-sockwatch.sh (sha256 fb32526d1984e944ba1185e2c3919dd9b51fe0584b30b4500541eba72364fb4f)
+  2026-12-23T11:10:47Z baseline kept (ade8137f03e792cb9a5137943d76cf5de101bf7af8558b29cda79bf0bc62fb09); re-record with: sudo pft-sockwatch snapshot
+  2026-12-23T11:10:48Z first check (through the sandboxed unit, HOST_LABEL=validator):
+  pft_sockwatch_up{host="validator"} 1
+  pft_sockwatch_findings{host="validator",class="NEW_LISTENER"} 0
+  pft_sockwatch_findings{host="validator",class="WIDENED_BIND"} 0
+  pft_sockwatch_findings{host="validator",class="GONE_LISTENER"} 0
+  pft_sockwatch_findings{host="validator",class="UNEXPECTED_OUTBOUND"} 0
+  2026-12-23T11:10:51Z enabled pft-sockwatch.timer (every 10 min at :03/10 UTC + up to 30 s)
+  2026-12-23T11:10:51Z remember: sudo pft-integrity accept --reason 'pft-sockwatch installed'; pft-schedaudit accept + collect; pft-jobwatch inventory
+  (exit 0)
+CHECK ok   validator install.sh exit 0, baseline kept, first check up 1
+$ sudo -n pft-integrity verify | grep -E '\[(WARN|FAIL)\]|^RESULT' | sed -E 's/ +sha256.*//' | cut -c1-140
+    [FAIL] bin:pft-sockwatch                            changed  mtime,
+    [WARN] unit:pft-sockwatch.service                   changed  mtime
+    [WARN] unit:pft-sockwatch.timer                     changed  mtime
+  RESULT: FAIL - 351 unchanged, 2 warn, 1 fail -> exit 2
+  (exit 2)
+CHECK FAIL validator integrity: the only changed item is the pft-sockwatch binary
+$ sudo -n pft-integrity accept --reason 'task_4a784ced: pft-sockwatch 7f8953c (ISOLATED_NS) installed with install.sh' | tail -2; sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  pft-integrity accept - 2026-12-23T11:11:32Z: re-baselined 354 items by <user>
+  manifest sha256: a2a1fd34987a842be361c491a4b61c9884ece26afd31cf7ae1a263b80b5a4676 -> 91a44aa308a2483ad475f40cd1ec683465f5146cd7e26d1978f717c69ef9115d (logged to accept.log)
+  RESULT: PASS - 354 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity accept on the validator; verify PASS on both hosts
+$ sha256sum < sockwatch/pft-sockwatch.sh | cut -c1-64; sudo -n sha256sum /usr/local/bin/pft-sockwatch | cut -c1-64; R 'sha256sum /usr/local/bin/pft-sockwatch' | cut -c1-64
+  fb32526d1984e944ba1185e2c3919dd9b51fe0584b30b4500541eba72364fb4f
+  fb32526d1984e944ba1185e2c3919dd9b51fe0584b30b4500541eba72364fb4f
+  fb32526d1984e944ba1185e2c3919dd9b51fe0584b30b4500541eba72364fb4f
+  (exit 0)
+CHECK ok   installed binary = repo bytes at 7f8953c on both hosts
+$ sudo -n sha256sum /var/lib/pft-sockwatch/baseline.json /etc/pft-sockwatch.env | cut -c1-64; R "sudo -n sha256sum /var/lib/pft-sockwatch/baseline.json /etc/pft-sockwatch.env | cut -c1-64"
+  ade8137f03e792cb9a5137943d76cf5de101bf7af8558b29cda79bf0bc62fb09
+  67584f31f37f288b852d01af92d8274781239d4efe31a4d9f35d6ed1a85386ac
+  962a4ea22fe3796b8cebb0ed25ec06778e6faeaa358f9416e0c3010a2ae2d496
+  15464a2344adde136d4d5d9a4aa44f498b503993e671c768f191efd1da02e66d
+  (exit 0)
+CHECK ok   baselines and env files byte-identical to step 0 on both hosts
+$ R 'sudo -n pft-sockwatch check --redact; echo rc=$?'
+  pft-sockwatch check host=sentry listeners=14 outbound_classes=4 namespaces=2 allowlisted=0
+  RESULT: OK findings=0 (new 0 widened 0 gone 0 outbound 0) allowlisted=0 -> exit 0
+  rc=0
+  (exit 0)
+CHECK ok   sentry check with the new binary: exit 0
+$ sudo -n pft-fleet skew 2>&1 | grep -E 'sockwatch'; sudo -n pft-fleet skew >/dev/null 2>&1; echo rc=$?
+  sentry     sockwatch   CURRENT    
+  validator  sockwatch   CURRENT    
+  rc=0
+  (exit 0)
+CHECK ok   pft-fleet skew: sockwatch CURRENT on both hosts, exit 0
+a step failed - stopping (restore runs)
+$ sudo -n pft-maint end
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before)
+exit=1
