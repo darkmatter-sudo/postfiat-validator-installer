@@ -1,0 +1,560 @@
+pr886 signer record review run - 2026-12-23T15:09:54Z
+head 7b3cb39864ac9cb9ae15058296da769e11a956a2
+base 804fdb674699c5e39db2355158d9ca9dfe2c9676
+main ba4ad64f9ad29c300a3eb320a0e63c2c3fe22c1a
+bundle files: review-run.sh=8c366c0a7997c86a inner.sh=e36679b7cb1a3841 mutants.py=b19c18213e956c5e 
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69
+
+## 1. pins, diff scope, merge onto main
+ls-remote b203876a226bdfcd5b81f7dfff4dbe93cf394af5	refs/heads/main
+ls-remote 7b3cb39864ac9cb9ae15058296da769e11a956a2	refs/pull/886/head
+CHECK ok   PR #886 head is still 7b3cb39864ac9cb9ae15058296da769e11a956a2
+note: main has moved past ba4ad64f9ad29c300a3eb320a0e63c2c3fe22c1a; the merge below uses the pinned ba4ad64f9ad29c300a3eb320a0e63c2c3fe22c1a
+api state=open merged=False head=7b3cb39864ac9cb9ae15058296da769e11a956a2 base_ref=main author=kwandoletcher changed_files=8 additions=489 deletions=10
+CHECK ok   API: PR open, unmerged, head 7b3cb39864ac9cb9ae15058296da769e11a956a2, base branch main
+CHECK ok   merge-base(head, base) = base 804fdb674699c5e39db2355158d9ca9dfe2c9676
+diffstat  crates/execution/src/fastpay_pruning_tests.rs      |  30 +++
+diffstat  crates/node/src/validator_signer_guard/tests.rs    |  77 ++++++
+diffstat  docs/runbooks/validator-signer-move.md             |  12 +-
+diffstat  docs/specs/formal-proofs-v1.md                     |   4 +-
+diffstat  formal/lean/fastpay-v3/FastPayV3.lean              |   1 +
+diffstat  formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean | 286 +++++++++++++++++++++
+diffstat  formal/lean/fastpay-v3/README.md                   |  34 ++-
+diffstat  formal/lean/fastpay-v3/lean-check.toml             |  55 ++++
+diffstat  8 files changed, 489 insertions(+), 10 deletions(-)
+diff M	crates/execution/src/fastpay_pruning_tests.rs
+diff M	crates/node/src/validator_signer_guard/tests.rs
+diff M	docs/runbooks/validator-signer-move.md
+diff M	docs/specs/formal-proofs-v1.md
+diff M	formal/lean/fastpay-v3/FastPayV3.lean
+diff A	formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean
+diff M	formal/lean/fastpay-v3/README.md
+diff M	formal/lean/fastpay-v3/lean-check.toml
+files changed=8; .rs files: crates/execution/src/fastpay_pruning_tests.rs crates/node/src/validator_signer_guard/tests.rs ; non-test .rs=0
+CHECK ok   8 files changed, no Rust outside test files
+CHECK ok   crates/execution/src/fastpay_pruning_tests.rs: no cfg(not(test)) code added
+CHECK ok   crates/node/src/validator_signer_guard/tests.rs: no cfg(not(test)) code added
+$ git merge --no-ff --no-edit 7b3cb39864ac9cb9ae15058296da769e11a956a2   (on main ba4ad64f9ad29c300a3eb320a0e63c2c3fe22c1a)
+Auto-merging formal/lean/fastpay-v3/lean-check.toml
+Merge made by the 'ort' strategy.
+ crates/execution/src/fastpay_pruning_tests.rs      |  30 +++
+ crates/node/src/validator_signer_guard/tests.rs    |  77 ++++++
+ docs/runbooks/validator-signer-move.md             |  12 +-
+ docs/specs/formal-proofs-v1.md                     |   4 +-
+ formal/lean/fastpay-v3/FastPayV3.lean              |   1 +
+ formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean | 286 +++++++++++++++++++++
+ formal/lean/fastpay-v3/README.md                   |  34 ++-
+ formal/lean/fastpay-v3/lean-check.toml             |  55 ++++
+ 8 files changed, 489 insertions(+), 10 deletions(-)
+ create mode 100644 formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean
+CHECK ok   PR merges onto main ba4ad64f9ad29c300a3eb320a0e63c2c3fe22c1a without conflicts (rc=0)
+also changed on main since base: formal/lean/fastpay-v3/lean-check.toml
+CHECK ok   merge commit changes exactly the PR's 8 files relative to main
+CHECK ok   new [sources] pin for validator_signer_guard/fastpay.rs (939a6ef3f0514535) matches the head tree
+CHECK ok   new [sources] pin for validator_signer_guard/fastpay.rs (939a6ef3f0514535) matches the merge tree
+
+## 2. the two named Rust tests at head, review-only edge test, Rust mutants (throwaway container, network on)
+info: syncing channel updates for 1.95.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-04-16 for version 1.95.0 (59807616e 2026-04-14)
+info: downloading component clippy
+inner rust: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+== cargo test --locked -p postfiat-node --lib -- input_entries_must_outlive_the_recovery_window
+    Finished `test` profile [unoptimized] target(s) in 16m 40s
+     Running unittests src/lib.rs (<scratch>/target/debug/deps/postfiat_node-3d7ebdf30d041275)
+
+running 1 test
+test validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1337 filtered out; finished in 0.35s
+
+STEP node rc=0
+== cargo test --locked -p postfiat-execution --lib -- a_second_certificate_after_the_close_voids_a_payable_first_one
+    Finished `test` profile [unoptimized] target(s) in 5m 46s
+     Running unittests src/lib.rs (<scratch>/target/debug/deps/postfiat_execution-99a3af7da2498511)
+
+running 1 test
+test owned_transfer_recovery_tests::recovery_v2::fastpay_pruning::a_second_certificate_after_the_close_voids_a_payable_first_one ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 497 filtered out; finished in 0.58s
+
+STEP exec rc=0
+== review-only edge test appended to a copy of tests.rs: review_pr886_kept_inputs_still_lose_the_lock_entries
+edge test inserted before line 2214
+    Finished `test` profile [unoptimized] target(s) in 5m 19s
+     Running unittests src/lib.rs (<scratch>/target/debug/deps/postfiat_node-3d7ebdf30d041275)
+
+running 1 test
+REVIEW886 before pruning ack-other-digest: validator_signer_double_sign: lock 613d4e870d0387976d0fadf11478d6064ab29bb2922c3394962e24def1cc27a24b9782efd28e67a2fd57ac7aa010b098 acknowledges an order this key did not vote for
+REVIEW886 before pruning re-vote-cancelled: validator_signer_double_sign: lock 613d4e870d0387976d0fadf11478d6064ab29bb2922c3394962e24def1cc27a24b9782efd28e67a2fd57ac7aa010b098 was signed cancelled; no new vote
+REVIEW886 before pruning confirm-after-cancel: validator_signer_double_sign: lock 613d4e870d0387976d0fadf11478d6064ab29bb2922c3394962e24def1cc27a24b9782efd28e67a2fd57ac7aa010b098 was signed with another terminal answer
+REVIEW886 entries after pruning = 1
+REVIEW886 after pruning ack-other-digest: SIGNED
+REVIEW886 after pruning re-vote-cancelled: SIGNED
+REVIEW886 after pruning confirm-after-cancel: SIGNED
+test validator_signer_guard::tests::fastpay_rule::review_pr886_kept_inputs_still_lose_the_lock_entries ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1338 filtered out; finished in 0.06s
+
+STEP edge rc=0
+STEP restored rc=0
+CHECK ok   input_entries_must_outlive_the_recovery_window passes at head (cargo test --locked -p postfiat-node --lib)
+CHECK ok   a_second_certificate_after_the_close_voids_a_payable_first_one passes at head (cargo test --locked -p postfiat-execution --lib)
+CHECK ok   each of the 3 filtered runs ran exactly 1 test and it passed
+CHECK ok   review-only edge test passes (its asserts are the claims below)
+CHECK ok   edge control: before pruning the signer refuses ack-other-digest
+CHECK ok   edge: after close-pruning that keeps input entries the signer signs ack-other-digest
+CHECK ok   edge control: before pruning the signer refuses re-vote-cancelled
+CHECK ok   edge: after close-pruning that keeps input entries the signer signs re-vote-cancelled
+CHECK ok   edge control: before pruning the signer refuses confirm-after-cancel
+CHECK ok   edge: after close-pruning that keeps input entries the signer signs confirm-after-cancel
+CHECK ok   edge control refusal for ack-other-digest is the ord| digest check
+CHECK ok   edge: only the input entry survives the compaction
+CHECK ok   head tree clean again after the edge test
+mutant R1-copy-drops-input-entries (crates/node/src/validator_signer_guard/tests.rs): expect rust-node: input_entries_must_outlive_the_recovery_window fails (entry count 2, expected 3)
+mutant R2-copy-drops-inputs-count-relaxed (crates/node/src/validator_signer_guard/tests.rs): expect rust-node: input_entries_must_outlive_the_recovery_window fails at unwrap_err: the key signs the second order
+mutant R3-signer-ignores-input-conflict (crates/node/src/validator_signer_guard/fastpay.rs): expect rust-node: input_entries_must_outlive_the_recovery_window fails (second order signed before any pruning)
+mutant R4-no-redemption-v1 (crates/execution/src/fastpay_pruning_tests.rs): expect rust-exec: a_second_certificate_after_the_close_voids_a_payable_first_one fails
+APPLIED R1-copy-drops-input-entries crates/node/src/validator_signer_guard/tests.rs:2197
+  - (keep_inputs && key.starts_with("input|"))
+  + (keep_inputs && key.starts_with("none|"))
+STEP apply rc=0
+test validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window ... FAILED
+thread 'validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window' (48) panicked at crates/node/src/validator_signer_guard/tests.rs:2200:13:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1337 filtered out; finished in 0.09s
+STEP test rc=101
+STEP restored rc=0
+---- validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window stdout ----
+
+CHECK ok   mutant R1-copy-drops-input-entries killed (1 test, 1 failed)
+CHECK ok   head tree clean again after R1-copy-drops-input-entries
+APPLIED R2-copy-drops-inputs-count-relaxed crates/node/src/validator_signer_guard/tests.rs:2197
+  - (keep_inputs && key.starts_with("input|"))
+  + (keep_inputs && key.starts_with("none|"))
+APPLIED R2-copy-drops-inputs-count-relaxed crates/node/src/validator_signer_guard/tests.rs:2200
+  - if keep_inputs { 3 } else { 2 }
+  + 2
+STEP apply rc=0
+test validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window ... FAILED
+thread 'validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window' (48) panicked at crates/node/src/validator_signer_guard/tests.rs:2207:32:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1337 filtered out; finished in 0.11s
+STEP test rc=101
+STEP restored rc=0
+---- validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window stdout ----
+
+CHECK ok   mutant R2-copy-drops-inputs-count-relaxed killed (1 test, 1 failed)
+CHECK ok   head tree clean again after R2-copy-drops-inputs-count-relaxed
+APPLIED R3-signer-ignores-input-conflict crates/node/src/validator_signer_guard/fastpay.rs:647
+  - Some(existing) if *existing != identity => {
+  + Some(existing) if false && *existing != identity => {
+STEP apply rc=0
+test validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window ... FAILED
+thread 'validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window' (48) panicked at crates/node/src/validator_signer_guard/tests.rs:2191:18:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1337 filtered out; finished in 0.04s
+STEP test rc=101
+STEP restored rc=0
+---- validator_signer_guard::tests::fastpay_rule::input_entries_must_outlive_the_recovery_window stdout ----
+
+CHECK ok   mutant R3-signer-ignores-input-conflict killed (1 test, 1 failed)
+CHECK ok   head tree clean again after R3-signer-ignores-input-conflict
+APPLIED R4-no-redemption-v1 crates/execution/src/fastpay_pruning_tests.rs:348
+  - with_fastpay_redemption_v1_activation_height(Some(96))
+  + with_fastpay_redemption_v1_activation_height(None)
+STEP apply rc=0
+test owned_transfer_recovery_tests::recovery_v2::fastpay_pruning::a_second_certificate_after_the_close_voids_a_payable_first_one ... FAILED
+thread 'owned_transfer_recovery_tests::recovery_v2::fastpay_pruning::a_second_certificate_after_the_close_voids_a_payable_first_one' (48) panicked at crates/execution/src/fastpay_pruning_tests.rs:360:17:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 497 filtered out; finished in 0.22s
+STEP test rc=101
+STEP restored rc=0
+---- owned_transfer_recovery_tests::recovery_v2::fastpay_pruning::a_second_certificate_after_the_close_voids_a_payable_first_one stdout ----
+
+CHECK ok   mutant R4-no-redemption-v1 killed (1 test, 1 failed)
+CHECK ok   head tree clean again after R4-no-redemption-v1
+CHECK ok   R1 dies on the entry count (2 kept, 3 expected)
+CHECK ok   R2 dies because the key signed the second order (unwrap_err on Ok)
+
+## 3. Lean: pinned 4.20.0, repo checker at head/base/merge, axioms, weakened copies and Lean mutants
+lean-4.20.0-linux.tar.zst: OK
+CHECK ok   Lean 4.20.0 release tarball matches formal/lean/lean-release.sha256
+Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+lean4checker tarball lean4checker-aeaca0f19e8ff3ab8e0c98a52985cba7dcfb2234.tar.gz (commit aeaca0f19e8ff3ab8e0c98a52985cba7dcfb2234)
+lean4checker-aeaca0f19e8ff3ab8e0c98a52985cba7dcfb2234.tar.gz: OK
+✔ [8/8] Built lean4checker
+Build completed successfully.
+STEP lean4checker rc=0
+CHECK ok   lean --version is 4.20.0
+CHECK ok   lean4checker tarball matches formal/lean/lean4checker.sha256 and builds
+[head] == head: python3 scripts/check-lean-formal-proofs   (lean version 4.20.0)
+[head] NOT CHECKED: formal/lean -- PFSH02 Mathlib package at the formal/lean root: checked by the dedicated Mathlib CI job (`scripts/check-lean-formal-proofs --pfsh02`), not the Mathlib-free model job.
+[head] layout: every .lean file and lakefile belongs to one of 6 package(s) or the PFSH02 root
+[head] === formal/lean/account-gov-v1 ===
+[head]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[head]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[head]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[head]   lake build --wfail ok: 7 modules
+[head]   axiom audit: 1565 declarations, 334 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[head]   kernel replay: lean4checker v4.20.0 re-checked all 7 modules
+[head]   manifest: exact match, 59 theorems, 184 definitions
+[head]   lake exe account_gov_v1_check: exit 0 (=== ALL CHECKS PASSED ===)
+[head]   WARNING (Gate 12 source drift): formal/lean/account-gov-v1: 2/12 modeled source file(s) drifted:
+[head]     - DRIFTED crates/execution/src/entrypoints.rs (pinned=87b70a9bf792... current=c9879ac36a56...)
+[head]     - DRIFTED crates/types/src/market_nav_asset_types.rs (pinned=60de81227b55... current=1c22798cb8ae...)
+[head] === formal/lean/bridge-finality ===
+[head]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[head]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[head]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[head]   lake build --wfail ok: 10 modules
+[head]   axiom audit: 4827 declarations, 828 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[head]   kernel replay: lean4checker v4.20.0 re-checked all 10 modules
+[head]   manifest: exact match, 131 theorems, 729 definitions
+[head]   lake exe bridge_finality_check: exit 0 (ALL BRIDGE-FINALITY EXECUTABLE CHECKS PASSED.)
+[head]   WARNING (Gate 12 source drift): formal/lean/bridge-finality: 5/33 modeled source file(s) drifted:
+[head]     - DRIFTED crates/bridge/src/lib.rs (pinned=7b26bc397c88... current=6964addf23ba...)
+[head]     - DRIFTED crates/execution/src/issued_asset_ledger_helpers.rs (pinned=ba20f336dc41... current=f5fdb9926d3d...)
+[head]     - DRIFTED crates/execution/src/nav_vault_asset_execution.rs (pinned=e1535de47ee7... current=3a075fbaea2a...)
+[head]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[head]     - DRIFTED docs/specs/bridge-core-v1.md (pinned=4f4df446d92d... current=fcaa9e79b75c...)
+[head] === formal/lean/consensus-v2 ===
+[head]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[head]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[head]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[head]   lake build --wfail ok: 13 modules
+[head]   axiom audit: 3632 declarations, 946 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[head]   kernel replay: lean4checker v4.20.0 re-checked all 13 modules
+[head]   manifest: exact match, 193 theorems, 453 definitions
+[head]   lake exe consensus_v2_check: exit 0 (=== ALL CHECKS PASSED ===)
+[head]   WARNING (Gate 12 source drift): formal/lean/consensus-v2: 2/10 modeled source file(s) drifted:
+[head]     - DRIFTED crates/node/src/consensus_v2_finality.rs (pinned=bf2820b99432... current=b49d1967555c...)
+[head]     - DRIFTED crates/node/src/validator_signer.rs (pinned=3f5bcb68422a... current=4da1b2fceb7e...)
+[head] === formal/lean/fastpay-v3 ===
+[head]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[head]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[head]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[head]   lake build --wfail ok: 17 modules
+[head]   axiom audit: 4764 declarations, 965 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[head]   kernel replay: lean4checker v4.20.0 re-checked all 17 modules
+[head]   manifest: exact match, 158 theorems, 661 definitions
+[head]   lake exe fastpay_v3_check: exit 0 (=== ALL FASTPAY V3 MODEL CHECKS PASSED (EXIT 0) ===)
+[head]   WARNING (Gate 12 source drift): formal/lean/fastpay-v3: 3/15 modeled source file(s) drifted:
+[head]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[head]     - DRIFTED crates/execution/src/owned_transfer_recovery.rs (pinned=c8f8ba5fe218... current=6957eebe6ab9...)
+[head]     - DRIFTED crates/node/src/execution_actions.rs (pinned=6366ce6e8bd5... current=eb0e98907883...)
+[head] === formal/lean/fee-schedule-v1 ===
+[head]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[head]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[head]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[head]   lake build --wfail ok: 7 modules
+[head]   axiom audit: 1198 declarations, 215 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[head]   kernel replay: lean4checker v4.20.0 re-checked all 7 modules
+[head]   manifest: exact match, 18 theorems, 166 definitions
+[head]   lake exe fee_schedule_v1_check: exit 0 (fee-schedule-v1 check passed (24 vectors))
+[head]   sources: 6/6 modeled source file(s) match pinned SHA-256
+[head] === formal/lean/navcoin-vault ===
+[head]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[head]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[head]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[head]   lake build --wfail ok: 10 modules
+[head]   axiom audit: 3076 declarations, 998 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[head]   kernel replay: lean4checker v4.20.0 re-checked all 10 modules
+[head]   manifest: exact match, 109 theorems, 362 definitions
+[head]   lake exe navcoin_vault_check: exit 0 (=== ALL CHECKS PASSED ===)
+[head]   WARNING (Gate 12 source drift): formal/lean/navcoin-vault: 5/18 modeled source file(s) drifted:
+[head]     - DRIFTED crates/execution/src/entrypoints.rs (pinned=87b70a9bf792... current=c9879ac36a56...)
+[head]     - DRIFTED crates/execution/src/nav_overlay.rs (pinned=1433dc4e428c... current=6febe0e98d14...)
+[head]     - DRIFTED crates/execution/src/nav_vault_asset_execution.rs (pinned=e1535de47ee7... current=3a075fbaea2a...)
+[head]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[head]     - DRIFTED crates/types/src/market_nav_asset_types.rs (pinned=60de81227b55... current=1c22798cb8ae...)
+[head] PASS: 6 Lean model package(s) build with --wfail, are axiom-clean, and were kernel-replayed by lean4checker v4.20.0; 668 theorems and 2555 definitions match their manifest fingerprints. Gate 12 drift report: 17 modeled source file(s) drifted (pass --strict-sources to fail). This does not verify the Rust or Solidity code.
+[head] STEP check-head rc=0
+CHECK ok   head: scripts/check-lean-formal-proofs exit 0
+CHECK ok   head: fastpay-v3 axiom audit clean and lean4checker kernel replay done
+[base] == base: python3 scripts/check-lean-formal-proofs   (lean version 4.20.0)
+[base] NOT CHECKED: formal/lean -- PFSH02 Mathlib package at the formal/lean root: checked by the dedicated Mathlib CI job (`scripts/check-lean-formal-proofs --pfsh02`), not the Mathlib-free model job.
+[base] layout: every .lean file and lakefile belongs to one of 6 package(s) or the PFSH02 root
+[base] === formal/lean/account-gov-v1 ===
+[base]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[base]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[base]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[base]   lake build --wfail ok: 7 modules
+[base]   axiom audit: 1565 declarations, 334 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[base]   kernel replay: lean4checker v4.20.0 re-checked all 7 modules
+[base]   manifest: exact match, 59 theorems, 184 definitions
+[base]   lake exe account_gov_v1_check: exit 0 (=== ALL CHECKS PASSED ===)
+[base]   WARNING (Gate 12 source drift): formal/lean/account-gov-v1: 2/12 modeled source file(s) drifted:
+[base]     - DRIFTED crates/execution/src/entrypoints.rs (pinned=87b70a9bf792... current=c9879ac36a56...)
+[base]     - DRIFTED crates/types/src/market_nav_asset_types.rs (pinned=60de81227b55... current=1c22798cb8ae...)
+[base] === formal/lean/bridge-finality ===
+[base]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[base]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[base]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[base]   lake build --wfail ok: 10 modules
+[base]   axiom audit: 4827 declarations, 828 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[base]   kernel replay: lean4checker v4.20.0 re-checked all 10 modules
+[base]   manifest: exact match, 131 theorems, 729 definitions
+[base]   lake exe bridge_finality_check: exit 0 (ALL BRIDGE-FINALITY EXECUTABLE CHECKS PASSED.)
+[base]   WARNING (Gate 12 source drift): formal/lean/bridge-finality: 5/33 modeled source file(s) drifted:
+[base]     - DRIFTED crates/bridge/src/lib.rs (pinned=7b26bc397c88... current=6964addf23ba...)
+[base]     - DRIFTED crates/execution/src/issued_asset_ledger_helpers.rs (pinned=ba20f336dc41... current=f5fdb9926d3d...)
+[base]     - DRIFTED crates/execution/src/nav_vault_asset_execution.rs (pinned=e1535de47ee7... current=3a075fbaea2a...)
+[base]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[base]     - DRIFTED docs/specs/bridge-core-v1.md (pinned=4f4df446d92d... current=fcaa9e79b75c...)
+[base] === formal/lean/consensus-v2 ===
+[base]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[base]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[base]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[base]   lake build --wfail ok: 13 modules
+[base]   axiom audit: 3632 declarations, 946 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[base]   kernel replay: lean4checker v4.20.0 re-checked all 13 modules
+[base]   manifest: exact match, 193 theorems, 453 definitions
+[base]   lake exe consensus_v2_check: exit 0 (=== ALL CHECKS PASSED ===)
+[base]   WARNING (Gate 12 source drift): formal/lean/consensus-v2: 2/10 modeled source file(s) drifted:
+[base]     - DRIFTED crates/node/src/consensus_v2_finality.rs (pinned=bf2820b99432... current=b49d1967555c...)
+[base]     - DRIFTED crates/node/src/validator_signer.rs (pinned=3f5bcb68422a... current=4da1b2fceb7e...)
+[base] === formal/lean/fastpay-v3 ===
+[base]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[base]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[base]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[base]   lake build --wfail ok: 16 modules
+[base]   axiom audit: 4433 declarations, 911 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[base]   kernel replay: lean4checker v4.20.0 re-checked all 16 modules
+[base]   manifest: exact match, 150 theorems, 615 definitions
+[base]   lake exe fastpay_v3_check: exit 0 (=== ALL FASTPAY V3 MODEL CHECKS PASSED (EXIT 0) ===)
+[base]   WARNING (Gate 12 source drift): formal/lean/fastpay-v3: 3/14 modeled source file(s) drifted:
+[base]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[base]     - DRIFTED crates/execution/src/owned_transfer_recovery.rs (pinned=c8f8ba5fe218... current=6957eebe6ab9...)
+[base]     - DRIFTED crates/node/src/execution_actions.rs (pinned=6366ce6e8bd5... current=eb0e98907883...)
+[base] === formal/lean/fee-schedule-v1 ===
+[base]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[base]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[base]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[base]   lake build --wfail ok: 7 modules
+[base]   axiom audit: 1198 declarations, 215 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[base]   kernel replay: lean4checker v4.20.0 re-checked all 7 modules
+[base]   manifest: exact match, 18 theorems, 166 definitions
+[base]   lake exe fee_schedule_v1_check: exit 0 (fee-schedule-v1 check passed (24 vectors))
+[base]   sources: 6/6 modeled source file(s) match pinned SHA-256
+[base] === formal/lean/navcoin-vault ===
+[base]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[base]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[base]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[base]   lake build --wfail ok: 10 modules
+[base]   axiom audit: 3076 declarations, 998 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[base]   kernel replay: lean4checker v4.20.0 re-checked all 10 modules
+[base]   manifest: exact match, 109 theorems, 362 definitions
+[base]   lake exe navcoin_vault_check: exit 0 (=== ALL CHECKS PASSED ===)
+[base]   WARNING (Gate 12 source drift): formal/lean/navcoin-vault: 5/18 modeled source file(s) drifted:
+[base]     - DRIFTED crates/execution/src/entrypoints.rs (pinned=87b70a9bf792... current=c9879ac36a56...)
+[base]     - DRIFTED crates/execution/src/nav_overlay.rs (pinned=1433dc4e428c... current=6febe0e98d14...)
+[base]     - DRIFTED crates/execution/src/nav_vault_asset_execution.rs (pinned=e1535de47ee7... current=3a075fbaea2a...)
+[base]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[base]     - DRIFTED crates/types/src/market_nav_asset_types.rs (pinned=60de81227b55... current=1c22798cb8ae...)
+[base] PASS: 6 Lean model package(s) build with --wfail, are axiom-clean, and were kernel-replayed by lean4checker v4.20.0; 660 theorems and 2509 definitions match their manifest fingerprints. Gate 12 drift report: 17 modeled source file(s) drifted (pass --strict-sources to fail). This does not verify the Rust or Solidity code.
+[base] STEP check-base rc=0
+CHECK ok   base: scripts/check-lean-formal-proofs exit 0
+CHECK ok   base: fastpay-v3 axiom audit clean and lean4checker kernel replay done
+[merge] == merge: python3 scripts/check-lean-formal-proofs   (lean version 4.20.0)
+[merge] NOT CHECKED: formal/lean -- PFSH02 Mathlib package at the formal/lean root: checked by the dedicated Mathlib CI job (`scripts/check-lean-formal-proofs --pfsh02`), not the Mathlib-free model job.
+[merge] layout: every .lean file and lakefile belongs to one of 6 package(s) or the PFSH02 root
+[merge] === formal/lean/account-gov-v1 ===
+[merge]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[merge]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[merge]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[merge]   lake build --wfail ok: 7 modules
+[merge]   axiom audit: 1565 declarations, 334 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[merge]   kernel replay: lean4checker v4.20.0 re-checked all 7 modules
+[merge]   manifest: exact match, 59 theorems, 184 definitions
+[merge]   lake exe account_gov_v1_check: exit 0 (=== ALL CHECKS PASSED ===)
+[merge]   WARNING (Gate 12 source drift): formal/lean/account-gov-v1: 2/12 modeled source file(s) drifted:
+[merge]     - DRIFTED crates/execution/src/entrypoints.rs (pinned=87b70a9bf792... current=c9879ac36a56...)
+[merge]     - DRIFTED crates/types/src/market_nav_asset_types.rs (pinned=60de81227b55... current=1c22798cb8ae...)
+[merge] === formal/lean/bridge-finality ===
+[merge]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[merge]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[merge]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[merge]   lake build --wfail ok: 10 modules
+[merge]   axiom audit: 4827 declarations, 828 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[merge]   kernel replay: lean4checker v4.20.0 re-checked all 10 modules
+[merge]   manifest: exact match, 131 theorems, 729 definitions
+[merge]   lake exe bridge_finality_check: exit 0 (ALL BRIDGE-FINALITY EXECUTABLE CHECKS PASSED.)
+[merge]   WARNING (Gate 12 source drift): formal/lean/bridge-finality: 5/33 modeled source file(s) drifted:
+[merge]     - DRIFTED crates/bridge/src/lib.rs (pinned=7b26bc397c88... current=6964addf23ba...)
+[merge]     - DRIFTED crates/execution/src/issued_asset_ledger_helpers.rs (pinned=ba20f336dc41... current=f5fdb9926d3d...)
+[merge]     - DRIFTED crates/execution/src/nav_vault_asset_execution.rs (pinned=e1535de47ee7... current=3a075fbaea2a...)
+[merge]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[merge]     - DRIFTED docs/specs/bridge-core-v1.md (pinned=4f4df446d92d... current=fcaa9e79b75c...)
+[merge] === formal/lean/consensus-v2 ===
+[merge]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[merge]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[merge]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[merge]   lake build --wfail ok: 13 modules
+[merge]   axiom audit: 3632 declarations, 946 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[merge]   kernel replay: lean4checker v4.20.0 re-checked all 13 modules
+[merge]   manifest: exact match, 193 theorems, 453 definitions
+[merge]   lake exe consensus_v2_check: exit 0 (=== ALL CHECKS PASSED ===)
+[merge]   WARNING (Gate 12 source drift): formal/lean/consensus-v2: 2/10 modeled source file(s) drifted:
+[merge]     - DRIFTED crates/node/src/consensus_v2_finality.rs (pinned=bf2820b99432... current=b49d1967555c...)
+[merge]     - DRIFTED crates/node/src/validator_signer.rs (pinned=3f5bcb68422a... current=4da1b2fceb7e...)
+[merge] === formal/lean/fastpay-v3 ===
+[merge]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[merge]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[merge]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[merge]   lake build --wfail ok: 17 modules
+[merge]   axiom audit: 4764 declarations, 965 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[merge]   kernel replay: lean4checker v4.20.0 re-checked all 17 modules
+[merge]   manifest: exact match, 158 theorems, 661 definitions
+[merge]   lake exe fastpay_v3_check: exit 0 (=== ALL FASTPAY V3 MODEL CHECKS PASSED (EXIT 0) ===)
+[merge]   WARNING (Gate 12 source drift): formal/lean/fastpay-v3: 2/15 modeled source file(s) drifted:
+[merge]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[merge]     - DRIFTED crates/node/src/execution_actions.rs (pinned=6366ce6e8bd5... current=eb0e98907883...)
+[merge] === formal/lean/fee-schedule-v1 ===
+[merge]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[merge]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[merge]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[merge]   lake build --wfail ok: 7 modules
+[merge]   axiom audit: 1198 declarations, 215 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[merge]   kernel replay: lean4checker v4.20.0 re-checked all 7 modules
+[merge]   manifest: exact match, 18 theorems, 166 definitions
+[merge]   lake exe fee_schedule_v1_check: exit 0 (fee-schedule-v1 check passed (24 vectors))
+[merge]   sources: 6/6 modeled source file(s) match pinned SHA-256
+[merge] === formal/lean/navcoin-vault ===
+[merge]   lakefile: lakefile.toml only, no dependencies, only allowed options
+[merge]   toolchain: Lean (version 4.20.0, x86_64-unknown-linux-gnu, commit 77cfc4d1a4f6, Release)
+[merge]   source scan: no forbidden tokens or outside imports (allow = [], Gate 10)
+[merge]   lake build --wfail ok: 10 modules
+[merge]   axiom audit: 3076 declarations, 998 theorems (all, incl. generated), only ['Classical.choice', 'Quot.sound', 'propext']; no sorryAx; no package axioms
+[merge]   kernel replay: lean4checker v4.20.0 re-checked all 10 modules
+[merge]   manifest: exact match, 109 theorems, 362 definitions
+[merge]   lake exe navcoin_vault_check: exit 0 (=== ALL CHECKS PASSED ===)
+[merge]   WARNING (Gate 12 source drift): formal/lean/navcoin-vault: 5/18 modeled source file(s) drifted:
+[merge]     - DRIFTED crates/execution/src/entrypoints.rs (pinned=87b70a9bf792... current=c9879ac36a56...)
+[merge]     - DRIFTED crates/execution/src/nav_overlay.rs (pinned=1433dc4e428c... current=6febe0e98d14...)
+[merge]     - DRIFTED crates/execution/src/nav_vault_asset_execution.rs (pinned=e1535de47ee7... current=3a075fbaea2a...)
+[merge]     - DRIFTED crates/execution/src/nft_escrow_asset_execution.rs (pinned=837abad3cac8... current=f6b7af2bb32c...)
+[merge]     - DRIFTED crates/types/src/market_nav_asset_types.rs (pinned=60de81227b55... current=1c22798cb8ae...)
+[merge] PASS: 6 Lean model package(s) build with --wfail, are axiom-clean, and were kernel-replayed by lean4checker v4.20.0; 668 theorems and 2555 definitions match their manifest fingerprints. Gate 12 drift report: 16 modeled source file(s) drifted (pass --strict-sources to fail). This does not verify the Rust or Solidity code.
+[merge] STEP check-merge rc=0
+CHECK ok   merge: scripts/check-lean-formal-proofs exit 0
+CHECK ok   merge: fastpay-v3 axiom audit clean and lean4checker kernel replay done
+CHECK ok   head: fastpay-v3 manifest exact match, 158 theorems, 661 definitions
+CHECK ok   base: fastpay-v3 manifest exact match, 150 theorems, 615 definitions
+CHECK ok   merge: fastpay-v3 manifest exact match, 158 theorems, 661 definitions
+head fastpay-v3 drifted source pins: 3
+import FastPayV3
+#print axioms FastPayV3.close_pruning_signs_again
+#print axioms FastPayV3.close_pruning_two_certificates
+#print axioms FastPayV3.close_pruning_breaks_single_lock
+#print axioms FastPayV3.SignerRecord.Sound.act
+#print axioms FastPayV3.SignerRecord.after_sound
+#print axioms FastPayV3.order_eq_of_lock
+#print axioms FastPayV3.tombstones_give_both_locks
+#print axioms FastPayV3.dropping_retired_keeps_live_claims
+'FastPayV3.close_pruning_signs_again' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FastPayV3.close_pruning_two_certificates' does not depend on any axioms
+'FastPayV3.close_pruning_breaks_single_lock' depends on axioms: [propext, Quot.sound]
+'FastPayV3.SignerRecord.Sound.act' depends on axioms: [propext, Quot.sound]
+'FastPayV3.SignerRecord.after_sound' depends on axioms: [propext, Quot.sound]
+'FastPayV3.order_eq_of_lock' depends on axioms: [propext]
+'FastPayV3.tombstones_give_both_locks' depends on axioms: [propext, Quot.sound]
+'FastPayV3.dropping_retired_keeps_live_claims' depends on axioms: [propext, Classical.choice, Quot.sound]
+STEP axioms rc=0
+CHECK ok   #print axioms answered for all 8 new theorems
+CHECK ok   no axiom outside propext, Classical.choice, Quot.sound (no sorryAx)
+mutant W1-no-tombstone-check: expect lean: build fails in SignerRecord.Sound.act
+mutant W2-any-lock-may-reuse-input: expect lean: build fails in SignerRecord.Sound.act
+mutant W3-prune-without-tombstones: expect lean: build fails in SignerRecord.Sound.act
+mutant W4-drop-retired-unrecorded: expect lean: build fails in SignerRecord.Sound.act
+mutant W5-prune-loses-old-tombstones: expect lean: build fails in SignerRecord.Sound.act
+mutant L1-second-order-closes-before-P: expect lean: build fails in close_pruning_two_certificates
+mutant L2-fixture-prunes-to-tombstones: expect lean: build fails in close_pruning_two_certificates
+mutant L3-theorem-prunes-to-tombstones: expect lean: build fails in close_pruning_signs_again
+APPLIED W1-no-tombstone-check formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:42
+  - !r.tombstones.contains i &&
+  + 
+STEP apply rc=0
+ERROR SignerRecord.lean:174 in SignerRecord.Sound.act: rcases tactic failed: x✝ : ∀ (x : RecordEntry),
+errors in SignerRecord.lean: 1
+STEP build rc=1
+CHECK ok   mutant W1-no-tombstone-check rejected: lake build --wfail fails, first errors in SignerRecord.Sound.act
+APPLIED W2-any-lock-may-reuse-input formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:43
+  - e.input != i || e.lock == c.lock
+  + e.input != i || true
+STEP apply rc=0
+ERROR SignerRecord.lean:178 in SignerRecord.Sound.act: invalid field 'symm', the environment does not contain 'True.symm'
+errors in SignerRecord.lean: 1
+STEP build rc=1
+CHECK ok   mutant W2-any-lock-may-reuse-input rejected: lake build --wfail fails, first errors in SignerRecord.Sound.act
+APPLIED W3-prune-without-tombstones formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:78
+  - | .prune P => r.pruneToTombstones P
+  + | .prune P => r.pruneByClose P
+STEP apply rc=0
+ERROR SignerRecord.lean:201 in SignerRecord.Sound.act: invalid constructor ⟨...⟩, expected type must be an inductive type 
+ERROR SignerRecord.lean:203 in SignerRecord.Sound.act: application type mismatch
+errors in SignerRecord.lean: 2
+STEP build rc=1
+CHECK ok   mutant W3-prune-without-tombstones rejected: lake build --wfail fails, first errors in SignerRecord.Sound.act
+APPLIED W4-drop-retired-unrecorded formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:69
+  - retired := gone ++ r.retired }
+  + retired := r.retired }
+STEP apply rc=0
+ERROR SignerRecord.lean:209 in SignerRecord.Sound.act: application type mismatch
+ERROR SignerRecord.lean:213 in SignerRecord.Sound.act: application type mismatch
+ERROR SignerRecord.lean:216 in SignerRecord.Sound.act: application type mismatch
+errors in SignerRecord.lean: 3
+STEP build rc=1
+CHECK ok   mutant W4-drop-retired-unrecorded rejected: lake build --wfail fails, first errors in SignerRecord.Sound.act
+APPLIED W5-prune-loses-old-tombstones formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:62
+  - .map (·.input) ++ r.tombstones }
+  + .map (·.input) }
+STEP apply rc=0
+ERROR SignerRecord.lean:201 in SignerRecord.Sound.act: invalid constructor ⟨...⟩, expected type must be an inductive type 
+ERROR SignerRecord.lean:203 in SignerRecord.Sound.act: application type mismatch
+errors in SignerRecord.lean: 2
+STEP build rc=1
+CHECK ok   mutant W5-prune-loses-old-tombstones rejected: lake build --wfail fails, first errors in SignerRecord.Sound.act
+APPLIED L1-second-order-closes-before-P formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:111
+  - recoveryClosesAtHeight := 150 }
+  + recoveryClosesAtHeight := 120 }
+STEP apply rc=0
+ERROR SignerRecord.lean:142 in close_pruning_two_certificates: tactic 'decide' proved that the proposition
+ERROR SignerRecord.lean:149 in close_pruning_breaks_single_lock: tactic 'decide' proved that the proposition
+errors in SignerRecord.lean: 2
+STEP build rc=1
+CHECK ok   mutant L1-second-order-closes-before-P rejected: lake build --wfail fails, first errors in close_pruning_two_certificates
+APPLIED L2-fixture-prunes-to-tombstones formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:120
+  - .sign orderA.claim).pruneByClose 125)
+  + .sign orderA.claim).pruneToTombstones 125)
+STEP apply rc=0
+ERROR SignerRecord.lean:142 in close_pruning_two_certificates: tactic 'decide' proved that the proposition
+ERROR SignerRecord.lean:149 in close_pruning_breaks_single_lock: tactic 'decide' proved that the proposition
+errors in SignerRecord.lean: 2
+STEP build rc=1
+CHECK ok   mutant L2-fixture-prunes-to-tombstones rejected: lake build --wfail fails, first errors in close_pruning_two_certificates
+APPLIED L3-theorem-prunes-to-tombstones formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:92
+  - .sign a).pruneByClose P |>.sign b).signed = [b, a]
+  + .sign a).pruneToTombstones P |>.sign b).signed = [b, a]
+STEP apply rc=0
+ERROR SignerRecord.lean:92 in close_pruning_signs_again: unsolved goals
+errors in SignerRecord.lean: 1
+STEP build rc=1
+CHECK ok   mutant L3-theorem-prunes-to-tombstones rejected: lake build --wfail fails, first errors in close_pruning_signs_again
+
+## 4. model-vs-code lines cited in the review (pinned head)
+CHECK ok   G1 model P rule: formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:41 contains 'decide (r.prunedThrough < c.lock.recovery.recoveryClosesAtHeight)'
+CHECK ok   G1 signer entry point: crates/node/src/validator_signer_guard/fastpay.rs:552 contains 'pub(crate) fn reserve_fastpay('
+G1: 'recovery_closes_at_height|prune' in crates/node/src/validator_signer_guard/fastpay.rs: 0
+CHECK ok   G1: the signer has no close-height or pruning code
+CHECK ok   G2 model tombstone: formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:61 contains 'tombstones := (r.entries.filter fun e =>'
+CHECK ok   G2 tombstone refuses any claim on the input: formal/lean/fastpay-v3/FastPayV3/SignerRecord.lean:42 contains '!r.tombstones.contains i'
+CHECK ok   G2/G4 test compaction filter: crates/node/src/validator_signer_guard/tests.rs:2197 contains '!of_closed_lock || (keep_inputs && key.starts_with("input|"))'
+CHECK ok   G2 input conflict check: crates/node/src/validator_signer_guard/fastpay.rs:647 contains 'Some(existing) if *existing != identity => {'
+CHECK ok   G2 same lock re-accepted: crates/node/src/validator_signer_guard/fastpay.rs:652 contains 'Some(_) => {}'
+CHECK ok   G3 v3 transfer entry value = lock id: crates/node/src/validator_signer_guard/fastpay.rs:410 contains 'identity: order.recovery.lock_id.clone(),'
+CHECK ok   G3 v3 unwrap entry value = lock id: crates/node/src/validator_signer_guard/fastpay.rs:427 contains 'identity: order.recovery.lock_id.clone(),'
+CHECK ok   G3 cancel attestation entry value = lock id: crates/node/src/validator_signer_guard/fastpay.rs:761 contains 'Some(existing) if *existing != lock_id => {'
+CHECK ok   G3 v2 entry value = order hash: crates/node/src/validator_signer_guard/fastpay.rs:385 contains 'identity: order_hash("postfiat.owned-order-hash.v2"),'
+CHECK ok   G4 vote refused after a signed cancel: crates/node/src/validator_signer_guard/fastpay.rs:628 contains 'if cancelled(&ledger, lock_id) {'
+CHECK ok   G4 ack digest check: crates/node/src/validator_signer_guard/fastpay.rs:676 contains 'if let Some(voted) = ledger.get(&format!("ord|{key}|{lock_id}")) {'
+CHECK ok   G4 one terminal answer: crates/node/src/validator_signer_guard/fastpay.rs:700 contains 'Some(existing) if *existing != encoded => {'
+CHECK ok   G5 WAL history conflict check: crates/node/src/validator_signer_guard/fastpay.rs:201 contains '"conflicting owned input votes in lane history",'
+
+RESULT fails=0
+exit=0
