@@ -18,7 +18,8 @@
 #   8. Prometheus rule loaded; schedaudit/jobwatch/integrity accept on both hosts; fleet skew; rulecheck.
 #   9. AFTER = BEFORE node snapshot, silence left to run out, operator topics received nothing.
 # Drill listeners are a python3 symlink named sw-drill (ss shows that comm) on a random high port, printed as
-# <drill-port>; checks run with --redact (ports other than 22/2559 print as <port>). No node restart, no firewall
+# <drill-port>; checks run with --redact (ports other than 22/2559 print as <port>), and red() prints every
+# ADDRESS:PORT other than :22/:2559 as <redacted-ip>:<port> (card: no ports beyond 22/2559). No node restart, no firewall
 # or SSH change.
 # shellcheck disable=SC2016 # remote command lines are single-quoted on purpose (they expand on the target)
 set -uo pipefail
@@ -36,7 +37,7 @@ pick_port() { local p; while :; do p=$((40000 + $(od -An -N2 -tu2 /dev/urandom |
 DP="$(pick_port)"; DP2="$(pick_port)"; [ "$DP2" != "$DP" ] || DP2=$((DP + 1))
 OWN_IP_CMD="ip -4 route get 192.0.2.1 | sed -n 's/.* src \\([0-9.]*\\).*/\\1/p'"   # route lookup only, nothing sent
 V_IP="$(bash -c "$OWN_IP_CMD")"; S_IP="$(R "$OWN_IP_CMD")"
-red() { sed -E "s#$HOME#~#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b$DP2\b#<drill-port-2>#g; s#\b$DP\b#<drill-port>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#$TT#<throwaway-topic>#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g"; }
+red() { sed -E "s#$HOME#~#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b$DP2\b#<drill-port-2>#g; s#\b$DP\b#<drill-port>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#$TT#<throwaway-topic>#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g; s#(<redacted-ip>):(22|2559)\b#\1:@@\2#g; s#(<redacted-ip>|localhost):[0-9]{2,5}\b#\1:<port>#g; s#:@@#:#g"; }
 XRC=0; XOUT=""
 x() { echo "\$ $*" | red; XOUT="$(eval "$*" 2>&1)"; XRC=$?; printf '%s\n' "$XOUT" | red | sed 's/^/  /'; echo "  (exit $XRC)"; }
 FAILS=0
