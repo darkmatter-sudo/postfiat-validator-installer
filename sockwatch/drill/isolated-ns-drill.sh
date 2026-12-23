@@ -4,14 +4,16 @@
 # live checkout at pushed main:
 #   bash sockwatch/drill/isolated-ns-drill.sh 2>&1 | tee LOG
 #   PREFLIGHT_ONLY=1 bash sockwatch/drill/isolated-ns-drill.sh   (step 0 only; changes nothing)
-#   0. preflight (read-only): pft-integrity PASS, nodes full, sockwatch installed on both hosts, the installed binary
-#      is the pre-fix one, the drill image is local, throwaway topic is no operator topic, node BEFORE snapshot.
+#   0. preflight (read-only): pft-integrity PASS, nodes full, sockwatch installed on both hosts (the base or, on a
+#      rerun, HEAD bytes), the drill image is local, throwaway topic is no operator topic, node BEFORE snapshot.
 #   1. Alertmanager silence (sockwatch, fleet, integrity, rulecheck; never the pipeline watchdog) + pft-maint window
 #      whose target is a throwaway topic. The silence does not stop Prometheus from evaluating: pending is graded.
-#   2. reproduce with the pre-fix binary: a `--network none` container and a bridge container, each listening on
-#      127.0.0.1:<drill-port> inside -> both reported NEW_LISTENER (the false alert and the control). Both removed.
-#   3. deploy with install.sh: sentry (git archive of HEAD), validator (live checkout); integrity WARN items =
-#      the binary only, pft-integrity accept + verify PASS on both hosts; baselines kept byte-identical; fleet skew.
+#   2. reproduce with the pre-fix code (a root-owned copy of pft-sockwatch.sh at the base commit): a `--network none`
+#      container and a bridge container, each listening on 127.0.0.1:<drill-port> inside -> both reported
+#      NEW_LISTENER (the false alert and the control). Both removed.
+#   3. deploy with install.sh: sentry (git archive of HEAD), validator (live checkout); integrity items = the binary
+#      + its 2 unit files (rewritten, same bytes), pft-integrity accept + verify PASS on both hosts; baselines kept
+#      byte-identical; fleet skew.
 #   4. drill on the validator, checks through the sandboxed unit (textfile -> Prometheus) and the CLI
 #      (--redact --notify, throwaway topic via a drill copy of the env file):
 #      a. clean: findings 0, no PFTSockwatchDrift for the validator;
@@ -49,6 +51,7 @@ SWAPPED=0; MAINT=0; HAD=0; MSTART=""; MEND=""
 since="$(date -u +%s)"
 OPS="$(mktemp -p "$HOME/.cache")"; chmod 600 "$OPS"
 SWB=/var/lib/pft-sockwatch/baseline.json; SWE=/etc/pft-sockwatch.env; DC=/run/pft-sockwatch-drill.env
+BC=/run/pft-sockwatch-base.sh   # root-owned copy of pft-sockwatch.sh at BASE_SHA: the pre-fix code, also on a rerun
 restore() { # end the window, put the real pft-maint target back, remove the drill containers and the drill env copy
   if [ "$MAINT" = 1 ]; then echo "\$ sudo -n pft-maint end"; MEND="$(sudo -n pft-maint end 2>&1)"; printf '%s\n' "$MEND" | red | sed 's/^/  /'; MAINT=0; fi
   if [ "$SWAPPED" = 1 ]; then
@@ -57,7 +60,7 @@ restore() { # end the window, put the real pft-maint target back, remove the dri
     SWAPPED=0
   fi
   sudo -n docker rm -f "$CI" "$CC" >/dev/null 2>&1 || true
-  sudo -n rm -f "$DC"
+  sudo -n rm -f "$DC" "$BC"
   R "rm -rf ~/pft-sockwatch-$SHORT" || true
 }
 trap 'restore; rm -f "$OPS"' EXIT
@@ -98,6 +101,13 @@ unit_run() { # one check through the sandboxed unit (writes the textfile, as the
   sudo -n systemctl start pft-sockwatch.service; TZ=UTC systemctl show -p Result -p ExecMainStatus pft-sockwatch.service
 }
 CK="sudo -n env SW_CONF=$DC pft-sockwatch check --redact --notify; echo rc=\$?"
+CKB="sudo -n env SW_CONF=$DC bash $BC check --redact --notify; echo rc=\$?"
+INTEG_OK='\] (bin:pft-sockwatch +changed|unit:pft-sockwatch\.(service|timer) +changed  mtime$)'
+integ_grade() { # integrity WARN/FAIL lines: only the binary (any change) and the 2 units (mtime only, same bytes)
+  local n bad
+  n="$(grep -cE '\[(WARN|FAIL)\]' <<<"$1")"; bad="$(grep -E '\[(WARN|FAIL)\]' <<<"$1" | grep -cvE "$INTEG_OK")"
+  [ "$n" -ge 1 ] && [ "$bad" = 0 ] && echo 0 || echo 1
+}
 PY='import socket,sys,time
 s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(); time.sleep(1800)'
@@ -123,7 +133,11 @@ check "pft-integrity PASS on both hosts before the change" "$([ "$(grep -c 'RESU
 x "srv_state"
 check "both nodes full (validator host RPC + Prometheus for both containers)" "$([ "$(grep -cE "$STATE_OK" <<<"$XOUT")" = 3 ] && echo 0 || echo 1)"
 x "git show $BASE_SHA:sockwatch/pft-sockwatch.sh | sha256sum | cut -c1-64; sudo -n sha256sum /usr/local/bin/pft-sockwatch | cut -c1-64; R 'sha256sum /usr/local/bin/pft-sockwatch' | cut -c1-64; sha256sum < sockwatch/pft-sockwatch.sh | cut -c1-64"
-check "installed binary on both hosts = pft-sockwatch.sh at base ${BASE_SHA:0:7} (pre-fix), HEAD differs" "$([ "$(sed -n 1p <<<"$XOUT")" = "$(sed -n 2p <<<"$XOUT")" ] && [ "$(sed -n 1p <<<"$XOUT")" = "$(sed -n 3p <<<"$XOUT")" ] && [ "$(sed -n 1p <<<"$XOUT")" != "$(sed -n 4p <<<"$XOUT")" ] && echo 0 || echo 1)"
+if [ "$(sed -n 2p <<<"$XOUT")" = "$(sed -n 1p <<<"$XOUT")" ]; then INST=pre-fix
+elif [ "$(sed -n 2p <<<"$XOUT")" = "$(sed -n 4p <<<"$XOUT")" ]; then INST=HEAD
+else INST=other; fi
+echo "installed pft-sockwatch: $INST (pre-fix = base ${BASE_SHA:0:7}; HEAD = an earlier run of this recorder already deployed it)"
+check "installed binary identical on both hosts and either the base (pre-fix) or HEAD bytes; HEAD differs from base" "$([ "$(sed -n 2p <<<"$XOUT")" = "$(sed -n 3p <<<"$XOUT")" ] && [ "$INST" != other ] && [ "$(sed -n 1p <<<"$XOUT")" != "$(sed -n 4p <<<"$XOUT")" ] && echo 0 || echo 1)"
 x "sudo -n grep -c '^ISOLATED_NS=' $SWE; R \"sudo -n grep -c '^ISOLATED_NS=' $SWE\"; systemctl is-active pft-sockwatch.timer; R 'systemctl is-active pft-sockwatch.timer'"
 check "no ISOLATED_NS line in either env file (default skip applies), timers active" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "0 0 active active " ] && echo 0 || echo 1)"
 x "sudo -n docker image inspect -f '{{.Id}}' $IMG | cut -c1-19; ctr_count"
@@ -171,15 +185,17 @@ x "sudo -n bash -c 'cp $SWE $DC && chmod 600 $DC && printf \"NOTIFY_TOPIC=%s\nNO
 check "drill env copy $DC: throwaway topic + [DRILL] prefix, 600 root (the real env is not edited)" "$([ "$XRC" = 0 ] && [ "$(tr '\n' ' ' <<<"$XOUT")" = "2 600 root " ] && echo 0 || echo 1)"
 
 [ "$FAILS" = 0 ] || { echo "a step failed - stopping (restore runs)"; exit 1; }
-echo; echo "== 2. reproduce with the installed pre-fix binary (base ${BASE_SHA:0:7}): isolated container + bridge control"
+echo; echo "== 2. reproduce with the pre-fix code (pft-sockwatch.sh at base ${BASE_SHA:0:7}, root-owned copy $BC): isolated container + bridge control"
+x "git show $BASE_SHA:sockwatch/pft-sockwatch.sh | sudo -n install -m 700 -o root -g root /dev/stdin $BC && sudo -n sha256sum $BC | cut -c1-64 && git show $BASE_SHA:sockwatch/pft-sockwatch.sh | sha256sum | cut -c1-64"
+check "base copy installed, sha256 = pft-sockwatch.sh at ${BASE_SHA:0:7}" "$([ "$XRC" = 0 ] && [ "$(sort -u <<<"$XOUT" | wc -l)" = 1 ] && echo 0 || echo 1)"
 x "ctr $CI none"
 check "isolated container running, --network none, interfaces: lo only" "$([ "$XRC" = 0 ] && grep -q 'running=true network=none' <<<"$XOUT" && grep -qx 'interfaces: lo ' <<<"$(tail -1 <<<"$XOUT")" && echo 0 || echo 1)"
 x "ctr $CC bridge"
 check "control container running, bridge, interfaces: lo + eth0" "$([ "$XRC" = 0 ] && grep -q 'running=true network=bridge' <<<"$XOUT" && grep -qx 'interfaces: lo eth0 ' <<<"$(tail -1 <<<"$XOUT")" && echo 0 || echo 1)"
-x "$CK"
+x "$CKB"
 check "pre-fix: the isolated container IS reported (the false alert): NEW_LISTENER ns=$CI" "$(grep -qE "^FINDING sw-[0-9a-f]{12} NEW_LISTENER ns=$CI proto=tcp port=<port> proc=python3[.0-9]* scope=none->loopback\$" <<<"$XOUT" && echo 0 || echo 1)"
 check "pre-fix: the control is reported too (NEW_LISTENER ns=$CC), 2 findings, exit 1, pushed, no INFO line" "$(grep -qE "^FINDING sw-[0-9a-f]{12} NEW_LISTENER ns=$CC proto=tcp port=<port> proc=python3[.0-9]* scope=none->loopback\$" <<<"$XOUT" && grep -q '^RESULT: DRIFT findings=2 (new 2 widened 0 gone 0 outbound 0)' <<<"$XOUT" && grep -qx 'rc=1' <<<"$XOUT" && grep -q 'notify: sent "\[DRILL\] sockwatch validator: 2 drift finding(s)"' <<<"$XOUT" && ! grep -q '^INFO' <<<"$XOUT" && echo 0 || echo 1)"
-x "sudo -n docker rm -f $CI $CC >/dev/null; ctr_count; $CK"
+x "sudo -n docker rm -f $CI $CC >/dev/null; ctr_count; $CKB"
 check "both removed: pre-fix check exit 0 again" "$([ "$(head -1 <<<"$XOUT")" = 0 ] && grep -qx 'rc=0' <<<"$XOUT" && echo 0 || echo 1)"
 
 [ "$FAILS" = 0 ] || { echo "a step failed - stopping (restore runs)"; exit 1; }
@@ -187,13 +203,13 @@ echo; echo "== 3. deploy with install.sh: sentry, then validator; integrity acce
 x "git archive $SHA sockwatch | R 'rm -rf ~/pft-sockwatch-$SHORT && mkdir -m 700 ~/pft-sockwatch-$SHORT && tar -x -C ~/pft-sockwatch-$SHORT' && R 'sudo -n bash ~/pft-sockwatch-$SHORT/sockwatch/install.sh --host sentry'"
 check "sentry install.sh exit 0, baseline kept, first check up 1" "$([ "$XRC" = 0 ] && grep -q 'baseline kept' <<<"$XOUT" && grep -q 'pft_sockwatch_up{host="sentry"} 1' <<<"$XOUT" && echo 0 || echo 1)"
 x "R 'sudo -n pft-integrity verify' | grep -E '\\[(WARN|FAIL)\\]|^RESULT' | sed -E 's/ +sha256.*//' | cut -c1-140"
-check "sentry integrity: the only changed item is the pft-sockwatch binary" "$([ "$(grep -cE '\[(WARN|FAIL)\]' <<<"$XOUT")" = 1 ] && grep -qE '\[(WARN|FAIL)\] bin:pft-sockwatch ' <<<"$XOUT" && echo 0 || echo 1)"
+check "sentry integrity: changed items = the pft-sockwatch binary + its 2 units rewritten by install.sh (mtime only)" "$(integ_grade "$XOUT")"
 x "R \"sudo -n pft-integrity accept --reason '$TASK: pft-sockwatch $SHORT (ISOLATED_NS) installed with install.sh'\" | tail -2; R 'sudo -n pft-integrity verify | tail -1'"
 check "sentry pft-integrity accept + verify PASS" "$(grep -q 'RESULT: PASS' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n bash sockwatch/install.sh --host validator"
 check "validator install.sh exit 0, baseline kept, first check up 1" "$([ "$XRC" = 0 ] && grep -q 'baseline kept' <<<"$XOUT" && grep -q 'pft_sockwatch_up{host="validator"} 1' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n pft-integrity verify | grep -E '\\[(WARN|FAIL)\\]|^RESULT' | sed -E 's/ +sha256.*//' | cut -c1-140"
-check "validator integrity: the only changed item is the pft-sockwatch binary" "$([ "$(grep -cE '\[(WARN|FAIL)\]' <<<"$XOUT")" = 1 ] && grep -qE '\[(WARN|FAIL)\] bin:pft-sockwatch ' <<<"$XOUT" && echo 0 || echo 1)"
+check "validator integrity: changed items = the pft-sockwatch binary + its 2 units rewritten by install.sh (mtime only)" "$(integ_grade "$XOUT")"
 x "sudo -n pft-integrity accept --reason '$TASK: pft-sockwatch $SHORT (ISOLATED_NS) installed with install.sh' | tail -2; sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
 check "pft-integrity accept on the validator; verify PASS on both hosts" "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "sha256sum < sockwatch/pft-sockwatch.sh | cut -c1-64; sudo -n sha256sum /usr/local/bin/pft-sockwatch | cut -c1-64; R 'sha256sum /usr/local/bin/pft-sockwatch' | cut -c1-64"
