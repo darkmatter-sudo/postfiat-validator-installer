@@ -10,7 +10,7 @@
 #   sudo ./install.sh --pull         on the host that runs ../alerts (after the line above): pft-sockwatch-pull.service/
 #       .timer (:06/10 UTC, 3 min after the peer's check) and `require pft_sockwatch_PEER.prom`. Needs PULL_SSH (and
 #       PEER_LABEL, default sentry) in /etc/pft-sockwatch.env. Runs the pull unit once (must succeed).
-#   sudo ./install.sh --uninstall [--purge]   disables and removes the timers and units, the binary, this host's (and
+#   sudo ./install.sh --uninstall [--purge]   disables the timers, stops a running check/pull, removes the units, the binary, this host's (and
 #       the pulled) textfile and the pft_sockwatch lines in /etc/pft-rulecheck.conf. --purge also removes the
 #       baseline + salt (/var/lib/pft-sockwatch), /etc/pft-sockwatch.env and /etc/pft-sockwatch.allow.
 #   sudo ./install.sh --verify-uninstalled    lists every artefact above; exit 0 only if none is left.
@@ -78,6 +78,9 @@ case "$mode" in
     ;;
   uninstall)
     for u in pft-sockwatch-pull.timer pft-sockwatch.timer; do systemctl disable --now "$u" 2>/dev/null || true; done
+    # a check or pull already started by its timer would write its textfile after the rm below (run 03 of the
+    # drill: the sentry's :33 check finished after --purge and left pft_sockwatch_sentry.prom): stop waits for it
+    systemctl stop pft-sockwatch.service pft-sockwatch-pull.service 2>/dev/null || true
     rm -f /etc/systemd/system/pft-sockwatch.service /etc/systemd/system/pft-sockwatch.timer \
       /etc/systemd/system/pft-sockwatch-pull.service /etc/systemd/system/pft-sockwatch-pull.timer
     systemctl daemon-reload

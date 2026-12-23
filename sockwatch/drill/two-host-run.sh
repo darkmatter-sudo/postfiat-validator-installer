@@ -199,6 +199,9 @@ install_validator
 
 [ "$FAILS" = 0 ] || { echo "a step failed - stopping (restore runs)"; exit 1; }
 echo; echo "== 4. clean uninstall (--purge) and verification on both hosts, then reinstall"
+# a check started by the timer may still be running when --uninstall runs (run 03: the sentry's :33 check rewrote its
+# textfile after --purge); start one on purpose right before uninstalling, on both hosts
+x "R 'sudo -n systemctl start --no-block pft-sockwatch.service; sleep 0.3; systemctl is-active pft-sockwatch.service'; sudo -n systemctl start --no-block pft-sockwatch.service; sleep 0.3; systemctl is-active pft-sockwatch.service"
 x "R 'sudo -n bash ~/pft-sockwatch-$SHORT/sockwatch/install.sh --uninstall --purge && sudo -n bash ~/pft-sockwatch-$SHORT/sockwatch/install.sh --verify-uninstalled'"
 check "sentry: uninstall --purge exit 0, verify-uninstalled: 0 artefacts left" "$([ "$XRC" = 0 ] && grep -q 'verify-uninstalled: 0 artefact(s) left' <<<"$XOUT" && ! grep -q '^LEFT' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n bash sockwatch/install.sh --uninstall --purge && sudo -n bash sockwatch/install.sh --verify-uninstalled"
