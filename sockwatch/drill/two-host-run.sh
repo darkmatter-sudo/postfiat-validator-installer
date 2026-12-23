@@ -92,7 +92,7 @@ promv() { # HOST CLASS VALUE: wait (<= 150 s) until Prometheus has pft_sockwatch
   done
   echo "prometheus $q = $v (after ${i}s)"
 }
-echo "sockwatch two-host install + drill - $(date -u +%FT%TZ) - $(. /etc/os-release; echo "$PRETTY_NAME") - repo HEAD $SHA (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO))"
+echo "sockwatch two-host install + drill - $(date -u +%FT%TZ) - repo HEAD $SHA (clean: $([ -z "$(git status --short)" ] && echo yes || echo NO))"
 [ -z "$(git status --short)" ] || { echo "dirty tree - stopping"; exit 3; }
 git fetch -q origin
 if [ "${PREFLIGHT_ONLY:-0}" != 1 ]; then
