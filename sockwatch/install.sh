@@ -4,7 +4,7 @@
 #   sudo ./install.sh --host LABEL   pft-sockwatch.sh -> /usr/local/bin/pft-sockwatch, pft-sockwatch.service/.timer,
 #       HOST_LABEL into /etc/pft-sockwatch.env, pft-sockwatch.allow.example -> /etc/pft-sockwatch.allow if there is no
 #       allowlist yet, `pft-sockwatch snapshot` if there is no baseline (an existing baseline is kept), adds
-#       `textfile pft_sockwatch_*.prom 1h pft_sockwatch_last_run_timestamp_seconds` + `require pft_sockwatch_LABEL.prom`
+#       `textfile pft_sockwatch_*.prom 30m pft_sockwatch_last_run_timestamp_seconds` + `require pft_sockwatch_LABEL.prom`
 #       to /etc/pft-rulecheck.conf if pft-rulecheck is installed, runs one check through the sandboxed unit (must
 #       write up 1), then enables the timer.
 #   sudo ./install.sh --pull         on the host that runs ../alerts (after the line above): pft-sockwatch-pull.service/
@@ -27,7 +27,7 @@ BIN=/usr/local/bin/pft-sockwatch
 UNITDIR=/etc/systemd/system
 UNITS="pft-sockwatch.service pft-sockwatch.timer pft-sockwatch-pull.service pft-sockwatch-pull.timer"
 RC_CONF=/etc/pft-rulecheck.conf
-RC_LINE='textfile pft_sockwatch_*.prom   1h   pft_sockwatch_last_run_timestamp_seconds'
+RC_LINE='textfile pft_sockwatch_*.prom   30m   pft_sockwatch_last_run_timestamp_seconds'
 host=""; mode=install; purge=false
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 3; }
@@ -78,7 +78,8 @@ case "$mode" in
     ;;
   uninstall)
     for u in pft-sockwatch-pull.timer pft-sockwatch.timer; do systemctl disable --now "$u" 2>/dev/null || true; done
-    for u in $UNITS; do rm -f "$UNITDIR/$u"; done
+    rm -f /etc/systemd/system/pft-sockwatch.service /etc/systemd/system/pft-sockwatch.timer \
+      /etc/systemd/system/pft-sockwatch-pull.service /etc/systemd/system/pft-sockwatch-pull.timer
     systemctl daemon-reload
     systemctl reset-failed pft-sockwatch.service pft-sockwatch-pull.service 2>/dev/null || true
     rm -f "$BIN" "$TEXTDIR"/pft_sockwatch_*.prom

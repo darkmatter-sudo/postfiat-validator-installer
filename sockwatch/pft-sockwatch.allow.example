@@ -10,3 +10,9 @@ listen tcp * containerd loopback
 listen * * dockerd loopback
 # postfiatd dials peers on whatever port each peer chose
 outbound tcp * postfiatd
+# HTTPS / HTTP from any process: apt, ntfy pushes (curl), git, Docker pulls and other short-lived clients. With these
+# two lines UNEXPECTED_OUTBOUND covers every other remote port; remove them on a host where nothing should dial out.
+outbound tcp 443 *
+outbound tcp 80 *
+# validator with pull timers (fwaudit, journalcap, sockwatch ...): their ssh to the sentry is short-lived
+#outbound tcp 22 ssh
