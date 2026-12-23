@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # fresh-clone: anonymous public clone of this repo at a commit, then every offline sockwatch check on that clone
-# (shellcheck, the 94-check shell suite, the CI pytest entry, promtool check + test + red control, uninstcheck,
-# runbookcheck, the rebuild/stack.list coverage test) and a re-grade of the committed two-host transcripts in
-# sockwatch/logs/ (their CHECK lines, both drills, final checks, operator topics, no unredacted port/address).
+# (shellcheck, the shell suite, the ISOLATED_NS mutants, the CI pytest entry, promtool check + test + red control,
+# uninstcheck, runbookcheck, the rebuild/stack.list coverage test) and a re-grade of the committed transcripts in
+# sockwatch/logs/ (two-host run and ISOLATED_NS drill: CHECK lines, drills, final checks, operator topics, no
+# unredacted port/address).
 # Nothing on the host is read or changed. Ends "CLONE_RESULT fails=N"; exit 0 only if N=0.
 #   bash sockwatch/drill/fresh-clone.sh SHA 2>&1 | tee LOG
 set -uo pipefail
@@ -25,10 +26,14 @@ check "checked out $SHA, clean" $?
 x "sha256sum sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/pft-sockwatch.allow.example sockwatch/systemd/* sockwatch/drill/*.sh sockwatch/tests/* alerts/sockwatch.rules.yml alerts/sockwatch.tests.yml sockwatch/logs/*.log"
 
 echo "== static + offline suite"
-x "shellcheck -x sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/tests/run-tests.sh sockwatch/drill/*.sh"
-check "shellcheck clean (tool, install.sh, tests, drills)" $?
+x "shellcheck -x sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/tests/run-tests.sh sockwatch/tests/mutants.sh sockwatch/drill/*.sh"
+check "shellcheck clean (tool, install.sh, tests, mutants, drills)" $?
 x "TMPDIR=$W DOCKER_CLI='$DOCKER' bash sockwatch/tests/run-tests.sh | grep -E '^(==|CHECK FAIL|RESULT)'"
 check "sockwatch/tests/run-tests.sh: RESULT fails=0 (incl. promtool check/test + red control)" $?
+echo "\$ TMPDIR=\$W bash sockwatch/tests/mutants.sh   (~10 suite runs)"
+MUT="$(TMPDIR=$W bash sockwatch/tests/mutants.sh 2>&1)"; echo "    (exit $?)"
+printf '%s\n' "$MUT" | red | sed 's/^/    | /'
+check "sockwatch/tests/mutants.sh: every ISOLATED_NS mutant killed, unmodified control passes" "$(grep -qE '^MUTANTS killed=([0-9]+) total=\1 control=ok$' <<<"$(tail -n 1 <<<"$MUT")" && echo 0 || echo 1)"
 x "TMPDIR=$W SKIP_PROMTOOL=1 python3 -m pytest -q -p no:cacheprovider sockwatch/tests 2>&1 | tail -n 1"
 check "CI pytest entry passes" $?
 x "python3 -I uninstcheck/check_uninst.py --addon sockwatch | tail -n 1"
@@ -54,6 +59,15 @@ check "clean uninstall verified on both hosts + leftover control" "$([ "$(grep -
 check "throwaway topic: 6 [DRILL] pushes, port-redacted bodies" "$(grep -q '^CHECK ok   6 \[DRILL\] pushes on the throwaway topic' "$F" && grep -q '^CHECK ok   push bodies: one line per finding (10), drill ports redacted' "$F" && echo 0 || echo 1)"
 check "operator topics received nothing; nodes not restarted and full" "$(grep -q '^CHECK ok   operator topics received nothing during the run' "$F" && grep -q '^CHECK ok   AFTER node ids/StartedAt/RestartCount identical' "$F" && grep -q '^CHECK ok   both nodes full after the run' "$F" && echo 0 || echo 1)"
 check "pft-integrity PASS on both hosts after the rebaseline" "$(grep -q '^CHECK ok   pft-integrity PASS on both hosts after the rebaseline' "$F" && echo 0 || echo 1)"
+echo "== committed ISOLATED_NS drill transcript"
+I="sockwatch/logs/06-isolated-ns-drill.log"
+x "grep -E '^isolated-ns-drill done|^CHECK FAIL' $I; grep -c '^CHECK ok' $I"
+check "ISOLATED_NS drill ends PASS fails=0 and has no CHECK FAIL line" "$(grep -q '^isolated-ns-drill done .* -> PASS fails=0$' "$I" && ! grep -q '^CHECK FAIL' "$I" && echo 0 || echo 1)"
+check "pre-fix binary: the isolated container IS reported (false alert reproduced) + control" "$([ "$(grep -cE '^CHECK ok   pre-fix: (the isolated container IS reported|the control is reported too)' "$I")" = 2 ] && echo 0 || echo 1)"
+check "deployed with install.sh on both hosts, integrity accept + PASS, baselines kept" "$([ "$(grep -cE '^CHECK ok   (sentry install.sh exit 0|validator install.sh exit 0|sentry pft-integrity accept \+ verify PASS|pft-integrity accept on the validator; verify PASS on both hosts|installed binary = repo bytes|baselines and env files byte-identical to step 0)' "$I")" = 6 ] && echo 0 || echo 1)"
+check "isolated container: exit 0, INFO line, metric 1, no alert over 90 s" "$([ "$(grep -cE '^CHECK ok   (check exit 0, RESULT: OK, one INFO line|unit run success; textfile isolated_ns_skipped 1|Prometheus: isolated_ns_skipped 1, findings 0|no PFTSockwatchDrift for the validator over 90 s)' "$I")" = 4 ] && echo 0 || echo 1)"
+check "bridge control: NEW_LISTENER, exit 1, PFTSockwatchDrift pending" "$([ "$(grep -cE '^CHECK ok   (NEW_LISTENER ns=sw-ctl-drill none->loopback, exit 1|Prometheus NEW_LISTENER 1; PFTSockwatchDrift host=validator class=NEW_LISTENER pending)' "$I")" = 2 ] && echo 0 || echo 1)"
+check "cleanup: exit 0, baseline + env byte-identical, metrics 0, alert gone; nodes not restarted; operator topics quiet" "$([ "$(grep -cE '^CHECK ok   (both containers removed; check exit 0|baseline and env byte-identical to step 0|Prometheus findings 0, skipped 0, PFTSockwatchDrift gone|AFTER node ids/StartedAt/RestartCount identical|operator topics received nothing during the run|pft-integrity PASS on both hosts at the end)' "$I")" = 6 ] && echo 0 || echo 1)"
 x "grep -hoE '([0-9]{1,3}\\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | sort | uniq -c"
 # shellcheck disable=SC2143 # capture, not grep -q: under pipefail an early-exit reader SIGPIPEs the producer
 check "transcripts: no IPv4 address but 0.0.0.0/127.0.0.1, only :22/:2559 after <redacted-ip>, port= only 22/2559" "$( [ -z "$(grep -hoE '([0-9]{1,3}\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | grep -vE '^((<redacted-ip>:|port=)(22|2559)|0\.0\.0\.0|127\.0\.0\.1)$')" ] && echo 0 || echo 1)"

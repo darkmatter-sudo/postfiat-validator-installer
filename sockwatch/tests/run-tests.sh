@@ -2,12 +2,13 @@
 # Offline test suite for pft-sockwatch: no root, no network, no host sockets. `ss`, `nsenter`, `docker` and `curl`
 # are stubs that replay fixture files from a temp dir; /proc/<pid>/ns/net is a fake tree (SW_PROC). Covers every
 # finding class, every exit code, the missing-tool / missing-baseline / ownership preflights, allowlisting,
-# repeated and merging snapshots, stable IDs, --redact / --notify, the textfile, and pull validation.
+# repeated and merging snapshots, stable IDs, --redact / --notify, the textfile, pull validation, and isolated
+# (lo-only) container namespaces under ISOLATED_NS=skip|watch.
 # Ends with "RESULT: fails=N checks=M"; exit 0 only if fails=0.
 # Usage: bash sockwatch/tests/run-tests.sh   (stubs are executed: TMPDIR must not be noexec; default ~/.cache)
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-SW="$HERE/pft-sockwatch.sh"
+SW="${SW_UNDER_TEST:-$HERE/pft-sockwatch.sh}"   # tests/mutants.sh points this at a mutant copy
 export TMPDIR="${TMPDIR:-$HOME/.cache}"
 mkdir -p "$TMPDIR"
 T="$(mktemp -d -p "$TMPDIR" sockwatch-test.XXXXXX)"
@@ -22,11 +23,21 @@ has() { grep -qE -- "$2" <<<"$1" && echo 0 || echo 1; }
 hasnt() { grep -qE -- "$2" <<<"$1" && echo 1 || echo 0; }
 
 # ---- stubs + fixtures -------------------------------------------------------------------------------------
-B="$T/bin"; F="$T/fix"; mkdir -p "$B" "$F" "$T/proc/1/ns" "$T/proc/4242/ns" "$T/proc/4343/ns" "$T/proc/4444/ns" "$T/state" "$T/tf" "$T/remote"
+B="$T/bin"; F="$T/fix"; mkdir -p "$B" "$F" "$T/proc/1/ns" "$T/proc/4242/ns" "$T/proc/4343/ns" "$T/proc/4444/ns" "$T/proc/4545/ns" "$T/proc/4646/ns" \
+  "$T/proc/4242/net" "$T/proc/4343/net" "$T/proc/4545/net" "$T/proc/4646/net" "$T/state" "$T/tf" "$T/remote"
 ln -s 'net:[1000]' "$T/proc/1/ns/net"        # host
 ln -s 'net:[2000]' "$T/proc/4242/ns/net"     # node container (bridge)
 ln -s 'net:[2000]' "$T/proc/4343/ns/net"     # sidecar sharing the node's namespace -> collected once
 ln -s 'net:[1000]' "$T/proc/4444/ns/net"     # host-network container -> skipped
+ln -s 'net:[3000]' "$T/proc/4545/ns/net"     # --network none container (only lo) -> isolated
+ln -s 'net:[4000]' "$T/proc/4646/ns/net"     # bridge control container (eth0)
+netdev() { # PID IFACE... -> fake /proc/PID/net/dev
+  { printf 'Inter-|   Receive                            |  Transmit\n'
+    printf ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n'
+    for i in "${@:2}"; do printf '%6s:       0       0    0    0    0     0          0         0        0       0    0    0    0     0       0          0\n' "$i"; done
+  } > "$T/proc/$1/net/dev"
+}
+netdev 4242 lo eth0; netdev 4343 lo eth0; netdev 4545 lo; netdev 4646 lo eth0
 cat > "$B/ss" <<'EOF'
 #!/usr/bin/env bash
 ns="${SW_STUB_NS:-host}"
@@ -38,7 +49,7 @@ cat > "$B/nsenter" <<'EOF'
 #!/usr/bin/env bash
 # nsenter -t PID -n CMD...
 [ "$1" = -t ] && [ "$3" = -n ] || exit 9
-case "$2" in 4242|4343) export SW_STUB_NS=node ;; *) exit 9 ;; esac
+case "$2" in 4242|4343) export SW_STUB_NS=node ;; 4545) export SW_STUB_NS=iso ;; 4646) export SW_STUB_NS=ctl ;; *) exit 9 ;; esac
 shift 3; exec "$@"
 EOF
 cat > "$B/docker" <<'EOF'
@@ -110,7 +121,7 @@ fid() { grep -E "$1" <<<"$OUT" | awk '{print $2}' | head -1; }
 echo "== shellcheck"
 if command -v shellcheck >/dev/null; then
   shopt -s nullglob; DRILLS=("$HERE"/drill/*.sh); shopt -u nullglob
-  shellcheck -x "$SW" "$HERE/install.sh" "$HERE/tests/run-tests.sh" "${DRILLS[@]}" >/dev/null 2>&1; check "shellcheck clean (tool, install.sh, tests, drills)" $?
+  shellcheck -x "$SW" "$HERE/install.sh" "$HERE/tests/run-tests.sh" "$HERE/tests/mutants.sh" "${DRILLS[@]}" >/dev/null 2>&1; check "shellcheck clean (tool, install.sh, tests, drills)" $?
 else
   echo "shellcheck not installed: skipped (CI runs it)"
 fi
@@ -297,6 +308,76 @@ run pull; check "pull: refuses to overwrite its own textfile" "$(is $RC 2)"
 mkconf
 run pull; check "pull: no PULL_SSH -> exit 2" "$(is $RC 2)"
 check "no temp files left in the textfile dir" "$(is "$(find "$T/tf" -name '.*' -type f | wc -l)" 0)"
+
+echo "== isolated (lo-only) container namespaces: ISOLATED_NS=skip (default) | watch"
+cp "$F/docker.ps" "$T/ps.orig"; cp "$F/docker.inspect" "$T/inspect.orig"
+add_ctr() { # ID NAME PID
+  echo "$1" >> "$F/docker.ps"; echo "$1 /$2 $3 ${4:-none}" >> "$F/docker.inspect"
+}
+cat > "$F/listen.iso" <<'EOF'
+tcp   LISTEN 0      5          127.0.0.1:8545       0.0.0.0:*    users:(("python3",pid=7,fd=3))
+tcp   LISTEN 0      5            0.0.0.0:8546       0.0.0.0:*    users:(("python3",pid=7,fd=4))
+EOF
+printf '0      0             127.0.0.1:40300        127.0.0.1:8545  users:(("curl",pid=8,fd=3))\n' > "$F/estab.iso"
+cat > "$F/listen.ctl" <<'EOF'
+tcp   LISTEN 0      5          127.0.0.1:8545       0.0.0.0:*    users:(("python3",pid=7,fd=3))
+EOF
+: > "$F/estab.ctl"
+S0="$(base_sha)"
+# (a) isolated namespace beside the clean baseline: skipped, INFO line, metric 1, exit 0
+add_ctr ddd sw-iso 4545
+run check --textfile
+check "(a) lo-only namespace skipped -> exit 0, RESULT: OK" "$( [ $RC = 0 ] && has "$OUT" '^RESULT: OK findings=0' | grep -q 0 && echo 0 || echo 1)"
+check "(a) one INFO line with name and listener count" "$( [ "$(grep -c '^INFO isolated-ns' <<<"$OUT")" = 1 ] && has "$OUT" '^INFO isolated-ns skipped ns=sw-iso listeners=2 ' | grep -q 0 && echo 0 || echo 1)"
+check "(a) textfile pft_sockwatch_isolated_ns_skipped 1, findings all 0" "$( tf 'isolated_ns_skipped\{host="validator"\} 1$' >/dev/null && [ "$(tf findings | grep -c '} 0$')" = 4 ] && echo 0 || echo 1)"
+run check --json
+check "(a) --json lists the skipped namespace, sw-iso in no finding" "$(is "$(jq -c '[.isolated_ns_skipped, ([.findings[] | select(.ns == "sw-iso")] | length)]' <<<"$OUT")" '[[{"ns":"sw-iso","listeners":2}],0]')"
+run snapshot
+check "(a) snapshot with it running -> unchanged (not recorded), INFO line" "$( [ $RC = 0 ] && has "$OUT" '^snapshot: unchanged' | grep -q 0 && has "$OUT" '^INFO isolated-ns skipped ns=sw-iso listeners=2' | grep -q 0 && [ "$(base_sha)" = "$S0" ] && echo 0 || echo 1)"
+# (b) control: same listener in a namespace with eth0 -> NEW_LISTENER
+add_ctr eee sw-ctl 4646 sw_drill_net
+run check --textfile
+check "(b) eth0 control namespace -> NEW_LISTENER, exit 1, still 1 skipped" "$( [ $RC = 1 ] && has "$OUT" '^FINDING sw-[0-9a-f]{12} NEW_LISTENER ns=sw-ctl proto=tcp port=8545 proc=python3 scope=none->loopback$' | grep -q 0 && has "$OUT" '^RESULT: DRIFT findings=1 ' | grep -q 0 && tf 'isolated_ns_skipped.* 1$' >/dev/null && echo 0 || echo 1)"
+cp "$T/ps.orig" "$F/docker.ps"; cp "$T/inspect.orig" "$F/docker.inspect"; add_ctr ddd sw-iso 4545
+# (c) watch mode compares it like any namespace
+mkconf ISOLATED_NS=watch; run check --textfile
+check "(c) ISOLATED_NS=watch -> 2 NEW_LISTENER in sw-iso, exit 1, metric 0, no INFO" "$( [ $RC = 1 ] && [ "$(grep -c 'NEW_LISTENER ns=sw-iso ' <<<"$OUT")" = 2 ] && tf 'isolated_ns_skipped.* 0$' >/dev/null && hasnt "$OUT" '^INFO' | grep -q 0 && echo 0 || echo 1)"
+mkconf
+# (d) the namespace gains eth0 -> watched again from that check on
+netdev 4545 lo eth0; run check --textfile
+check "(d) namespace gains eth0 -> 2 NEW_LISTENER (loopback + wildcard), metric 0" "$( [ $RC = 1 ] && has "$OUT" 'NEW_LISTENER ns=sw-iso proto=tcp port=8546 proc=python3 scope=none->wildcard' | grep -q 0 && has "$OUT" 'NEW_LISTENER ns=sw-iso proto=tcp port=8545 proc=python3 scope=none->loopback' | grep -q 0 && tf 'isolated_ns_skipped.* 0$' >/dev/null && echo 0 || echo 1)"
+netdev 4545 lo; run check
+check "(d) back to lo only -> skipped again, exit 0" "$(is $RC 0)"
+netdev 4545; run check
+check "(d) empty interface list is not 'isolated' -> watched" "$( [ $RC = 1 ] && has "$OUT" 'NEW_LISTENER ns=sw-iso' | grep -q 0 && echo 0 || echo 1)"
+rm -f "$T/proc/4545/net/dev"; run check
+check "(d) unreadable interface list -> watched (fail safe)" "$(is $RC 1)"
+netdev 4545 lo
+# (e) host and node namespace drift is still found beside a skipped namespace
+echo 'tcp   LISTEN 0      5          127.0.0.1:47321      0.0.0.0:*    users:(("sw-drill",pid=99,fd=3))' >> "$F/listen.host"
+sed -i '/:6006 /d' "$F/listen.node"
+run check --textfile
+check "(e) host NEW_LISTENER + node GONE_LISTENER beside a skipped namespace, exit 1" "$( [ $RC = 1 ] && has "$OUT" 'NEW_LISTENER ns=host proto=tcp port=47321 proc=sw-drill' | grep -q 0 && has "$OUT" 'GONE_LISTENER ns=postfiatd proto=tcp port=6006' | grep -q 0 && has "$OUT" '^RESULT: DRIFT findings=2 ' | grep -q 0 && has "$OUT" '^INFO isolated-ns skipped ns=sw-iso' | grep -q 0 && tf 'isolated_ns_skipped.* 1$' >/dev/null && echo 0 || echo 1)"
+base_fixtures
+# a namespace recorded while watched, then isolated: its baseline entries are excluded, not GONE
+mkconf ISOLATED_NS=watch; run snapshot; mkconf
+run check
+check "baseline entries of a now-isolated namespace are not reported GONE" "$( [ $RC = 0 ] && has "$OUT" '^INFO isolated-ns skipped ns=sw-iso listeners=2' | grep -q 0 && echo 0 || echo 1)"
+cp "$T/ps.orig" "$F/docker.ps"; cp "$T/inspect.orig" "$F/docker.inspect"
+run check
+check "...and GONE once that container is removed" "$( [ $RC = 1 ] && [ "$(grep -c 'GONE_LISTENER ns=sw-iso' <<<"$OUT")" = 2 ] && echo 0 || echo 1)"
+run snapshot --reset; run check
+check "re-snapshot without it -> exit 0, baseline back to the original sha256" "$( [ $RC = 0 ] && [ "$(base_sha)" = "$S0" ] && echo 0 || echo 1)"
+# (f) invalid configuration -> exit 2 (check and snapshot), with or without --textfile
+for bad in bogus SKIP '' ; do
+  [ -n "$bad" ] || continue
+  mkconf "ISOLATED_NS=$bad"; run check; check "(f) ISOLATED_NS=$bad -> check exit 2" "$( [ $RC = 2 ] && has "$OUT" 'bad ISOLATED_NS' | grep -q 0 && echo 0 || echo 1)"
+done
+mkconf ISOLATED_NS=bogus; run snapshot; check "(f) ISOLATED_NS=bogus -> snapshot exit 2, baseline untouched" "$( [ $RC = 2 ] && [ "$(base_sha)" = "$S0" ] && echo 0 || echo 1)"
+run check --textfile; check "(f) ISOLATED_NS=bogus with --textfile -> up 0" "$( [ $RC = 2 ] && tf up | grep -q '} 0$' && echo 0 || echo 1)"
+mkconf ISOLATED_NS=; run check; check "(f) empty ISOLATED_NS= -> default skip, exit 0" "$(is $RC 0)"
+mkconf
+base_fixtures
 
 echo "== promtool: ../alerts/sockwatch.rules.yml + tests, red control"
 PROM_IMAGE="${PROM_IMAGE:-prom/prometheus:v3.16.0}"

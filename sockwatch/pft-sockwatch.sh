@@ -8,13 +8,21 @@
 #   pft-sockwatch version
 #
 # Exit codes: 0 no drift (snapshot: written or unchanged), 1 drift findings, 2 preflight/usage error (missing
-# ss/jq/nsenter/docker, no baseline, baseline or allowlist not root-owned / malformed, not root).
+# ss/jq/nsenter/docker, no baseline, baseline or allowlist not root-owned / malformed, bad ISOLATED_NS, not root).
 #
 # What is collected (read-only): `ss -l` (TCP + UDP listeners) and `ss state established` (TCP) in the host network
 # namespace and, through `nsenter -t PID -n`, in the namespace of every running container that has its own (bridge
 # networks; host-network containers are the host namespace). Bind addresses are reduced to a scope - loopback
 # (127/8, ::1, ::ffff:127/104, %lo) < address (one specific address) < wildcard (0.0.0.0, ::, *) - and are never
 # stored or printed.
+#
+# Isolated namespaces (ISOLATED_NS=skip, the default): a container namespace whose only interface is lo (read from
+# /proc/PID/net/dev; e.g. `docker run --network none`) cannot be reached from, or reach, anything outside it, so its
+# listeners and outbound flows are left out of the comparison - on both sides, so baseline entries of that namespace
+# are not reported GONE either - and each such namespace prints one INFO line with its listener count
+# (pft_sockwatch_isolated_ns_skipped). The classification is made on every run: a namespace that gains any other
+# interface is compared again from that check on. An unreadable interface list counts as "not isolated" (watched).
+# The host namespace is always watched. ISOLATED_NS=watch compares every namespace, as version 1 did.
 #
 #   listener key  ns|proto|port|proc      (proc = the socket owner's comm, "-" if none)
 #   outbound key  ns|tcp|remote-port|proc (established, local port is not a listener in that ns, remote not loopback)
@@ -33,6 +41,7 @@
 #
 # Config: /etc/pft-sockwatch.env (KEY=VALUE, root-owned): HOST_LABEL (validator), STATE_DIR (/var/lib/pft-sockwatch),
 #   ALLOW (/etc/pft-sockwatch.allow), TEXTFILE_DIR (/var/lib/pft-exporter/textfile), CONTAINERS (auto|none),
+#   ISOLATED_NS (skip|watch, default skip),
 #   PUBLIC_PORTS ("22 2559": printed as-is by --redact, every other port prints as <port>),
 #   NOTIFY_SERVER (https://ntfy.sh), NOTIFY_TOPIC (empty = --notify does nothing), NOTIFY_PREFIX (e.g. [DRILL]),
 #   pull: PEER_LABEL (sentry), PULL_SSH (command line that runs `cat` on the peer), PULL_TIMEOUT (30),
@@ -61,6 +70,7 @@ STATE_DIR="$(conf_get STATE_DIR /var/lib/pft-sockwatch)"
 ALLOW="$(conf_get ALLOW /etc/pft-sockwatch.allow)"
 TEXTFILE_DIR="$(conf_get TEXTFILE_DIR /var/lib/pft-exporter/textfile)"
 CONTAINERS="$(conf_get CONTAINERS auto)"
+ISOLATED_NS="$(conf_get ISOLATED_NS skip)"
 PUBLIC_PORTS="$(conf_get PUBLIC_PORTS '22 2559')"
 NOTIFY_SERVER="$(conf_get NOTIFY_SERVER https://ntfy.sh)"
 NOTIFY_TOPIC="$(conf_get NOTIFY_TOPIC '')"
@@ -101,6 +111,7 @@ preflight() { # NEED_BASELINE(true|false)
   elif [ "$CONTAINERS" != none ]; then
     die "bad CONTAINERS (auto|none)"
   fi
+  case "$ISOLATED_NS" in skip|watch) ;; *) die "bad ISOLATED_NS (skip|watch)" ;; esac
   if [ -e "$ALLOW" ]; then owned_ok "$ALLOW" || die "allowlist $ALLOW is not owned by uid $OWNER_UID or is group/world-writable"; fi
   if [ "$1" = true ]; then
     [ -f "$BASELINE" ] || die "no baseline ($BASELINE): run 'pft-sockwatch snapshot' first"
@@ -157,8 +168,14 @@ kind == "E" {
 AWK
 }
 
-collect() { # -> current-state JSON on stdout
-  local raw hostns id ids name pid mode ns seen=" "
+ns_isolated() { # PID -> rc 0 if lo is the namespace's only interface (unreadable list -> rc 1, i.e. watched)
+  local ifs
+  ifs="$(awk -F: 'NR > 2 { gsub(/[ \t]/, "", $1); print $1 }' "$PROC/$1/net/dev" 2>/dev/null)" || return 1
+  [ "$ifs" = lo ]
+}
+
+collect() { # -> current-state JSON on stdout (.skipped: isolated namespaces left out, never stored in a baseline)
+  local raw hostns id ids name pid mode ns rows seen=" " skipped=""
   raw="$(ss_ns host)"
   if [ "$CONTAINERS" = auto ]; then
     ids="$("$DOCKER" ps -q)" || die "docker ps failed (or set CONTAINERS=none)"
@@ -173,10 +190,15 @@ collect() { # -> current-state JSON on stdout
       case "$seen" in *" $ns "*) continue ;; esac   # several containers sharing one namespace: once
       seen="$seen$ns "
       [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || name="container-$id"
-      raw="$raw"$'\n'"$(ss_ns "$name" "$pid")"
+      rows="$(ss_ns "$name" "$pid")"
+      if [ "$ISOLATED_NS" = skip ] && ns_isolated "$pid"; then
+        skipped="$skipped$name"$'\t'"$(awk -F'\t' '$1 == "L" { n++ } END { print n + 0 }' <<<"$rows")"$'\n'
+        continue
+      fi
+      raw="$raw"$'\n'"$rows"
     done <<<"$ids"
   fi
-  printf '%s\n' "$raw" | "$JQ" -R -s --arg host "$HOST_LABEL" '
+  printf '%s\n' "$raw" | "$JQ" -R -s --arg host "$HOST_LABEL" --arg sk "$skipped" '
     def rank: {"loopback":0, "address":1, "wildcard":2}[.];
     [split("\n")[] | select(length > 0) | split("\t")] as $rows
     | ([$rows[] | select(.[0] == "L") | {ns: .[1], proto: .[2], port: (.[3] | tonumber), proc: .[4], scope: .[5]}]
@@ -187,7 +209,8 @@ collect() { # -> current-state JSON on stdout
        outbound: ([$rows[] | select(.[0] == "E")
                    | select(.[3] != "loopback")
                    | select(("\(.[1])|\(.[2])") as $k | any($lports[]; . == $k) | not)
-                   | {ns: .[1], proto: "tcp", port: (.[4] | tonumber), proc: .[5]}] | unique)}'
+                   | {ns: .[1], proto: "tcp", port: (.[4] | tonumber), proc: .[5]}] | unique),
+       skipped: [$sk | split("\n")[] | select(length > 0) | split("\t") | {ns: .[0], listeners: (.[1] | tonumber)}]}'
 }
 
 # ---- allowlist --------------------------------------------------------------------------------------------
@@ -223,15 +246,18 @@ compare() {
     def m($pat; $v): $pat == "*" or $pat == ($v | tostring);
     def allowed($t; $x): any($a[]; .type == $t and m(.ns; $x.ns) and m(.proto; $x.proto) and m(.port; $x.port)
                                   and m(.proc; $x.proc) and ($t == "outbound" or (($x.scope // "loopback") | rank) <= (.scope | rank)));
-    $b[0] as $b
-    | ($b.listeners | map({key: lkey, value: .}) | from_entries) as $bl
+    def live($sk): select(.ns as $n | any($sk[]; . == $n) | not);
+    ($c.skipped // [] | map(.ns)) as $sk
+    | $b[0] as $b
+    | ($b.listeners | map(live($sk))) as $blist
+    | ($blist | map({key: lkey, value: .}) | from_entries) as $bl
     | ($c.listeners | map({key: lkey, value: .}) | from_entries) as $cl
-    | ($b.outbound | map(lkey)) as $bo
+    | ($b.outbound | map(live($sk) | lkey)) as $bo
     | [ ($c.listeners[] | select($bl[lkey] == null)
           | {class: "NEW_LISTENER", ns, proto, port, proc, from: "none", to: .scope}),
         ($c.listeners[] | select($bl[lkey] != null) | . as $x | select((.scope | rank) > ($bl[lkey].scope | rank))
           | {class: "WIDENED_BIND", ns, proto, port, proc, from: $bl[($x | lkey)].scope, to: .scope}),
-        ($b.listeners[] | select($cl[lkey] == null)
+        ($blist[] | select($cl[lkey] == null)
           | {class: "GONE_LISTENER", ns, proto, port, proc, from: .scope, to: "none"}),
         ($c.outbound[] | select(lkey as $k | any($bo[]; . == $k) | not)
           | {class: "UNEXPECTED_OUTBOUND", ns, proto, port, proc, from: "none", to: "remote"}) ] as $all
@@ -242,7 +268,7 @@ compare() {
     | {findings: ($tagged | map(select(.allow | not) | del(.allow))),
        allowlisted: ($tagged | map(select(.allow)) | length),
        listeners: ($c.listeners | length), outbound_classes: ($c.outbound | length),
-       namespaces: ([$c.listeners[].ns, $c.outbound[].ns] | unique)}'
+       namespaces: ([$c.listeners[].ns, $c.outbound[].ns] | unique), isolated_ns_skipped: ($c.skipped // [])}'
 }
 
 finding_id() { # KEY -> sw-<12 hex>
@@ -265,6 +291,9 @@ write_textfile() { # RESULT-JSON
     done
     echo "# TYPE pft_sockwatch_allowlisted gauge"
     echo "pft_sockwatch_allowlisted{host=\"$HOST_LABEL\"} $("$JQ" .allowlisted <<<"$1")"
+    echo "# HELP pft_sockwatch_isolated_ns_skipped container namespaces with only lo, left out of the last check (ISOLATED_NS=skip)"
+    echo "# TYPE pft_sockwatch_isolated_ns_skipped gauge"
+    echo "pft_sockwatch_isolated_ns_skipped{host=\"$HOST_LABEL\"} $("$JQ" '.isolated_ns_skipped | length' <<<"$1")"
     echo "# TYPE pft_sockwatch_listeners gauge"
     echo "pft_sockwatch_listeners{host=\"$HOST_LABEL\"} $("$JQ" .listeners <<<"$1")"
     echo "# TYPE pft_sockwatch_outbound_classes gauge"
@@ -309,10 +338,11 @@ cmd_snapshot() {
   chmod 600 "$SALT"
   cur="$(collect)"
   if ! $reset && [ -f "$BASELINE" ] && "$JQ" -e '.version == 1' "$BASELINE" >/dev/null 2>&1; then
-    new="$("$JQ" -S --slurpfile b "$BASELINE" '.outbound = ((.outbound + $b[0].outbound) | unique)' <<<"$cur")"
+    new="$("$JQ" -S --slurpfile b "$BASELINE" 'del(.skipped) | .outbound = ((.outbound + $b[0].outbound) | unique)' <<<"$cur")"
   else
-    new="$("$JQ" -S . <<<"$cur")"
+    new="$("$JQ" -S 'del(.skipped)' <<<"$cur")"
   fi
+  "$JQ" -r '.skipped[] | "INFO isolated-ns skipped ns=\(.ns) listeners=\(.listeners) (only lo; not recorded, ISOLATED_NS=skip)"' <<<"$cur"
   new_sha="$(printf '%s\n' "$new" | sha256sum | cut -c1-64)"
   old_sha="$( [ -f "$BASELINE" ] && sha256sum < "$BASELINE" | cut -c1-64 || echo none)"
   if [ "$new_sha" = "$old_sha" ]; then
@@ -354,6 +384,7 @@ cmd_check() {
     "$JQ" --arg host "$HOST_LABEL" '{host: $host} + .' <<<"$res"
   else
     "$JQ" -r --arg host "$HOST_LABEL" '"pft-sockwatch check host=\($host) listeners=\(.listeners) outbound_classes=\(.outbound_classes) namespaces=\(.namespaces | length) allowlisted=\(.allowlisted)"' <<<"$res"
+    "$JQ" -r '.isolated_ns_skipped[] | "INFO isolated-ns skipped ns=\(.ns) listeners=\(.listeners) (only lo; ISOLATED_NS=skip)"' <<<"$res"
     while IFS= read -r line; do
       [ -n "$line" ] || continue
       echo "$line"; lines="$lines$line"$'\n'

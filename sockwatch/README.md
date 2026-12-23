@@ -56,6 +56,35 @@ class seen once (journal upload, peer dial) is still expected when no such conne
 snapshot time; `--reset` keeps only the current ones. Listeners are always replaced: an intended change is accepted
 with `sudo pft-sockwatch snapshot`.
 
+## Isolated namespaces (`ISOLATED_NS`)
+
+A container started with `docker run --network none` (throwaway build or test containers, devnet rehearsals) has a
+network namespace whose only interface is `lo`. Its listeners can be reached only from inside that namespace, and
+nothing in it can connect out, yet version 1 compared them like any other namespace: every such container gave
+`NEW_LISTENER ... scope=none->loopback` and, if it ran for 25 min, `PFTSockwatchDrift` (seen on the validator on
+2026-12-23 during a devnet rehearsal).
+
+`ISOLATED_NS` in `/etc/pft-sockwatch.env`:
+
+| Value | Behaviour |
+|---|---|
+| `skip` (default) | a container namespace whose interface list (`/proc/PID/net/dev`) is exactly `lo` is left out of the comparison on both sides (its listeners and outbound flows are not compared, and baseline entries of that namespace are not reported `GONE`); `check` prints one `INFO isolated-ns skipped ns=NAME listeners=N` line per such namespace, `snapshot` prints the same line and never records it |
+| `watch` | every namespace is compared (version 1 behaviour) |
+| anything else | exit 2 (`bad ISOLATED_NS (skip\|watch)`), and `check --textfile` writes `pft_sockwatch_up 0` |
+
+Why skipping is safe: the classification is made on every run from the namespace's interfaces, not from the
+container's name, image or Docker network mode. As soon as the namespace has any interface other than `lo`
+(`docker network connect`, a veth moved in by hand), the next check compares it again, and every listener in it is
+a `NEW_LISTENER`. An empty or unreadable interface list counts as not isolated (watched). The host namespace is
+always watched, and drift in the host or a bridge namespace is reported exactly as before while an isolated one is
+being skipped (tests (e)).
+
+Residual (why `watch` exists): root on the host can `nsenter -n` into a lo-only namespace and run a listener there
+that sockwatch no longer reports; the same holds for every container that shares that namespace
+(`--network container:NAME`). Such a listener is still unreachable from outside the namespace until an interface
+is added, which is itself seen on the next check, but a host where even unreachable listeners must be inventoried
+should set `ISOLATED_NS=watch`.
+
 ## Allowlist
 
 `/etc/pft-sockwatch.allow` (root-owned, not group/world-writable; installed from
@@ -75,7 +104,8 @@ git, image pulls). The validator also enables `outbound tcp 22 ssh` (its pull ti
 ## Metrics and alert
 
 `check --textfile` writes `pft_sockwatch_HOST.prom` (mode 644, atomic rename): `pft_sockwatch_up`,
-`pft_sockwatch_findings{class}` for all four classes, `pft_sockwatch_allowlisted`, `pft_sockwatch_listeners`,
+`pft_sockwatch_findings{class}` for all four classes, `pft_sockwatch_allowlisted`,
+`pft_sockwatch_isolated_ns_skipped` (lo-only namespaces left out of this check; 0 with `ISOLATED_NS=watch`), `pft_sockwatch_listeners`,
 `pft_sockwatch_outbound_classes`, `pft_sockwatch_baseline_timestamp_seconds`,
 `pft_sockwatch_last_run_timestamp_seconds`. A preflight error writes `pft_sockwatch_up 0`. The validator's
 `pft-sockwatch-pull.timer` (:06/10, 3 min after the sentry's check) copies the sentry's file after validating it
@@ -131,8 +161,9 @@ Removed: `/usr/local/bin/pft-sockwatch`, `/etc/systemd/system/pft-sockwatch.serv
 ## Tests
 
 ```
-bash sockwatch/tests/run-tests.sh                 # 94 checks, no root/network; promtool via Docker (SKIP_PROMTOOL=1)
+bash sockwatch/tests/run-tests.sh                 # 114 checks, no root/network; promtool via Docker (SKIP_PROMTOOL=1)
 python3 -m pytest -q sockwatch/tests              # the same suite for CI (promtool runs in the rules job)
+bash sockwatch/tests/mutants.sh                   # 9 mutants of the ISOLATED_NS code, each must make the suite fail (DRY=1: print them only)
 ```
 
 `ss`, `nsenter`, `docker` and `curl` are stubs replaying fixture output; `/proc/PID/ns/net` is a fake tree. Covered:
@@ -142,6 +173,17 @@ allowlist matching (per class, scope ceiling, `ns=`), six malformed allowlists, 
 repeated snapshots (byte-identical, same mtime), outbound merge and `--reset`, stable and salt-dependent IDs,
 `--json`, `--redact`, `--notify` (no topic: nothing sent; redacted body), textfile values and mode, pull
 validation, promtool check/test plus a red control (hold 25m -> 5m must break the one-check-blip case).
+
+Isolated namespaces (`== isolated` section; fake `/proc/PID/net/dev` files): (a) a lo-only container is skipped
+(exit 0, one INFO line with name and listener count, metric 1, `--json` lists it, `snapshot` does not record it);
+(b) the same listener in a namespace with `eth0` is a `NEW_LISTENER` (exit 1); (c) `ISOLATED_NS=watch` reports
+it; (d) the namespace gains `eth0` -> reported, back to `lo` -> skipped, empty or unreadable list -> watched;
+(e) host `NEW_LISTENER` and node-namespace `GONE_LISTENER` are still found beside a skipped namespace; baseline
+entries of a namespace that became isolated are not `GONE`; (f) `ISOLATED_NS=bogus`/`SKIP` -> exit 2 for `check`
+and `snapshot` (baseline untouched, `up 0`), empty value -> default. `tests/mutants.sh` runs the suite against 9
+one-line mutants of that code (any interface counted as isolated, unreadable list counted as isolated, default
+`watch`, no value check, skipped rows still compared, baseline not filtered, skipped list stored in the baseline,
+metric always 0, no INFO line) plus an unmodified control; every mutant must be killed.
 
 ## Drill and results
 
@@ -199,5 +241,7 @@ redacted to `<port>`; the test fixtures under `tests/` are synthetic stub output
   detection, not connection logging.
 - `outbound tcp 443 *` / `80 *` in the example allowlist trade coverage of HTTPS for no noise; remove them on a host
   where nothing should dial out.
+- `ISOLATED_NS=skip` leaves listeners in lo-only namespaces unreported (see the residual above); use `watch` where
+  those must be inventoried too.
 - Process names come from `ss -p` (comm, 15 characters); a process can rename itself, so `PROC` in the allowlist is
   a convenience, not an authentication.
