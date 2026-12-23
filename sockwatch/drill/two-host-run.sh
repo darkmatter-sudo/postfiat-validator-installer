@@ -47,7 +47,7 @@ on() { # HOST CMD: run CMD on the validator (here) or the sentry (relay)
 }
 SIL=""
 NE=/etc/pft-maint/ntfy.env; BK=/etc/pft-maint/ntfy.env.pre-sockwatch
-SWAPPED=0; MAINT=0; HAD=0
+SWAPPED=0; MAINT=0; HAD=0; MSTART=""; MEND=""
 since="$(date -u +%s)"
 OPS="$(mktemp -p "$HOME/.cache")"; chmod 600 "$OPS"
 DRILL_HOSTS=""
@@ -55,7 +55,7 @@ SWB=/var/lib/pft-sockwatch/baseline.json; SWE=/etc/pft-sockwatch.env
 restore() { # end the window, put the real pft-maint target back, stop drill processes, put back a pre-drill
   # baseline/env left by an interrupted drill
   local h
-  if [ "$MAINT" = 1 ]; then echo "\$ sudo -n pft-maint end"; sudo -n pft-maint end 2>&1 | red | sed 's/^/  /'; MAINT=0; fi
+  if [ "$MAINT" = 1 ]; then echo "\$ sudo -n pft-maint end"; MEND="$(sudo -n pft-maint end 2>&1)"; printf '%s\n' "$MEND" | red | sed 's/^/  /'; MAINT=0; fi
   if [ "$SWAPPED" = 1 ]; then
     if [ "$HAD" = 1 ]; then echo "\$ sudo -n mv -f \$BK \$NE   (restore the real target)"; sudo -n mv -f "$BK" "$NE"
     else echo "\$ sudo -n rm -f \$NE   (no ntfy.env before)"; sudo -n rm -f "$NE"; fi
@@ -146,7 +146,7 @@ SBODY="$(jq -nc --arg s "$(date -u +%FT%TZ)" --arg e "$ends" --arg c "$TASK sock
 SIL="$(curl -s --max-time 10 -H 'Content-Type: application/json' -X POST "$AM/api/v2/silences" -d "$SBODY" | jq -r '.silenceID // empty')"
 check "Alertmanager silence created until $ends (not the watchdog)" "$([ -n "$SIL" ] && echo 0 || echo 1)"
 
-echo; echo "== 1b. pft-maint window (script pushers stay quiet), [MAINT] messages to the throwaway topic (real file kept as \$BK)"
+echo; echo "== 1b. pft-maint window (script pushers stay quiet); its target is a throwaway topic for the run (real file kept as \$BK)"
 ORIG_SHA=absent
 if sudo -n test -e "$NE"; then HAD=1; ORIG_SHA="$(sudo -n sha256sum "$NE" | cut -c1-64)"; fi
 echo "real $NE present before: $HAD"
@@ -155,6 +155,7 @@ x "{ [ \$HAD = 0 ] || sudo -n cp -p \$NE \$BK; } && printf 'NTFY_SERVER=https://
 check "throwaway target installed for pft-maint" "$XRC"
 x "sudo -n pft-maint start --ttl 80m --reason '$TASK sockwatch install + drill'"
 [ "$XRC" = 0 ] && MAINT=1
+MSTART="$XOUT"
 check "pft-maint window open" "$XRC"
 w=0; until R "sudo -n pft-maint active" >/dev/null 2>&1; do w=$((w + 10)); [ "$w" -le 420 ] || break; sleep 10; done
 R "sudo -n pft-maint active" >/dev/null 2>&1; check "sentry has the window (via the watchdog channel) after ${w}s" "$?"
@@ -324,7 +325,9 @@ restore
 NOW_SHA=absent; if sudo -n test -e "$NE"; then NOW_SHA="$(sudo -n sha256sum "$NE" | cut -c1-64)"; fi
 check "pft-maint target back to its pre-run state ($NE: $([ "$HAD" = 1 ] && echo 'sha256 equal, not printed' || echo 'absent again'))" "$([ "$ORIG_SHA" = "$NOW_SHA" ] && echo 0 || echo 1)"
 x "sleep 5; curl -s --max-time 15 \"https://ntfy.sh/\$TT/json?poll=1&since=$since\" | jq -r 'select(.event == \"message\") | .title' | grep -c '^\[MAINT\]'"
-check "the [MAINT] start and end messages reached the throwaway topic" "$([ "$(tail -1 <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+# pft-maint spools its [MAINT] start/end notices for the daily digest (quiet-alerts) and pushes nothing; run 02 still
+# expected two pushes on the throwaway topic (a stale expectation, its only failed check)
+check "pft-maint start and end: spooled for the digest, nothing pushed (0 [MAINT] on the throwaway topic)" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && grep -q 'spooled for the next daily digest, nothing sent' <<<"$MSTART" && grep -q 'spooled for the next daily digest, nothing sent' <<<"$MEND" && echo 0 || echo 1)"
 x "node_snap"
 check "AFTER node ids/StartedAt/RestartCount identical to BEFORE on both hosts (no restart)" "$([ "$XOUT" = "$BEFORE_SNAP" ] && echo 0 || echo 1)"
 x "srv_state"

@@ -86,7 +86,8 @@ git, image pulls). The validator also enables `outbound tcp 22 ssh` (its pull ti
 One rule, [`../alerts/sockwatch.rules.yml`](../alerts/sockwatch.rules.yml): `PFTSockwatchDrift`, severity warning,
 no `page` label, so it goes to the daily digest and never to a phone (quiet-alerts policy). It fires for a class
 with findings, or a check that could not run (`up 0`, `reason=check-error`), held for 25 min = three checks in a
-row: one outbound flow seen by a single check never reaches the digest. A new port that is actually reachable from
+row: one outbound flow seen by a single check never reaches the digest. First check for PFTSockwatchDrift:
+`sudo pft-sockwatch check --redact` on the host named in the alert. A new port that is actually reachable from
 outside pages through fwaudit's `PFTFwauditExposure`, not here. Stale textfiles are graded by pft-rulecheck
 (`textfile pft_sockwatch_*.prom 30m`). Promtool tests: [`../alerts/sockwatch.tests.yml`](../alerts/sockwatch.tests.yml)
 (fires at 26 min, not at 24 min; a one-check blip never fires; check-error fires; clean stays silent).
