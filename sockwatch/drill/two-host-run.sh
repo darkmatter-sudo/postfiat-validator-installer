@@ -226,8 +226,11 @@ if sys.argv[1] == "connect": s.connect((sys.argv[2], int(sys.argv[3])))
 else: s.bind((sys.argv[2], int(sys.argv[3]))); s.listen()
 time.sleep(int(sys.argv[4]))'
   start() { # MODE ADDR PORT SECONDS
-    on "$h" "mkdir -p ~/.cache/sw-drill-bin && ln -sf \"\$(command -v python3)\" ~/.cache/sw-drill-bin/sw-drill && setsid ~/.cache/sw-drill-bin/sw-drill -c $(printf %q "$py") $1 $2 $3 $4 </dev/null >/dev/null 2>&1 & sleep 1.5"
+    # setsid -f: the listener is forked into its own session before this (ssh) session ends; a plain `... &`
+    # list is hung up with the session before it gets that far (run 01)
+    on "$h" "mkdir -p ~/.cache/sw-drill-bin && ln -sf \"\$(command -v python3)\" ~/.cache/sw-drill-bin/sw-drill && setsid -f ~/.cache/sw-drill-bin/sw-drill -c $(printf %q "$py") $1 $2 $3 $4 </dev/null >/dev/null 2>&1; sleep 1.5"
   }
+  started() { on "$h" "pgrep -fc \"^\$HOME/.cache/sw-drill-bin/sw-drill \" || true"; }
   stop() { on "$h" "pkill -f \"^\$HOME/.cache/sw-drill-bin/sw-drill \"; sleep 1; pgrep -fc \"^\$HOME/.cache/sw-drill-bin/sw-drill \" || true"; }
   CK="sudo -n pft-sockwatch check --redact --textfile --notify; echo rc=\$?"
   x "on $h \"sudo -n cp -p $SWB $SWB.pre-drill && sudo -n cp -p $SWE $SWE.pre-drill && sudo -n sha256sum $SWB $SWE | cut -c1-64 && printf 'NOTIFY_TOPIC=%s\nNOTIFY_PREFIX=[DRILL]\n' $TT | sudo -n tee -a $SWE >/dev/null && sudo -n grep -c '^NOTIFY_' $SWE\""
@@ -238,6 +241,8 @@ time.sleep(int(sys.argv[4]))'
 
   echo "-- a. loopback listener 127.0.0.1:<drill-port>"
   start listen 127.0.0.1 "$DP" 600
+  x "started"
+  check "$h: 1 sw-drill process running" "$([ "$(tail -1 <<<"$XOUT")" = 1 ] && echo 0 || echo 1)"
   x "on $h $(printf %q "$CK")"
   check "$h: NEW_LISTENER sw-drill none->loopback, exit 1, pushed" "$(grep -qE '^FINDING sw-[0-9a-f]{12} NEW_LISTENER ns=host proto=tcp port=<port> proc=sw-drill scope=none->loopback$' <<<"$XOUT" && grep -q '^RESULT: DRIFT findings=1 (new 1 widened 0 gone 0 outbound 0)' <<<"$XOUT" && grep -qx 'rc=1' <<<"$XOUT" && grep -q 'notify: sent "\[DRILL\] sockwatch '"$h"': 1 drift finding(s)"' <<<"$XOUT" && echo 0 || echo 1)"
   x "tfv $h"
@@ -252,6 +257,8 @@ time.sleep(int(sys.argv[4]))'
   start listen 0.0.0.0 "$DP" 600
   start listen 0.0.0.0 "$DP2" 600
   start connect "$ip" "$DP2" 600
+  x "started"
+  check "$h: 3 sw-drill processes running" "$([ "$(tail -1 <<<"$XOUT")" = 3 ] && echo 0 || echo 1)"
   x "on $h $(printf %q "$CK")"
   check "$h: WIDENED_BIND loopback->wildcard + NEW_LISTENER none->wildcard + UNEXPECTED_OUTBOUND, exit 1, pushed" "$(grep -qE '^FINDING sw-[0-9a-f]{12} WIDENED_BIND ns=host proto=tcp port=<port> proc=sw-drill scope=loopback->wildcard$' <<<"$XOUT" && grep -qE '^FINDING sw-[0-9a-f]{12} NEW_LISTENER ns=host proto=tcp port=<port> proc=sw-drill scope=none->wildcard$' <<<"$XOUT" && grep -qE '^FINDING sw-[0-9a-f]{12} UNEXPECTED_OUTBOUND ns=host proto=tcp port=<port> proc=sw-drill scope=none->remote$' <<<"$XOUT" && grep -q '^RESULT: DRIFT findings=3 (new 1 widened 1 gone 0 outbound 1)' <<<"$XOUT" && grep -qx 'rc=1' <<<"$XOUT" && grep -q 'notify: sent "\[DRILL\] sockwatch '"$h"': 3 drift finding(s)"' <<<"$XOUT" && echo 0 || echo 1)"
   x "tfv $h"
