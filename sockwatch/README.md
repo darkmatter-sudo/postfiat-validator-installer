@@ -159,6 +159,10 @@ before run 04: run 01 the drill listener never started over ssh (fixed f49d97d, 
 each check); run 02 expected two `[MAINT]` pushes that pft-maint now spools to the digest (fixed 97e6eb8); run 03 a
 timer-started check finished after `--uninstall --purge` and rewrote its textfile (fixed 949b23e: uninstall stops
 the running service; the recorder starts one on purpose right before uninstalling, `04-two-host.log` L278-327).
+The first fresh-clone attempt (unpublished) found that `bash sockwatch/tests/run-tests.sh` ran promtool through the
+suite's own `docker` stub on PATH (3 promtool CHECK FAIL) and that the transcript-redaction grader false-failed on
+`grep -c` exit 1; both fixed in the commit that adds this line (real docker CLI resolved before the stub PATH;
+grader captures output instead of counting). The tool, install.sh, units, rule and recorder are unchanged since run 04.
 
 Real-finding review (`04-two-host.log` L401-438): every non-loopback listener in both recorded baselines is
 declared in pft-fwaudit's inbound policy, pft-fwaudit PASS (0 FAIL, 0 WARN) on both hosts, so there was no real
@@ -169,13 +173,13 @@ redacted to `<port>`; the test fixtures under `tests/` are synthetic stub output
 
 | Clause | Code / test | Evidence (`logs/04-two-host.log` unless noted) |
 |---|---|---|
-| snapshot/check, root-owned JSON baseline (600) | `pft-sockwatch.sh` L309, L316-323 | tests "first snapshot", "baseline mode 644 -> exit 2" (`tests/run-tests.sh` L136, L249); L538, L656 baseline 600 root |
-| listener + outbound classes | `pft-sockwatch.sh` L23-26, L231-237 | tests L160, L169, L179, L186, L202; drills L465, L500, L526 (sentry), L583, L618, L644 (validator) |
-| stable finding IDs | `pft-sockwatch.sh` L28, L249 | tests "IDs depend on the host salt" (`tests/run-tests.sh` L272) |
-| allowlist | `pft-sockwatch.sh` L239-240 | tests L216-245 (per class, scope ceiling, malformed, writable) |
-| idempotent re-snapshot | `pft-sockwatch.sh` L316-323 | test L148 (same sha256 and mtime); L485, L603 |
-| exit codes 0/1/2 | `pft-sockwatch.sh` L10, L416 | tests L117-132 (2), L153 (0), L160-186 (1); L544, L662 final exit 0 |
-| missing ss/jq/nsenter, missing baseline | `pft-sockwatch.sh` L96, L99, L106-107 | tests L121-128 |
+| snapshot/check, root-owned JSON baseline (600) | `pft-sockwatch.sh` L309, L316-323 | tests "first snapshot", "baseline mode 644 -> exit 2" (`tests/run-tests.sh` L137, L250); L538, L656 baseline 600 root |
+| listener + outbound classes | `pft-sockwatch.sh` L23-26, L231-237 | `tests/run-tests.sh` L161, L170, L180, L187, L203; drills L465, L500, L526 (sentry), L583, L618, L644 (validator) |
+| stable finding IDs | `pft-sockwatch.sh` L28, L249 | tests "IDs depend on the host salt" (`tests/run-tests.sh` L273) |
+| allowlist | `pft-sockwatch.sh` L239-240 | `tests/run-tests.sh` L217-246 (per class, scope ceiling, malformed, writable) |
+| idempotent re-snapshot | `pft-sockwatch.sh` L316-323 | `tests/run-tests.sh` L149 (same sha256 and mtime); L485, L603 |
+| exit codes 0/1/2 | `pft-sockwatch.sh` L10, L416 | `tests/run-tests.sh` L118-133 (2), L154 (0), L161-187 (1); L544, L662 final exit 0 |
+| missing ss/jq/nsenter, missing baseline | `pft-sockwatch.sh` L96, L99, L106-107 | `tests/run-tests.sh` L122-129 |
 | install/uninstall, clean-uninstall verification | `install.sh` L13-16, L59-82 | L235, L254 install; L298, L314 uninstall --purge 0 left; L327 leftover control; `05-fresh-clone.log` uninstcheck REMOVED=7 open=0 |
 | textfile metrics | `../alerts/sockwatch.rules.yml` L1-5 | L473, L508, L556 (sentry), L591, L626, L674 (validator) |
 | one digest-only rule | `../alerts/sockwatch.rules.yml` L13-19 | L705 loaded; L709 severity=warning, no page label; promtool test + red control in `05-fresh-clone.log` |

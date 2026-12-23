@@ -100,6 +100,7 @@ mkconf() { # extra KEY=VALUE lines
 mkconf
 SW_OWNER_UID="$(id -u)"
 export SW_CONF="$T/env" SW_OWNER_UID SW_PROC="$T/proc" SW_FIX="$F"
+DOCKER_CLI="${DOCKER_CLI:-$(command -v docker || echo docker)}" # the real CLI for promtool: PATH gets a docker stub next
 export SS="$B/ss" NSENTER="$B/nsenter" DOCKER="$B/docker" PATH="$B:$PATH"
 run() { OUT="$(bash "$SW" "$@" 2>&1)"; RC=$?; }
 base_sha() { sha256sum < "$T/state/baseline.json" | cut -c1-64; }

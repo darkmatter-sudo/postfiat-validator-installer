@@ -13,7 +13,7 @@ red() { sed -u -E "s#$HOME#~#g; s#\b$(id -un)\b#<user>#g"; }
 x() { echo "\$ $*" | red; ( eval "$*" ) 2>&1 | red | sed 's/^/    | /'; rc=${PIPESTATUS[0]}; echo "    (exit $rc)"; return "$rc"; }
 FAILS=0; N=0
 check() { N=$((N + 1)); if [ "$2" = 0 ]; then echo "CHECK ok   $1"; else echo "CHECK FAIL $1"; FAILS=$((FAILS + 1)); fi; }
-DOCKER="${DOCKER:-docker}"
+DOCKER="${DOCKER:-$(command -v docker || echo docker)}" # absolute: run-tests.sh puts a docker stub on PATH
 echo "sockwatch fresh-clone verification at $SHA - $(date -u +%FT%TZ)"
 echo "(work dir: a new mktemp dir under ~/.cache, mode 755; /tmp is noexec on this host)"
 cd "$W" || exit 3
@@ -55,6 +55,7 @@ check "throwaway topic: 6 [DRILL] pushes, port-redacted bodies" "$(grep -q '^CHE
 check "operator topics received nothing; nodes not restarted and full" "$(grep -q '^CHECK ok   operator topics received nothing during the run' "$F" && grep -q '^CHECK ok   AFTER node ids/StartedAt/RestartCount identical' "$F" && grep -q '^CHECK ok   both nodes full after the run' "$F" && echo 0 || echo 1)"
 check "pft-integrity PASS on both hosts after the rebaseline" "$(grep -q '^CHECK ok   pft-integrity PASS on both hosts after the rebaseline' "$F" && echo 0 || echo 1)"
 x "grep -hoE '([0-9]{1,3}\\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | sort | uniq -c"
-check "transcripts: no IPv4 address but 0.0.0.0/127.0.0.1, only :22/:2559 after <redacted-ip>, port= only 22/2559" "$(grep -hoE '([0-9]{1,3}\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | grep -vE '^((<redacted-ip>:|port=)(22|2559)|0\.0\.0\.0|127\.0\.0\.1)$' | grep -c . | grep -qx 0 && echo 0 || echo 1)"
+# shellcheck disable=SC2143 # capture, not grep -q: under pipefail an early-exit reader SIGPIPEs the producer
+check "transcripts: no IPv4 address but 0.0.0.0/127.0.0.1, only :22/:2559 after <redacted-ip>, port= only 22/2559" "$( [ -z "$(grep -hoE '([0-9]{1,3}\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | grep -vE '^((<redacted-ip>:|port=)(22|2559)|0\.0\.0\.0|127\.0\.0\.1)$')" ] && echo 0 || echo 1)"
 echo "CLONE_RESULT fails=$FAILS checks=$N ($(date -u +%FT%TZ))"
 [ "$FAILS" = 0 ]
