@@ -1,0 +1,32 @@
+[Unit]
+Description=pft-sockwatch pull: copy the peer's pft-sockwatch textfile to this host's exporter (validated)
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/sockwatch
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# validator only (install.sh --pull); runs 3 min after each sentry check (:03/10 + up to 30 s)
+ExecStart=/usr/local/bin/pft-sockwatch pull
+ReadWritePaths=/var/lib/pft-exporter/textfile
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0022
+# AF_INET/6: the pull's ssh; SETUID/SETGID/AUDIT_WRITE: its runuser + ssh
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE
+TimeoutStartSec=3min

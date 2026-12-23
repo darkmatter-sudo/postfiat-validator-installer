@@ -1,0 +1,32 @@
+[Unit]
+Description=pft-sockwatch: listening-socket and outbound drift against the baseline (writes textfile metrics, read-only)
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/sockwatch
+
+[Service]
+Type=oneshot
+# exit 1 = drift findings (reported in the metrics); exit 2 (preflight) fails the unit and leaves pft_sockwatch_up 0
+SuccessExitStatus=1
+ExecStart=/usr/local/bin/pft-sockwatch check --textfile
+ReadWritePaths=/var/lib/pft-exporter/textfile
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service setns
+# AF_NETLINK: ss; AF_UNIX: the docker socket (docker ps / inspect)
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# SYS_PTRACE + DAC_READ_SEARCH: ss -p socket owners and /proc/PID/ns/net; SYS_ADMIN: nsenter -n into container namespaces
+CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_READ_SEARCH CAP_SYS_ADMIN
+Nice=10
+UMask=0022
+TimeoutStartSec=120

@@ -1,0 +1,12 @@
+# /etc/pft-sockwatch.allow - drift that is expected and must not be reported (root-owned, not group/world-writable).
+#   listen   PROTO PORT PROC [loopback|address|wildcard] [ns=NAME]   SCOPE = widest allowed bind (default wildcard)
+#   outbound tcp   PORT PROC [ns=NAME]
+# `*` matches anything. PROC is the socket owner's comm as `ss -p` shows it. Keep entries as narrow as possible:
+# an allowlisted class is never reported, whatever starts it.
+
+# containerd's CRI streaming server binds a new loopback port on every containerd restart
+listen tcp * containerd loopback
+# Docker's embedded DNS (127.0.0.11) inside each bridge-network container: new ports on every container start
+listen * * dockerd loopback
+# postfiatd dials peers on whatever port each peer chose
+outbound tcp * postfiatd

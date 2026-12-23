@@ -1,0 +1,26 @@
+# Alert rule for pft-sockwatch (../sockwatch). On each host pft-sockwatch.timer (every 10 min, :03/10 UTC) runs
+# `pft-sockwatch check --textfile`, which writes pft_sockwatch_HOST.prom: pft_sockwatch_up,
+# pft_sockwatch_findings{class} (NEW_LISTENER, WIDENED_BIND, GONE_LISTENER, UNEXPECTED_OUTBOUND; allowlisted drift
+# excluded), pft_sockwatch_last_run_timestamp_seconds and counts. The sentry runs no Prometheus: the validator's
+# pft-sockwatch-pull.timer (:06/10) copies its textfile here.
+# Exactly one alert, digest-only (quiet-alerts policy 2026-12-12: no page="yes" label -> pft-digest, never a push):
+# drift findings of one class, or a check that could not run (up 0), present for 25 min = three checks in a row, so
+# a one-off outbound flow seen by a single check never reaches the digest. Exposure that matters within the hour
+# (an undeclared port reachable from outside) pages through ../fwaudit (PFTFwauditExposure), not here. A stopped
+# timer or failing pull leaves the textfile old: pft-rulecheck grades it (textfile pft_sockwatch_*.prom 1h).
+# Tests: sockwatch.tests.yml (promtool test rules sockwatch.tests.yml), 1m sample interval.
+groups:
+  - name: pft-sockwatch
+    rules:
+      - alert: PFTSockwatchDrift
+        expr: |
+          label_replace(max by (host, class) (pft_sockwatch_findings) > 0, "reason", "drift", "", "")
+          or
+          label_replace(label_replace(max by (host) (pft_sockwatch_up) == 0, "class", "none", "", ""), "reason", "check-error", "", "")
+        for: 25m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.host }}: socket drift {{ if eq $labels.reason \"check-error\" }}check could not run{{ else }}{{ $labels.class }} x{{ $value }}{{ end }}"
+          description: "pft-sockwatch compares listening sockets and outbound TCP classes with the recorded baseline. Run `sudo pft-sockwatch check` on {{ $labels.host }} (each FINDING line names class, namespace, port, process and bind scope). Intended change: `sudo pft-sockwatch snapshot`; expected churn: add an allowlist line; unexplained: investigate (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/sockwatch/README.md#alert"
