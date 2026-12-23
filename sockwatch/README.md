@@ -149,6 +149,45 @@ validation, promtool check/test plus a red control (hold 25m -> 5m must break th
 reinstall, a real-finding review, a drill on each host (throwaway ntfy topic), rebaseline of pft-integrity,
 pft-schedaudit and pft-jobwatch. See the log table below.
 
+| Log | What it shows |
+|---|---|
+| [`logs/04-two-host.log`](logs/04-two-host.log) | recorded two-host run at 949b23e: 87 `CHECK ok`, 0 `CHECK FAIL`, `PASS fails=0` (L948) |
+| [`logs/05-fresh-clone.log`](logs/05-fresh-clone.log) | anonymous clone of the pinned commit: shellcheck, the 94-check suite, pytest, promtool, uninstcheck, runbookcheck, rebuild coverage, and a re-grade of `04-two-host.log` |
+
+Runs 01-03 were development runs of the same recorder and stay unpublished; each found a defect that was fixed
+before run 04: run 01 the drill listener never started over ssh (fixed f49d97d, `setsid -f` + process count before
+each check); run 02 expected two `[MAINT]` pushes that pft-maint now spools to the digest (fixed 97e6eb8); run 03 a
+timer-started check finished after `--uninstall --purge` and rewrote its textfile (fixed 949b23e: uninstall stops
+the running service; the recorder starts one on purpose right before uninstalling, `04-two-host.log` L278-327).
+
+Real-finding review (`04-two-host.log` L401-438): every non-loopback listener in both recorded baselines is
+declared in pft-fwaudit's inbound policy, pft-fwaudit PASS (0 FAIL, 0 WARN) on both hosts, so there was no real
+finding to fix. Published logs carry only scope (loopback/address/wildcard) and ports 22/2559; drill ports are
+redacted to `<port>`; the test fixtures under `tests/` are synthetic stub output, not host data.
+
+### Clause-to-log table (task_7bed)
+
+| Clause | Code / test | Evidence (`logs/04-two-host.log` unless noted) |
+|---|---|---|
+| snapshot/check, root-owned JSON baseline (600) | `pft-sockwatch.sh` L309, L316-323 | tests "first snapshot", "baseline mode 644 -> exit 2" (`tests/run-tests.sh` L136, L249); L538, L656 baseline 600 root |
+| listener + outbound classes | `pft-sockwatch.sh` L23-26, L231-237 | tests L160, L169, L179, L186, L202; drills L465, L500, L526 (sentry), L583, L618, L644 (validator) |
+| stable finding IDs | `pft-sockwatch.sh` L28, L249 | tests "IDs depend on the host salt" (`tests/run-tests.sh` L272) |
+| allowlist | `pft-sockwatch.sh` L239-240 | tests L216-245 (per class, scope ceiling, malformed, writable) |
+| idempotent re-snapshot | `pft-sockwatch.sh` L316-323 | test L148 (same sha256 and mtime); L485, L603 |
+| exit codes 0/1/2 | `pft-sockwatch.sh` L10, L416 | tests L117-132 (2), L153 (0), L160-186 (1); L544, L662 final exit 0 |
+| missing ss/jq/nsenter, missing baseline | `pft-sockwatch.sh` L96, L99, L106-107 | tests L121-128 |
+| install/uninstall, clean-uninstall verification | `install.sh` L13-16, L59-82 | L235, L254 install; L298, L314 uninstall --purge 0 left; L327 leftover control; `05-fresh-clone.log` uninstcheck REMOVED=7 open=0 |
+| textfile metrics | `../alerts/sockwatch.rules.yml` L1-5 | L473, L508, L556 (sentry), L591, L626, L674 (validator) |
+| one digest-only rule | `../alerts/sockwatch.rules.yml` L13-19 | L705 loaded; L709 severity=warning, no page label; promtool test + red control in `05-fresh-clone.log` |
+| loopback + 0.0.0.0 listeners, widened bind, both hosts | `drill/two-host-run.sh` | L440-556 sentry, L558-674 validator |
+| metric flips (textfile + Prometheus) and back to 0 | | L473/L477, L508/L513, L530, L556; L591/L595, L626/L631, L648, L674 |
+| throwaway-topic-only delivery | | L685 6 `[DRILL]` pushes, L698 ports redacted; L946 operator topics 0 messages |
+| cleanup, final check exit 0 | | L518, L538, L544; L636, L656, L662; L938 nothing left |
+| no SSH config change, nodes not restarted | | L723-728, L735-738: the only pft-integrity WARN items before the accept are the sockwatch binary and units (sshd config unchanged); L919 node ids/StartedAt/RestartCount identical, L925 both full |
+| pft-integrity rebaseline both hosts | | L748 PASS on both hosts after the rebaseline; L753 schedaudit, L878 fleet skew |
+| real finding found/fixed/verified | | none found: L438 fwaudit PASS both hosts (see above) |
+| deviations | | none from the card |
+
 ## Limits
 
 - TCP outbound only: UDP (DNS, NTP) is connectionless and not classified. Listeners are TCP and UDP.
