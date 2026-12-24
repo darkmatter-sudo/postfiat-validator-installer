@@ -1,0 +1,300 @@
+sockwatch ownerless re-sample test run - 2026-12-24T13:43:36Z - HEAD 54f25e6d5cf93b0e7e6553163ae28587d87b9ad8 (clean: yes)
+$ sha256sum sockwatch/pft-sockwatch.sh sockwatch/tests/run-tests.sh sockwatch/tests/mutants.sh sockwatch/drill/ownerless-tests.sh
+  827770765dbf54cf8493dc72e4e3dd8c06ac2dde1a14d9448c35c5d167631a01  sockwatch/pft-sockwatch.sh
+  8312e3fa30c35201702ad596b6437d9598573a3bf0242b580b823511ae20fd74  sockwatch/tests/run-tests.sh
+  62e02beb60eb24c1bf014b4eea40afcf8b98d603129f978e67ae3dea82a547ae  sockwatch/tests/mutants.sh
+  e25d4ef6ea2b003e0d1fef9f576b407df4a516aaa087e8461f07228272252715  sockwatch/drill/ownerless-tests.sh
+
+== 1. red: HEAD tests against pft-sockwatch.sh at base 0eaa3a7 (pre-fix)
+$ git show 0eaa3a7:sockwatch/pft-sockwatch.sh | sha256sum
+  fb32526d1984e944ba1185e2c3919dd9b51fe0584b30b4500541eba72364fb4f
+$ SW_UNDER_TEST=<base copy> SKIP_PROMTOOL=1 bash sockwatch/tests/run-tests.sh   (CHECK FAIL lines + the ownerless section + RESULT)
+  == ownerless outbound re-sample (OUTBOUND_RESAMPLE_SECS, default 2)
+  CHECK FAIL (1) vanished ownerless flow -> exit 0, RESULT: OK (rc=1)
+  CHECK FAIL (1) one INFO transient-outbound line for it
+  CHECK FAIL (1) textfile pft_sockwatch_transient_outbound_dropped 1, findings all 0
+  CHECK FAIL (1) re-sampled once (2 established reads on host) after one 2 s wait (sleep 2 recorded, >= 2000 ms) (calls=1 sleep= ms=944)
+  CHECK ok   (1) remote address never printed
+  CHECK FAIL (1) --json: transient_outbound_dropped listed, no address, no flow key
+  CHECK ok   (2) persistent ownerless flow -> UNEXPECTED_OUTBOUND proc=-, exit 1
+  CHECK FAIL (2) no INFO line, metric 0, re-sampled once
+  CHECK ok   (2) same flow owned in the re-sample (any owner) -> still present, kept
+  CHECK FAIL (2) same local+remote port, other remote address -> another flow: dropped
+  CHECK FAIL (2) same remote, other local port -> another flow: dropped
+  CHECK FAIL (2) two ownerless flows of one class, one gone -> class kept, exit 1, metric 0
+  CHECK FAIL (2) ...both gone -> class dropped, flows=2, metric 2
+  CHECK FAIL (3) owned unexpected flow -> UNEXPECTED_OUTBOUND proc=sw-drill, no re-sample, metric 0 (calls=1)
+  CHECK FAIL (3) owned unexpected + vanished ownerless -> only the owned one reported
+  CHECK FAIL (4) owned baselined flows only -> exit 0, no re-sample, no wait, metric 0 (calls host=1 node=1)
+  CHECK ok   (4) snapshot stores the ownerless class, never flows/nspid/addresses
+  CHECK ok   (4) baselined ownerless class -> no finding, not re-sampled
+  CHECK FAIL (5) re-sample ss error -> finding kept, WARN line, exit 1, up 1, metric 0 (rc=1)
+  CHECK FAIL (6) container namespace: vanished ownerless flow dropped via nsenter re-sample
+  CHECK FAIL (6) --redact: dropped non-public port prints as <port>
+  CHECK FAIL (6) re-sample failing in both namespaces -> both kept, 2 WARN lines
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=0 -> no re-sample, no wait, ownerless flow reported (version-1 behaviour)
+  CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=1 -> dropped after a 1 s re-sample (sleep 1 recorded) (ms=774)
+  CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=31 -> exit 2
+  CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=abc -> exit 2
+  CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=-1 -> exit 2
+  CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=1.5 -> exit 2
+  CHECK ok   baseline unchanged by the re-sample block
+  == promtool: ../alerts/sockwatch.rules.yml + tests, red control
+  RESULT: fails=22 checks=138
+  (exit 1)
+CHECK ok   red: suite exits 1 against the base
+CHECK ok   red: (1) vanished ownerless flow -> base reports it (the false alert)
+CHECK ok   red: every check before the ownerless section passes against the base (no unrelated change) (0 failed)
+CHECK ok   red: the owned/baselined/persistent cases that need no new code still pass at the base
+
+== 2. green: full suite against HEAD (promtool via Docker)
+$ bash sockwatch/tests/run-tests.sh
+  == shellcheck
+  CHECK ok   shellcheck clean (tool, install.sh, tests, drills)
+  == usage and preflight (exit 2)
+  CHECK ok   no command -> exit 2
+  CHECK ok   unknown command -> exit 2
+  CHECK ok   unknown check option -> exit 2
+  CHECK ok   missing baseline -> exit 2 (pft-sockwatch: no baseline (~/.cache/sockwatch-rec.fsMq4A/sockwatch-test.nbWLBJ/state/baseline.json): run 'pft-sockwatch snapshot' first)
+  CHECK ok   missing baseline with --textfile -> exit 2 and up 0 written
+  CHECK ok   not root -> exit 2
+  CHECK ok   missing ss -> exit 2
+  CHECK ok   missing jq -> exit 2
+  CHECK ok   missing nsenter (CONTAINERS=auto) -> exit 2
+  CHECK ok   missing docker (CONTAINERS=auto) -> exit 2
+  CHECK ok   bad CONTAINERS -> exit 2
+  CHECK ok   bad HOST_LABEL -> exit 2
+  CHECK ok   ss failing -> exit 2, no baseline written
+  == snapshot: root-owned JSON, idempotent
+  CHECK ok   first snapshot -> exit 0, written
+  CHECK ok   baseline mode 600 / state dir 700 / salt 600
+  CHECK ok   baseline counts: 14 listeners (dual-stack sshd merged), 3 outbound classes, 2 namespaces
+  CHECK ok   no bind address stored in the baseline
+  CHECK ok   host-network container skipped, shared namespace collected once
+  CHECK ok   socket without an owner -> proc "-"
+  CHECK ok   scopes: %lo, v4-mapped 127, 127.0.0.11 loopback; *, :: wildcard; specific address
+  CHECK ok   outbound: inbound sshd and loopback flows excluded
+  CHECK ok   repeated snapshot -> unchanged, same sha256 and mtime
+  CHECK ok   third snapshot -> unchanged
+  CHECK ok   salt kept across snapshots
+  == check: clean
+  CHECK ok   no drift -> exit 0, RESULT: OK
+  CHECK ok   textfile: up 1, all four classes 0
+  CHECK ok   textfile mode 644, no temp files left
+  == findings, one class at a time
+  CHECK ok   NEW_LISTENER loopback -> exit 1
+  CHECK ok   textfile NEW_LISTENER 1, others 0
+  CHECK ok   finding ID stable across checks
+  CHECK ok   NEW_LISTENER 0.0.0.0 -> wildcard
+  CHECK ok   WIDENED_BIND loopback->wildcard -> exit 1
+  CHECK ok   textfile WIDENED_BIND 1
+  CHECK ok   WIDENED_BIND address->wildcard
+  CHECK ok   narrowed bind (wildcard->loopback) is not a finding
+  CHECK ok   GONE_LISTENER -> exit 1
+  CHECK ok   textfile GONE_LISTENER 1
+  CHECK ok   GONE_LISTENER in a container namespace (ns=postfiatd)
+  CHECK ok   UNEXPECTED_OUTBOUND -> exit 1
+  CHECK ok   textfile UNEXPECTED_OUTBOUND 1
+  CHECK ok   remote address never printed
+  CHECK ok   new inbound session and loopback flow are not outbound findings
+  CHECK ok   NEW_LISTENER in a container namespace (ns=postfiatd)
+  == all four classes at once, JSON, redaction
+  CHECK ok   --json: 4 findings, one per class, exit 1
+  CHECK ok   --json: every id is sw-<12 hex>, all distinct
+  CHECK ok   same finding -> same ID when other findings change
+  CHECK ok   --redact: other ports -> <port>, 22 kept
+  CHECK ok   RESULT line counts each class
+  CHECK ok   --notify without NOTIFY_TOPIC sends nothing
+  CHECK ok   --notify: one push to the configured topic, [DRILL] title
+  CHECK ok   --notify body is port-redacted and lists 4 findings
+  CHECK ok   --notify with no findings sends nothing
+  == allowlist
+  CHECK ok   ephemeral port change without allowlist -> NEW + GONE
+  CHECK ok   allow 'listen tcp * containerd loopback' -> exit 0, allowlisted=2
+  CHECK ok   allowlisted loopback scope does not cover a wildcard bind
+  CHECK ok   allowlisted WIDENED_BIND
+  CHECK ok   ns= limits a rule to one namespace
+  CHECK ok   allowlisted UNEXPECTED_OUTBOUND
+  CHECK ok   allowlisted GONE_LISTENER
+  CHECK ok   malformed allowlist 'listen tcp 70000 x' -> exit 2
+  CHECK ok   malformed allowlist 'listen tcp 22' -> exit 2
+  CHECK ok   malformed allowlist 'outbound udp 53 x' -> exit 2
+  CHECK ok   malformed allowlist 'listen tcp 22 sshd everywhere' -> exit 2
+  CHECK ok   malformed allowlist 'permit tcp 22 sshd' -> exit 2
+  CHECK ok   malformed allowlist 'listen tcp 22 ss%hd' -> exit 2
+  CHECK ok   world-writable allowlist -> exit 2
+  CHECK ok   group-writable allowlist -> exit 2
+  == baseline integrity preflights
+  CHECK ok   baseline mode 644 -> exit 2
+  CHECK ok   foreign/corrupt baseline -> exit 2
+  CHECK ok   missing salt -> exit 2
+  CHECK ok   restored baseline -> exit 0
+  == snapshot merges outbound classes; --reset replaces them
+  CHECK ok   snapshot without the curl flow keeps the curl class (unchanged)
+  CHECK ok   snapshot --reset drops it
+  CHECK ok   curl flow after --reset -> UNEXPECTED_OUTBOUND
+  CHECK ok   re-snapshot accepts it -> exit 0
+  CHECK ok   snapshot accepts a new listener -> exit 0
+  CHECK ok   ...and reports it GONE once it stops
+  CHECK ok   snapshot after it stopped -> exit 0
+  == IDs depend on the host salt
+  CHECK ok   ID unchanged after unrelated re-snapshots
+  CHECK ok   another salt -> another ID (not derivable from the port)
+  == CONTAINERS=none
+  CHECK ok   CONTAINERS=none needs no nsenter/docker; node namespace listeners reported GONE
+  == pull (validator copies the peer's textfile)
+  CHECK ok   pull: valid peer textfile copied
+  CHECK ok   pull: wrong host label rejected, old copy kept
+  CHECK ok   pull: foreign metric rejected
+  CHECK ok   pull: refuses to overwrite its own textfile
+  CHECK ok   pull: no PULL_SSH -> exit 2
+  CHECK ok   no temp files left in the textfile dir
+  == isolated (lo-only) container namespaces: ISOLATED_NS=skip (default) | watch
+  CHECK ok   (a) lo-only namespace skipped -> exit 0, RESULT: OK
+  CHECK ok   (a) one INFO line with name and listener count
+  CHECK ok   (a) textfile pft_sockwatch_isolated_ns_skipped 1, findings all 0
+  CHECK ok   (a) --json lists the skipped namespace, sw-iso in no finding
+  CHECK ok   (a) snapshot with it running -> unchanged (not recorded), INFO line
+  CHECK ok   (b) eth0 control namespace -> NEW_LISTENER, exit 1, still 1 skipped
+  CHECK ok   (c) ISOLATED_NS=watch -> 2 NEW_LISTENER in sw-iso, exit 1, metric 0, no INFO
+  CHECK ok   (d) namespace gains eth0 -> 2 NEW_LISTENER (loopback + wildcard), metric 0
+  CHECK ok   (d) back to lo only -> skipped again, exit 0
+  CHECK ok   (d) empty interface list is not 'isolated' -> watched
+  CHECK ok   (d) unreadable interface list -> watched (fail safe)
+  CHECK ok   (e) host NEW_LISTENER + node GONE_LISTENER beside a skipped namespace, exit 1
+  CHECK ok   baseline entries of a now-isolated namespace are not reported GONE
+  CHECK ok   ...and GONE once that container is removed
+  CHECK ok   re-snapshot without it -> exit 0, baseline back to the original sha256
+  CHECK ok   (f) ISOLATED_NS=bogus -> check exit 2
+  CHECK ok   (f) ISOLATED_NS=SKIP -> check exit 2
+  CHECK ok   (f) ISOLATED_NS=bogus -> snapshot exit 2, baseline untouched
+  CHECK ok   (f) ISOLATED_NS=bogus with --textfile -> up 0
+  CHECK ok   (f) empty ISOLATED_NS= -> default skip, exit 0
+  == ownerless outbound re-sample (OUTBOUND_RESAMPLE_SECS, default 2)
+  CHECK ok   (1) vanished ownerless flow -> exit 0, RESULT: OK (rc=0)
+  CHECK ok   (1) one INFO transient-outbound line for it
+  CHECK ok   (1) textfile pft_sockwatch_transient_outbound_dropped 1, findings all 0
+  CHECK ok   (1) re-sampled once (2 established reads on host) after one 2 s wait (sleep 2 recorded, >= 2000 ms) (calls=2 sleep=2 ms=3471)
+  CHECK ok   (1) remote address never printed
+  CHECK ok   (1) --json: transient_outbound_dropped listed, no address, no flow key
+  CHECK ok   (2) persistent ownerless flow -> UNEXPECTED_OUTBOUND proc=-, exit 1
+  CHECK ok   (2) no INFO line, metric 0, re-sampled once
+  CHECK ok   (2) same flow owned in the re-sample (any owner) -> still present, kept
+  CHECK ok   (2) same local+remote port, other remote address -> another flow: dropped
+  CHECK ok   (2) same remote, other local port -> another flow: dropped
+  CHECK ok   (2) two ownerless flows of one class, one gone -> class kept, exit 1, metric 0
+  CHECK ok   (2) ...both gone -> class dropped, flows=2, metric 2
+  CHECK ok   (3) owned unexpected flow -> UNEXPECTED_OUTBOUND proc=sw-drill, no re-sample, metric 0 (calls=1)
+  CHECK ok   (3) owned unexpected + vanished ownerless -> only the owned one reported
+  CHECK ok   (4) owned baselined flows only -> exit 0, no re-sample, no wait, metric 0 (calls host=1 node=1)
+  CHECK ok   (4) snapshot stores the ownerless class, never flows/nspid/addresses
+  CHECK ok   (4) baselined ownerless class -> no finding, not re-sampled
+  CHECK ok   (5) re-sample ss error -> finding kept, WARN line, exit 1, up 1, metric 0 (rc=1)
+  CHECK ok   (6) container namespace: vanished ownerless flow dropped via nsenter re-sample
+  CHECK ok   (6) --redact: dropped non-public port prints as <port>
+  CHECK ok   (6) re-sample failing in both namespaces -> both kept, 2 WARN lines
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=0 -> no re-sample, no wait, ownerless flow reported (version-1 behaviour)
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=1 -> dropped after a 1 s re-sample (sleep 1 recorded) (ms=2476)
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=31 -> exit 2
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=abc -> exit 2
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=-1 -> exit 2
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=1.5 -> exit 2
+  CHECK ok   baseline unchanged by the re-sample block
+  == promtool: ../alerts/sockwatch.rules.yml + tests, red control
+  CHECK ok   promtool check rules sockwatch.rules.yml
+  CHECK ok   promtool test rules sockwatch.tests.yml
+  CHECK ok   the rule carries no page label (digest-only)
+  CHECK ok   prometheus.yml lists the rule file
+  CHECK ok   red control: hold 25m -> 5m makes the one-check-blip case fail
+  CHECK ok   version
+  RESULT: fails=0 checks=143
+  (exit 0)
+CHECK ok   green: RESULT fails=0, exit 0 (RESULT: fails=0 checks=143)
+CHECK ok   green: every ownerless boundary case ran and passed (29 checks, 0 FAIL in the section)
+CHECK ok   green: promtool ran (not skipped)
+
+== 3. mutants
+$ bash sockwatch/tests/mutants.sh
+  CONTROL unmodified copy: ok (RESULT: fails=0 checks=138)
+  MUTANT any-interface-is-isolated: 1 line(s) changed, bash -n ok:
+      + [ -n "$ifs" ]
+    killed (RESULT: fails=15 checks=138; first: baseline counts: 14 listeners (dual-stack sshd merged), 3 outbound classes, 2 namespaces)
+  MUTANT unreadable-list-is-isolated: 1 line(s) changed, bash -n ok:
+      + ifs="$(awk -F: 'NR > 2 { gsub(/[ \t]/, "", $1); print $1 }' "$PROC/$1/net/dev" 2>/dev/null)" || return 0
+    killed (RESULT: fails=1 checks=138; first: (d) unreadable interface list -> watched (fail safe))
+  MUTANT default-watch: 1 line(s) changed, bash -n ok:
+      + ISOLATED_NS="$(conf_get ISOLATED_NS watch)"
+    killed (RESULT: fails=12 checks=138; first: (a) lo-only namespace skipped -> exit 0, RESULT: OK)
+  MUTANT no-config-validation: 1 line(s) changed, bash -n ok:
+      + case "$ISOLATED_NS" in *) ;; esac
+    killed (RESULT: fails=4 checks=138; first: (f) ISOLATED_NS=bogus -> check exit 2)
+  MUTANT skipped-rows-still-compared: 1 line(s) changed, bash -n ok:
+      + if [ "$ISOLATED_NS" = skip ] && ns_isolated "$pid"; then raw="$raw"$'\n'"$rows";
+    killed (RESULT: fails=12 checks=138; first: (a) lo-only namespace skipped -> exit 0, RESULT: OK)
+  MUTANT baseline-not-filtered: 1 line(s) changed, bash -n ok:
+      + | ($b.listeners) as $blist
+    killed (RESULT: fails=1 checks=138; first: baseline entries of a now-isolated namespace are not reported GONE)
+  MUTANT skipped-stored-in-baseline: 1 line(s) changed, bash -n ok:
+      + new="$("$JQ" -S 'del(.flows, .nspid)' <<<"$cur")"
+    killed (RESULT: fails=4 checks=138; first: repeated snapshot -> unchanged, same sha256 and mtime)
+  MUTANT metric-always-0: 1 line(s) changed, bash -n ok:
+      + echo "pft_sockwatch_isolated_ns_skipped{host=\"$HOST_LABEL\"} 0"
+    killed (RESULT: fails=3 checks=138; first: (a) textfile pft_sockwatch_isolated_ns_skipped 1, findings all 0)
+  MUTANT no-info-line: 1 line(s) changed, bash -n ok:
+      + "$JQ" -r 'empty | "INFO isolated-ns skipped ns=\(.ns) listeners=\(.listeners) (only lo; ISOLATED_NS=skip)"' <<<"$res"
+    killed (RESULT: fails=3 checks=138; first: (a) one INFO line with name and listener count)
+  MUTANT resample-never-runs: 1 line(s) changed, bash -n ok:
+      + if true; then
+    killed (RESULT: fails=15 checks=138; first: (1) vanished ownerless flow -> exit 0, RESULT: OK (rc=1))
+  MUTANT no-wait-before-resample: 1 line(s) changed, bash -n ok:
+      + :
+    killed (RESULT: fails=2 checks=138; first: (1) re-sampled once (2 established reads on host) after one 2 s wait (sleep 2 recorded, >= 2000 ms) (calls=2 sleep= ms=1437))
+  MUTANT owned-rows-resampled: 1 line(s) changed, bash -n ok:
+      + flows: ([$out[] | select(true) | {ns: .[1], port: (.[4] | tonumber), flow: .[6]}] | unique),
+    killed (RESULT: fails=5 checks=138; first: (3) owned unexpected flow -> UNEXPECTED_OUTBOUND proc=sw-drill, no re-sample, metric 0 (calls=2))
+  MUTANT baselined-ownerless-resampled: 1 line(s) changed, bash -n ok:
+      + | [.flows[]]' <<<"$cur")"
+    killed (RESULT: fails=1 checks=138; first: (4) baselined ownerless class -> no finding, not re-sampled)
+  MUTANT flow-key-without-address: 1 line(s) changed, bash -n ok:
+      + printf "E\t%s\t%s\t%s\t%s\t%s\t%s|%s|%s\n", ns, l["port"], r["scope"], r["port"], proc_of(pr), l["port"], "", r["port"]
+    killed (RESULT: fails=1 checks=138; first: (2) same local+remote port, other remote address -> another flow: dropped)
+  MUTANT owned-resample-row-not-counted: 1 line(s) changed, bash -n ok:
+      + [split("\n")[] | select(length > 0) | split("\t") | select(.[0] == "E" and .[5] == "-") | "\(.[1])|\(.[6])"] as $still
+    killed (RESULT: fails=1 checks=138; first: (2) same flow owned in the re-sample (any owner) -> still present, kept)
+  MUTANT class-dropped-on-partial-vanish: 1 line(s) changed, bash -n ok:
+      + ) as $drop
+    killed (RESULT: fails=1 checks=138; first: (2) two ownerless flows of one class, one gone -> class kept, exit 1, metric 0)
+  MUTANT resample-failure-fails-open: 1 line(s) changed, bash -n ok:
+      + if rows="$(ss_estab "$ns" "$pid")"; then now="$now$rows"$'\n'; else :; fi
+    killed (RESULT: fails=2 checks=138; first: (5) re-sample ss error -> finding kept, WARN line, exit 1, up 1, metric 0 (rc=0))
+  MUTANT no-knob-validation: 1 line(s) changed, bash -n ok:
+      + if ! [[ "$RESAMPLE_SECS" =~ ^[0-9]{1,2}$ ]] || [ "$RESAMPLE_SECS" -gt 30 ]; then :; fi
+    killed (RESULT: fails=4 checks=138; first: (7) OUTBOUND_RESAMPLE_SECS=31 -> exit 2)
+  MUTANT transient-metric-always-0: 1 line(s) changed, bash -n ok:
+      + echo "pft_sockwatch_transient_outbound_dropped{host=\"$HOST_LABEL\"} 0"
+    killed (RESULT: fails=2 checks=138; first: (1) textfile pft_sockwatch_transient_outbound_dropped 1, findings all 0)
+  MUTANT flows-stored-in-baseline: 1 line(s) changed, bash -n ok:
+      + new="$("$JQ" -S 'del(.skipped)' <<<"$cur")"
+    killed (RESULT: fails=4 checks=138; first: repeated snapshot -> unchanged, same sha256 and mtime)
+  MUTANT dropped-port-not-redacted: 1 line(s) changed, bash -n ok:
+      + .findings |= red' <<<"$res")"
+    killed (RESULT: fails=1 checks=138; first: (6) --redact: dropped non-public port prints as <port>)
+  MUTANTS killed=21 total=21 control=ok
+  (exit 0)
+CHECK ok   mutants: every mutant killed, unmodified control passes (MUTANTS killed=21 total=21 control=ok)
+CHECK ok   mutants: 12 re-sample mutants present and killed
+
+== 4. shellcheck, docdrift, CI pytest entry
+$ shellcheck -x sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/tests/run-tests.sh sockwatch/tests/mutants.sh sockwatch/drill/*.sh
+  (exit 0)
+CHECK ok   shellcheck clean
+$ python3 -I docdrift/check_docdrift.py | grep -E '^(SUMMARY sockwatch|RESULT)'
+  RESULT CLEAN: 107 READMEs, 93 tools, 1387 invocations, 768 flags, open=0 allowed=7 
+  (exit 0)
+CHECK ok   docdrift: RESULT CLEAN, open=0
+$ SKIP_PROMTOOL=1 python3 -m pytest -q -p no:cacheprovider sockwatch/tests | tail -n 1
+  1 passed in 116.12s (0:01:56)
+  (exit 0)
+CHECK ok   CI pytest entry passes
+
+TESTS_RESULT fails=0 2026-12-24T14:39:20Z

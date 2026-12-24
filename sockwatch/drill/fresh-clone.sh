@@ -85,6 +85,6 @@ check "deploy: clean scan + metric on both hosts (CLI, unit, textfile, pull, Pro
 check "deploy: nodes not restarted and full, integrity PASS at the end, operator topics quiet" "$([ "$(grep -cE '^CHECK ok   (AFTER node ids/StartedAt/RestartCount identical|both nodes full after the run|pft-integrity PASS on both hosts at the end|operator topics received nothing during the run)' "$D")" = 4 ] && echo 0 || echo 1)"
 x "grep -hoE '([0-9]{1,3}\\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | sort | uniq -c"
 # shellcheck disable=SC2143 # capture, not grep -q: under pipefail an early-exit reader SIGPIPEs the producer
-check "transcripts: no IPv4 address but 0.0.0.0/127.0.0.1, only :22/:2559 after <redacted-ip>, port= only 22/2559" "$( [ -z "$(grep -hoE '([0-9]{1,3}\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | grep -vE '^((<redacted-ip>:|port=)(22|2559)|0\.0\.0\.0|127\.0\.0\.1)$')" ] && echo 0 || echo 1)"
+check "transcripts: no IPv4 address but 0.0.0.0/loopback 127.0.0.0/8, only :22/:2559 after <redacted-ip>, port= only 22/2559" "$( [ -z "$(grep -hoE '([0-9]{1,3}\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | grep -vE '^((<redacted-ip>:|port=)(22|2559)|0\.0\.0\.0|127(\.[0-9]{1,3}){3})$')" ] && echo 0 || echo 1)"
 echo "CLONE_RESULT fails=$FAILS checks=$N ($(date -u +%FT%TZ))"
 [ "$FAILS" = 0 ]

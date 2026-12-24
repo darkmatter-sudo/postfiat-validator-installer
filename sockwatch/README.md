@@ -327,6 +327,36 @@ Prometheus and the alert state. Pushes go only to a throwaway ntfy topic (`[DRIL
 | no node restart | | L339-342 node ids/StartedAt/RestartCount = BEFORE (L54-55), L348 both full |
 | deviations | | the pre-fix repro runs the base script from a root-owned copy (`/run/pft-sockwatch-base.sh`) instead of the installed binary, because run 01 had already deployed the fix; run 01 is published above |
 
+### Ownerless outbound re-sample: tests and deploy (task_c0b0)
+
+[`drill/ownerless-tests.sh`](drill/ownerless-tests.sh) records the offline evidence at `54f25e6`: the current suite
+run against `pft-sockwatch.sh` at base `0eaa3a7` (red), the full suite at HEAD (green, promtool via Docker), the
+mutants, shellcheck, docdrift and the CI pytest entry. [`drill/ownerless-deploy.sh`](drill/ownerless-deploy.sh)
+deploys `54f25e6` with `install.sh` on the sentry, then the validator, under an Alertmanager silence and a pft-maint
+window that points at a throwaway target, and grades one clean scan per host. No node restart.
+
+| Log | What it shows |
+|---|---|
+| [`logs/08-ownerless-tests.log`](logs/08-ownerless-tests.log) | 12 `CHECK ok`, 0 `CHECK FAIL`, `TESTS_RESULT fails=0` (L300) |
+| [`logs/09-ownerless-deploy.log`](logs/09-ownerless-deploy.log) | 38 `CHECK ok`, 0 `CHECK FAIL`, `PASS fails=0` (L241) |
+
+| Clause (task_c0b0) | Code / test | Evidence |
+|---|---|---|
+| reproduce the `proc=-` race at the base | `tests/run-tests.sh` L395-461 run against base `0eaa3a7` | `08` L43 `RESULT: fails=22`, L45-48 (case (1) reported at the base; every check before the ownerless section passes) |
+| (1) vanished ownerless -> dropped, INFO, counted | `pft-sockwatch.sh` L240-266, L447 | `08` L174-179 |
+| (2) persistent ownerless -> `UNEXPECTED_OUTBOUND proc=-` | flow key = ns + local port + remote address/port | `08` L180-186 (incl. owned in the re-sample, other address, other local port, partial vanish) |
+| (3) owned unexpected -> reported, not re-sampled | | `08` L187-188 |
+| (4) owned/baselined -> no finding, no re-sample, no wait | L238-245 | `08` L189-191 |
+| (5) re-sample error -> fail closed (finding kept, WARN, exit 1) | L252-253 (failed namespaces), L258 (their flows never dropped), L448 | `08` L192, L195 |
+| env knob `OUTBOUND_RESAMPLE_SECS` (0-30, default 2) | L84, L126 | `08` L196-201 |
+| metric `pft_sockwatch_transient_outbound_dropped` | L351-353 | `08` L176, L186; `09` L178, L189, L194, L199 |
+| >= 4 named mutants | [`tests/mutants.sh`](tests/mutants.sh) L45-79 | `08` L246-281: 12 re-sample mutants, 21/21 killed in total, no survivor; L284-285 |
+| suite, shellcheck, docdrift, CI pytest entry | | `08` L212-214, L290, L294, L298 |
+| deploy through `install.sh` on both hosts | `install.sh` | `09` L88, L114, L134 (installed bytes = repo), L141 (baselines + env unchanged), L153 |
+| integrity re-accepted only for the binary + its 2 units | | `09` L95, L101 (sentry), L121, L128 (validator), L216 (PASS at the end) |
+| one clean scan per host, counter present | | `09` L161, L167 (CLI), L178, L189 (unit + textfile), L199 (Prometheus), L203 (no drift alert) |
+| no restart, operator topics quiet | | `09` L221, L227, L239 |
+
 ## Limits
 
 - TCP outbound only: UDP (DNS, NTP) is connectionless and not classified. Listeners are TCP and UDP.
