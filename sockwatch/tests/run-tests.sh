@@ -3,7 +3,8 @@
 # are stubs that replay fixture files from a temp dir; /proc/<pid>/ns/net is a fake tree (SW_PROC). Covers every
 # finding class, every exit code, the missing-tool / missing-baseline / ownership preflights, allowlisting,
 # repeated and merging snapshots, stable IDs, --redact / --notify, the textfile, pull validation, and isolated
-# (lo-only) container namespaces under ISOLATED_NS=skip|watch.
+# (lo-only) container namespaces under ISOLATED_NS=skip|watch, and the ownerless-outbound re-sample (vanished,
+# persistent ownerless, owned unknown, owned baselined, re-sample failure, knob, metric).
 # Ends with "RESULT: fails=N checks=M"; exit 0 only if fails=0.
 # Usage: bash sockwatch/tests/run-tests.sh   (stubs are executed: TMPDIR must not be noexec; default ~/.cache)
 set -uo pipefail
@@ -41,7 +42,13 @@ netdev 4242 lo eth0; netdev 4343 lo eth0; netdev 4545 lo; netdev 4646 lo eth0
 cat > "$B/ss" <<'EOF'
 #!/usr/bin/env bash
 ns="${SW_STUB_NS:-host}"
-case " $* " in *" -l "*) f="$SW_FIX/listen.$ns" ;; *) f="$SW_FIX/estab.$ns" ;; esac
+# established: call N of one check is counted in calls.NS; calls >= 2 (the re-sample) read estab.NS.re if present
+# and fail if ss.refail exists
+case " $* " in
+  *" -l "*) f="$SW_FIX/listen.$ns" ;;
+  *) n=$(( $(cat "$SW_FIX/calls.$ns" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$SW_FIX/calls.$ns"; f="$SW_FIX/estab.$ns"
+     if [ "$n" -ge 2 ]; then [ -f "$SW_FIX/ss.refail" ] && exit 1; [ -f "$f.re" ] && f="$f.re"; fi ;;
+esac
 [ -f "$SW_FIX/ss.fail" ] && exit 1
 [ -f "$f" ] && cat "$f"; exit 0
 EOF
@@ -67,6 +74,11 @@ while [ $# -gt 0 ]; do
   case "$1" in --data-binary) printf '%s\n' "$2" > "$SW_FIX/curl.body"; shift ;; http*) echo "$1" > "$SW_FIX/curl.url" ;; -H) echo "$2" >> "$SW_FIX/curl.hdr"; shift ;; esac
   shift
 done
+EOF
+cat > "$B/sleep" <<'EOF'
+#!/usr/bin/env bash
+# records each wait of the tool (sleep.args), then really waits
+echo "$*" >> "$SW_FIX/sleep.args"; exec /bin/sleep "$@"
 EOF
 chmod 755 "$B"/*
 printf 'aaa\nbbb\nccc\n' > "$F/docker.ps"
@@ -101,7 +113,7 @@ EOF
 0      0          172.18.0.2:2559         192.0.2.50:47000 users:(("postfiatd",pid=1,fd=50))
 0      0          172.18.0.2:51000        192.0.2.60:2559  users:(("postfiatd",pid=1,fd=51))
 EOF
-  rm -f "$F/ss.fail" "$F"/curl.*
+  rm -f "$F/ss.fail" "$F/ss.refail" "$F"/curl.* "$F"/*.re
 }
 base_fixtures
 mkconf() { # extra KEY=VALUE lines
@@ -112,8 +124,9 @@ mkconf
 SW_OWNER_UID="$(id -u)"
 export SW_CONF="$T/env" SW_OWNER_UID SW_PROC="$T/proc" SW_FIX="$F"
 DOCKER_CLI="${DOCKER_CLI:-$(command -v docker || echo docker)}" # the real CLI for promtool: PATH gets a docker stub next
-export SS="$B/ss" NSENTER="$B/nsenter" DOCKER="$B/docker" PATH="$B:$PATH"
-run() { OUT="$(bash "$SW" "$@" 2>&1)"; RC=$?; }
+export SS="$B/ss" NSENTER="$B/nsenter" DOCKER="$B/docker" SLEEP="$B/sleep" PATH="$B:$PATH"
+run() { rm -f "$F"/calls.* "$F/sleep.args"; OUT="$(bash "$SW" "$@" 2>&1)"; RC=$?; }
+calls() { cat "$F/calls.$1" 2>/dev/null || echo 0; }   # established ss calls in namespace stub NS during the last run
 base_sha() { sha256sum < "$T/state/baseline.json" | cut -c1-64; }
 tf() { grep -E "^pft_sockwatch_$1" "$T/tf/pft_sockwatch_validator.prom" 2>/dev/null; }
 fid() { grep -E "$1" <<<"$OUT" | awk '{print $2}' | head -1; }
@@ -378,6 +391,74 @@ run check --textfile; check "(f) ISOLATED_NS=bogus with --textfile -> up 0" "$( 
 mkconf ISOLATED_NS=; run check; check "(f) empty ISOLATED_NS= -> default skip, exit 0" "$(is $RC 0)"
 mkconf
 base_fixtures
+
+echo "== ownerless outbound re-sample (OUTBOUND_RESAMPLE_SECS, default 2)"
+# An ssh to the peer that closes mid-scan: ss lists the established socket but no owner (proc "-").
+OWNERLESS='0      0          198.51.100.7:40500     192.0.2.80:22'
+S0="$(base_sha)"
+# (1) vanished: gone in the re-sample -> dropped, INFO line, metric 1, exit 0; the re-sample waited >= 2 s
+base_fixtures; echo "$OWNERLESS" >> "$F/estab.host"; cp "$F/estab.host" "$T/estab.host.with"
+grep -v '192.0.2.80' "$T/estab.host.with" > "$F/estab.host.re"
+t0="$(date +%s%N)"; run check --textfile; dt=$(( ($(date +%s%N) - t0) / 1000000 ))
+check "(1) vanished ownerless flow -> exit 0, RESULT: OK" "$( [ $RC = 0 ] && has "$OUT" '^RESULT: OK findings=0' | grep -q 0 && echo 0 || echo 1)" "rc=$RC"
+check "(1) one INFO transient-outbound line for it" "$( [ "$(grep -c '^INFO transient-outbound' <<<"$OUT")" = 1 ] && has "$OUT" '^INFO transient-outbound dropped ns=host proto=tcp port=22 proc=- flows=1 \(ownerless, gone after a 2 s re-sample\)$' | grep -q 0 && echo 0 || echo 1)"
+check "(1) textfile pft_sockwatch_transient_outbound_dropped 1, findings all 0" "$( tf 'transient_outbound_dropped\{host="validator"\} 1$' >/dev/null && [ "$(tf findings | grep -c '} 0$')" = 4 ] && echo 0 || echo 1)"
+check "(1) re-sampled once (2 established reads on host) after one 2 s wait (sleep 2 recorded, >= 2000 ms)" "$( [ "$(calls host)" = 2 ] && [ "$(cat "$F/sleep.args" 2>/dev/null)" = 2 ] && [ "$dt" -ge 2000 ] && echo 0 || echo 1)" "calls=$(calls host) sleep=$(paste -sd, "$F/sleep.args" 2>/dev/null) ms=$dt"
+check "(1) remote address never printed" "$(hasnt "$OUT" '192\.0\.2\.80|198\.51')"
+run check --json
+check "(1) --json: transient_outbound_dropped listed, no address, no flow key" "$( [ "$(jq -c '.transient_outbound_dropped' <<<"$OUT")" = '[{"ns":"host","proto":"tcp","port":22,"proc":"-","flows":1}]' ] && hasnt "$OUT" '192\.0\.2|40500|flow"' | grep -q 0 && echo 0 || echo 1)"
+# (2) persistent ownerless: still there in the re-sample -> UNEXPECTED_OUTBOUND proc=- kept, metric 0
+cp "$T/estab.host.with" "$F/estab.host.re"
+run check --textfile
+check "(2) persistent ownerless flow -> UNEXPECTED_OUTBOUND proc=-, exit 1" "$( [ $RC = 1 ] && has "$OUT" '^FINDING sw-[0-9a-f]{12} UNEXPECTED_OUTBOUND ns=host proto=tcp port=22 proc=- scope=none->remote$' | grep -q 0 && has "$OUT" '^RESULT: DRIFT findings=1 ' | grep -q 0 && echo 0 || echo 1)"
+check "(2) no INFO line, metric 0, re-sampled once" "$( hasnt "$OUT" '^INFO transient' | grep -q 0 && tf 'transient_outbound_dropped.* 0$' >/dev/null && [ "$(calls host)" = 2 ] && echo 0 || echo 1)"
+sed 's/192.0.2.80:22$/192.0.2.80:22    users:(("ssh",pid=31,fd=3))/' "$T/estab.host.with" > "$F/estab.host.re"
+run check; check "(2) same flow owned in the re-sample (any owner) -> still present, kept" "$( [ $RC = 1 ] && has "$OUT" 'UNEXPECTED_OUTBOUND ns=host proto=tcp port=22 proc=-' | grep -q 0 && echo 0 || echo 1)"
+{ grep -v '192.0.2.80' "$T/estab.host.with"; echo '0      0          198.51.100.7:40500     192.0.2.81:22'; } > "$F/estab.host.re"
+run check; check "(2) same local+remote port, other remote address -> another flow: dropped" "$( [ $RC = 0 ] && has "$OUT" 'INFO transient-outbound dropped ns=host .*port=22 proc=- flows=1' | grep -q 0 && echo 0 || echo 1)"
+{ grep -v '192.0.2.80' "$T/estab.host.with"; echo '0      0          198.51.100.7:40501     192.0.2.80:22'; } > "$F/estab.host.re"
+run check; check "(2) same remote, other local port -> another flow: dropped" "$(is $RC 0)"
+echo '0      0          198.51.100.7:40600     192.0.2.82:22' >> "$F/estab.host"
+cp "$T/estab.host.with" "$F/estab.host.re"
+run check --textfile; check "(2) two ownerless flows of one class, one gone -> class kept, exit 1, metric 0" "$( [ $RC = 1 ] && has "$OUT" 'UNEXPECTED_OUTBOUND ns=host proto=tcp port=22 proc=-' | grep -q 0 && hasnt "$OUT" '^INFO transient' | grep -q 0 && tf 'transient_outbound_dropped.* 0$' >/dev/null && echo 0 || echo 1)"
+grep -v '192.0.2.8[02]' "$T/estab.host.with" > "$F/estab.host.re"
+run check --textfile; check "(2) ...both gone -> class dropped, flows=2, metric 2" "$( [ $RC = 0 ] && has "$OUT" 'INFO transient-outbound dropped ns=host .*port=22 proc=- flows=2 ' | grep -q 0 && tf 'transient_outbound_dropped.* 2$' >/dev/null && echo 0 || echo 1)"
+# (3) owned, not in the baseline: never re-sampled, reported even if gone a moment later
+base_fixtures; echo '0      0          198.51.100.7:40100     203.0.113.77:22    users:(("sw-drill",pid=97,fd=3))' >> "$F/estab.host"
+grep -v sw-drill "$F/estab.host" > "$F/estab.host.re"
+run check --textfile; check "(3) owned unexpected flow -> UNEXPECTED_OUTBOUND proc=sw-drill, no re-sample, metric 0" "$( [ $RC = 1 ] && has "$OUT" 'UNEXPECTED_OUTBOUND ns=host proto=tcp port=22 proc=sw-drill' | grep -q 0 && [ "$(calls host)" = 1 ] && tf 'transient_outbound_dropped.* 0$' >/dev/null && echo 0 || echo 1)" "calls=$(calls host)"
+echo "$OWNERLESS" >> "$F/estab.host"; grep -v '192.0.2.80' "$F/estab.host" > "$F/estab.host.re"
+run check; check "(3) owned unexpected + vanished ownerless -> only the owned one reported" "$( [ $RC = 1 ] && has "$OUT" '^RESULT: DRIFT findings=1 ' | grep -q 0 && has "$OUT" 'proc=sw-drill' | grep -q 0 && has "$OUT" '^INFO transient-outbound dropped .*proc=-' | grep -q 0 && echo 0 || echo 1)"
+# (4) owned + baselined: no finding, no re-sample (no wait)
+base_fixtures; grep -v curl "$F/estab.host" > "$F/estab.host.re"
+run check --textfile; check "(4) owned baselined flows only -> exit 0, no re-sample, no wait, metric 0" "$( [ $RC = 0 ] && [ "$(calls host)" = 1 ] && [ "$(calls node)" = 1 ] && [ ! -e "$F/sleep.args" ] && tf 'transient_outbound_dropped.* 0$' >/dev/null && echo 0 || echo 1)" "calls host=$(calls host) node=$(calls node)"
+cp -p "$T/state/baseline.json" "$T/b.rs"
+echo "$OWNERLESS" >> "$F/estab.host"; run snapshot
+check "(4) snapshot stores the ownerless class, never flows/nspid/addresses" "$( [ "$(jq -c 'keys' "$T/state/baseline.json")" = '["host","listeners","outbound","version"]' ] && [ "$(jq '[.outbound[] | select(.proc == "-")] | length' "$T/state/baseline.json")" = 1 ] && ! grep -q '192\.0\.2' "$T/state/baseline.json" && echo 0 || echo 1)"
+grep -v '192.0.2.80' "$F/estab.host" > "$F/estab.host.re"
+run check; check "(4) baselined ownerless class -> no finding, not re-sampled" "$( [ $RC = 0 ] && [ "$(calls host)" = 1 ] && hasnt "$OUT" '^INFO transient' | grep -q 0 && echo 0 || echo 1)"
+cp -p "$T/b.rs" "$T/state/baseline.json"
+# (5) re-sample failure: fail closed (findings kept, WARN), exit 1 - not 0, not 2
+base_fixtures; echo "$OWNERLESS" >> "$F/estab.host"; grep -v '192.0.2.80' "$F/estab.host" > "$F/estab.host.re"; touch "$F/ss.refail"
+run check --textfile; check "(5) re-sample ss error -> finding kept, WARN line, exit 1, up 1, metric 0" "$( [ $RC = 1 ] && has "$OUT" 'UNEXPECTED_OUTBOUND ns=host proto=tcp port=22 proc=-' | grep -q 0 && has "$OUT" '^WARN re-sample failed ns=host: ownerless outbound findings kept$' | grep -q 0 && tf up | grep -q '} 1$' && tf 'transient_outbound_dropped.* 0$' >/dev/null && echo 0 || echo 1)" "rc=$RC"
+# container namespace (through nsenter), failure in one namespace keeps only that namespace's flows
+base_fixtures; echo '0      0          172.18.0.2:51900        192.0.2.61:5005' >> "$F/estab.node"; grep -v 192.0.2.61 "$F/estab.node" > "$F/estab.node.re"
+run check --textfile; check "(6) container namespace: vanished ownerless flow dropped via nsenter re-sample" "$( [ $RC = 0 ] && has "$OUT" '^INFO transient-outbound dropped ns=postfiatd proto=tcp port=5005 proc=- flows=1 ' | grep -q 0 && [ "$(calls node)" = 2 ] && [ "$(calls host)" = 1 ] && echo 0 || echo 1)"
+run check --redact; check "(6) --redact: dropped non-public port prints as <port>" "$( has "$OUT" '^INFO transient-outbound dropped ns=postfiatd proto=tcp port=<port> proc=- ' | grep -q 0 && hasnt "$OUT" '5005' | grep -q 0 && echo 0 || echo 1)"
+echo "$OWNERLESS" >> "$F/estab.host"; touch "$F/ss.refail"
+run check; check "(6) re-sample failing in both namespaces -> both kept, 2 WARN lines" "$( [ $RC = 1 ] && [ "$(grep -c '^WARN re-sample failed' <<<"$OUT")" = 2 ] && has "$OUT" '^RESULT: DRIFT findings=2 ' | grep -q 0 && echo 0 || echo 1)"
+# knob
+base_fixtures; echo "$OWNERLESS" >> "$F/estab.host"; grep -v '192.0.2.80' "$F/estab.host" > "$F/estab.host.re"
+mkconf OUTBOUND_RESAMPLE_SECS=0; run check
+check "(7) OUTBOUND_RESAMPLE_SECS=0 -> no re-sample, no wait, ownerless flow reported (version-1 behaviour)" "$( [ $RC = 1 ] && [ "$(calls host)" = 1 ] && [ ! -e "$F/sleep.args" ] && has "$OUT" 'UNEXPECTED_OUTBOUND .*proc=-' | grep -q 0 && echo 0 || echo 1)"
+mkconf OUTBOUND_RESAMPLE_SECS=1; t0="$(date +%s%N)"; run check; dt=$(( ($(date +%s%N) - t0) / 1000000 ))
+check "(7) OUTBOUND_RESAMPLE_SECS=1 -> dropped after a 1 s re-sample (sleep 1 recorded)" "$( [ $RC = 0 ] && has "$OUT" 'gone after a 1 s re-sample' | grep -q 0 && [ "$(cat "$F/sleep.args" 2>/dev/null)" = 1 ] && [ "$dt" -ge 1000 ] && echo 0 || echo 1)" "ms=$dt"
+for bad in 31 abc -1 1.5; do
+  mkconf "OUTBOUND_RESAMPLE_SECS=$bad"; run check; check "(7) OUTBOUND_RESAMPLE_SECS=$bad -> exit 2" "$( [ $RC = 2 ] && has "$OUT" 'bad OUTBOUND_RESAMPLE_SECS' | grep -q 0 && echo 0 || echo 1)"
+done
+mkconf
+base_fixtures
+check "baseline unchanged by the re-sample block" "$(is "$(base_sha)" "$S0")"
 
 echo "== promtool: ../alerts/sockwatch.rules.yml + tests, red control"
 PROM_IMAGE="${PROM_IMAGE:-prom/prometheus:v3.16.0}"

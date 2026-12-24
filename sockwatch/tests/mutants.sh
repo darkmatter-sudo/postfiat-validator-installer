@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mutation check for the ISOLATED_NS code in pft-sockwatch.sh: each mutant is a copy of the tool with one literal
+# Mutation check for the ISOLATED_NS and ownerless-outbound re-sample code in pft-sockwatch.sh: each mutant is a copy of the tool with one literal
 # replacement (the text must occur exactly once; the changed line is printed); tests/run-tests.sh runs against it
 # (SW_UNDER_TEST, SKIP_PROMTOOL=1) and must FAIL (mutant killed). A control run of the unmodified copy must pass.
 # Ends with "MUTANTS killed=K total=N control=ok|FAIL"; exit 0 only if every mutant is killed and the control passes.
@@ -33,14 +33,51 @@ MUTANTS=(
   '($b.listeners | map(live($sk))) as $blist'
   '($b.listeners) as $blist'
   skipped-stored-in-baseline
-  'new="$("$JQ" -S '"'"'del(.skipped)'"'"' <<<"$cur")"'
-  'new="$("$JQ" -S . <<<"$cur")"'
+  'new="$("$JQ" -S '"'"'del(.skipped, .flows, .nspid)'"'"' <<<"$cur")"'
+  'new="$("$JQ" -S '"'"'del(.flows, .nspid)'"'"' <<<"$cur")"'
   metric-always-0
   '$("$JQ" '"'"'.isolated_ns_skipped | length'"'"' <<<"$1")'
   '0'
   no-info-line
   '"$JQ" -r '"'"'.isolated_ns_skipped[] | "INFO'
   '"$JQ" -r '"'"'empty | "INFO'
+  # ownerless-outbound re-sample (OUTBOUND_RESAMPLE_SECS)
+  resample-never-runs
+  'if [ "$RESAMPLE_SECS" = 0 ] || [ "$cand" = "[]" ]; then'
+  'if true; then'
+  no-wait-before-resample
+  '"$SLEEP" "$RESAMPLE_SECS"'
+  ':'
+  owned-rows-resampled
+  'flows: ([$out[] | select(.[5] == "-")'
+  'flows: ([$out[] | select(true)'
+  baselined-ownerless-resampled
+  '| [.flows[] | select("\(.ns)|\(.port)|-" as $k | any($bo[]; . == $k) | not)]'
+  '| [.flows[]]'
+  flow-key-without-address
+  'l["port"], r["addr"], r["port"]'
+  'l["port"], "", r["port"]'
+  owned-resample-row-not-counted
+  '| select(.[0] == "E") | "\(.[1])|\(.[6])"'
+  '| select(.[0] == "E" and .[5] == "-") | "\(.[1])|\(.[6])"'
+  class-dropped-on-partial-vanish
+  '| map(select(.k as $k | ([$all[] | select(. == $k)] | length) == ([$gk[] | select(. == $k)] | length)))) as $drop'
+  ') as $drop'
+  resample-failure-fails-open
+  'then now="$now$rows"$'"'"'\n'"'"'; else failed="$failed$ns"$'"'"'\n'"'"'; fi'
+  'then now="$now$rows"$'"'"'\n'"'"'; else :; fi'
+  no-knob-validation
+  'then die "bad OUTBOUND_RESAMPLE_SECS (0-30)"; fi'
+  'then :; fi'
+  transient-metric-always-0
+  '$("$JQ" '"'"'[.transient_outbound_dropped[].flows] | add // 0'"'"' <<<"$1")'
+  '0'
+  flows-stored-in-baseline
+  'new="$("$JQ" -S '"'"'del(.skipped, .flows, .nspid)'"'"' <<<"$cur")"'
+  'new="$("$JQ" -S '"'"'del(.skipped)'"'"' <<<"$cur")"'
+  dropped-port-not-redacted
+  '.findings |= red | .transient_outbound_dropped |= red'
+  '.findings |= red'
 )
 run_suite() { SW_UNDER_TEST="$1" SKIP_PROMTOOL=1 bash "$HERE/tests/run-tests.sh" > "$2" 2>&1; }
 cp "$HERE/pft-sockwatch.sh" "$M/control.sh"

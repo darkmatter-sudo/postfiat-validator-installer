@@ -85,6 +85,46 @@ that sockwatch no longer reports; the same holds for every container that shares
 is added, which is itself seen on the next check, but a host where even unreachable listeners must be inventoried
 should set `ISOLATED_NS=watch`.
 
+## Ownerless outbound flows (`OUTBOUND_RESAMPLE_SECS`)
+
+The race: `ss -p` finds a socket's owner by walking `/proc/PID/fd`. A short-lived outbound connection whose process
+has already closed it (an `ssh` to the peer from a pull timer, a `curl`) can still be listed as established by the
+kernel for a moment after its owner is gone. If `check` reads it in that moment the row has no owner, so its class is
+`ns|tcp|PORT|-`, which matches no baselined `ssh`/`curl` class and no `outbound tcp 22 ssh` allowlist line:
+`UNEXPECTED_OUTBOUND ... proc=-`. Seen on the validator at 2026-12-23T11:18:26Z (a non-public port) and 16:33:10Z
+(port 22); the next check 10 min later was clean both times, so `PFTSockwatchDrift` (held 25 min) stayed pending.
+
+The fix: before comparing, `check` looks for **ownerless** outbound rows whose class is not in the baseline. If there
+are any, it waits `OUTBOUND_RESAMPLE_SECS` once and reads `ss state established` again in each namespace that has
+one (the host directly, a container namespace through `nsenter`). Each such connection is identified by namespace,
+local port, remote address and remote port; this key exists only in memory and is never stored or printed.
+
+| Re-sample result | Outcome |
+|---|---|
+| connection gone | dropped: `INFO transient-outbound dropped ns=NS proto=tcp port=PORT proc=- flows=N (ownerless, gone after a 2 s re-sample)`, counted in `pft_sockwatch_transient_outbound_dropped` |
+| connection still there (with or without an owner now) | kept: `UNEXPECTED_OUTBOUND ... proc=-` as before (persistent ownerless) |
+| a class with several ownerless connections, only some gone | the class is kept (dropped only when every one of its connections is gone) |
+| re-sample `ss` fails in a namespace | fail closed: nothing in that namespace is dropped, `WARN re-sample failed ns=NS: ownerless outbound findings kept`, exit 1 |
+
+What is not re-sampled: rows with an owner (an unexpected owned flow is reported even if it closes a second later),
+ownerless classes that are already in the baseline, and listeners. A clean check without ownerless candidates makes
+no second `ss` call and does not wait. Baseline and allowlist formats are unchanged (`snapshot` still records an
+ownerless class it sees; it never records connections or the namespace PID map).
+
+`OUTBOUND_RESAMPLE_SECS` in `/etc/pft-sockwatch.env`:
+
+| Value | Behaviour |
+|---|---|
+| unset (default) | `2`: one re-sample 2 s after the first read |
+| `1`-`30` | wait that many seconds before the re-sample |
+| `0` | no re-sample: every ownerless row is compared as in the previous version |
+| anything else (`31`, `abc`, `-1`, `1.5`) | exit 2 (`bad OUTBOUND_RESAMPLE_SECS (0-30)`), and `check --textfile` writes `pft_sockwatch_up 0` |
+
+Boundary: a persistent ownerless connection (an owner that really is gone, e.g. a socket handed to a process that
+exited, or one owned by another PID namespace `ss` cannot read) outlives the re-sample and is still reported. A
+transient one that happens to live longer than `OUTBOUND_RESAMPLE_SECS` is reported too; if it is gone by the next
+check, the 25-min hold keeps it out of the digest as before.
+
 ## Allowlist
 
 `/etc/pft-sockwatch.allow` (root-owned, not group/world-writable; installed from
@@ -105,7 +145,9 @@ git, image pulls). The validator also enables `outbound tcp 22 ssh` (its pull ti
 
 `check --textfile` writes `pft_sockwatch_HOST.prom` (mode 644, atomic rename): `pft_sockwatch_up`,
 `pft_sockwatch_findings{class}` for all four classes, `pft_sockwatch_allowlisted`,
-`pft_sockwatch_isolated_ns_skipped` (lo-only namespaces left out of this check; 0 with `ISOLATED_NS=watch`), `pft_sockwatch_listeners`,
+`pft_sockwatch_isolated_ns_skipped` (lo-only namespaces left out of this check; 0 with `ISOLATED_NS=watch`),
+`pft_sockwatch_transient_outbound_dropped` (ownerless outbound connections gone in the re-sample and dropped from
+this check; 0 when nothing was dropped or `OUTBOUND_RESAMPLE_SECS=0`), `pft_sockwatch_listeners`,
 `pft_sockwatch_outbound_classes`, `pft_sockwatch_baseline_timestamp_seconds`,
 `pft_sockwatch_last_run_timestamp_seconds`. A preflight error writes `pft_sockwatch_up 0`. The validator's
 `pft-sockwatch-pull.timer` (:06/10, 3 min after the sentry's check) copies the sentry's file after validating it
@@ -161,9 +203,9 @@ Removed: `/usr/local/bin/pft-sockwatch`, `/etc/systemd/system/pft-sockwatch.serv
 ## Tests
 
 ```
-bash sockwatch/tests/run-tests.sh                 # 114 checks, no root/network; promtool via Docker (SKIP_PROMTOOL=1)
+bash sockwatch/tests/run-tests.sh                 # 143 checks, no root/network; promtool via Docker (SKIP_PROMTOOL=1)
 python3 -m pytest -q sockwatch/tests              # the same suite for CI (promtool runs in the rules job)
-bash sockwatch/tests/mutants.sh                   # 9 mutants of the ISOLATED_NS code, each must make the suite fail (DRY=1: print them only)
+bash sockwatch/tests/mutants.sh                   # 21 mutants (ISOLATED_NS + re-sample code), each must make the suite fail (DRY=1: print them only)
 ```
 
 `ss`, `nsenter`, `docker` and `curl` are stubs replaying fixture output; `/proc/PID/ns/net` is a fake tree. Covered:
@@ -184,6 +226,21 @@ and `snapshot` (baseline untouched, `up 0`), empty value -> default. `tests/muta
 one-line mutants of that code (any interface counted as isolated, unreadable list counted as isolated, default
 `watch`, no value check, skipped rows still compared, baseline not filtered, skipped list stored in the baseline,
 metric always 0, no INFO line) plus an unmodified control; every mutant must be killed.
+
+Ownerless outbound re-sample (`== ownerless` section; the `ss` stub counts established reads per namespace and
+serves `estab.NS.re` from the second read on, or fails with `ss.refail`): (1) vanished -> dropped, exit 0, one INFO
+line, metric 1, exactly one re-sample after one 2 s wait (recorded by a `sleep` stub, `SLEEP=`), remote
+address absent from text and `--json`; (2) persistent
+ownerless -> `UNEXPECTED_OUTBOUND proc=-`, metric 0; the same connection owned in the re-sample is kept; another
+remote address or another local port is another connection (dropped); two connections of one class, one gone ->
+kept, both gone -> dropped with `flows=2`; (3) owned, not baselined -> reported, never re-sampled, also beside a
+dropped ownerless one; (4) owned and baselined -> no finding, no re-sample; a baselined ownerless class is not
+re-sampled; `snapshot` stores no connection key; (5) re-sample failure -> finding kept, WARN, exit 1, `up 1`;
+(6) container namespace re-sampled through `nsenter`, `--redact` on the INFO line, failure in two namespaces;
+(7) `OUTBOUND_RESAMPLE_SECS=0` (no re-sample, no wait), `=1`, and `31`/`abc`/`-1`/`1.5` -> exit 2. `tests/mutants.sh` adds 12
+one-line mutants of the re-sample (never runs, no wait, owned rows re-sampled, baselined ownerless re-sampled, key
+without the remote address, owned re-sample row not counted, class dropped on a partial vanish, failure fails open,
+no knob check, metric always 0, connection keys stored in the baseline, dropped port not redacted).
 
 ## Drill and results
 
@@ -274,7 +331,8 @@ Prometheus and the alert state. Pushes go only to a throwaway ntfy topic (`[DRIL
 
 - TCP outbound only: UDP (DNS, NTP) is connectionless and not classified. Listeners are TCP and UDP.
 - A connection or listener that opens and closes between two checks (10 min) is not seen; sockwatch is drift
-  detection, not connection logging.
+  detection, not connection logging. An ownerless outbound connection that closes within `OUTBOUND_RESAMPLE_SECS`
+  is dropped by design (counted in `pft_sockwatch_transient_outbound_dropped`); one with an owner never is.
 - `outbound tcp 443 *` / `80 *` in the example allowlist trade coverage of HTTPS for no noise; remove them on a host
   where nothing should dial out.
 - `ISOLATED_NS=skip` leaves listeners in lo-only namespaces unreported (see the residual above); use `watch` where

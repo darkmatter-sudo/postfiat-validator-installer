@@ -24,6 +24,15 @@
 # interface is compared again from that check on. An unreadable interface list counts as "not isolated" (watched).
 # The host namespace is always watched. ISOLATED_NS=watch compares every namespace, as version 1 did.
 #
+# Ownerless outbound re-sample (OUTBOUND_RESAMPLE_SECS, default 2, 0 = off): `ss -p` shows no owner (proc "-") for a
+# connection whose process has already closed it while the kernel still lists it as established - a short-lived
+# ssh/curl caught mid-teardown. Before comparing, check waits OUTBOUND_RESAMPLE_SECS once and re-reads `ss state
+# established` in each namespace that has an ownerless outbound row whose class is not in the baseline. A flow
+# (namespace + local port + remote address + remote port, kept in memory only) that is gone in the re-sample is
+# dropped: one INFO line per class, pft_sockwatch_transient_outbound_dropped = dropped flows. A class is dropped only
+# when every one of its flows is gone; a flow still present (any owner) stays an UNEXPECTED_OUTBOUND finding. Owned
+# rows are never re-sampled. A failing re-sample drops nothing (WARN line, findings kept: fail closed).
+#
 #   listener key  ns|proto|port|proc      (proc = the socket owner's comm, "-" if none)
 #   outbound key  ns|tcp|remote-port|proc (established, local port is not a listener in that ns, remote not loopback)
 #
@@ -41,7 +50,7 @@
 #
 # Config: /etc/pft-sockwatch.env (KEY=VALUE, root-owned): HOST_LABEL (validator), STATE_DIR (/var/lib/pft-sockwatch),
 #   ALLOW (/etc/pft-sockwatch.allow), TEXTFILE_DIR (/var/lib/pft-exporter/textfile), CONTAINERS (auto|none),
-#   ISOLATED_NS (skip|watch, default skip),
+#   ISOLATED_NS (skip|watch, default skip), OUTBOUND_RESAMPLE_SECS (0-30, default 2; 0 = no re-sample),
 #   PUBLIC_PORTS ("22 2559": printed as-is by --redact, every other port prints as <port>),
 #   NOTIFY_SERVER (https://ntfy.sh), NOTIFY_TOPIC (empty = --notify does nothing), NOTIFY_PREFIX (e.g. [DRILL]),
 #   pull: PEER_LABEL (sentry), PULL_SSH (command line that runs `cat` on the peer), PULL_TIMEOUT (30),
@@ -58,6 +67,7 @@ CONF="${SW_CONF:-/etc/pft-sockwatch.env}"
 OWNER_UID="${SW_OWNER_UID:-0}"   # tests run unprivileged with their own uid
 PROC="${SW_PROC:-/proc}"          # tests point this at a fake tree of <pid>/ns/net links
 SS="${SS:-ss}"; JQ="${JQ:-jq}"; NSENTER="${NSENTER:-nsenter}"; DOCKER="${DOCKER:-docker}"
+SLEEP="${SLEEP:-sleep}"           # tests record the re-sample wait through a stub
 
 conf_get() { # KEY DEFAULT
   local v=""
@@ -71,6 +81,7 @@ ALLOW="$(conf_get ALLOW /etc/pft-sockwatch.allow)"
 TEXTFILE_DIR="$(conf_get TEXTFILE_DIR /var/lib/pft-exporter/textfile)"
 CONTAINERS="$(conf_get CONTAINERS auto)"
 ISOLATED_NS="$(conf_get ISOLATED_NS skip)"
+RESAMPLE_SECS="$(conf_get OUTBOUND_RESAMPLE_SECS 2)"
 PUBLIC_PORTS="$(conf_get PUBLIC_PORTS '22 2559')"
 NOTIFY_SERVER="$(conf_get NOTIFY_SERVER https://ntfy.sh)"
 NOTIFY_TOPIC="$(conf_get NOTIFY_TOPIC '')"
@@ -112,6 +123,7 @@ preflight() { # NEED_BASELINE(true|false)
     die "bad CONTAINERS (auto|none)"
   fi
   case "$ISOLATED_NS" in skip|watch) ;; *) die "bad ISOLATED_NS (skip|watch)" ;; esac
+  if ! [[ "$RESAMPLE_SECS" =~ ^[0-9]{1,2}$ ]] || [ "$RESAMPLE_SECS" -gt 30 ]; then die "bad OUTBOUND_RESAMPLE_SECS (0-30)"; fi
   if [ -e "$ALLOW" ]; then owned_ok "$ALLOW" || die "allowlist $ALLOW is not owned by uid $OWNER_UID or is group/world-writable"; fi
   if [ "$1" = true ]; then
     [ -f "$BASELINE" ] || die "no baseline ($BASELINE): run 'pft-sockwatch snapshot' first"
@@ -125,14 +137,19 @@ preflight() { # NEED_BASELINE(true|false)
 }
 
 # ---- collection -------------------------------------------------------------------------------------------
-# One namespace -> TSV lines: "L ns proto port proc scope" and "E ns lport rscope rport proc".
+# One namespace -> TSV lines: "L ns proto port proc scope" and "E ns lport rscope rport proc flow"
+# (flow = lport|raddr|rport identifies one connection for the re-sample; it never leaves the process).
 ss_ns() { # LABEL [PID]
   local label="$1" pid="${2:-}" pre=()
   [ -z "$pid" ] || pre=("$NSENTER" -t "$pid" -n)
   "${pre[@]}" "$SS" -H -l -n -p -t -u | awk -v ns="$label" -v kind=L -f <(awk_parse) \
     || die "ss (listeners) failed in namespace $label"
-  "${pre[@]}" "$SS" -H -n -p -t state established | awk -v ns="$label" -v kind=E -f <(awk_parse) \
-    || die "ss (established) failed in namespace $label"
+  ss_estab "$label" "$pid" || die "ss (established) failed in namespace $label"
+}
+ss_estab() { # LABEL [PID] -> E lines; rc != 0 if ss fails
+  local pre=()
+  [ -z "${2:-}" ] || pre=("$NSENTER" -t "$2" -n)
+  "${pre[@]}" "$SS" -H -n -p -t state established | awk -v ns="$1" -v kind=E -f <(awk_parse)
 }
 awk_parse() {
   cat <<'AWK'
@@ -144,7 +161,7 @@ function split_ep(ep, r,   port, addr, iface) {   # r["addr"], r["port"], r["sco
   if (addr ~ /^127\./ || addr == "::1" || addr ~ /^::ffff:127\./ || iface == "lo") r["scope"] = "loopback"
   else if (addr == "0.0.0.0" || addr == "*" || addr == "::") r["scope"] = "wildcard"
   else r["scope"] = "address"
-  r["port"] = port
+  r["port"] = port; r["addr"] = addr
 }
 function proc_of(s,   p) {
   if (match(s, /users:\(\("[^"]+"/) == 0) return "-"
@@ -163,7 +180,7 @@ kind == "E" {
   split_ep($3, l); split_ep($4, r); pr = ""
   for (i = 5; i <= NF; i++) pr = pr $i " "
   if (l["port"] !~ /^[0-9]+$/ || r["port"] !~ /^[0-9]+$/) next
-  printf "E\t%s\t%s\t%s\t%s\t%s\n", ns, l["port"], r["scope"], r["port"], proc_of(pr)
+  printf "E\t%s\t%s\t%s\t%s\t%s\t%s|%s|%s\n", ns, l["port"], r["scope"], r["port"], proc_of(pr), l["port"], r["addr"], r["port"]
 }
 AWK
 }
@@ -174,8 +191,9 @@ ns_isolated() { # PID -> rc 0 if lo is the namespace's only interface (unreadabl
   [ "$ifs" = lo ]
 }
 
-collect() { # -> current-state JSON on stdout (.skipped: isolated namespaces left out, never stored in a baseline)
-  local raw hostns id ids name pid mode ns rows seen=" " skipped=""
+collect() { # -> current-state JSON on stdout (.skipped: isolated namespaces left out; .flows: ownerless outbound
+             #    connections and .nspid: namespace -> PID for the re-sample; none of the three is stored in a baseline)
+  local raw hostns id ids name pid mode ns rows seen=" " skipped="" nspids=""
   raw="$(ss_ns host)"
   if [ "$CONTAINERS" = auto ]; then
     ids="$("$DOCKER" ps -q)" || die "docker ps failed (or set CONTAINERS=none)"
@@ -196,21 +214,56 @@ collect() { # -> current-state JSON on stdout (.skipped: isolated namespaces lef
         continue
       fi
       raw="$raw"$'\n'"$rows"
+      nspids="$nspids$name"$'\t'"$pid"$'\n'
     done <<<"$ids"
   fi
-  printf '%s\n' "$raw" | "$JQ" -R -s --arg host "$HOST_LABEL" --arg sk "$skipped" '
+  printf '%s\n' "$raw" | "$JQ" -R -s --arg host "$HOST_LABEL" --arg sk "$skipped" --arg np "$nspids" '
     def rank: {"loopback":0, "address":1, "wildcard":2}[.];
     [split("\n")[] | select(length > 0) | split("\t")] as $rows
     | ([$rows[] | select(.[0] == "L") | {ns: .[1], proto: .[2], port: (.[3] | tonumber), proc: .[4], scope: .[5]}]
        | group_by([.ns, .proto, .port, .proc])
        | map(.[0] + {scope: (max_by(.scope | rank) | .scope)})) as $listeners
     | ($listeners | map(select(.proto == "tcp") | "\(.ns)|\(.port)")) as $lports
+    | [$rows[] | select(.[0] == "E")
+       | select(.[3] != "loopback")
+       | select(("\(.[1])|\(.[2])") as $k | any($lports[]; . == $k) | not)] as $out
     | {version: 1, host: $host, listeners: $listeners,
-       outbound: ([$rows[] | select(.[0] == "E")
-                   | select(.[3] != "loopback")
-                   | select(("\(.[1])|\(.[2])") as $k | any($lports[]; . == $k) | not)
-                   | {ns: .[1], proto: "tcp", port: (.[4] | tonumber), proc: .[5]}] | unique),
-       skipped: [$sk | split("\n")[] | select(length > 0) | split("\t") | {ns: .[0], listeners: (.[1] | tonumber)}]}'
+       outbound: ([$out[] | {ns: .[1], proto: "tcp", port: (.[4] | tonumber), proc: .[5]}] | unique),
+       skipped: [$sk | split("\n")[] | select(length > 0) | split("\t") | {ns: .[0], listeners: (.[1] | tonumber)}],
+       flows: ([$out[] | select(.[5] == "-") | {ns: .[1], port: (.[4] | tonumber), flow: .[6]}] | unique),
+       nspid: ([$np | split("\n")[] | select(length > 0) | split("\t") | {key: .[0], value: .[1]}] | from_entries)}'
+}
+
+# Ownerless outbound re-sample: CURRENT-JSON -> the same JSON with vanished ownerless classes removed from .outbound
+# and .transient_dropped = [{ns, proto, port, proc: "-", flows}], .resample_failed = [ns...]. Only ownerless classes
+# not in the baseline are candidates; no candidate (or OUTBOUND_RESAMPLE_SECS=0) -> no wait, no second ss call.
+resample_outbound() {
+  local cur="$1" cand ns pid rows now="" failed=""
+  cand="$("$JQ" -c --slurpfile b "$BASELINE" '($b[0].outbound | map("\(.ns)|\(.port)|\(.proc)")) as $bo
+    | [.flows[] | select("\(.ns)|\(.port)|-" as $k | any($bo[]; . == $k) | not)]' <<<"$cur")"
+  if [ "$RESAMPLE_SECS" = 0 ] || [ "$cand" = "[]" ]; then
+    "$JQ" '. + {transient_dropped: [], resample_failed: []}' <<<"$cur"; return 0
+  fi
+  "$SLEEP" "$RESAMPLE_SECS"
+  while IFS= read -r ns; do
+    [ -n "$ns" ] || continue
+    pid=""
+    if [ "$ns" != host ]; then pid="$("$JQ" -r --arg n "$ns" '.nspid[$n] // ""' <<<"$cur")"; fi
+    if [ "$ns" != host ] && [ -z "$pid" ]; then failed="$failed$ns"$'\n'; continue; fi
+    if rows="$(ss_estab "$ns" "$pid")"; then now="$now$rows"$'\n'; else failed="$failed$ns"$'\n'; fi
+  done < <("$JQ" -r '[.[].ns] | unique[]' <<<"$cand")
+  printf '%s' "$now" | "$JQ" -R -s --argjson c "$cur" --argjson cand "$cand" --arg failed "$failed" '
+    [split("\n")[] | select(length > 0) | split("\t") | select(.[0] == "E") | "\(.[1])|\(.[6])"] as $still
+    | [$failed | split("\n")[] | select(length > 0)] as $fns
+    | [$cand[] | select(.ns as $n | any($fns[]; . == $n) | not)
+       | select("\(.ns)|\(.flow)" as $k | any($still[]; . == $k) | not)] as $gone
+    | [$c.flows[] | "\(.ns)|\(.port)"] as $all
+    | ([$gone[] | "\(.ns)|\(.port)"]) as $gk
+    | ([$gk | group_by(.)[] | {k: .[0], n: length}]
+       | map(select(.k as $k | ([$all[] | select(. == $k)] | length) == ([$gk[] | select(. == $k)] | length)))) as $drop
+    | $c + {outbound: [$c.outbound[] | select(.proc != "-" or ("\(.ns)|\(.port)" as $k | any($drop[]; .k == $k) | not))],
+            transient_dropped: [$drop[] | (.k | split("|")) as $p | {ns: $p[0], proto: "tcp", port: ($p[1] | tonumber), proc: "-", flows: .n}],
+            resample_failed: $fns}'
 }
 
 # ---- allowlist --------------------------------------------------------------------------------------------
@@ -268,7 +321,8 @@ compare() {
     | {findings: ($tagged | map(select(.allow | not) | del(.allow))),
        allowlisted: ($tagged | map(select(.allow)) | length),
        listeners: ($c.listeners | length), outbound_classes: ($c.outbound | length),
-       namespaces: ([$c.listeners[].ns, $c.outbound[].ns] | unique), isolated_ns_skipped: ($c.skipped // [])}'
+       namespaces: ([$c.listeners[].ns, $c.outbound[].ns] | unique), isolated_ns_skipped: ($c.skipped // []),
+       transient_outbound_dropped: ($c.transient_dropped // []), resample_failed: ($c.resample_failed // [])}'
 }
 
 finding_id() { # KEY -> sw-<12 hex>
@@ -294,6 +348,9 @@ write_textfile() { # RESULT-JSON
     echo "# HELP pft_sockwatch_isolated_ns_skipped container namespaces with only lo, left out of the last check (ISOLATED_NS=skip)"
     echo "# TYPE pft_sockwatch_isolated_ns_skipped gauge"
     echo "pft_sockwatch_isolated_ns_skipped{host=\"$HOST_LABEL\"} $("$JQ" '.isolated_ns_skipped | length' <<<"$1")"
+    echo "# HELP pft_sockwatch_transient_outbound_dropped ownerless outbound flows gone in the re-sample, dropped from the last check"
+    echo "# TYPE pft_sockwatch_transient_outbound_dropped gauge"
+    echo "pft_sockwatch_transient_outbound_dropped{host=\"$HOST_LABEL\"} $("$JQ" '[.transient_outbound_dropped[].flows] | add // 0' <<<"$1")"
     echo "# TYPE pft_sockwatch_listeners gauge"
     echo "pft_sockwatch_listeners{host=\"$HOST_LABEL\"} $("$JQ" .listeners <<<"$1")"
     echo "# TYPE pft_sockwatch_outbound_classes gauge"
@@ -338,9 +395,9 @@ cmd_snapshot() {
   chmod 600 "$SALT"
   cur="$(collect)"
   if ! $reset && [ -f "$BASELINE" ] && "$JQ" -e '.version == 1' "$BASELINE" >/dev/null 2>&1; then
-    new="$("$JQ" -S --slurpfile b "$BASELINE" 'del(.skipped) | .outbound = ((.outbound + $b[0].outbound) | unique)' <<<"$cur")"
+    new="$("$JQ" -S --slurpfile b "$BASELINE" 'del(.skipped, .flows, .nspid) | .outbound = ((.outbound + $b[0].outbound) | unique)' <<<"$cur")"
   else
-    new="$("$JQ" -S 'del(.skipped)' <<<"$cur")"
+    new="$("$JQ" -S 'del(.skipped, .flows, .nspid)' <<<"$cur")"
   fi
   "$JQ" -r '.skipped[] | "INFO isolated-ns skipped ns=\(.ns) listeners=\(.listeners) (only lo; not recorded, ISOLATED_NS=skip)"' <<<"$cur"
   new_sha="$(printf '%s\n' "$new" | sha256sum | cut -c1-64)"
@@ -367,6 +424,7 @@ cmd_check() {
   preflight true
   allow="$(allow_json)"
   cur="$(collect)"
+  cur="$(resample_outbound "$cur")" || die "re-sample failed"
   res="$(compare "$cur" "$allow")" || die "compare failed"
   n="$("$JQ" '.findings | length' <<<"$res")"
   # IDs, in a stable order
@@ -377,7 +435,8 @@ cmd_check() {
     || "$JQ" '.findings |= map(del(.key))' <<<"$res")"
   if $redact; then
     res="$("$JQ" --arg pub "$PUBLIC_PORTS" '($pub | split(" ") | map(select(length > 0) | tonumber)) as $p
-      | .findings |= map(if (.port as $x | any($p[]; . == $x)) then . else .port = "<port>" end)' <<<"$res")"
+      | def red: map(if (.port as $x | any($p[]; . == $x)) then . else .port = "<port>" end);
+      .findings |= red | .transient_outbound_dropped |= red' <<<"$res")"
   fi
   if $TEXTFILE; then write_textfile "$res" || echo "pft-sockwatch: textfile write failed" >&2; fi
   if $json; then
@@ -385,6 +444,8 @@ cmd_check() {
   else
     "$JQ" -r --arg host "$HOST_LABEL" '"pft-sockwatch check host=\($host) listeners=\(.listeners) outbound_classes=\(.outbound_classes) namespaces=\(.namespaces | length) allowlisted=\(.allowlisted)"' <<<"$res"
     "$JQ" -r '.isolated_ns_skipped[] | "INFO isolated-ns skipped ns=\(.ns) listeners=\(.listeners) (only lo; ISOLATED_NS=skip)"' <<<"$res"
+    "$JQ" -r --arg s "$RESAMPLE_SECS" '.transient_outbound_dropped[] | "INFO transient-outbound dropped ns=\(.ns) proto=\(.proto) port=\(.port) proc=\(.proc) flows=\(.flows) (ownerless, gone after a \($s) s re-sample)"' <<<"$res"
+    "$JQ" -r '.resample_failed[] | "WARN re-sample failed ns=\(.): ownerless outbound findings kept"' <<<"$res"
     while IFS= read -r line; do
       [ -n "$line" ] || continue
       echo "$line"; lines="$lines$line"$'\n'

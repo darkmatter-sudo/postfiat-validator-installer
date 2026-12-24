@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # fresh-clone: anonymous public clone of this repo at a commit, then every offline sockwatch check on that clone
-# (shellcheck, the shell suite, the ISOLATED_NS mutants, the CI pytest entry, promtool check + test + red control,
-# uninstcheck, runbookcheck, the rebuild/stack.list coverage test) and a re-grade of the committed transcripts in
-# sockwatch/logs/ (two-host run and ISOLATED_NS drill: CHECK lines, drills, final checks, operator topics, no
-# unredacted port/address).
+# (shellcheck, the shell suite, the ISOLATED_NS + re-sample mutants, the CI pytest entry, promtool check + test + red
+# control, uninstcheck, runbookcheck, the rebuild/stack.list coverage test), a red run of the current suite against
+# pft-sockwatch.sh at the re-sample base, and a re-grade of the committed transcripts in sockwatch/logs/ (two-host
+# run, ISOLATED_NS drill, ownerless re-sample tests + two-host deploy: CHECK lines, final checks, operator topics,
+# no unredacted port/address).
 # Nothing on the host is read or changed. Ends "CLONE_RESULT fails=N"; exit 0 only if N=0.
 #   bash sockwatch/drill/fresh-clone.sh SHA 2>&1 | tee LOG
 set -uo pipefail
@@ -30,10 +31,15 @@ x "shellcheck -x sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/tests
 check "shellcheck clean (tool, install.sh, tests, mutants, drills)" $?
 x "TMPDIR=$W DOCKER_CLI='$DOCKER' bash sockwatch/tests/run-tests.sh | grep -E '^(==|CHECK FAIL|RESULT)'"
 check "sockwatch/tests/run-tests.sh: RESULT fails=0 (incl. promtool check/test + red control)" $?
-echo "\$ TMPDIR=\$W bash sockwatch/tests/mutants.sh   (~10 suite runs)"
+echo "\$ TMPDIR=\$W bash sockwatch/tests/mutants.sh   (~22 suite runs)"
 MUT="$(TMPDIR=$W bash sockwatch/tests/mutants.sh 2>&1)"; echo "    (exit $?)"
 printf '%s\n' "$MUT" | red | sed 's/^/    | /'
-check "sockwatch/tests/mutants.sh: every ISOLATED_NS mutant killed, unmodified control passes" "$(grep -qE '^MUTANTS killed=([0-9]+) total=\1 control=ok$' <<<"$(tail -n 1 <<<"$MUT")" && echo 0 || echo 1)"
+check "sockwatch/tests/mutants.sh: every mutant (ISOLATED_NS + re-sample) killed, unmodified control passes" "$(grep -qE '^MUTANTS killed=([0-9]+) total=\1 control=ok$' <<<"$(tail -n 1 <<<"$MUT")" && echo 0 || echo 1)"
+echo "\$ SW_UNDER_TEST=<pft-sockwatch.sh at 0eaa3a7> SKIP_PROMTOOL=1 bash sockwatch/tests/run-tests.sh   (red: pre-fix code)"
+git show 0eaa3a70475d5713b4c73d28235e2cdbc0e6a1a6:sockwatch/pft-sockwatch.sh > "$W/base.sh"
+REDOUT="$(TMPDIR=$W SW_UNDER_TEST="$W/base.sh" SKIP_PROMTOOL=1 bash sockwatch/tests/run-tests.sh 2>&1)"; echo "    (exit $?)"
+grep -E '^CHECK FAIL|^RESULT' <<<"$REDOUT" | red | sed 's/^/    | /'
+check "red: the pre-fix code fails the vanished-ownerless case and nothing before the ownerless section" "$(grep -q '^CHECK FAIL (1) vanished ownerless flow' <<<"$REDOUT" && [ "$(sed '/^== ownerless/,$d' <<<"$REDOUT" | grep -c '^CHECK FAIL')" = 0 ] && echo 0 || echo 1)"
 x "TMPDIR=$W SKIP_PROMTOOL=1 python3 -m pytest -q -p no:cacheprovider sockwatch/tests 2>&1 | tail -n 1"
 check "CI pytest entry passes" $?
 x "python3 -I uninstcheck/check_uninst.py --addon sockwatch | tail -n 1"
@@ -68,6 +74,15 @@ check "deployed with install.sh on both hosts, integrity accept + PASS, baseline
 check "isolated container: exit 0, INFO line, metric 1, no alert over 90 s" "$([ "$(grep -cE '^CHECK ok   (check exit 0, RESULT: OK, one INFO line|unit run success; textfile isolated_ns_skipped 1|Prometheus: isolated_ns_skipped 1, findings 0|no PFTSockwatchDrift for the validator over 90 s)' "$I")" = 4 ] && echo 0 || echo 1)"
 check "bridge control: NEW_LISTENER, exit 1, PFTSockwatchDrift pending" "$([ "$(grep -cE '^CHECK ok   (NEW_LISTENER ns=sw-ctl-drill none->loopback, exit 1|Prometheus NEW_LISTENER 1; PFTSockwatchDrift host=validator class=NEW_LISTENER pending)' "$I")" = 2 ] && echo 0 || echo 1)"
 check "cleanup: exit 0, baseline + env byte-identical, metrics 0, alert gone; nodes not restarted; operator topics quiet" "$([ "$(grep -cE '^CHECK ok   (both containers removed; check exit 0|baseline and env byte-identical to step 0|Prometheus findings 0, skipped 0, PFTSockwatchDrift gone|AFTER node ids/StartedAt/RestartCount identical|operator topics received nothing during the run|pft-integrity PASS on both hosts at the end)' "$I")" = 6 ] && echo 0 || echo 1)"
+echo "== committed ownerless re-sample transcripts"
+O="sockwatch/logs/08-ownerless-tests.log"; D="sockwatch/logs/09-ownerless-deploy.log"
+x "grep -E '^TESTS_RESULT|^CHECK FAIL' $O; grep -c '^CHECK ok' $O; grep -E '^ownerless-deploy done|^CHECK FAIL' $D; grep -c '^CHECK ok' $D"
+check "tests transcript ends TESTS_RESULT fails=0, no CHECK FAIL line" "$(grep -q '^TESTS_RESULT fails=0 ' "$O" && ! grep -q '^CHECK FAIL' "$O" && echo 0 || echo 1)"
+check "tests transcript: red at the base, green suite, every mutant killed, shellcheck, docdrift, pytest" "$([ "$(grep -cE '^CHECK ok   (red: suite exits 1 against the base|red: \(1\) vanished ownerless flow|green: RESULT fails=0, exit 0|green: every ownerless boundary case ran and passed|mutants: every mutant killed|mutants: 12 re-sample mutants present and killed|shellcheck clean|docdrift: RESULT CLEAN|CI pytest entry passes)' "$O")" = 9 ] && echo 0 || echo 1)"
+check "deploy transcript ends PASS fails=0, no CHECK FAIL line" "$(grep -q '^ownerless-deploy done .* -> PASS fails=0$' "$D" && ! grep -q '^CHECK FAIL' "$D" && echo 0 || echo 1)"
+check "deploy: install.sh on both hosts, integrity = binary + units only, accept + PASS, baselines kept" "$([ "$(grep -cE '^CHECK ok   (sentry install.sh exit 0|validator install.sh exit 0|sentry integrity: changed items|validator integrity: changed items|sentry pft-integrity accept \+ verify PASS|pft-integrity accept on the validator; verify PASS on both hosts|installed binary = repo bytes|baselines and env files byte-identical to step 0)' "$D")" = 8 ] && echo 0 || echo 1)"
+check "deploy: clean scan + metric on both hosts (CLI, unit, textfile, pull, Prometheus), no alert" "$([ "$(grep -cE '^CHECK ok   (validator CLI check: RESULT: OK|sentry CLI check: RESULT: OK|validator unit run: Result=success|sentry unit run: Result=success|validator pull of the sentry textfile|Prometheus: pft_sockwatch_transient_outbound_dropped for both hosts|no PFTSockwatchDrift pending or firing)' "$D")" = 7 ] && echo 0 || echo 1)"
+check "deploy: nodes not restarted and full, integrity PASS at the end, operator topics quiet" "$([ "$(grep -cE '^CHECK ok   (AFTER node ids/StartedAt/RestartCount identical|both nodes full after the run|pft-integrity PASS on both hosts at the end|operator topics received nothing during the run)' "$D")" = 4 ] && echo 0 || echo 1)"
 x "grep -hoE '([0-9]{1,3}\\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | sort | uniq -c"
 # shellcheck disable=SC2143 # capture, not grep -q: under pipefail an early-exit reader SIGPIPEs the producer
 check "transcripts: no IPv4 address but 0.0.0.0/127.0.0.1, only :22/:2559 after <redacted-ip>, port= only 22/2559" "$( [ -z "$(grep -hoE '([0-9]{1,3}\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | grep -vE '^((<redacted-ip>:|port=)(22|2559)|0\.0\.0\.0|127\.0\.0\.1)$')" ] && echo 0 || echo 1)"
