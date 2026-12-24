@@ -1,0 +1,217 @@
+sockwatch fresh-clone verification at 4f51c5bec3fc1d3de0ec407653903cda6ad56df7 - 2026-12-24T14:41:08Z
+(work dir: a new mktemp dir under ~/.cache, mode 755; /tmp is noexec on this host)
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+    (exit 0)
+CHECK ok   anonymous clone
+$ git checkout -q 4f51c5bec3fc1d3de0ec407653903cda6ad56df7 && git rev-parse HEAD && git status --short | wc -l
+    | 4f51c5bec3fc1d3de0ec407653903cda6ad56df7
+    | 0
+    (exit 0)
+CHECK ok   checked out 4f51c5bec3fc1d3de0ec407653903cda6ad56df7, clean
+$ sha256sum sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/pft-sockwatch.allow.example sockwatch/systemd/* sockwatch/drill/*.sh sockwatch/tests/* alerts/sockwatch.rules.yml alerts/sockwatch.tests.yml sockwatch/logs/*.log
+    | 827770765dbf54cf8493dc72e4e3dd8c06ac2dde1a14d9448c35c5d167631a01  sockwatch/pft-sockwatch.sh
+    | 1247dea0440be45525d7a2557df6f5726084a738473492d6b3e7eddacb8c7c74  sockwatch/install.sh
+    | a4b4c6158e3281580372ee108d2092132075f87b151683cb9586d9a8505bea46  sockwatch/pft-sockwatch.allow.example
+    | 9a37a25db4a19899a60dc723c19d02d640bc5f8bc42546a9d23d9dc1f613c0d3  sockwatch/systemd/pft-sockwatch-pull.service
+    | 23519e3d1f1370fb464e4af0545a1251d42cfd5856979fc64f72b2d3239647b9  sockwatch/systemd/pft-sockwatch-pull.timer
+    | 2f4a42e1ba877e6c97d73c1c092722e561334eca7a0d9e20672a4d1078ccb466  sockwatch/systemd/pft-sockwatch.service
+    | f38ccfb331753496e2c0b5638d84f9648682a74161410a3ab9300225e8341dbc  sockwatch/systemd/pft-sockwatch.timer
+    | 12fc706e6ec07ab8d850716e8e61e2105b86a47ba85949fe48de5debbf4b24b3  sockwatch/drill/fresh-clone.sh
+    | 6b2eb348acba03ae8defd8fcae02454966ed6e75c4d3f0fa3e55d89a953953e9  sockwatch/drill/isolated-ns-drill.sh
+    | cb1b81bbd7c88b8dfecce89da8a52a5ba7605f9b2c7fb0a2aef878c52e5b43ab  sockwatch/drill/ownerless-deploy.sh
+    | e25d4ef6ea2b003e0d1fef9f576b407df4a516aaa087e8461f07228272252715  sockwatch/drill/ownerless-tests.sh
+    | a51b2a9e78654680a644cac7954d28a9084b845f0d6ed7cad0e9d2cc43e34a27  sockwatch/drill/two-host-run.sh
+    | 62e02beb60eb24c1bf014b4eea40afcf8b98d603129f978e67ae3dea82a547ae  sockwatch/tests/mutants.sh
+    | 8312e3fa30c35201702ad596b6437d9598573a3bf0242b580b823511ae20fd74  sockwatch/tests/run-tests.sh
+    | 74ca78291863ac0b47f82559d44891c9ef2f66014f9d60328d1e0f4abaa6ee5b  sockwatch/tests/test_sockwatch.py
+    | 8860712982c2d36569811e6c57168b0b609e945a327f3a39ba0cb99b68728bda  alerts/sockwatch.rules.yml
+    | fd28ebbb52da1a4118898209d934dc0d3ae79b619ec8502b1ac70b0cc9d57b29  alerts/sockwatch.tests.yml
+    | 07345a805ced05175aead278e62cd18c236953e3623221a54cb19a3e039ee56d  sockwatch/logs/04-two-host.log
+    | 7463410fa04a2e353d1d9ed5b310166e7253a94143d292f24d80b3cd2872e85c  sockwatch/logs/05-fresh-clone.log
+    | 0286823c96113e6f05bd7bedc44622a731347735557e2f4ea35789303cadb770  sockwatch/logs/06-isolated-ns-drill.log
+    | 97643c1edf3da4a4aa9c1ea896c289b2032d92e9ffc97cd06aecb5254a83ab0b  sockwatch/logs/06-isolated-ns-drill.run01-stopped.log
+    | 0bccb4b4986f5efc797917534bbdf39b0dd69eafd87add3ae14b4809d93448f5  sockwatch/logs/07-isolated-ns-fresh-clone.log
+    | 16de0935395122e951456b4c2d461aae35c440decf700a51fb5700506bc9b5d0  sockwatch/logs/08-ownerless-tests.log
+    | bd7655417416a696af2add67e3b3575d1783bd8cab669b6898d54dca73aa6d56  sockwatch/logs/09-ownerless-deploy.log
+    (exit 0)
+== static + offline suite
+$ shellcheck -x sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/tests/run-tests.sh sockwatch/tests/mutants.sh sockwatch/drill/*.sh
+    (exit 0)
+CHECK ok   shellcheck clean (tool, install.sh, tests, mutants, drills)
+$ TMPDIR=~/.cache/tmp.950QWMTt4g DOCKER_CLI='/usr/bin/docker' bash sockwatch/tests/run-tests.sh | grep -E '^(==|CHECK FAIL|RESULT)'
+    | == shellcheck
+    | == usage and preflight (exit 2)
+    | == snapshot: root-owned JSON, idempotent
+    | == check: clean
+    | == findings, one class at a time
+    | == all four classes at once, JSON, redaction
+    | == allowlist
+    | == baseline integrity preflights
+    | == snapshot merges outbound classes; --reset replaces them
+    | == IDs depend on the host salt
+    | == CONTAINERS=none
+    | == pull (validator copies the peer's textfile)
+    | == isolated (lo-only) container namespaces: ISOLATED_NS=skip (default) | watch
+    | == ownerless outbound re-sample (OUTBOUND_RESAMPLE_SECS, default 2)
+    | == promtool: ../alerts/sockwatch.rules.yml + tests, red control
+    | RESULT: fails=0 checks=143
+    (exit 0)
+CHECK ok   sockwatch/tests/run-tests.sh: RESULT fails=0 (incl. promtool check/test + red control)
+$ TMPDIR=$W bash sockwatch/tests/mutants.sh   (~22 suite runs)
+    (exit 0)
+    | CONTROL unmodified copy: ok (RESULT: fails=0 checks=138)
+    | MUTANT any-interface-is-isolated: 1 line(s) changed, bash -n ok:
+    |     + [ -n "$ifs" ]
+    |   killed (RESULT: fails=15 checks=138; first: baseline counts: 14 listeners (dual-stack sshd merged), 3 outbound classes, 2 namespaces)
+    | MUTANT unreadable-list-is-isolated: 1 line(s) changed, bash -n ok:
+    |     + ifs="$(awk -F: 'NR > 2 { gsub(/[ \t]/, "", $1); print $1 }' "$PROC/$1/net/dev" 2>/dev/null)" || return 0
+    |   killed (RESULT: fails=1 checks=138; first: (d) unreadable interface list -> watched (fail safe))
+    | MUTANT default-watch: 1 line(s) changed, bash -n ok:
+    |     + ISOLATED_NS="$(conf_get ISOLATED_NS watch)"
+    |   killed (RESULT: fails=12 checks=138; first: (a) lo-only namespace skipped -> exit 0, RESULT: OK)
+    | MUTANT no-config-validation: 1 line(s) changed, bash -n ok:
+    |     + case "$ISOLATED_NS" in *) ;; esac
+    |   killed (RESULT: fails=4 checks=138; first: (f) ISOLATED_NS=bogus -> check exit 2)
+    | MUTANT skipped-rows-still-compared: 1 line(s) changed, bash -n ok:
+    |     + if [ "$ISOLATED_NS" = skip ] && ns_isolated "$pid"; then raw="$raw"$'\n'"$rows";
+    |   killed (RESULT: fails=12 checks=138; first: (a) lo-only namespace skipped -> exit 0, RESULT: OK)
+    | MUTANT baseline-not-filtered: 1 line(s) changed, bash -n ok:
+    |     + | ($b.listeners) as $blist
+    |   killed (RESULT: fails=1 checks=138; first: baseline entries of a now-isolated namespace are not reported GONE)
+    | MUTANT skipped-stored-in-baseline: 1 line(s) changed, bash -n ok:
+    |     + new="$("$JQ" -S 'del(.flows, .nspid)' <<<"$cur")"
+    |   killed (RESULT: fails=4 checks=138; first: repeated snapshot -> unchanged, same sha256 and mtime)
+    | MUTANT metric-always-0: 1 line(s) changed, bash -n ok:
+    |     + echo "pft_sockwatch_isolated_ns_skipped{host=\"$HOST_LABEL\"} 0"
+    |   killed (RESULT: fails=3 checks=138; first: (a) textfile pft_sockwatch_isolated_ns_skipped 1, findings all 0)
+    | MUTANT no-info-line: 1 line(s) changed, bash -n ok:
+    |     + "$JQ" -r 'empty | "INFO isolated-ns skipped ns=\(.ns) listeners=\(.listeners) (only lo; ISOLATED_NS=skip)"' <<<"$res"
+    |   killed (RESULT: fails=3 checks=138; first: (a) one INFO line with name and listener count)
+    | MUTANT resample-never-runs: 1 line(s) changed, bash -n ok:
+    |     + if true; then
+    |   killed (RESULT: fails=15 checks=138; first: (1) vanished ownerless flow -> exit 0, RESULT: OK (rc=1))
+    | MUTANT no-wait-before-resample: 1 line(s) changed, bash -n ok:
+    |     + :
+    |   killed (RESULT: fails=2 checks=138; first: (1) re-sampled once (2 established reads on host) after one 2 s wait (sleep 2 recorded, >= 2000 ms) (calls=2 sleep= ms=1657))
+    | MUTANT owned-rows-resampled: 1 line(s) changed, bash -n ok:
+    |     + flows: ([$out[] | select(true) | {ns: .[1], port: (.[4] | tonumber), flow: .[6]}] | unique),
+    |   killed (RESULT: fails=5 checks=138; first: (3) owned unexpected flow -> UNEXPECTED_OUTBOUND proc=sw-drill, no re-sample, metric 0 (calls=2))
+    | MUTANT baselined-ownerless-resampled: 1 line(s) changed, bash -n ok:
+    |     + | [.flows[]]' <<<"$cur")"
+    |   killed (RESULT: fails=1 checks=138; first: (4) baselined ownerless class -> no finding, not re-sampled)
+    | MUTANT flow-key-without-address: 1 line(s) changed, bash -n ok:
+    |     + printf "E\t%s\t%s\t%s\t%s\t%s\t%s|%s|%s\n", ns, l["port"], r["scope"], r["port"], proc_of(pr), l["port"], "", r["port"]
+    |   killed (RESULT: fails=1 checks=138; first: (2) same local+remote port, other remote address -> another flow: dropped)
+    | MUTANT owned-resample-row-not-counted: 1 line(s) changed, bash -n ok:
+    |     + [split("\n")[] | select(length > 0) | split("\t") | select(.[0] == "E" and .[5] == "-") | "\(.[1])|\(.[6])"] as $still
+    |   killed (RESULT: fails=1 checks=138; first: (2) same flow owned in the re-sample (any owner) -> still present, kept)
+    | MUTANT class-dropped-on-partial-vanish: 1 line(s) changed, bash -n ok:
+    |     + ) as $drop
+    |   killed (RESULT: fails=1 checks=138; first: (2) two ownerless flows of one class, one gone -> class kept, exit 1, metric 0)
+    | MUTANT resample-failure-fails-open: 1 line(s) changed, bash -n ok:
+    |     + if rows="$(ss_estab "$ns" "$pid")"; then now="$now$rows"$'\n'; else :; fi
+    |   killed (RESULT: fails=2 checks=138; first: (5) re-sample ss error -> finding kept, WARN line, exit 1, up 1, metric 0 (rc=0))
+    | MUTANT no-knob-validation: 1 line(s) changed, bash -n ok:
+    |     + if ! [[ "$RESAMPLE_SECS" =~ ^[0-9]{1,2}$ ]] || [ "$RESAMPLE_SECS" -gt 30 ]; then :; fi
+    |   killed (RESULT: fails=4 checks=138; first: (7) OUTBOUND_RESAMPLE_SECS=31 -> exit 2)
+    | MUTANT transient-metric-always-0: 1 line(s) changed, bash -n ok:
+    |     + echo "pft_sockwatch_transient_outbound_dropped{host=\"$HOST_LABEL\"} 0"
+    |   killed (RESULT: fails=2 checks=138; first: (1) textfile pft_sockwatch_transient_outbound_dropped 1, findings all 0)
+    | MUTANT flows-stored-in-baseline: 1 line(s) changed, bash -n ok:
+    |     + new="$("$JQ" -S 'del(.skipped)' <<<"$cur")"
+    |   killed (RESULT: fails=4 checks=138; first: repeated snapshot -> unchanged, same sha256 and mtime)
+    | MUTANT dropped-port-not-redacted: 1 line(s) changed, bash -n ok:
+    |     + .findings |= red' <<<"$res")"
+    |   killed (RESULT: fails=1 checks=138; first: (6) --redact: dropped non-public port prints as <port>)
+    | MUTANTS killed=21 total=21 control=ok
+CHECK ok   sockwatch/tests/mutants.sh: every mutant (ISOLATED_NS + re-sample) killed, unmodified control passes
+$ SW_UNDER_TEST=<pft-sockwatch.sh at 0eaa3a7> SKIP_PROMTOOL=1 bash sockwatch/tests/run-tests.sh   (red: pre-fix code)
+    (exit 1)
+    | CHECK FAIL (1) vanished ownerless flow -> exit 0, RESULT: OK (rc=1)
+    | CHECK FAIL (1) one INFO transient-outbound line for it
+    | CHECK FAIL (1) textfile pft_sockwatch_transient_outbound_dropped 1, findings all 0
+    | CHECK FAIL (1) re-sampled once (2 established reads on host) after one 2 s wait (sleep 2 recorded, >= 2000 ms) (calls=1 sleep= ms=1050)
+    | CHECK FAIL (1) --json: transient_outbound_dropped listed, no address, no flow key
+    | CHECK FAIL (2) no INFO line, metric 0, re-sampled once
+    | CHECK FAIL (2) same local+remote port, other remote address -> another flow: dropped
+    | CHECK FAIL (2) same remote, other local port -> another flow: dropped
+    | CHECK FAIL (2) two ownerless flows of one class, one gone -> class kept, exit 1, metric 0
+    | CHECK FAIL (2) ...both gone -> class dropped, flows=2, metric 2
+    | CHECK FAIL (3) owned unexpected flow -> UNEXPECTED_OUTBOUND proc=sw-drill, no re-sample, metric 0 (calls=1)
+    | CHECK FAIL (3) owned unexpected + vanished ownerless -> only the owned one reported
+    | CHECK FAIL (4) owned baselined flows only -> exit 0, no re-sample, no wait, metric 0 (calls host=1 node=1)
+    | CHECK FAIL (5) re-sample ss error -> finding kept, WARN line, exit 1, up 1, metric 0 (rc=1)
+    | CHECK FAIL (6) container namespace: vanished ownerless flow dropped via nsenter re-sample
+    | CHECK FAIL (6) --redact: dropped non-public port prints as <port>
+    | CHECK FAIL (6) re-sample failing in both namespaces -> both kept, 2 WARN lines
+    | CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=1 -> dropped after a 1 s re-sample (sleep 1 recorded) (ms=1054)
+    | CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=31 -> exit 2
+    | CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=abc -> exit 2
+    | CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=-1 -> exit 2
+    | CHECK FAIL (7) OUTBOUND_RESAMPLE_SECS=1.5 -> exit 2
+    | RESULT: fails=22 checks=138
+CHECK ok   red: the pre-fix code fails the vanished-ownerless case and nothing before the ownerless section
+$ TMPDIR=~/.cache/tmp.950QWMTt4g SKIP_PROMTOOL=1 python3 -m pytest -q -p no:cacheprovider sockwatch/tests 2>&1 | tail -n 1
+    | 1 passed in 130.15s (0:02:10)
+    (exit 0)
+CHECK ok   CI pytest entry passes
+$ python3 -I uninstcheck/check_uninst.py --addon sockwatch | tail -n 1
+    | SUMMARY addons=1 rows=7 REMOVED=7 DISABLED_ONLY=0 KEPT_DOCUMENTED=0 LEFT_UNDOCUMENTED=0 UNRESOLVED=0 U0=0 open=0
+    (exit 0)
+CHECK ok   uninstcheck: every sockwatch artefact REMOVED by --uninstall, open=0
+$ python3 -I runbookcheck/check_runbook.py 2>&1 | grep -c PFTSockwatch
+    | 0
+    (exit 1)
+CHECK ok   runbookcheck: no open finding for PFTSockwatchDrift
+$ python3 -u rebuild/tests/test_rebuild.py 2>&1 | grep -E '^RESULT|sockwatch'
+    | RESULT: PASS (197 checks, 0 failed)
+    (exit 0)
+CHECK ok   rebuild stack.list covers every fleet add-on (incl. sockwatch)
+== committed two-host transcripts
+final recorded run: sockwatch/logs/04-two-host.log
+$ grep -E '^two-host-run done|^CHECK FAIL' sockwatch/logs/04-two-host.log
+    | two-host-run done 2026-12-23T01:52:39Z: drilled: sentry validator; 0 check(s) failed -> PASS fails=0
+    (exit 0)
+CHECK ok   final run ends PASS fails=0 and has no CHECK FAIL line
+$ grep -c '^CHECK ok' sockwatch/logs/04-two-host.log
+    | 87
+    (exit 0)
+CHECK ok   sentry drill: NEW_LISTENER, accept, WIDENED_BIND + NEW + UNEXPECTED_OUTBOUND, GONE_LISTENER, restore, final exit 0
+CHECK ok   sentry drill: metric flips in the textfile and in Prometheus, back to 0
+CHECK ok   validator drill: NEW_LISTENER, accept, WIDENED_BIND + NEW + UNEXPECTED_OUTBOUND, GONE_LISTENER, restore, final exit 0
+CHECK ok   validator drill: metric flips in the textfile and in Prometheus, back to 0
+CHECK ok   clean uninstall verified on both hosts + leftover control
+CHECK ok   throwaway topic: 6 [DRILL] pushes, port-redacted bodies
+CHECK ok   operator topics received nothing; nodes not restarted and full
+CHECK ok   pft-integrity PASS on both hosts after the rebaseline
+== committed ISOLATED_NS drill transcript
+$ grep -E '^isolated-ns-drill done|^CHECK FAIL' sockwatch/logs/06-isolated-ns-drill.log; grep -c '^CHECK ok' sockwatch/logs/06-isolated-ns-drill.log
+    | isolated-ns-drill done 2026-12-23T11:27:04Z: 0 check(s) failed -> PASS fails=0
+    | 56
+    (exit 0)
+CHECK ok   ISOLATED_NS drill ends PASS fails=0 and has no CHECK FAIL line
+CHECK ok   pre-fix binary: the isolated container IS reported (false alert reproduced) + control
+CHECK ok   deployed with install.sh on both hosts, integrity accept + PASS, baselines kept
+CHECK ok   isolated container: exit 0, INFO line, metric 1, no alert over 90 s
+CHECK ok   bridge control: NEW_LISTENER, exit 1, PFTSockwatchDrift pending
+CHECK ok   cleanup: exit 0, baseline + env byte-identical, metrics 0, alert gone; nodes not restarted; operator topics quiet
+== committed ownerless re-sample transcripts
+$ grep -E '^TESTS_RESULT|^CHECK FAIL' sockwatch/logs/08-ownerless-tests.log; grep -c '^CHECK ok' sockwatch/logs/08-ownerless-tests.log; grep -E '^ownerless-deploy done|^CHECK FAIL' sockwatch/logs/09-ownerless-deploy.log; grep -c '^CHECK ok' sockwatch/logs/09-ownerless-deploy.log
+    | TESTS_RESULT fails=0 2026-12-24T14:39:20Z
+    | 12
+    | ownerless-deploy done 2026-12-24T13:52:06Z: 0 check(s) failed -> PASS fails=0
+    | 38
+    (exit 0)
+CHECK ok   tests transcript ends TESTS_RESULT fails=0, no CHECK FAIL line
+CHECK ok   tests transcript: red at the base, green suite, every mutant killed, shellcheck, docdrift, pytest
+CHECK ok   deploy transcript ends PASS fails=0, no CHECK FAIL line
+CHECK ok   deploy: install.sh on both hosts, integrity = binary + units only, accept + PASS, baselines kept
+CHECK ok   deploy: clean scan + metric on both hosts (CLI, unit, textfile, pull, Prometheus), no alert
+CHECK ok   deploy: nodes not restarted and full, integrity PASS at the end, operator topics quiet
+$ grep -hoE '([0-9]{1,3}\.){3}[0-9]{1,3}|<redacted-ip>:[0-9]+|port=[0-9]+' sockwatch/logs/*.log | sort | uniq -c
+    |       9 0.0.0.0
+    |       7 127.0.0.1
+    |       1 127.0.0.11
+    (exit 0)
+CHECK ok   transcripts: no IPv4 address but 0.0.0.0/loopback 127.0.0.0/8, only :22/:2559 after <redacted-ip>, port= only 22/2559
+CLONE_RESULT fails=0 checks=32 (2026-12-24T15:34:50Z)

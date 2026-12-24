@@ -339,6 +339,7 @@ window that points at a throwaway target, and grades one clean scan per host. No
 |---|---|
 | [`logs/08-ownerless-tests.log`](logs/08-ownerless-tests.log) | 12 `CHECK ok`, 0 `CHECK FAIL`, `TESTS_RESULT fails=0` (L300) |
 | [`logs/09-ownerless-deploy.log`](logs/09-ownerless-deploy.log) | 38 `CHECK ok`, 0 `CHECK FAIL`, `PASS fails=0` (L241) |
+| [`logs/10-ownerless-fresh-clone.log`](logs/10-ownerless-fresh-clone.log) | anonymous clone of `4f51c5b` (the commit that adds the two logs above and this table): shellcheck, the 143-check suite, the 21 mutants, a red run against base `0eaa3a7`, pytest, promtool, and a re-grade of every committed transcript; `CLONE_RESULT fails=0 checks=32` (L217) |
 
 | Clause (task_c0b0) | Code / test | Evidence |
 |---|---|---|
@@ -350,7 +351,7 @@ window that points at a throwaway target, and grades one clean scan per host. No
 | (5) re-sample error -> fail closed (finding kept, WARN, exit 1) | L252-253 (failed namespaces), L258 (their flows never dropped), L448 | `08` L192, L195 |
 | env knob `OUTBOUND_RESAMPLE_SECS` (0-30, default 2) | L84, L126 | `08` L196-201 |
 | metric `pft_sockwatch_transient_outbound_dropped` | L351-353 | `08` L176, L186; `09` L178, L189, L194, L199 |
-| >= 4 named mutants | [`tests/mutants.sh`](tests/mutants.sh) L45-79 | `08` L246-281: 12 re-sample mutants, 21/21 killed in total, no survivor; L284-285 |
+| >= 4 named mutants | [`tests/mutants.sh`](tests/mutants.sh) L45-80 | `08` L246-281: 12 re-sample mutants, 21/21 killed in total, no survivor; L284-285 |
 | suite, shellcheck, docdrift, CI pytest entry | | `08` L212-214, L290, L294, L298 |
 | deploy through `install.sh` on both hosts | `install.sh` | `09` L88, L114, L134 (installed bytes = repo), L141 (baselines + env unchanged), L153 |
 | integrity re-accepted only for the binary + its 2 units | | `09` L95, L101 (sentry), L121, L128 (validator), L216 (PASS at the end) |
