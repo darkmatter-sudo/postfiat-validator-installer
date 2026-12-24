@@ -1,0 +1,1021 @@
+pr864 fresh clone - 2026-12-24T10:59:50Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3
+## A. anonymous clone of the review repo, checksums
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/pvi && git -C <tmp>/pvi checkout -q cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3
+CHECK ok   HEAD = cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3
+$ (cd reviews/pr864-export-binding && sha256sum -c SHA256SUMS)
+.gitignore: OK
+README.md: OK
+fresh-clone.sh: OK
+logs/01-recorded-run.log: OK
+mutants.py: OK
+review-run.sh: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+## B. anonymous postfiatl1v2 clone, cloned review-run.sh (fresh scratch)
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git <tmp>/l1v2
+$ STEPS="1 2 3 4 5" bash reviews/pr864-export-binding/review-run.sh <tmp>/l1v2 <tmp>/scratch
+
+## 1. pins, scope, merges (main; main + #863 both orders), dependency fetch  (2026-12-24T11:00:46Z)
+# live node containers (before):
+/postfiatd running 2026-12-24T02:47:43.209400824Z restarts=0
+steps: 1 2 3 4 5 mutants: all MEM=4500m CPUS=3 BUILD_JOBS=2
+sha256 review review-run.sh b6b8102f53053a81cc9866c827120253934c4dfd7ca7435a11bc0ae8589bc627
+sha256 review mutants.py ec895feadaa17f82510d27ba83e231b7e7296cbee733f13d1ce73ff514e99507
+ls-remote 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35	refs/heads/main
+ls-remote 5d4ec17ba6a901c7df8de26df79804f6a0485f35	refs/pull/863/head
+ls-remote 6526b8be13634440d2029f9d5172f512bc6b5478	refs/pull/864/head
+CHECK ok   head tree at 6526b8be13634440d2029f9d5172f512bc6b5478
+CHECK ok   head tree holds base, head, main and #863 head commits
+merge-base(head, main) = 85c307b1784b60bd532f203ed9c4a4119484ce99
+CHECK ok   merge base of head and main is the pinned base
+merge-base(#863, main) = 85c307b1784b60bd532f203ed9c4a4119484ce99
+PR commit 6526b8be13634440d2029f9d5172f512bc6b5478 pftl_uniswap_proofs: test the 29 bindings between receipt, export record and mint packet
+PR numstat 297	1	crates/pftl_uniswap_proofs/src/tests.rs
+CHECK ok   PR changes exactly one file: crates/pftl_uniswap_proofs/src/tests.rs
+crates/pftl_uniswap_proofs/src/lib.rs:582:#[cfg(test)]
+crates/pftl_uniswap_proofs/src/lib.rs:583:mod tests;
+CHECK ok   crates/pftl_uniswap_proofs/src/tests.rs is compiled only under #[cfg(test)] (crates/pftl_uniswap_proofs/src/lib.rs L582-583): the PR is test-only
+PR hunk @@ -134 +134,4 @@ mod export_v2 {
+PR hunk @@ -734,0 +738,293 @@ mod export_v2 {
+PR removed -    fn resign_export(input: &mut ExportProofInput, extra: &[BlockRecord]) -> Vec<BlockRecord> {
+CHECK ok   the only removed line is the old resign_export signature (made pub(super) for mod bindings)
+sha256 85c307b1784b60bd532f203ed9c4a4119484ce99 crates/pftl_uniswap_proofs/src/lib.rs 6633d48e60864c7eae135c5445220fc166de57bcbd061f187bb5aead5cae2ad9
+sha256 85c307b1784b60bd532f203ed9c4a4119484ce99 crates/pftl_uniswap_proofs/src/tests.rs 401b1c48dcae35f1c711338732281175cbd0d42ef9ae3a10b9e1ecf447e61d92
+sha256 6526b8be13634440d2029f9d5172f512bc6b5478 crates/pftl_uniswap_proofs/src/lib.rs 6633d48e60864c7eae135c5445220fc166de57bcbd061f187bb5aead5cae2ad9
+sha256 6526b8be13634440d2029f9d5172f512bc6b5478 crates/pftl_uniswap_proofs/src/tests.rs 67e0446046d26601a483da31339beebe8cd0dc423da156508b950941b5a73edc
+sha256 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 crates/pftl_uniswap_proofs/src/lib.rs 6633d48e60864c7eae135c5445220fc166de57bcbd061f187bb5aead5cae2ad9
+sha256 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 crates/pftl_uniswap_proofs/src/tests.rs 401b1c48dcae35f1c711338732281175cbd0d42ef9ae3a10b9e1ecf447e61d92
+sha256 5d4ec17ba6a901c7df8de26df79804f6a0485f35 crates/pftl_uniswap_proofs/src/lib.rs 6633d48e60864c7eae135c5445220fc166de57bcbd061f187bb5aead5cae2ad9
+sha256 5d4ec17ba6a901c7df8de26df79804f6a0485f35 crates/pftl_uniswap_proofs/src/tests.rs 063b67c40abd49029729c0f1ea6b7fbfcd7ff943cd729acf1961be76ed395cf1
+CHECK ok   crates/pftl_uniswap_proofs/src/lib.rs is the same blob at base, head and main (the clauses under test did not move)
+BINDINGS_TEST unchanged_export_is_accepted 808
+BINDINGS_TEST receipt_transition 816
+BINDINGS_TEST receipt_height_above_block 823
+BINDINGS_TEST receipt_packet_hash 831
+BINDINGS_TEST receipt_amount 838
+BINDINGS_TEST receipt_route_id 845
+BINDINGS_TEST export_status 852
+BINDINGS_TEST export_packet_schema 862
+BINDINGS_TEST export_route_epoch 869
+BINDINGS_TEST export_policy_hash 876
+BINDINGS_TEST export_packet_digest 883
+BINDINGS_TEST export_reservation 891
+BINDINGS_TEST export_nonce 898
+BINDINGS_TEST export_recipient 905
+BINDINGS_TEST export_amount 912
+BINDINGS_TEST export_settlement_value 921
+BINDINGS_TEST export_source_height 928
+BINDINGS_TEST export_deadline 935
+BINDINGS_TEST mint_route_config_digest 942
+BINDINGS_TEST mint_settlement_asset_id 949
+BINDINGS_TEST mint_native_nav_asset_id 956
+BINDINGS_TEST mint_pricing_reserve_packet_hash 963
+BINDINGS_TEST mint_policy_hash_commitment 970
+BINDINGS_TEST mint_route_epoch 977
+BINDINGS_TEST mint_pricing_nav_epoch 984
+BINDINGS_TEST mint_destination_chain_id 991
+BINDINGS_TEST mint_destination_controller 998
+BINDINGS_TEST mint_wrapped_token 1005
+BINDINGS_TEST mint_source_receipt_hash 1015
+BINDINGS_TEST mint_source_receipt_root 1023
+CHECK ok   mod bindings holds 30 tests (29 clauses + 1 control)
+checked 33 mutants, 0 bad
+CHECK ok   every mutant matches head lib.rs exactly once
+CHECK ok   the 29 knock-outs map one-to-one onto the 29 clause tests
+CHECK ok   base tree at 85c307b1784b60bd532f203ed9c4a4119484ce99
+CHECK ok   m864 tree at main
+$ git merge --no-ff --no-edit 6526b8be13634440d2029f9d5172f512bc6b5478   (pr864-onto-main)
+MERGE pr864-onto-main Merge made by the 'ort' strategy.
+MERGE pr864-onto-main  crates/pftl_uniswap_proofs/src/tests.rs | 298 +++++++++++++++++++++++++++++++-
+MERGE pr864-onto-main  1 file changed, 297 insertions(+), 1 deletion(-)
+MERGE_SUMMARY pr864-onto-main rc=0 conflict_files=0
+CHECK ok   PR #864 merges onto main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 with no conflict
+CHECK ok   m864_863 tree at main
+$ git merge --no-ff --no-edit 6526b8be13634440d2029f9d5172f512bc6b5478   (pr864-onto-main)
+MERGE pr864-onto-main Merge made by the 'ort' strategy.
+MERGE pr864-onto-main  crates/pftl_uniswap_proofs/src/tests.rs | 298 +++++++++++++++++++++++++++++++-
+MERGE pr864-onto-main  1 file changed, 297 insertions(+), 1 deletion(-)
+MERGE_SUMMARY pr864-onto-main rc=0 conflict_files=0
+CHECK ok   #864 onto main (order A, step 1)
+$ git merge --no-ff --no-edit 5d4ec17ba6a901c7df8de26df79804f6a0485f35   (pr863-onto-main+864)
+MERGE pr863-onto-main+864 Auto-merging crates/pftl_uniswap_proofs/src/tests.rs
+MERGE pr863-onto-main+864 Merge made by the 'ort' strategy.
+MERGE pr863-onto-main+864  crates/pftl_uniswap_proofs/src/tests.rs | 257 ++++++++++++++++++++++++++++++++
+MERGE pr863-onto-main+864  1 file changed, 257 insertions(+)
+MERGE_SUMMARY pr863-onto-main+864 rc=0 conflict_files=0
+CHECK ok   #863 then merges onto main + #864 with no conflict
+CHECK ok   m863_864 tree at main
+$ git merge --no-ff --no-edit 5d4ec17ba6a901c7df8de26df79804f6a0485f35   (pr863-onto-main)
+MERGE pr863-onto-main Merge made by the 'ort' strategy.
+MERGE pr863-onto-main  crates/pftl_uniswap_proofs/src/tests.rs | 257 ++++++++++++++++++++++++++++++++
+MERGE pr863-onto-main  1 file changed, 257 insertions(+)
+MERGE_SUMMARY pr863-onto-main rc=0 conflict_files=0
+CHECK ok   #863 onto main (order B, step 1)
+$ git merge --no-ff --no-edit 6526b8be13634440d2029f9d5172f512bc6b5478   (pr864-onto-main+863)
+MERGE pr864-onto-main+863 Auto-merging crates/pftl_uniswap_proofs/src/tests.rs
+MERGE pr864-onto-main+863 Merge made by the 'ort' strategy.
+MERGE pr864-onto-main+863  crates/pftl_uniswap_proofs/src/tests.rs | 298 +++++++++++++++++++++++++++++++-
+MERGE pr864-onto-main+863  1 file changed, 297 insertions(+), 1 deletion(-)
+MERGE_SUMMARY pr864-onto-main+863 rc=0 conflict_files=0
+CHECK ok   #864 then merges onto main + #863 with no conflict
+MERGED tree m864_863=43d9c76b8f32264c592bc666a328b8c1adea9d6e m863_864=43d9c76b8f32264c592bc666a328b8c1adea9d6e
+MERGED m864 head=118e03170218aa844ed0afdcaaadc2645f228b60 tree=dea50798d152eaec2286e0f0c9935d1b21cf77a8 crates/pftl_uniswap_proofs/src/tests.rs=80c9fb17b51ccaf74083bba6938fb7bdd9b30e51
+MERGED m864_863 head=7a863b00ab6ded98103c78ecc91f8c1bc1f2ce6f tree=43d9c76b8f32264c592bc666a328b8c1adea9d6e crates/pftl_uniswap_proofs/src/tests.rs=5858c5e5b1525577665badb617c17612f80116ed
+MERGED m863_864 head=2793ded8e3bbb56f3fc5d20f2137a951058a8cfc tree=43d9c76b8f32264c592bc666a328b8c1adea9d6e crates/pftl_uniswap_proofs/src/tests.rs=5858c5e5b1525577665badb617c17612f80116ed
+CHECK ok   both merge orders give the same tree (one build covers both)
+CHECK ok   m864 changes only crates/pftl_uniswap_proofs/src/tests.rs relative to main
+m864_863 crates/pftl_uniswap_proofs/src/tests.rs #[test] count = 76
+CHECK ok   image rust:1.95.0-bookworm present locally (never pulled by this script)
+image id: sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1
+[toolchain]
+channel = "1.95.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+CHECK ok   cargo fetch --locked (head)
+CHECK ok   cargo fetch --locked (m864)
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+rustc 1.95.0 (59807616e 2026-04-14)
+
+## 2. cargo test --locked -p postfiat-pftl-uniswap-proofs at base, head, main + #864, main + #864 + #863 (card: 21 / 51 / 76)  (2026-12-24T11:01:40Z)
+$ cargo test --locked --offline -p postfiat-pftl-uniswap-proofs   (tree base, 85c307b1784b60bd532f203ed9c4a4119484ce99)
+COUNT base      Running unittests src/lib.rs (/target/debug/deps/postfiat_pftl_uniswap_proofs-6763a011c7252f91)
+COUNT base test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 43.90s
+COUNT base    Doc-tests postfiat_pftl_uniswap_proofs
+COUNT base test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+TOTAL base rc=0 passed=21 failed=0 ignored=0 result_lines=2
+CHECK ok   base: rc 0, 21 passed (want 21), 0 failed
+$ cargo test --locked --offline -p postfiat-pftl-uniswap-proofs   (tree head, 6526b8be13634440d2029f9d5172f512bc6b5478)
+COUNT head      Running unittests src/lib.rs (/target/debug/deps/postfiat_pftl_uniswap_proofs-6763a011c7252f91)
+COUNT head test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.05s
+COUNT head    Doc-tests postfiat_pftl_uniswap_proofs
+COUNT head test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+TOTAL head rc=0 passed=51 failed=0 ignored=0 result_lines=2
+CHECK ok   head: rc 0, 51 passed (want 51), 0 failed
+$ cargo test --locked --offline -p postfiat-pftl-uniswap-proofs   (tree m864, 118e03170218aa844ed0afdcaaadc2645f228b60)
+COUNT m864      Running unittests src/lib.rs (/target/debug/deps/postfiat_pftl_uniswap_proofs-6763a011c7252f91)
+COUNT m864 test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.42s
+COUNT m864    Doc-tests postfiat_pftl_uniswap_proofs
+COUNT m864 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+TOTAL m864 rc=0 passed=51 failed=0 ignored=0 result_lines=2
+CHECK ok   m864: rc 0, 51 passed (want 51), 0 failed
+$ cargo test --locked --offline -p postfiat-pftl-uniswap-proofs   (tree m864_863, 7a863b00ab6ded98103c78ecc91f8c1bc1f2ce6f)
+COUNT m864_863      Running unittests src/lib.rs (/target/debug/deps/postfiat_pftl_uniswap_proofs-6763a011c7252f91)
+COUNT m864_863 test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 44.21s
+COUNT m864_863    Doc-tests postfiat_pftl_uniswap_proofs
+COUNT m864_863 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+TOTAL m864_863 rc=0 passed=76 failed=0 ignored=0 result_lines=2
+CHECK ok   m864_863: rc 0, 76 passed (want 76), 0 failed
+HEAD_TEST ok tests::bindings::export_amount
+HEAD_TEST ok tests::bindings::export_deadline
+HEAD_TEST ok tests::bindings::export_nonce
+HEAD_TEST ok tests::bindings::export_packet_digest
+HEAD_TEST ok tests::bindings::export_packet_schema
+HEAD_TEST ok tests::bindings::export_policy_hash
+HEAD_TEST ok tests::bindings::export_recipient
+HEAD_TEST ok tests::bindings::export_reservation
+HEAD_TEST ok tests::bindings::export_route_epoch
+HEAD_TEST ok tests::bindings::export_settlement_value
+HEAD_TEST ok tests::bindings::export_source_height
+HEAD_TEST ok tests::bindings::export_status
+HEAD_TEST ok tests::bindings::mint_destination_chain_id
+HEAD_TEST ok tests::bindings::mint_destination_controller
+HEAD_TEST ok tests::bindings::mint_native_nav_asset_id
+HEAD_TEST ok tests::bindings::mint_policy_hash_commitment
+HEAD_TEST ok tests::bindings::mint_pricing_nav_epoch
+HEAD_TEST ok tests::bindings::mint_pricing_reserve_packet_hash
+HEAD_TEST ok tests::bindings::mint_route_config_digest
+HEAD_TEST ok tests::bindings::mint_route_epoch
+HEAD_TEST ok tests::bindings::mint_settlement_asset_id
+HEAD_TEST ok tests::bindings::mint_source_receipt_hash
+HEAD_TEST ok tests::bindings::mint_source_receipt_root
+HEAD_TEST ok tests::bindings::mint_wrapped_token
+HEAD_TEST ok tests::bindings::receipt_amount
+HEAD_TEST ok tests::bindings::receipt_height_above_block
+HEAD_TEST ok tests::bindings::receipt_packet_hash
+HEAD_TEST ok tests::bindings::receipt_route_id
+HEAD_TEST ok tests::bindings::receipt_transition
+HEAD_TEST ok tests::bindings::unchanged_export_is_accepted
+CHECK ok   head: all 30 bindings tests ran and passed
+CHECK ok   m864_863: #863's 25 refusals tests pass next to #864's
+NEW_AT_HEAD tests::bindings::export_amount
+NEW_AT_HEAD tests::bindings::export_deadline
+NEW_AT_HEAD tests::bindings::export_nonce
+NEW_AT_HEAD tests::bindings::export_packet_digest
+NEW_AT_HEAD tests::bindings::export_packet_schema
+NEW_AT_HEAD tests::bindings::export_policy_hash
+NEW_AT_HEAD tests::bindings::export_recipient
+NEW_AT_HEAD tests::bindings::export_reservation
+NEW_AT_HEAD tests::bindings::export_route_epoch
+NEW_AT_HEAD tests::bindings::export_settlement_value
+NEW_AT_HEAD tests::bindings::export_source_height
+NEW_AT_HEAD tests::bindings::export_status
+NEW_AT_HEAD tests::bindings::mint_destination_chain_id
+NEW_AT_HEAD tests::bindings::mint_destination_controller
+NEW_AT_HEAD tests::bindings::mint_native_nav_asset_id
+NEW_AT_HEAD tests::bindings::mint_policy_hash_commitment
+NEW_AT_HEAD tests::bindings::mint_pricing_nav_epoch
+NEW_AT_HEAD tests::bindings::mint_pricing_reserve_packet_hash
+NEW_AT_HEAD tests::bindings::mint_route_config_digest
+NEW_AT_HEAD tests::bindings::mint_route_epoch
+NEW_AT_HEAD tests::bindings::mint_settlement_asset_id
+NEW_AT_HEAD tests::bindings::mint_source_receipt_hash
+NEW_AT_HEAD tests::bindings::mint_source_receipt_root
+NEW_AT_HEAD tests::bindings::mint_wrapped_token
+NEW_AT_HEAD tests::bindings::receipt_amount
+NEW_AT_HEAD tests::bindings::receipt_height_above_block
+NEW_AT_HEAD tests::bindings::receipt_packet_hash
+NEW_AT_HEAD tests::bindings::receipt_route_id
+NEW_AT_HEAD tests::bindings::receipt_transition
+NEW_AT_HEAD tests::bindings::unchanged_export_is_accepted
+CHECK ok   head adds exactly the 30 bindings tests to base
+
+## 3. mutants: 29 clause knock-outs (condition -> false) + 4 extra (mutants.py), on the head tree  (2026-12-24T11:09:22Z)
+CHECK ok   mut tree at 6526b8be13634440d2029f9d5172f512bc6b5478
+mutants: 33
+$ baseline: unmutated mut tree
+BASELINE rc=0 passed=51 failed=0
+CHECK ok   mut tree baseline passes 51/51 before any mutant
+
+### K01 expect=kill test=receipt_transition : L305: clause knocked out (condition -> false)
+DIFF K01 - L305:     if witness.receipt.transition != "export_debit"
+DIFF K01 +     if false
+CHECK ok   K01 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K01 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K01 tests::bindings::receipt_transition
+  PANIC K01 thread 'tests::bindings::receipt_transition' (81) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K01 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K01 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K01 receipt_transition: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K01 KILLED by=tests::bindings::receipt_transition
+CHECK ok   K01 killed (expected killer: receipt_transition)
+
+### K02 expect=kill test=receipt_height_above_block : L306: clause knocked out (condition -> false)
+DIFF K02 - L306:         || witness.receipt.block_height > header.height
+DIFF K02 +         || false
+CHECK ok   K02 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K02 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K02 tests::bindings::receipt_height_above_block
+  PANIC K02 thread 'tests::bindings::receipt_height_above_block' (77) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K02 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K02 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K02 receipt_height_above_block: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K02 KILLED by=tests::bindings::receipt_height_above_block
+CHECK ok   K02 killed (expected killer: receipt_height_above_block)
+
+### K03 expect=kill test=receipt_packet_hash : L307-308: clause knocked out (condition -> false)
+DIFF K03 - L307:         || witness.receipt.packet_hash.as_deref()
+DIFF K03 - L308:             != Some(witness.mint_packet.source_packet_hash.as_str())
+DIFF K03 +         || false
+CHECK ok   K03 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K03 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K03 tests::bindings::receipt_packet_hash
+  PANIC K03 thread 'tests::bindings::receipt_packet_hash' (77) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K03 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K03 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K03 receipt_packet_hash: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K03 KILLED by=tests::bindings::receipt_packet_hash
+CHECK ok   K03 killed (expected killer: receipt_packet_hash)
+
+### K04 expect=kill test=receipt_amount : L309: clause knocked out (condition -> false)
+DIFF K04 - L309:         || witness.receipt.amount_atoms != Some(witness.mint_packet.mint_amount_atoms)
+DIFF K04 +         || false
+CHECK ok   K04 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K04 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K04 tests::bindings::receipt_amount
+  PANIC K04 thread 'tests::bindings::receipt_amount' (76) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K04 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K04 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K04 receipt_amount: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K04 KILLED by=tests::bindings::receipt_amount
+CHECK ok   K04 killed (expected killer: receipt_amount)
+
+### K05 expect=kill test=receipt_route_id : L316: clause knocked out (condition -> false)
+DIFF K05 - L316:     if witness.receipt.route_id != route.route_id
+DIFF K05 +     if false
+CHECK ok   K05 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K05 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K05 tests::bindings::receipt_route_id
+  PANIC K05 thread 'tests::bindings::receipt_route_id' (79) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K05 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K05 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K05 receipt_route_id: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K05 KILLED by=tests::bindings::receipt_route_id
+CHECK ok   K05 killed (expected killer: receipt_route_id)
+
+### K06 expect=kill test=export_status : L356: clause knocked out (condition -> false)
+DIFF K06 - L356:     if export.status != PFTL_UNISWAP_EXPORT_STATUS_SOURCE_DEBITED
+DIFF K06 +     if false
+CHECK ok   K06 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K06 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K06 tests::bindings::export_status
+  PANIC K06 thread 'tests::bindings::export_status' (63) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K06 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K06 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K06 export_status: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K06 KILLED by=tests::bindings::export_status
+CHECK ok   K06 killed (expected killer: export_status)
+
+### K07 expect=kill test=export_packet_schema : L357: clause knocked out (condition -> false)
+DIFF K07 - L357:         || export.ethereum_packet_schema_version != Some(PFTL_UNISWAP_EXTERNAL_PACKET_SCHEMA_V2)
+DIFF K07 +         || false
+CHECK ok   K07 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K07 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K07 tests::bindings::export_packet_schema
+  PANIC K07 thread 'tests::bindings::export_packet_schema' (56) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K07 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K07 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K07 export_packet_schema: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K07 KILLED by=tests::bindings::export_packet_schema
+CHECK ok   K07 killed (expected killer: export_packet_schema)
+
+### K08 expect=kill test=export_route_epoch : L358: clause knocked out (condition -> false)
+DIFF K08 - L358:         || export.route_epoch != Some(v2.route_epoch)
+DIFF K08 +         || false
+CHECK ok   K08 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K08 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K08 tests::bindings::export_route_epoch
+  PANIC K08 thread 'tests::bindings::export_route_epoch' (60) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K08 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K08 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K08 export_route_epoch: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K08 KILLED by=tests::bindings::export_route_epoch
+CHECK ok   K08 killed (expected killer: export_route_epoch)
+
+### K09 expect=kill test=export_policy_hash : L359: clause knocked out (condition -> false)
+DIFF K09 - L359:         || export.policy_hash.as_ref() != Some(&policy.policy_hash)
+DIFF K09 +         || false
+CHECK ok   K09 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K09 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K09 tests::bindings::export_policy_hash
+  PANIC K09 thread 'tests::bindings::export_policy_hash' (57) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K09 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K09 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K09 export_policy_hash: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K09 KILLED by=tests::bindings::export_policy_hash
+CHECK ok   K09 killed (expected killer: export_policy_hash)
+
+### K10 expect=kill test=export_packet_digest : L360: clause knocked out (condition -> false)
+DIFF K10 - L360:         || export.ethereum_packet_digest.as_deref() != Some(expected_digest.as_str())
+DIFF K10 +         || false
+CHECK ok   K10 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K10 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K10 tests::bindings::export_packet_digest
+  PANIC K10 thread 'tests::bindings::export_packet_digest' (54) panicked at crates/pftl_uniswap_proofs/src/tests.rs:887:35:
+  PANIC K10 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K10 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K10 export_packet_digest: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K10 KILLED by=tests::bindings::export_packet_digest
+CHECK ok   K10 killed (expected killer: export_packet_digest)
+
+### K11 expect=kill test=export_reservation : L361: clause knocked out (condition -> false)
+DIFF K11 - L361:         || export.reservation_id.as_deref() != Some(witness.mint_packet.reservation_id.as_str())
+DIFF K11 +         || false
+CHECK ok   K11 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K11 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K11 tests::bindings::export_reservation
+  PANIC K11 thread 'tests::bindings::export_reservation' (59) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K11 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K11 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K11 export_reservation: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K11 KILLED by=tests::bindings::export_reservation
+CHECK ok   K11 killed (expected killer: export_reservation)
+
+### K12 expect=kill test=export_nonce : L362: clause knocked out (condition -> false)
+DIFF K12 - L362:         || export.nonce != witness.mint_packet.nonce
+DIFF K12 +         || false
+CHECK ok   K12 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K12 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K12 tests::bindings::export_nonce
+  PANIC K12 thread 'tests::bindings::export_nonce' (53) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K12 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K12 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K12 export_nonce: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K12 KILLED by=tests::bindings::export_nonce
+CHECK ok   K12 killed (expected killer: export_nonce)
+
+### K13 expect=kill test=export_recipient : L363: clause knocked out (condition -> false)
+DIFF K13 - L363:         || export.ethereum_recipient != witness.mint_packet.ethereum_recipient
+DIFF K13 +         || false
+CHECK ok   K13 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K13 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K13 tests::bindings::export_recipient
+  PANIC K13 thread 'tests::bindings::export_recipient' (58) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K13 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K13 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K13 export_recipient: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K13 KILLED by=tests::bindings::export_recipient
+CHECK ok   K13 killed (expected killer: export_recipient)
+
+### K14 expect=kill test=export_amount : L364: clause knocked out (condition -> false)
+DIFF K14 - L364:         || export.amount_atoms != witness.mint_packet.mint_amount_atoms
+DIFF K14 +         || false
+CHECK ok   K14 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K14 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K14 tests::bindings::export_amount
+  PANIC K14 thread 'tests::bindings::export_amount' (52) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K14 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K14 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K14 export_amount: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K14 KILLED by=tests::bindings::export_amount
+CHECK ok   K14 killed (expected killer: export_amount)
+
+### K15 expect=kill test=export_settlement_value : L365: clause knocked out (condition -> false)
+DIFF K15 - L365:         || export.settlement_value_atoms != Some(witness.mint_packet.settlement_value_atoms)
+DIFF K15 +         || false
+CHECK ok   K15 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K15 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K15 tests::bindings::export_settlement_value
+  PANIC K15 thread 'tests::bindings::export_settlement_value' (61) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K15 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K15 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K15 export_settlement_value: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K15 KILLED by=tests::bindings::export_settlement_value
+CHECK ok   K15 killed (expected killer: export_settlement_value)
+
+### K16 expect=kill test=export_source_height : L366: clause knocked out (condition -> false)
+DIFF K16 - L366:         || export.source_height != witness.mint_packet_source_height()
+DIFF K16 +         || false
+CHECK ok   K16 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K16 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K16 tests::bindings::export_source_height
+  PANIC K16 thread 'tests::bindings::export_source_height' (62) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K16 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K16 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K16 export_source_height: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K16 KILLED by=tests::bindings::export_source_height
+CHECK ok   K16 killed (expected killer: export_source_height)
+
+### K17 expect=kill test=export_deadline : L367: clause knocked out (condition -> false)
+DIFF K17 - L367:         || export.destination_deadline_seconds != witness.mint_packet.deadline_seconds
+DIFF K17 +         || false
+CHECK ok   K17 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K17 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K17 tests::bindings::export_deadline
+  PANIC K17 thread 'tests::bindings::export_deadline' (53) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K17 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K17 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K17 export_deadline: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K17 KILLED by=tests::bindings::export_deadline
+CHECK ok   K17 killed (expected killer: export_deadline)
+
+### K18 expect=kill test=mint_route_config_digest : L368: clause knocked out (condition -> false)
+DIFF K18 - L368:         || witness.mint_packet.route_config_digest != route.route_config_digest
+DIFF K18 +         || false
+CHECK ok   K18 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K18 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K18 tests::bindings::mint_route_config_digest
+  PANIC K18 thread 'tests::bindings::mint_route_config_digest' (69) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K18 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K18 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K18 mint_route_config_digest: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K18 KILLED by=tests::bindings::mint_route_config_digest
+CHECK ok   K18 killed (expected killer: mint_route_config_digest)
+
+### K19 expect=kill test=mint_settlement_asset_id : L369: clause knocked out (condition -> false)
+DIFF K19 - L369:         || witness.mint_packet.settlement_asset_id != route.settlement_asset_id
+DIFF K19 +         || false
+CHECK ok   K19 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K19 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K19 tests::bindings::mint_settlement_asset_id
+  PANIC K19 thread 'tests::bindings::mint_settlement_asset_id' (72) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K19 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K19 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K19 mint_settlement_asset_id: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K19 KILLED by=tests::bindings::mint_settlement_asset_id
+CHECK ok   K19 killed (expected killer: mint_settlement_asset_id)
+
+### K20 expect=kill test=mint_native_nav_asset_id : L370: clause knocked out (condition -> false)
+DIFF K20 - L370:         || witness.mint_packet.native_nav_asset_id != route.native_nav_asset_id
+DIFF K20 +         || false
+CHECK ok   K20 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K20 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K20 tests::bindings::mint_native_nav_asset_id
+  PANIC K20 thread 'tests::bindings::mint_native_nav_asset_id' (65) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K20 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K20 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K20 mint_native_nav_asset_id: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K20 KILLED by=tests::bindings::mint_native_nav_asset_id
+CHECK ok   K20 killed (expected killer: mint_native_nav_asset_id)
+
+### K21 expect=kill test=mint_pricing_reserve_packet_hash : L371: clause knocked out (condition -> false)
+DIFF K21 - L371:         || witness.mint_packet.pricing_reserve_packet_hash != policy.pricing_reserve_packet_hash
+DIFF K21 +         || false
+CHECK ok   K21 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K21 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K21 tests::bindings::mint_pricing_reserve_packet_hash
+  PANIC K21 thread 'tests::bindings::mint_pricing_reserve_packet_hash' (69) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K21 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K21 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K21 mint_pricing_reserve_packet_hash: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K21 KILLED by=tests::bindings::mint_pricing_reserve_packet_hash
+CHECK ok   K21 killed (expected killer: mint_pricing_reserve_packet_hash)
+
+### K22 expect=kill test=mint_policy_hash_commitment : L372: clause knocked out (condition -> false)
+DIFF K22 - L372:         || witness.mint_packet.policy_hash_commitment != bytes_to_hex(&policy_commitment)
+DIFF K22 +         || false
+CHECK ok   K22 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K22 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K22 tests::bindings::mint_policy_hash_commitment
+  PANIC K22 thread 'tests::bindings::mint_policy_hash_commitment' (67) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K22 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K22 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K22 mint_policy_hash_commitment: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K22 KILLED by=tests::bindings::mint_policy_hash_commitment
+CHECK ok   K22 killed (expected killer: mint_policy_hash_commitment)
+
+### K23 expect=kill test=mint_route_epoch : L373: clause knocked out (condition -> false)
+DIFF K23 - L373:         || witness.mint_packet.route_epoch != v2.route_epoch
+DIFF K23 +         || false
+CHECK ok   K23 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K23 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K23 tests::bindings::mint_route_epoch
+  PANIC K23 thread 'tests::bindings::mint_route_epoch' (71) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K23 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K23 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K23 mint_route_epoch: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K23 KILLED by=tests::bindings::mint_route_epoch
+CHECK ok   K23 killed (expected killer: mint_route_epoch)
+
+### K24 expect=kill test=mint_pricing_nav_epoch : L374: clause knocked out (condition -> false)
+DIFF K24 - L374:         || witness.mint_packet.pricing_nav_epoch != policy.pricing_nav_epoch
+DIFF K24 +         || false
+CHECK ok   K24 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K24 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K24 tests::bindings::mint_pricing_nav_epoch
+  PANIC K24 thread 'tests::bindings::mint_pricing_nav_epoch' (69) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K24 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K24 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K24 mint_pricing_nav_epoch: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K24 KILLED by=tests::bindings::mint_pricing_nav_epoch
+CHECK ok   K24 killed (expected killer: mint_pricing_nav_epoch)
+
+### K25 expect=kill test=mint_destination_chain_id : L375: clause knocked out (condition -> false)
+DIFF K25 - L375:         || witness.mint_packet.destination_chain_id != route.ethereum_chain_id
+DIFF K25 +         || false
+CHECK ok   K25 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K25 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K25 tests::bindings::mint_destination_chain_id
+  PANIC K25 thread 'tests::bindings::mint_destination_chain_id' (64) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K25 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K25 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K25 mint_destination_chain_id: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K25 KILLED by=tests::bindings::mint_destination_chain_id
+CHECK ok   K25 killed (expected killer: mint_destination_chain_id)
+
+### K26 expect=kill test=mint_destination_controller : L376: clause knocked out (condition -> false)
+DIFF K26 - L376:         || witness.mint_packet.destination_controller != route.handoff_controller
+DIFF K26 +         || false
+CHECK ok   K26 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K26 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K26 tests::bindings::mint_destination_controller
+  PANIC K26 thread 'tests::bindings::mint_destination_controller' (64) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K26 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K26 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K26 mint_destination_controller: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K26 KILLED by=tests::bindings::mint_destination_controller
+CHECK ok   K26 killed (expected killer: mint_destination_controller)
+
+### K27 expect=kill test=mint_wrapped_token : L377: clause knocked out (condition -> false)
+DIFF K27 - L377:         || witness.mint_packet.wrapped_token != route.wrapped_navcoin_token
+DIFF K27 +         || false
+CHECK ok   K27 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K27 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K27 tests::bindings::mint_wrapped_token
+  PANIC K27 thread 'tests::bindings::mint_wrapped_token' (75) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:35:
+  PANIC K27 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K27 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K27 mint_wrapped_token: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K27 KILLED by=tests::bindings::mint_wrapped_token
+CHECK ok   K27 killed (expected killer: mint_wrapped_token)
+
+### K28 expect=kill test=mint_source_receipt_hash : L378: clause knocked out (condition -> false)
+DIFF K28 - L378:         || witness.mint_packet.source_receipt_hash != witness.receipt.receipt_hash
+DIFF K28 +         || false
+CHECK ok   K28 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K28 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K28 tests::bindings::mint_source_receipt_hash
+  PANIC K28 thread 'tests::bindings::mint_source_receipt_hash' (73) panicked at crates/pftl_uniswap_proofs/src/tests.rs:1019:35:
+  PANIC K28 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K28 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K28 mint_source_receipt_hash: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K28 KILLED by=tests::bindings::mint_source_receipt_hash
+CHECK ok   K28 killed (expected killer: mint_source_receipt_hash)
+
+### K29 expect=kill test=mint_source_receipt_root : L379: clause knocked out (condition -> false)
+DIFF K29 - L379:         || witness.mint_packet.source_receipt_root != *receipt_root
+DIFF K29 +         || false
+CHECK ok   K29 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN K29 rc=101 passed=50 failed=1 compile_error=0
+FAILED_TEST K29 tests::bindings::mint_source_receipt_root
+  PANIC K29 thread 'tests::bindings::mint_source_receipt_root' (75) panicked at crates/pftl_uniswap_proofs/src/tests.rs:1027:35:
+  PANIC K29 called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 68, 62, 165, 18, 16, 184, 133, 212, 131, 216, 242, 4, 4
+  PANIC K29 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+KILL_REASON K29 mint_source_receipt_root: export ACCEPTED (no other clause refuses it)
+MUTANT_RESULT K29 KILLED by=tests::bindings::mint_source_receipt_root
+CHECK ok   K29 killed (expected killer: mint_source_receipt_root)
+
+### X01 expect=kill test=- : L306: receipt height check off by one (`>` -> `>=`): the fixture's receipt sits in the finalized block itself (height 52 = 52), so the unchanged export must still verify
+DIFF X01 - L306:         || witness.receipt.block_height > header.height
+DIFF X01 +         || witness.receipt.block_height >= header.height
+CHECK ok   X01 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN X01 rc=101 passed=21 failed=30 compile_error=0
+FAILED_TEST X01 tests::bindings::export_amount
+  PANIC X01 thread 'tests::bindings::export_amount' (52) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_deadline
+  PANIC X01 thread 'tests::bindings::export_deadline' (53) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+  PANIC X01 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED_TEST X01 tests::bindings::export_nonce
+  PANIC X01 thread 'tests::bindings::export_nonce' (54) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_packet_digest
+  PANIC X01 thread 'tests::bindings::export_packet_digest' (55) panicked at crates/pftl_uniswap_proofs/src/tests.rs:887:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_packet_schema
+  PANIC X01 thread 'tests::bindings::export_packet_schema' (56) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_policy_hash
+  PANIC X01 thread 'tests::bindings::export_policy_hash' (57) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_recipient
+  PANIC X01 thread 'tests::bindings::export_recipient' (58) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_reservation
+  PANIC X01 thread 'tests::bindings::export_reservation' (59) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_route_epoch
+  PANIC X01 thread 'tests::bindings::export_route_epoch' (60) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_settlement_value
+  PANIC X01 thread 'tests::bindings::export_settlement_value' (61) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_source_height
+  PANIC X01 thread 'tests::bindings::export_source_height' (62) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::export_status
+  PANIC X01 thread 'tests::bindings::export_status' (63) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_destination_chain_id
+  PANIC X01 thread 'tests::bindings::mint_destination_chain_id' (64) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_destination_controller
+  PANIC X01 thread 'tests::bindings::mint_destination_controller' (65) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_native_nav_asset_id
+  PANIC X01 thread 'tests::bindings::mint_native_nav_asset_id' (66) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_policy_hash_commitment
+  PANIC X01 thread 'tests::bindings::mint_policy_hash_commitment' (67) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_pricing_nav_epoch
+  PANIC X01 thread 'tests::bindings::mint_pricing_nav_epoch' (68) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_pricing_reserve_packet_hash
+  PANIC X01 thread 'tests::bindings::mint_pricing_reserve_packet_hash' (69) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_route_config_digest
+  PANIC X01 thread 'tests::bindings::mint_route_config_digest' (70) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_route_epoch
+  PANIC X01 thread 'tests::bindings::mint_route_epoch' (71) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_settlement_asset_id
+  PANIC X01 thread 'tests::bindings::mint_settlement_asset_id' (72) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_source_receipt_hash
+  PANIC X01 thread 'tests::bindings::mint_source_receipt_hash' (73) panicked at crates/pftl_uniswap_proofs/src/tests.rs:1019:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_source_receipt_root
+  PANIC X01 thread 'tests::bindings::mint_source_receipt_root' (74) panicked at crates/pftl_uniswap_proofs/src/tests.rs:1027:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::mint_wrapped_token
+  PANIC X01 thread 'tests::bindings::mint_wrapped_token' (75) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X01 tests::bindings::receipt_route_id
+  PANIC X01 thread 'tests::bindings::receipt_route_id' (79) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "export receipt does not bind the supplied route state"
+FAILED_TEST X01 tests::bindings::unchanged_export_is_accepted
+  PANIC X01 thread 'tests::bindings::unchanged_export_is_accepted' (81) panicked at crates/pftl_uniswap_proofs/src/tests.rs:812:24:
+  PANIC X01 called `Result::unwrap()` on an `Err` value: "receipt is not the exact finalized export debit"
+FAILED_TEST X01 tests::export_v2::compact_vote_export_verifies_in_full
+  PANIC X01 thread 'tests::export_v2::compact_vote_export_verifies_in_full' (89) panicked at crates/pftl_uniswap_proofs/src/tests.rs:276:37:
+  PANIC X01 the compact-vote export: "receipt is not the exact finalized export debit"
+FAILED_TEST X01 tests::export_v2::disagreeing_route_rejected
+  PANIC X01 thread 'tests::export_v2::disagreeing_route_rejected' (91) panicked at crates/pftl_uniswap_proofs/src/tests.rs:298:9:
+  PANIC X01 assertion `left == right` failed
+  PANIC X01   left: "receipt is not the exact finalized export debit"
+  PANIC X01  right: "export multipliers disagree with route configuration"
+FAILED_TEST X01 tests::export_v2::later_signed_checkpoint_preserves_source_identity
+  PANIC X01 thread 'tests::export_v2::later_signed_checkpoint_preserves_source_identity' (97) panicked at crates/pftl_uniswap_proofs/src/tests.rs:353:36:
+  PANIC X01 called `Result::unwrap()` on an `Err` value: "receipt is not the exact finalized export debit"
+FAILED_TEST X01 tests::export_v2::signed_20_bps_export_and_valid_ancestry_accepted
+  PANIC X01 thread 'tests::export_v2::signed_20_bps_export_and_valid_ancestry_accepted' (99) panicked at crates/pftl_uniswap_proofs/src/tests.rs:104:38:
+  PANIC X01 called `Result::unwrap()` on an `Err` value: "receipt is not the exact finalized export debit"
+MUTANT_RESULT X01 KILLED by=tests::bindings::export_amount,tests::bindings::export_deadline,tests::bindings::export_nonce,tests::bindings::export_packet_digest,tests::bindings::export_packet_schema,tests::bindings::export_policy_hash,tests::bindings::export_recipient,tests::bindings::export_reservation,tests::bindings::export_route_epoch,tests::bindings::export_settlement_value,tests::bindings::export_source_height,tests::bindings::export_status,tests::bindings::mint_destination_chain_id,tests::bindings::mint_destination_controller,tests::bindings::mint_native_nav_asset_id,tests::bindings::mint_policy_hash_commitment,tests::bindings::mint_pricing_nav_epoch,tests::bindings::mint_pricing_reserve_packet_hash,tests::bindings::mint_route_config_digest,tests::bindings::mint_route_epoch,tests::bindings::mint_settlement_asset_id,tests::bindings::mint_source_receipt_hash,tests::bindings::mint_source_receipt_root,tests::bindings::mint_wrapped_token,tests::bindings::receipt_route_id,tests::bindings::unchanged_export_is_accepted,tests::export_v2::compact_vote_export_verifies_in_full,tests::export_v2::disagreeing_route_rejected,tests::export_v2::later_signed_checkpoint_preserves_source_identity,tests::export_v2::signed_20_bps_export_and_valid_ancestry_accepted
+CHECK ok   X01 killed (expected killer: -)
+
+### X02 expect=kill test=- : L381: mint-binding refusal returns the debit message instead of its own (tests must assert the exact reason)
+DIFF X02 - L381:         return Err("mint packet does not exactly match the finalized route export".to_string());
+DIFF X02 +         return Err("receipt is not the exact finalized export debit".to_string());
+CHECK ok   X02 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN X02 rc=101 passed=27 failed=24 compile_error=0
+FAILED_TEST X02 tests::bindings::export_amount
+  PANIC X02 thread 'tests::bindings::export_amount' (52) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_deadline
+  PANIC X02 thread 'tests::bindings::export_deadline' (53) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_nonce
+  PANIC X02 thread 'tests::bindings::export_nonce' (54) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+  PANIC X02 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED_TEST X02 tests::bindings::export_packet_digest
+  PANIC X02 thread 'tests::bindings::export_packet_digest' (55) panicked at crates/pftl_uniswap_proofs/src/tests.rs:887:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_packet_schema
+  PANIC X02 thread 'tests::bindings::export_packet_schema' (56) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_policy_hash
+  PANIC X02 thread 'tests::bindings::export_policy_hash' (57) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_recipient
+  PANIC X02 thread 'tests::bindings::export_recipient' (58) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_reservation
+  PANIC X02 thread 'tests::bindings::export_reservation' (59) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_route_epoch
+  PANIC X02 thread 'tests::bindings::export_route_epoch' (60) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_settlement_value
+  PANIC X02 thread 'tests::bindings::export_settlement_value' (61) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_source_height
+  PANIC X02 thread 'tests::bindings::export_source_height' (62) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::export_status
+  PANIC X02 thread 'tests::bindings::export_status' (63) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_destination_chain_id
+  PANIC X02 thread 'tests::bindings::mint_destination_chain_id' (64) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_destination_controller
+  PANIC X02 thread 'tests::bindings::mint_destination_controller' (65) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_native_nav_asset_id
+  PANIC X02 thread 'tests::bindings::mint_native_nav_asset_id' (66) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_policy_hash_commitment
+  PANIC X02 thread 'tests::bindings::mint_policy_hash_commitment' (67) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_pricing_nav_epoch
+  PANIC X02 thread 'tests::bindings::mint_pricing_nav_epoch' (68) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_pricing_reserve_packet_hash
+  PANIC X02 thread 'tests::bindings::mint_pricing_reserve_packet_hash' (69) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_route_config_digest
+  PANIC X02 thread 'tests::bindings::mint_route_config_digest' (70) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_route_epoch
+  PANIC X02 thread 'tests::bindings::mint_route_epoch' (71) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_settlement_asset_id
+  PANIC X02 thread 'tests::bindings::mint_settlement_asset_id' (72) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_source_receipt_hash
+  PANIC X02 thread 'tests::bindings::mint_source_receipt_hash' (73) panicked at crates/pftl_uniswap_proofs/src/tests.rs:1019:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_source_receipt_root
+  PANIC X02 thread 'tests::bindings::mint_source_receipt_root' (74) panicked at crates/pftl_uniswap_proofs/src/tests.rs:1027:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+FAILED_TEST X02 tests::bindings::mint_wrapped_token
+  PANIC X02 thread 'tests::bindings::mint_wrapped_token' (75) panicked at crates/pftl_uniswap_proofs/src/tests.rs:803:9:
+  PANIC X02 assertion `left == right` failed
+  PANIC X02   left: "receipt is not the exact finalized export debit"
+  PANIC X02  right: "mint packet does not exactly match the finalized route export"
+MUTANT_RESULT X02 KILLED by=tests::bindings::export_amount,tests::bindings::export_deadline,tests::bindings::export_nonce,tests::bindings::export_packet_digest,tests::bindings::export_packet_schema,tests::bindings::export_policy_hash,tests::bindings::export_recipient,tests::bindings::export_reservation,tests::bindings::export_route_epoch,tests::bindings::export_settlement_value,tests::bindings::export_source_height,tests::bindings::export_status,tests::bindings::mint_destination_chain_id,tests::bindings::mint_destination_controller,tests::bindings::mint_native_nav_asset_id,tests::bindings::mint_policy_hash_commitment,tests::bindings::mint_pricing_nav_epoch,tests::bindings::mint_pricing_reserve_packet_hash,tests::bindings::mint_route_config_digest,tests::bindings::mint_route_epoch,tests::bindings::mint_settlement_asset_id,tests::bindings::mint_source_receipt_hash,tests::bindings::mint_source_receipt_root,tests::bindings::mint_wrapped_token
+CHECK ok   X02 killed (expected killer: -)
+
+### X03 expect=survive test=export_amount : L364: export amount compared one way only (`!=` -> `<`, an export amount ABOVE the mint amount is accepted). Predicted SURVIVOR: export_amount only lowers the export amount, so no test exports more than is minted
+DIFF X03 - L364:         || export.amount_atoms != witness.mint_packet.mint_amount_atoms
+DIFF X03 +         || export.amount_atoms < witness.mint_packet.mint_amount_atoms
+CHECK ok   X03 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN X03 rc=0 passed=51 failed=0 compile_error=0
+MUTANT_RESULT X03 SURVIVED (predicted survivor)
+OBS X03 survives the PR's tests as predicted: L364: export amount compared one way only (`!=` -> `<`, an export amount ABOVE the mint amount is accepted). Predicted SURVIVOR: export_amount only lowers the export amount, so no test exports more than is minted
+CHECK ok   X03 ran to completion (rc 0)
+
+### X04 expect=survive test=receipt_route_id : L316: route id compared by length only. Predicted SURVIVOR: receipt_route_id appends a character, so a same-length different route id is never tried
+DIFF X04 - L316:     if witness.receipt.route_id != route.route_id
+DIFF X04 +     if witness.receipt.route_id.len() != route.route_id.len()
+CHECK ok   X04 applied exactly once (only crates/pftl_uniswap_proofs/src/lib.rs changed)
+MUTANT_RUN X04 rc=0 passed=51 failed=0 compile_error=0
+MUTANT_RESULT X04 SURVIVED (predicted survivor)
+OBS X04 survives the PR's tests as predicted: L316: route id compared by length only. Predicted SURVIVOR: receipt_route_id appends a character, so a same-length different route id is never tried
+CHECK ok   X04 ran to completion (rc 0)
+CHECK ok   mut tree restored to head
+MUTANT_SUMMARY killed=31 not_killed=0 predicted_survivors_survived=2
+
+## 4. assertion review: each bindings test, its change(s) and its assertion, at 6526b8be13634440d2029f9d5172f512bc6b5478 crates/pftl_uniswap_proofs/src/tests.rs  (2026-12-24T11:40:13Z)
+TESTREVIEW unchanged_export_is_accepted L808-L813 via=inline expects=accepted edits=0
+TESTREVIEW receipt_transition L816-L820 via=refused( expects=DEBIT edits=1
+  EDIT L818 w.receipt.transition = "route_paused".into();
+TESTREVIEW receipt_height_above_block L823-L828 via=refused( expects=DEBIT edits=2
+  EDIT L825 w.receipt.block_height = w.block.header.height + 1;
+  EDIT L826 export(w).source_height = w.receipt.block_height;
+TESTREVIEW receipt_packet_hash L831-L835 via=refused( expects=DEBIT edits=1
+  EDIT L833 w.receipt.packet_hash = Some("ab".repeat(48));
+TESTREVIEW receipt_amount L838-L842 via=refused( expects=DEBIT edits=1
+  EDIT L840 w.receipt.amount_atoms = Some(w.mint_packet.mint_amount_atoms - 1);
+TESTREVIEW receipt_route_id L845-L849 via=refused( expects=ROUTE edits=1
+  EDIT L847 w.receipt.route_id.push('x');
+TESTREVIEW export_status L852-L859 via=refused( expects=MINT edits=3
+  EDIT L854 export(w).status = "destination_consumed".into();
+  EDIT L856 route.ethereum_spendable_supply_atoms = route.outstanding_bridge_claims_atoms;
+  EDIT L857 route.outstanding_bridge_claims_atoms = 0;
+TESTREVIEW export_packet_schema L862-L866 via=refused( expects=MINT edits=1
+  EDIT L864 export(w).ethereum_packet_schema_version = Some(1);
+TESTREVIEW export_route_epoch L869-L873 via=refused( expects=MINT edits=1
+  EDIT L871 export(w).route_epoch = Some(3);
+TESTREVIEW export_policy_hash L876-L880 via=refused( expects=MINT edits=1
+  EDIT L878 export(w).policy_hash = Some("ab".repeat(48));
+TESTREVIEW export_packet_digest L883-L888 via=inline expects=MINT edits=1
+  EDIT L885 export(witness(&mut input)).ethereum_packet_digest = Some("ab".repeat(32));
+TESTREVIEW export_reservation L891-L895 via=refused( expects=MINT edits=1
+  EDIT L893 export(w).reservation_id = Some("ab".repeat(48));
+TESTREVIEW export_nonce L898-L902 via=refused( expects=MINT edits=1
+  EDIT L900 export(w).nonce = "ab".repeat(32);
+TESTREVIEW export_recipient L905-L909 via=refused( expects=MINT edits=1
+  EDIT L907 export(w).ethereum_recipient = OTHER_ADDRESS.into();
+TESTREVIEW export_amount L912-L918 via=refused( expects=MINT edits=3
+  EDIT L914 export(w).amount_atoms -= 1;
+  EDIT L915 w.route_state_after.outstanding_bridge_claims_atoms -= 1;
+  EDIT L916 w.route_state_after.authorized_valid_supply_atoms -= 1;
+TESTREVIEW export_settlement_value L921-L925 via=refused( expects=MINT edits=1
+  EDIT L923 export(w).settlement_value_atoms = Some(1);
+TESTREVIEW export_source_height L928-L932 via=refused( expects=MINT edits=1
+  EDIT L930 export(w).source_height -= 1;
+TESTREVIEW export_deadline L935-L939 via=refused( expects=MINT edits=1
+  EDIT L937 export(w).destination_deadline_seconds -= 1;
+TESTREVIEW mint_route_config_digest L942-L946 via=refused( expects=MINT edits=1
+  EDIT L944 w.mint_packet.route_config_digest = "ab".repeat(48);
+TESTREVIEW mint_settlement_asset_id L949-L953 via=refused( expects=MINT edits=1
+  EDIT L951 w.mint_packet.settlement_asset_id = "ab".repeat(48);
+TESTREVIEW mint_native_nav_asset_id L956-L960 via=refused( expects=MINT edits=1
+  EDIT L958 w.mint_packet.native_nav_asset_id = "ab".repeat(48);
+TESTREVIEW mint_pricing_reserve_packet_hash L963-L967 via=refused( expects=MINT edits=1
+  EDIT L965 w.mint_packet.pricing_reserve_packet_hash = "ab".repeat(48);
+TESTREVIEW mint_policy_hash_commitment L970-L974 via=refused( expects=MINT edits=1
+  EDIT L972 w.mint_packet.policy_hash_commitment = "ab".repeat(32);
+TESTREVIEW mint_route_epoch L977-L981 via=refused( expects=MINT edits=1
+  EDIT L979 w.mint_packet.route_epoch = 3;
+TESTREVIEW mint_pricing_nav_epoch L984-L988 via=refused( expects=MINT edits=1
+  EDIT L986 w.mint_packet.pricing_nav_epoch = 2;
+TESTREVIEW mint_destination_chain_id L991-L995 via=refused( expects=MINT edits=1
+  EDIT L993 w.mint_packet.destination_chain_id = 1;
+TESTREVIEW mint_destination_controller L998-L1002 via=refused( expects=MINT edits=1
+  EDIT L1000 w.mint_packet.destination_controller = OTHER_ADDRESS.into();
+TESTREVIEW mint_wrapped_token L1005-L1009 via=refused( expects=MINT edits=1
+  EDIT L1007 w.mint_packet.wrapped_token = OTHER_ADDRESS.into();
+TESTREVIEW mint_source_receipt_hash L1015-L1020 via=inline expects=MINT edits=1
+  EDIT L1018 witness(&mut input).mint_packet.source_receipt_hash = "ab".repeat(48);
+TESTREVIEW mint_source_receipt_root L1023-L1028 via=inline expects=MINT edits=1
+  EDIT L1026 witness(&mut input).mint_packet.source_receipt_root = "ab".repeat(48);
+# shared helpers and the exact-reason assertion:
+crates/pftl_uniswap_proofs/src/tests.rs:747:    const DEBIT: &str = "receipt is not the exact finalized export debit";
+crates/pftl_uniswap_proofs/src/tests.rs:748:    const ROUTE: &str = "export receipt does not bind the supplied route state";
+crates/pftl_uniswap_proofs/src/tests.rs:749:    const MINT: &str = "mint packet does not exactly match the finalized route export";
+crates/pftl_uniswap_proofs/src/tests.rs:778:    fn commit_digest(witness: &mut Witness) {
+crates/pftl_uniswap_proofs/src/tests.rs:785:    fn seal(input: &mut ExportProofInput) {
+crates/pftl_uniswap_proofs/src/tests.rs:795:        export_v2::resign_export(input, &[]);
+crates/pftl_uniswap_proofs/src/tests.rs:798:    fn refused(message: &str, change: fn(&mut Witness)) {
+crates/pftl_uniswap_proofs/src/tests.rs:803:        assert_eq!(input.verify().unwrap_err(), message);
+exact-message assertions in mod bindings: 4 (1 in refused(), used by 26 tests, + 3 inline MINT asserts)
+CHECK ok   every refusal test asserts the exact refusal message (no is_err-only tests)
+
+## 5. live node untouched  (2026-12-24T11:40:13Z)
+# live node containers (after):
+/postfiatd running 2026-12-24T02:47:43.209400824Z restarts=0
+CHECK ok   postfiatd containers: same state, start time and restart count before and after
+
+RERUN_RESULT fails=0
+CHECK ok   cloned review-run.sh exit 0
+CHECK ok   cloned review-run.sh RESULT fails=0
+# CHECK lines in the cloned run: 102 ok, 0 FAIL
+## C. raw URLs pinned to cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3 (unauthenticated)
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3/reviews/pr864-export-binding/.gitignore
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3/reviews/pr864-export-binding/README.md
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3/reviews/pr864-export-binding/SHA256SUMS
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3/reviews/pr864-export-binding/fresh-clone.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3/reviews/pr864-export-binding/logs/01-recorded-run.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3/reviews/pr864-export-binding/mutants.py
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3/reviews/pr864-export-binding/review-run.sh
+# raw URLs checked: 7
+## D. PR #864 review 6495156709 (unauthenticated)
+200 https://github.com/postfiatorg/postfiatl1v2/pull/864#pullrequestreview-6495156709
+200 https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/864/reviews/6495156709
+single-review API status line: HTTP/2 200 
+review state=COMMENTED user=darkmatter-sudo commit_id=6526b8be13634440d2029f9d5172f512bc6b5478 submitted_at=2026-12-24T10:59:37Z
+review body L1: **AI-assisted review.** Prepared by an AI coding agent (Claude) operated by @darkmatter-sudo; every number below comes from a recorded run, not from reading alone. COMMENT only, not an approval.
+review body L2: 
+
+FRESH CLONE cc677e4c304b5637f4f9a5c278f1b84ea9b57dc3 fails=0
+(exit 0)
