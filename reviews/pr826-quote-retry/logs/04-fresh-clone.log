@@ -1,0 +1,206 @@
+pr826 fresh clone - 2026-12-24T09:15:21Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ 805d2209b8d11610534f5ef00a82920ebb14d500
+## A. anonymous clone of the review repo, checksums
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/pvi && git -C <tmp>/pvi checkout -q 805d2209b8d11610534f5ef00a82920ebb14d500
+CHECK ok   HEAD = 805d2209b8d11610534f5ef00a82920ebb14d500
+$ (cd reviews/pr826-quote-retry && sha256sum -c SHA256SUMS)
+.gitignore: OK
+README.md: OK
+fresh-clone.sh: OK
+logs/01-recorded-run.log: OK
+logs/02-suite-run.log: OK
+logs/03-suite-partial.log: OK
+logs/suite-chunks/full-head_chunk-006.log: OK
+logs/suite-chunks/full-head_chunk-007.log: OK
+logs/suite-chunks/full-head_chunk-021.log: OK
+logs/suite-chunks/full-merge_chunk-007.log: OK
+logs/suite-chunks/full-merge_chunk-016.log: OK
+mutants.py: OK
+probe_m4_test.rs: OK
+review-run.sh: OK
+suite-partial.sh: OK
+suite-run.sh: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+## B. anonymous postfiatl1v2 clone, cloned review-run.sh (fresh scratch)
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git <tmp>/l1v2
+$ STEPS="1 5" bash reviews/pr826-quote-retry/review-run.sh <tmp>/l1v2 <tmp>/scratch
+
+## 1. pins, environment, review-file hashes, merges (main; main + #823), dependency fetch  (2026-12-24T09:15:59Z)
+# live node containers (before):
+/postfiatd running 2026-12-24T02:47:43.209400824Z restarts=0
+steps: 1 5 suite_trees: head merge suite_profile: dbg mutants: all MEM=4500m CPUS=3 BUILD_JOBS=2
+sha256 review review-run.sh f2e7986269e6c66458de611420ea44fd0e94e9abffb2176020809a0f903dcc29
+sha256 review mutants.py 31d981b0e7d5dfd59be73d7303b158264de6c43bd657cf974a292a447b597cec
+ls-remote 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35	refs/heads/main
+ls-remote ca1c408cf79106b59f341ed19a4559a50445955a	refs/pull/823/head
+ls-remote 976fd84125543f303c5a42fc746fb287dc47bae7	refs/pull/826/head
+CHECK ok   head tree at 976fd84125543f303c5a42fc746fb287dc47bae7
+CHECK ok   head tree holds base, head, main and #823 head commits
+CHECK ok   local refs review-main, review-head, review-823 in the head tree
+CHECK ok   base tree at 276b64cbdb77b1e8acfc6445669561dc461f0d20
+merge-base(head, main) = 276b64cbdb77b1e8acfc6445669561dc461f0d20
+CHECK ok   merge base of head and main is the pinned base
+PR commit 976fd84125543f303c5a42fc746fb287dc47bae7 Run CI again, no file changes
+PR commit e53ec8679da68a21db645319c9762bf046c19f2a Merge main (276b64cb, #824) into the #825 fix branch
+PR commit 0cc8a048fd6c5ed5981e041d09e089e9ebe2b056 Keep escrow, NFT, offer and asset quotes working past committed entries
+PR numstat 3	0	crates/node/src/lib_tests.rs
+PR numstat 131	66	crates/node/src/lifecycle_queries.rs
+PR numstat 324	0	crates/node/src/tests/fee_quote_pending_committed_payment.rs
+PR numstat 364	0	crates/node/src/tests/fee_quote_pending_committed_root_control.rs
+CHECK ok   PR changes exactly four files: crates/node/src/lib_tests.rs crates/node/src/lifecycle_queries.rs crates/node/src/tests/fee_quote_pending_committed_payment.rs crates/node/src/tests/fee_quote_pending_committed_root_control.rs
+PR lib_tests +    mod fee_quote_pending_committed_payment;
+PR lib_tests +    #[cfg(feature = "new-devnet-accounts")]
+PR lib_tests +    mod fee_quote_pending_committed_root_control;
+sha256 head crates/node/src/lifecycle_queries.rs 4ab6dbc0a3feadcb8a623ddd801ea739a83f0ef6a82ab379f56bbed6b057178d
+sha256 head crates/node/src/tests/fee_quote_pending_committed_payment.rs 05bc5ca683856229f902c5a8bc5670a6d179c3a2ed55eeed82cb9c884c01de72
+sha256 head crates/node/src/tests/fee_quote_pending_committed_root_control.rs bffd8b19152e1f40cb898a06c68ce55d1b5e136fbd7ffbc0ac4e728824b47fdd
+sha256 head crates/node/src/lib_tests.rs cc4ea1be5f47bbe7c891079aff05ddda4cff9644d8c1be332146d6d80bc5f57b
+TESTNAME tests::fee_quote_pending_committed_payment escrow_fee_quote_works_while_a_committed_payment_is_still_listed
+TESTNAME tests::fee_quote_pending_committed_payment the_sender_escrow_quote_beside_a_committed_and_a_live_payment_matches_cleanup
+TESTNAME tests::fee_quote_pending_committed_payment a_sequence_gap_behind_a_committed_payment_still_fails_the_escrow_quote
+TESTNAME tests::fee_quote_pending_committed_payment escrow_fee_quote_works_while_a_committed_memo_payment_is_still_listed
+TESTNAME tests::fee_quote_pending_committed_payment nft_fee_quote_works_while_a_committed_payment_is_still_listed
+TESTNAME tests::fee_quote_pending_committed_payment offer_fee_quote_works_while_a_committed_payment_is_still_listed
+TESTNAME tests::fee_quote_pending_committed_payment asset_fee_quote_works_while_a_committed_payment_is_still_listed
+TESTNAME tests::fee_quote_pending_committed_root_control escrow_fee_quote_works_while_a_committed_appointment_is_still_listed
+TESTNAME tests::fee_quote_pending_committed_root_control a_committed_appointment_and_payment_beside_a_live_payment_escrow_quote_as_after_cleanup
+TESTNAME tests::fee_quote_pending_committed_root_control a_committed_root_payment_still_listed_is_not_counted_in_the_escrow_quote
+TESTNAME tests::fee_quote_pending_committed_root_control a_committed_prepaid_key_replacement_still_listed_does_not_block_escrow_quotes
+TESTNAME tests::fee_quote_pending_committed_root_control a_root_sequence_gap_behind_a_committed_appointment_still_fails_the_escrow_quote
+TESTNAME tests::fee_quote_pending_committed_root_control a_root_control_for_another_epoch_behind_a_committed_appointment_still_fails_the_escrow_quote
+TESTNAME tests::transfer_fee_quote_pending_root_control transfer_fee_quote_works_while_a_committed_appointment_is_still_listed
+TESTNAME tests::transfer_fee_quote_pending_root_control the_appointing_account_quotes_the_same_before_and_after_cleanup
+TESTNAME tests::transfer_fee_quote_pending_root_control a_committed_root_payment_still_listed_is_not_counted_for_its_sender
+TESTNAME tests::transfer_fee_quote_pending_root_control a_committed_appointment_and_payment_beside_a_live_payment_quote_as_after_cleanup
+TESTNAME tests::transfer_fee_quote_pending_root_control a_root_sequence_gap_behind_a_committed_appointment_still_fails
+TESTNAME tests::transfer_fee_quote_pending_root_control a_root_control_for_another_epoch_behind_a_committed_appointment_still_fails
+TESTNAME tests::transfer_fee_quote_pending_root_control a_committed_prepaid_key_replacement_still_listed_does_not_block_quotes
+CHECK ok   test counts: 7 in the payment file, 6 in the root-control file (PR #826), 7 in PR #823's file
+CHECK ok   every mutant matches head exactly once
+CHECK ok   merge tree at main
+$ git merge --no-ff --no-edit 976fd84125543f303c5a42fc746fb287dc47bae7   (pr826-onto-main)
+MERGE pr826-onto-main Auto-merging crates/node/src/lifecycle_queries.rs
+MERGE pr826-onto-main Merge made by the 'ort' strategy.
+MERGE pr826-onto-main  crates/node/src/lib_tests.rs                       |   3 +
+MERGE pr826-onto-main  crates/node/src/lifecycle_queries.rs               | 197 +++++++----
+MERGE pr826-onto-main  .../tests/fee_quote_pending_committed_payment.rs   | 324 ++++++++++++++++++
+MERGE pr826-onto-main  .../fee_quote_pending_committed_root_control.rs    | 364 +++++++++++++++++++++
+MERGE pr826-onto-main  4 files changed, 822 insertions(+), 66 deletions(-)
+MERGE pr826-onto-main  create mode 100644 crates/node/src/tests/fee_quote_pending_committed_payment.rs
+MERGE pr826-onto-main  create mode 100644 crates/node/src/tests/fee_quote_pending_committed_root_control.rs
+MERGE_SUMMARY pr826-onto-main rc=0 conflict_files=0
+CHECK ok   PR #826 head merges onto main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 with no conflict
+CHECK ok   m823 tree at main
+$ git merge --no-ff --no-edit ca1c408cf79106b59f341ed19a4559a50445955a   (pr823-onto-main)
+MERGE pr823-onto-main Auto-merging crates/node/src/lifecycle_queries.rs
+MERGE pr823-onto-main Auto-merging docs/status/payment-performance-tracker.md
+MERGE pr823-onto-main Merge made by the 'ort' strategy.
+MERGE pr823-onto-main  crates/node/src/lib_tests.rs                       |   2 +
+MERGE pr823-onto-main  crates/node/src/lifecycle_queries.rs               |  22 +-
+MERGE pr823-onto-main  .../transfer_fee_quote_pending_root_control.rs     | 326 +++++++++++++++++++++
+MERGE pr823-onto-main  docs/status/payment-performance-tracker.md         |   2 +
+MERGE pr823-onto-main  4 files changed, 351 insertions(+), 1 deletion(-)
+MERGE pr823-onto-main  create mode 100644 crates/node/src/tests/transfer_fee_quote_pending_root_control.rs
+MERGE_SUMMARY pr823-onto-main rc=0 conflict_files=0
+CHECK ok   PR #823 head merges onto main with no conflict
+$ git merge --no-ff --no-edit 976fd84125543f303c5a42fc746fb287dc47bae7   (pr826-onto-main+823)
+MERGE pr826-onto-main+823 Auto-merging crates/node/src/lib_tests.rs
+MERGE pr826-onto-main+823 Auto-merging crates/node/src/lifecycle_queries.rs
+MERGE pr826-onto-main+823 Merge made by the 'ort' strategy.
+MERGE pr826-onto-main+823  crates/node/src/lib_tests.rs                       |   3 +
+MERGE pr826-onto-main+823  crates/node/src/lifecycle_queries.rs               | 197 +++++++----
+MERGE pr826-onto-main+823  .../tests/fee_quote_pending_committed_payment.rs   | 324 ++++++++++++++++++
+MERGE pr826-onto-main+823  .../fee_quote_pending_committed_root_control.rs    | 364 +++++++++++++++++++++
+MERGE pr826-onto-main+823  4 files changed, 822 insertions(+), 66 deletions(-)
+MERGE pr826-onto-main+823  create mode 100644 crates/node/src/tests/fee_quote_pending_committed_payment.rs
+MERGE pr826-onto-main+823  create mode 100644 crates/node/src/tests/fee_quote_pending_committed_root_control.rs
+MERGE_SUMMARY pr826-onto-main+823 rc=0 conflict_files=0
+CHECK ok   PR #826 head then merges onto main + #823 with no conflict
+MERGED merge parents=81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 976fd84125543f303c5a42fc746fb287dc47bae7 tree=c7329cce7bc2e0fefc49a12e1b1f9d5b0756c47c
+MERGED merge crates/node/src/lifecycle_queries.rs differs from head blob (auto-merged)
+MERGED merge crates/node/src/tests/fee_quote_pending_committed_payment.rs = head blob
+MERGED merge crates/node/src/tests/fee_quote_pending_committed_root_control.rs = head blob
+MERGED merge crates/node/src/lib_tests.rs = head blob
+MERGED m823 parents=46dedd8e7f908a943c3770c453a7abe383b68594 976fd84125543f303c5a42fc746fb287dc47bae7 tree=7b0f09233958b353b63d0f62fad91e7fbfffd564
+MERGED m823 crates/node/src/lifecycle_queries.rs differs from head blob (auto-merged)
+MERGED m823 crates/node/src/tests/fee_quote_pending_committed_payment.rs = head blob
+MERGED m823 crates/node/src/tests/fee_quote_pending_committed_root_control.rs = head blob
+MERGED m823 crates/node/src/lib_tests.rs differs from head blob (auto-merged)
+CHECK ok   merge commit changes exactly the PR's four files relative to main
+m823 crates/node/src/lifecycle_queries.rs: retry trigger lists = 2 (transfer_fee_quote from #823 + quote_checkpoint from #826)
+m823 at 3126:pub fn transfer_fee_quote(options: TransferFeeQuoteOptions) -> io::Result<TransferFeeQuoteReport> {
+m823 at 3175:                "bad_sequence" | "bad_key_epoch" | "fee_too_low"
+m823 at 3763:fn quote_checkpoint(
+m823 at 3776:        "bad_sequence" | "bad_key_epoch" | "fee_too_low"
+CHECK ok   m823 keeps both retries (two trigger lists)
+CHECK ok   image rust:1.95.0-bookworm present locally (never pulled by this script)
+image id: sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1
+[toolchain]
+channel = "1.95.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+CHECK ok   Cargo.lock identical within each target-dir lineage (base = head; merge = m823)
+CHECK ok   cargo fetch --locked (head)
+CHECK ok   cargo fetch --locked (merge)
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+rustc 1.95.0 (59807616e 2026-04-14)
+
+## 5. code lines cited in the review (head, main, #823 head)  (2026-12-24T09:16:41Z)
+CHECK ok   quote_checkpoint: 976fd841:crates/node/src/lifecycle_queries.rs:3743 contains 'fn quote_checkpoint('
+CHECK ok   #826 retry triggers: 976fd841:crates/node/src/lifecycle_queries.rs:3756 contains '"bad_sequence" | "bad_key_epoch" | "fee_too_low"'
+CHECK ok   retry edits a private copy of the snapshot state: 976fd841:crates/node/src/lifecycle_queries.rs:3769 contains 'let mut pending = (*mempool.state).clone();'
+CHECK ok   retry runs the private copy: 976fd841:crates/node/src/lifecycle_queries.rs:3790 contains 'pending_checkpoint(ledger, &pending, execution, stage)'
+CHECK ok   nothing dropped -> first error unchanged: 976fd841:crates/node/src/lifecycle_queries.rs:3787 contains 'if pending.len() == mempool.len() {'
+CHECK ok   root control used = root sequence reached: 976fd841:crates/node/src/lifecycle_queries.rs:3784 contains '.is_some_and(|auth| tx.sequence <= auth.root_sequence());'
+CHECK ok   key edits not counted: 976fd841:crates/node/src/lifecycle_queries.rs:3785 contains 'keep(&tx.source, used, !tx.operation.is_key_edit())'
+CHECK ok   caller count: 976fd841:crates/node/src/lifecycle_queries.rs:3571 contains 'mempool.count(&options.source) - committed_for_source'
+CHECK ok   caller count: 976fd841:crates/node/src/lifecycle_queries.rs:3854 contains 'mempool.count(&options.source) - committed_for_source'
+CHECK ok   caller count: 976fd841:crates/node/src/lifecycle_queries.rs:4011 contains 'mempool.count(&options.source) - committed_for_source'
+CHECK ok   caller count: 976fd841:crates/node/src/lifecycle_queries.rs:4194 contains 'mempool.count(&options.source) - committed_for_source'
+CHECK ok   asset root-control path keeps its own overlay: 976fd841:crates/node/src/lifecycle_queries.rs:3504 contains '(std::sync::Arc::new(overlay), 0)'
+CHECK ok   main transfer_fee_quote (#811) retries bad_sequence only: 81ce9a9f:crates/node/src/lifecycle_queries.rs:3171 contains 'if stale.code != "bad_sequence" {'
+CHECK ok   #823 transfer_fee_quote triggers: ca1c408c:crates/node/src/lifecycle_queries.rs:3175 contains '"bad_sequence" | "bad_key_epoch" | "fee_too_low"'
+CHECK ok   #823 private copy: ca1c408c:crates/node/src/lifecycle_queries.rs:3182 contains 'let mut pending = (*mempool.state).clone();'
+CHECK ok   #823 root-control rule: ca1c408c:crates/node/src/lifecycle_queries.rs:3204 contains '.is_some_and(|auth| tx.sequence <= auth.root_sequence());'
+CHECK ok   #823 count rule: ca1c408c:crates/node/src/lifecycle_queries.rs:3206 contains 'if used && tx.source == options.from && !tx.operation.is_key_edit() {'
+quote_checkpoint( occurrences at head: 5 (1 definition + 4 callers)
+CHECK ok   quote_checkpoint defined once and called from 4 quotes
+
+## 7. live nodes untouched  (2026-12-24T09:16:42Z)
+# live node containers (after):
+/postfiatd running 2026-12-24T02:47:43.209400824Z restarts=0
+CHECK ok   live node containers unchanged (name, state, start time, restarts)
+
+RERUN_RESULT fails=0
+CHECK ok   cloned review-run.sh exit 0
+CHECK ok   cloned review-run.sh RESULT fails=0
+# CHECK lines in the cloned run: 38 ok, 0 FAIL
+## C. raw URLs pinned to 805d2209b8d11610534f5ef00a82920ebb14d500 (unauthenticated)
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/.gitignore
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/README.md
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/SHA256SUMS
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/fresh-clone.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/logs/01-recorded-run.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/logs/02-suite-run.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/logs/03-suite-partial.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/logs/suite-chunks/full-head_chunk-006.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/logs/suite-chunks/full-head_chunk-007.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/logs/suite-chunks/full-head_chunk-021.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/logs/suite-chunks/full-merge_chunk-007.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/logs/suite-chunks/full-merge_chunk-016.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/mutants.py
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/probe_m4_test.rs
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/review-run.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/suite-partial.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/805d2209b8d11610534f5ef00a82920ebb14d500/reviews/pr826-quote-retry/suite-run.sh
+# raw URLs checked: 17
+## D. PR #826 review 6493975344 (unauthenticated)
+200 https://github.com/postfiatorg/postfiatl1v2/pull/826#pullrequestreview-6493975344
+200 https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/826/reviews/6493975344
+single-review API status line: HTTP/2 200 
+review state=COMMENTED user=darkmatter-sudo commit_id=976fd84125543f303c5a42fc746fb287dc47bae7 submitted_at=2026-12-24T09:15:15Z
+review body L1: Thanks @bradsbots for the fix and the 13 focused tests. This independent review was prepared by an AI coding agent operated by darkmatter-sudo.
+review body L2: 
+
+FRESH CLONE 805d2209b8d11610534f5ef00a82920ebb14d500 fails=0
+exit=0
