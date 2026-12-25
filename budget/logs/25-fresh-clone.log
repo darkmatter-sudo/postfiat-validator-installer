@@ -1,0 +1,168 @@
+OS: Ubuntu 22.04.5 LTS | 2026-12-25T05:13:30Z | budget journal-fallback fresh clone at 178585823c3fe3d30209e37e0bf16fd8b87bd3fe (freeze 76e27ee92a5c3d3542633a9b4dc19325b19e5903) | shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+(exit 0)
+$ git checkout -q 178585823c3fe3d30209e37e0bf16fd8b87bd3fe && git rev-parse HEAD && test "$(git rev-parse HEAD)" = "$(git rev-parse 178585823c3fe3d30209e37e0bf16fd8b87bd3fe^{commit})"
+178585823c3fe3d30209e37e0bf16fd8b87bd3fe
+(exit 0)
+$ test "$(git status --short | wc -l)" = 0 && echo 'worktree clean'
+worktree clean
+(exit 0)
+== published logs + fixtures: sha256
+$ cd budget/logs && sha256sum -c journalfix-SHA256SUMS
+20-journal-fixtures.log: OK
+21-mutants.log: OK
+22-journal-fix-run.log: OK
+23-mutants.log: OK
+24-journal-fix-rerun.log: OK
+24b-post-run.log: OK
+../tests/fixtures/journal-validator.jsonl: OK
+../tests/fixtures/journal-sentry.jsonl: OK
+(exit 0)
+== the code at the pin is the frozen code (only budget/logs + budget/README.md changed since the freeze)
+$ git log -1 --format='freeze %H %cI' 76e27ee92a5c3d3542633a9b4dc19325b19e5903; git log -1 --format='pin    %H %cI' 178585823c3fe3d30209e37e0bf16fd8b87bd3fe
+freeze 76e27ee92a5c3d3542633a9b4dc19325b19e5903 2026-12-25T04:54:42+00:00
+pin    178585823c3fe3d30209e37e0bf16fd8b87bd3fe 2026-12-25T05:13:19+00:00
+(exit 0)
+$ git diff --name-only 76e27ee92a5c3d3542633a9b4dc19325b19e5903 178585823c3fe3d30209e37e0bf16fd8b87bd3fe | tee ~/.cache/tmp.574ReBHKpD/changed.txt; test -s ~/.cache/tmp.574ReBHKpD/changed.txt && ! grep -qvE '^budget/(logs/|README\.md$)' ~/.cache/tmp.574ReBHKpD/changed.txt && echo 'only budget/logs/ and budget/README.md changed'
+budget/README.md
+budget/logs/23-mutants.log
+budget/logs/24-journal-fix-rerun.log
+budget/logs/24b-post-run.log
+budget/logs/journalfix-SHA256SUMS
+only budget/logs/ and budget/README.md changed
+(exit 0)
+$ git diff --stat 76e27ee92a5c3d3542633a9b4dc19325b19e5903 178585823c3fe3d30209e37e0bf16fd8b87bd3fe -- budget/README.md
+ budget/README.md | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+(exit 0)
+$ sha256sum budget/budget.py budget/systemd/pft-budget-sampler.service budget/tests/test_budget.py budget/tests/mutate.py budget/drill/journal-fix-run.sh budget/drill/journal-fix-probe.sh budget/drill/journal-fixtures.sh budget/tests/fixtures/journal-*.jsonl
+750366e28bc2292a67fa8f9c3906b13bd9f224a86151425ac7c7002d83bf17bb  budget/budget.py
+9640584be163eb777a73346779064b4489eac9f5a8a45f0e79582bf92d243957  budget/systemd/pft-budget-sampler.service
+8e43a041143e2e5260c7e17073d56a85f391ade09954400131b5259352e51fda  budget/tests/test_budget.py
+b144f3285541734db2d285dd1c9766794dbda8f05d6b076e966df2ff002f3a8a  budget/tests/mutate.py
+d1954558d4f9a074ed2b7943412d3c3432a748717223baa84d08db3b5ab33435  budget/drill/journal-fix-run.sh
+a1e42e2759fd82b42194b92cd9827a157dc07e3feeb566f8f9adc63aa5e2c285  budget/drill/journal-fix-probe.sh
+1ccd094e0c891422a6acf28ef6f39d4726805c05ec77217e4a7c165cb008a4a9  budget/drill/journal-fixtures.sh
+fb9a520103ebe2a678394534c767323a7b0e417c7b68006324f4ff78d2e0a9fa  budget/tests/fixtures/journal-sentry.jsonl
+2c7b2ed4f952e8b4beac8f0103b9257e1e7f9b2994307fa830c80b800c2da6a6  budget/tests/fixtures/journal-validator.jsonl
+(exit 0)
+== static checks
+$ shellcheck budget/*.sh budget/drill/*.sh && echo shellcheck-clean
+shellcheck-clean
+(exit 0)
+$ cd budget && ruff check . && ruff format --check . && echo ruff-clean
+All checks passed!
+5 files already formatted
+ruff-clean
+(exit 0)
+== test suite
+$ cd budget && TMPDIR=~/.cache/tmp.574ReBHKpD timeout 900 python3 -m pytest -q -p no:cacheprovider tests -rA </dev/null 2>&1 | grep -E '^(PASSED|FAILED|ERROR) .*(TestJournal|TestTrackerJournal|failed_and_unknown|journal_unprivileged|bad_values|result_of_other)|passed|failed'
+PASSED tests/test_budget.py::TestTracker::test_result_of_other_invocation_is_ignored
+PASSED tests/test_budget.py::TestJournal::test_bad_unit_result_is_ignored
+PASSED tests/test_budget.py::TestJournal::test_fixtures_both_hosts_every_outcome
+PASSED tests/test_budget.py::TestJournal::test_garbage_lines_are_skipped
+PASSED tests/test_budget.py::TestJournal::test_ino_fallback_id_never_queries
+PASSED tests/test_budget.py::TestJournal::test_main_exit_beats_control_process_exit
+PASSED tests/test_budget.py::TestJournal::test_max_lines_both_sides
+PASSED tests/test_budget.py::TestJournal::test_process_exit_without_final_entry_is_not_a_result
+PASSED tests/test_budget.py::TestJournal::test_query_is_bounded_and_trusted
+PASSED tests/test_budget.py::TestJournal::test_restart_isolation_same_unit_two_invocations
+PASSED tests/test_budget.py::TestJournal::test_timeout_and_missing_journalctl
+PASSED tests/test_budget.py::TestJournal::test_wrong_invocation_or_unit
+PASSED tests/test_budget.py::TestTrackerJournal::test_flush_finalizes_pending
+PASSED tests/test_budget.py::TestTrackerJournal::test_late_journal_entry_resolves_pending
+PASSED tests/test_budget.py::TestTrackerJournal::test_restart_kept_cgroup_old_run_gets_own_result
+PASSED tests/test_budget.py::TestTrackerJournal::test_systemctl_first_journal_not_asked
+PASSED tests/test_budget.py::TestTrackerJournal::test_transient_failures_from_journal
+PASSED tests/test_budget.py::TestTrackerJournal::test_unloaded_heal_success_from_journal_both_hosts
+PASSED tests/test_budget.py::TestTrackerJournal::test_wait_boundary_then_unknown
+PASSED tests/test_budget.py::TestReport::test_failed_and_unknown_runs
+PASSED tests/test_budget.py::TestMetrics::test_metrics_failed_and_unknown_only_when_nonzero
+PASSED tests/test_budget.py::TestConf::test_bad_values
+PASSED tests/test_budget.py::TestUnits::test_sampler_reads_journal_unprivileged
+93 passed in 14.46s
+(exit 0)
+$ cd budget && TMPDIR=~/.cache/tmp.574ReBHKpD timeout 900 python3 -m pytest -q -p no:cacheprovider tests </dev/null 2>&1 | tail -n 1 | grep -E '^[0-9]+ passed in'
+93 passed in 18.02s
+(exit 0)
+== published mutants log (recorded at the freeze) and run log
+$ grep -E '^control|^RESULT' budget/logs/23-mutants.log; grep -E '^J[0-9]+ |^B14 |^B25 |^B34 |^B35 |^B36 |^B43 |^U03 ' budget/logs/23-mutants.log; grep -q '^RESULT: [0-9]* caught, 0 survived, 0 not applied, 0 broken' budget/logs/23-mutants.log
+control baseline suite (unmutated copy): PASS Ran 93 tests in 18.381s / OK
+control baseline promtool (unmutated copy): PASS SUCCESS
+control timeout (report never returns, --hang-timeout 30): HANG after 30 s, 0 process(es) left
+RESULT: 111 caught, 0 survived, 0 not applied, 0 broken of 111
+B14 CAUGHT - result of a later run attributed [7 failing: test_flush_finalizes_pending, test_result_of_other_invocation_is_ignored, test_late_journal_entry_resolves_pending, test_restart_kept_cgroup_old_run_gets_own_result ...]
+J01 CAUGHT - journal never consulted [4 failing: test_late_journal_entry_resolves_pending, test_restart_kept_cgroup_old_run_gets_own_result, test_transient_failures_from_journal, test_unloaded_heal_success_from_journal_both_hosts]
+J02 CAUGHT - journal matches without the trusted _PID=1 [1 failing: test_query_is_bounded_and_trusted]
+J03 CAUGHT - entries of other units accepted [1 failing: test_wrong_invocation_or_unit]
+J04 CAUGHT - entries of other invocations accepted [5 failing: test_fixtures_both_hosts_every_outcome, test_restart_isolation_same_unit_two_invocations, test_wrong_invocation_or_unit, test_restart_kept_cgroup_old_run_gets_own_result ...]
+J05 CAUGHT - failure entries ignored [9 failing: test_garbage_lines_are_skipped, test_main_exit_beats_control_process_exit, test_late_journal_entry_resolves_pending, test_restart_kept_cgroup_old_run_gets_own_result ...]
+J06 CAUGHT - success entries ignored [5 failing: test_timeout_and_missing_journalctl, test_transient_failures_from_journal, test_unloaded_heal_success_from_journal_both_hosts, test_fixtures_both_hosts_every_outcome ...]
+J07 CAUGHT - control process exit beats main exit [1 failing: test_main_exit_beats_control_process_exit]
+J08 CAUGHT - a process exit alone counts as a result [2 failing: test_max_lines_both_sides, test_process_exit_without_final_entry_is_not_a_result]
+J09 CAUGHT - max lines boundary: one line short [1 failing: test_max_lines_both_sides]
+J10 CAUGHT - max lines boundary: one line over [1 failing: test_max_lines_both_sides]
+J11 CAUGHT - wait boundary: one second late [2 failing: test_result_of_other_invocation_is_ignored, test_wait_boundary_then_unknown]
+J12 CAUGHT - wait boundary: one second early [1 failing: test_wait_boundary_then_unknown]
+J13 CAUGHT - unresolved result left null [3 failing: test_result_of_other_invocation_is_ignored, test_flush_finalizes_pending, test_wait_boundary_then_unknown]
+J14 CAUGHT - queued lookups never retried [3 failing: test_result_of_other_invocation_is_ignored, test_late_journal_entry_resolves_pending, test_wait_boundary_then_unknown]
+J15 CAUGHT - stop drops queued lookups [1 failing: test_flush_finalizes_pending]
+J16 CAUGHT - ino-* ids sent to journalctl [1 failing: test_ino_fallback_id_never_queries]
+J17 CAUGHT - unvalidated UNIT_RESULT accepted [1 failing: test_bad_unit_result_is_ignored]
+J18 CAUGHT - clean run has no exit status [4 failing: test_fixtures_both_hosts_every_outcome, test_restart_isolation_same_unit_two_invocations, test_transient_failures_from_journal, test_unloaded_heal_success_from_journal_both_hosts]
+J19 CAUGHT - journalctl timeout not applied [1 failing: test_timeout_and_missing_journalctl]
+J20 CAUGHT - journal result labelled systemctl [4 failing: test_late_journal_entry_resolves_pending, test_restart_kept_cgroup_old_run_gets_own_result, test_transient_failures_from_journal, test_unloaded_heal_success_from_journal_both_hosts]
+J21 CAUGHT - journal asked although systemctl has the result [4 failing: test_oom_kill_result_counts_as_oom, test_systemctl_first_journal_not_asked, test_lifecycle_peak_and_result, test_new_invocation_while_present_finalizes_old]
+J22 CAUGHT - unknown runs counted as failed [2 failing: test_metrics_failed_and_unknown_only_when_nonzero, test_failed_and_unknown_runs]
+J23 CAUGHT - v1 null results not counted unknown [2 failing: test_metrics_failed_and_unknown_only_when_nonzero, test_failed_and_unknown_runs]
+J24 CAUGHT - unknown_runs metric missing [2 failing: test_metrics_failed_and_unknown_only_when_nonzero, test_metrics_labels_and_codes]
+J25 CAUGHT - failed/unknown reason line missing [1 failing: test_failed_and_unknown_runs]
+J26 CAUGHT - zero failed/unknown counts written [2 failing: test_metrics_failed_and_unknown_only_when_nonzero, test_metrics_labels_and_codes]
+J27 CAUGHT - sparse test inverted (zeros kept, nonzero dropped) [2 failing: test_metrics_failed_and_unknown_only_when_nonzero, test_metrics_labels_and_codes]
+B25 CAUGHT - window lower bound dropped [2 failing: test_history_from_drops_pre_fix_runs, test_window_and_p50]
+B34 CAUGHT - projection on too few runs [3 failing: test_real_imagescan_four_runs_no_false_fail, test_real_imagescan_sentry_six_runs_no_false_fail, test_too_few_runs_no_projection]
+B35 CAUGHT - negative growth lowers projection [1 failing: test_shrinking_peaks_do_not_project_down]
+B36 CAUGHT - projection level not moved to now [4 failing: test_linear_projection_hand_computed, test_projection_30d_over_cap_fails, test_projection_90d_over_cap_warns, test_twelve_run_growing_projects]
+B43 CAUGHT - None values exported [3 failing: test_metrics_failed_and_unknown_only_when_nonzero, test_metrics_labels_and_codes, test_collect_writes_validated_textfile]
+U03 CAUGHT - sampler without journal read access [1 failing: test_sampler_reads_journal_unprivileged]
+(exit 0)
+$ grep -E '^(GATE|journal-fix-run done)' budget/logs/24-journal-fix-rerun.log; ! grep -q '^GATE FAIL' budget/logs/24-journal-fix-rerun.log && grep -q 'RESULT: 0 gate(s) failed -> PASS' budget/logs/24-journal-fix-rerun.log
+GATE PASS installed helper = 6f10e974 bytes on both hosts
+GATE PASS changed since 6f10e974 (outside logs/tests/drill): budget/README.md budget/budget.py 
+GATE PASS pft-integrity PASS on both hosts
+GATE PASS both nodes full or proposing
+GATE PASS both node containers inspected
+GATE PASS nothing pending/firing but the watchdog and KNOWN_RE + run 22's PFTBudgetStale/PFTJobFailed
+GATE PASS operator alert topics found
+GATE PASS Alertmanager rollout silence until 2026-12-25T05:35:59Z (budget/job/integrity/fleet/rule alerts; not the watchdog)
+GATE PASS pft-maint target swapped to the throwaway topic (had one before: 0)
+GATE PASS pft-maint window open
+GATE PASS sentry has the window after 40s
+GATE PASS validator: install.sh --host validator exit 0
+GATE PASS sentry: install.sh --host sentry (git archive of budget/ at 76e27ee) exit 0
+GATE PASS validator: changed integrity items are pft-budget paths only
+GATE PASS validator: pft-integrity accept
+GATE PASS sentry: changed integrity items are pft-budget paths only
+GATE PASS sentry: pft-integrity accept
+GATE PASS installed helper + sampler unit = HEAD bytes on both hosts
+GATE PASS both samplers restarted on the new unit (SupplementaryGroups=systemd-journal) and active
+GATE PASS validator AFTER: heal (unloaded) -> v2 record result success, result_source journal, exit_status 0
+GATE PASS validator AFTER: transient exits 1 -> result exit-code, exit_status 1, result_source journal
+GATE PASS validator AFTER: report failed_runs 1 (this run) + unknown_runs 1 (the BEFORE null record) for pft-budget-drill-false.service
+GATE PASS sentry AFTER: heal (unloaded) -> v2 record result success, result_source journal, exit_status 0
+GATE PASS sentry AFTER: transient exits 1 -> result exit-code, exit_status 1, result_source journal
+GATE PASS sentry AFTER: report failed_runs 1 (this run) + unknown_runs 1 (the BEFORE null record) for pft-budget-drill-false.service
+GATE PASS textfiles (validator + pulled sentry): pft_budget_failed_runs 1 and pft_budget_unknown_runs 1 for pft-budget-drill-false.service
+GATE PASS collect Result success + pft_budget_up 1 on both hosts, validator textfile <= TEXT_MAX_BYTES 65000, no zero-valued failed/unknown lines
+GATE PASS both samplers still active 60 s later, NRestarts=0
+GATE PASS no sampler warnings/errors in the journal on either host since the run started
+GATE PASS pft-integrity PASS on both hosts
+GATE PASS pft-fleet skew: budget CURRENT on both hosts
+GATE PASS postfiatd + postfiatd-sentry: same container id, StartedAt, RestartCount
+GATE PASS both nodes full or proposing at the end
+GATE FAIL nothing but the watchdog and KNOWN_RE alerts pending/firing after the silence ended
+GATE PASS operator alert topics received nothing during the run (2 topic(s))
+journal-fix-run done 2026-12-25T05:09:59Z: RESULT: 1 gate(s) failed -> FAIL
+(exit 1)
+
+journalfix-fresh-clone done 2026-12-25T05:14:14Z: 1 check(s) failed -> FAIL
