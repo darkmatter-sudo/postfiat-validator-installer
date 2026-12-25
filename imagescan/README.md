@@ -197,7 +197,7 @@ against `feeds.json`), comparing with `cmp`.
 
 ## Tests
 
-`cd imagescan && python3 -m pytest -q tests` (77 tests, no root, no network, no docker): synthetic OCI-layout save
+`cd imagescan && python3 -m pytest -q tests` (85 tests, no root, no network, no docker): synthetic OCI-layout save
 streams with gzip layers, whiteouts, opaque dirs, a symlinked os-release, an attestation blob and the canonical empty
 layer around **real Go build-info bytes** cut from `amtool` in `prom/alertmanager:v0.28.1`; dpkg / semver / Go
 version edge tables; Ubuntu OVAL, Debian tracker and OSV controls (installed == fixed, `"0"`, ESM-only, withdrawn,
@@ -208,7 +208,7 @@ without the withheld image's inventory (no drift when the container runs the wit
 withheld (an empty inventory set). Stubs go
 under `TEST_TMPDIR` (default `~/.cache`) because `/tmp` is `noexec` on the hardened hosts.
 
-`tests/test_fetch.py` (19 tests) runs the real `fetch` with real curl against a local stale-CDN origin (plain GET =
+`tests/test_fetch.py` (27 tests) runs the real `fetch` with real curl against a local stale-CDN origin (plain GET =
 cached copy, `?pftcb=` GET = origin copy, optional 304 to `If-None-Match`, HEAD = origin `Last-Modified`): fresh on
 the first try (no second request), the tolerance boundary, stale-then-fresh retry (query, `no-cache`, `Pragma`,
 `If-None-Match` / `If-Modified-Since` checked on the wire), retry still behind, retry 304, a truncated first download
@@ -216,18 +216,23 @@ the first try (no second request), the tolerance boundary, stale-then-fresh retr
 protection in the shell and in `feedmerge`, the debian HEAD clock, the go `index/db.json` clock (the zip's newer
 `Last-Modified` must not count), no upstream clock = `still_behind`, the textfile rewrite (scan series untouched,
 validated, an invalid textfile left alone), the scan textfile/JSON carrying the outcomes, and the heal unit
-(fetch-only `ExecStart`, docker socket inaccessible, no timer, no `[Install]`).
+(fetch-only `ExecStart`, docker socket inaccessible, no timer, no `[Install]`). The Debian tracker check: exactly
+1000 source packages accepted / 999 refused, nested CVE and release objects not counted, duplicate top-level names
+counted once, a non-object top level, unparseable JSON and a missing `Last-Modified` refused, and peak RSS below 4x
+the file size on a 17 MB tracker shaped like the real one (a whole `json.load` needs ~8x).
 
-`python3 -u tests/mutate.py` checks that the suite would notice a broken tool: it applies each of 62 one-line
+`python3 -u tests/mutate.py` checks that the suite would notice a broken tool: it applies each of 70 one-line
 mutants to a copy (fetch: retry skipped / boundary off by one / no cache-buster / no conditional / retry copy
 kept unverified or when not newer / still_behind or no-clock reported fresh / both older-copy guards removed / go
 zip clock / HEAD clock ignored / outcome series not stripped, unvalidated, not one-hot or missing from scan output;
-heal unit running `scan` or reaching the docker socket; a `docker pull` / `exec` / `run` / `create` inserted into the script, the feed pin and both age
+heal unit running `scan` or reaching the docker socket; tracker check S11-S18: duplicate names counted twice, non-object
+accepted, 1000 refused, count ignored, missing `Last-Modified` accepted, parse error tolerated, nested objects counted,
+parsed objects kept in memory; a `docker pull` / `exec` / `run` / `create` inserted into the script, the feed pin and both age
 checks disabled, off-by-one version bounds in all three matchers, ESM or open CVEs counted fixable, accept-file prefix /
 expiry / 90-day rules dropped, medium, unfixable or not-in-use findings alerting, whiteouts and missing layers ignored,
 drift not reported, public reports printing details, feed age not clamped / fetch-ahead accepted, withheld images
 turned into drift or hiding drift in the public rebuild), runs the suite against it and fails unless every mutant is
-caught and the unmutated control passes. The first run found 5 gaps (Go `introduced` bound, three alert-input filters,
+caught and the unmutated control passes. Each line names the test that killed the mutant. The first run found 5 gaps (Go `introduced` bound, three alert-input filters,
 accept prefix); the tests that close them were added before the module was published.
 
 ## Results (task_76248c8a, 2026-11-22/23, validator + sentry)
@@ -289,6 +294,43 @@ Recorded runs in [`logs/`](logs/) (redacted: user, home path, IPs, topics):
 The proof run before 21 stopped at one gate of its own: `journalctl` without `sudo -n` cannot read the system
 journal as the agent user, so the upstreamwatch state lines it greps were empty (every other gate passed). Fixed in
 `drill/heal-proof.sh` (no tool code changed) before 21 and 22. The first fresh clone (at 4606640) passed every check except the sentry hashes: the script asked the sentry for pft-fleet's manifest copy, which only the validator has; the script now compares per host.
+
+## Fetch memory (task_7e8e8ca6, 2026-12-25, imagescan 1.1.1, validator + sentry)
+
+**Cause.** `PFTBudgetCapReached{host=sentry,unit=pft-imagescan-heal.service}` fired 2026-12-24T19:51Z: pft-budget
+measured the heal unit at p50 539 MiB / max 557 MiB against `MemoryMax=768M`, 30-day projection 812 MiB (FAIL), and
+`pft-imagescan.service` at p50 ~520 MiB on both hosts (WARN). Both units run `fetch`, and `check_feed` validated the
+Debian security tracker with a plain `json.load` of the whole file (104,536,917 bytes on 2026-12-25, ~92 MB when the
+heal unit was capped): 563-566 MiB peak RSS for one Python process. The tracker keeps growing; the scan path already
+prunes the same file with an `object_pairs_hook`, the fetch check did not.
+
+**Fix.** `check_feed` now parses with `object_pairs_hook=Obj`, where `Obj` keeps only the number of distinct keys of
+each object as soon as it is parsed. The parser still reads and checks the whole file; the refusals are unchanged
+(unparseable JSON, a non-object top level, fewer than 1000 distinct source packages, no `Last-Modified`), and so is
+the message text. Duplicate top-level names count once, as the dict did.
+
+| | validator | sentry |
+|---|---|---|
+| `check_feed` peak RSS, live 104.5 MB tracker, 1.1.0 -> 1.1.1 | 576,712 KB -> 228,736 KB | 579,488 KB -> 228,720 KB |
+| `pft-imagescan-heal.service` unreclaimable peak, 1.1.0 p50 -> 1.1.1 run | 510 MiB -> 216 MiB | 539 MiB -> 212 MiB |
+| `pft-imagescan.service` unreclaimable peak, 1.1.0 p50 -> 1.1.1 run | 521 MiB -> 329 MiB | 520 MiB -> 340 MiB |
+| pft-budget verdict heal / scan after (headroom) | OK 3.54x / OK 2.33x | OK 3.61x / OK 2.26x |
+| scan output 1.1.0 vs 1.1.1, same snapshot + clock | `last-scan.json` + textfile `cmp`-identical | same |
+
+The scan unit's peak is now set by the scan path (`imagescan_lib.py`, unchanged: pruned tracker load, ~357 MiB RSS
+measured without fetch), not by fetch. `PFTBudgetCapReached` is no longer active for any imagescan unit. Peaks are
+the pft-budget sampler's 1 s cgroup polling (kernel 5.15 has no `memory.peak`, systemd 249 no `MemoryPeak`).
+`/etc/pft-budget.env` on both hosts now has `HISTORY_FROM=... pft-imagescan-heal.service=1798160467
+pft-imagescan.service=1798160467` (the deploy, 2026-12-25T01:01:07Z), so the 30-day window judges 1.1.1 by its own
+runs; the projection returns after `PROJ_MIN_RUNS` (10) runs since then.
+
+| log | script | what | result |
+|---|---|---|---|
+| `30-before.log`, `30b-before-sentry-rss.log` | ad hoc (in the log) | 1.1.0 `check_feed` RSS and pft-budget lines on both hosts (the sentry RSS line in 30 failed on ssh quoting; re-run in 30b) | 563 / 566 MiB |
+| `31-tests.log` | shellcheck, ruff, pytest | at d181a51 | clean, 85 passed |
+| `32-feedmem-run-FAIL-6-grader-gates.log` | `drill/feedmem-run.sh` at efe5739 | before scans, fleet sync in a pft-maint window, HISTORY_FROM, after scans, real units, alert, integrity, skew, node IDs, topics | 6 FAIL, all grader errors: the whole-file comparison removed only `generated_at`, but `feeds[].age_seconds` also counts from the scan clock (`32b-sentry-fulldiff.log`: 4 feeds x 4 lines, the only difference; findings digests equal); and the sampler records `result: null` for the heal unit (systemd garbage-collects the timer-less oneshot, so its InvocationID is gone; 11/11 earlier sentry heal records are null too) while `systemctl show -p Result` printed `success` in the run. Every other gate PASS |
+| `33-feedmem-equiv.log` | `drill/feedmem-equiv.sh` (committed after 32) | 1.1.0 (`git show cf1036b`) and installed 1.1.1 scan one snapshot with `PFT_IS_NOW` pinned | PASS: `last-scan.json` and textfile byte-identical on both hosts |
+| `34-mutate.log` | `tests/mutate.py` at efe5739 | 70 mutants incl. S11-S18 | 70/70 caught |
 
 ## Uninstall
 

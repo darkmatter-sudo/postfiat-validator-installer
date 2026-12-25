@@ -1,0 +1,311 @@
+feedmem rollout imagescan@efe5739b8020cd256e2bac3b87af63ad243f1705 - 2026-12-25T00:56:08Z - runner sha256 4cd80f41309342b1
+$ git cat-file -t efe5739b8020cd256e2bac3b87af63ad243f1705 && git merge-base --is-ancestor efe5739b8020cd256e2bac3b87af63ad243f1705 origin/main && echo ancestor-of-origin/main
+  commit
+  ancestor-of-origin/main
+  (exit 0)
+GATE PASS TO is a pushed commit
+$ git show efe5739b8020cd256e2bac3b87af63ad243f1705:imagescan/pft-imagescan.sh | grep -c 'object_pairs_hook=Obj'
+  1
+  (exit 0)
+GATE PASS TO carries the bounded tracker check
+$ sudo -n pft-maint status | head -1
+  no maintenance window (alerting is live)
+  (exit 0)
+$ node_ids
+  /postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-25T00:29:29.539047757Z running
+  /postfiatd-sentry 46f57e367e582eca3bc37e0feed2d31fdb6fe731afcc9471ec8bc146d9ab56b8 2026-12-25T00:15:39.527179972Z running
+  (exit 0)
+GATE PASS both postfiatd containers running before
+== B. before (installed binary)
+$ on sentry 'pft-imagescan version'
+  pft-imagescan 1.1.0 (extract e1)
+  (exit 0)
+GATE PASS sentry: 1.1.0 installed before
+$ rss sentry
+  tracker 104536917 bytes
+  8f5ffd2563bccaf3
+  rc 0
+  maxrss_kb 579496
+  (exit 0)
+GATE PASS sentry: old check_feed accepts the live tracker
+$ on sentry 'sudo -n cp -a /var/cache/pft-imagescan ~/.cache/t7e8e.eab9PH/snap && sudo -n du -sh ~/.cache/t7e8e.eab9PH/snap | cut -f1'
+  111M
+  (exit 0)
+$ scan sentry before
+  RESULT: 3 images (1 in use), 8133 findings, 3 fixable high/critical in in-use images (not accepted), 0 drift -> exit 1
+  scan rc 1
+  findings_digest c40643544c13ea01f1eb284112c0b71975a4483325f2c6ce526f04b7202740af
+  full_digest c3ca738a4db028dc319db34477d79221455acfbd178f6fc8904f33d0a7b50e55
+  (exit 0)
+GATE PASS sentry: before scan digest recorded
+$ on validator 'pft-imagescan version'
+  grep: /etc/pft-imagescan.env: Permission denied
+  pft-imagescan 1.1.0 (extract e1)
+  (exit 0)
+GATE PASS validator: 1.1.0 installed before
+$ rss validator
+  tracker 104536917 bytes
+  8f5ffd2563bccaf3
+  rc 0
+  maxrss_kb 579556
+  (exit 0)
+GATE PASS validator: old check_feed accepts the live tracker
+$ on validator 'sudo -n cp -a /var/cache/pft-imagescan ~/.cache/t7e8e.30KDFm/snap && sudo -n du -sh ~/.cache/t7e8e.30KDFm/snap | cut -f1'
+  114M
+  (exit 0)
+$ scan validator before
+  RESULT: 13 images (4 in use), 17654 findings, 3 fixable high/critical in in-use images (not accepted), 0 drift -> exit 1
+  scan rc 1
+  findings_digest f13be8046c5af7ae49b999364ef42f26b64d3eaba04a96285e46445723f7d8f0
+  full_digest f1f54d4a0c0d57145be1dc85d0dd285a048b13de4de4b2c37358a7176904ed9d
+  (exit 0)
+GATE PASS validator: before scan digest recorded
+== D. deploy
+$ sudo -n pft-maint start --ttl 25m --reason 'pft-fleet sync imagescan 1.1.1 (task_7e8e8ca6097d490a7ecc2a83beeb5b35)'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1798160210-84453 until 2026-12-25T01:21:50Z | sentry copy: pushed
+  (exit 0)
+$ on sentry 'sudo -n pft-maint active && echo active'
+  active
+  (exit 0)
+$ sudo -n pft-fleet sync --addon imagescan --to efe5739b8020cd256e2bac3b87af63ad243f1705
+  [2026-12-25T00:58:48Z] sync imagescan to efe5739b8020cd256e2bac3b87af63ad243f1705 (2026-12-25T00:55:54+00:00) REF main=efe5739b8020cd256e2bac3b87af63ad243f1705
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-imagescan 0755 BEHIND bb027a0db8f8 3fa34d8867f9 write
+  PLAN sentry sentry /usr/local/lib/pft-imagescan/imagescan_lib.py 0644 CURRENT 9e81c51341c4 9e81c51341c4 keep
+  PLAN sentry sentry /etc/systemd/system/pft-imagescan.service 0644 CURRENT f593113a92b1 f593113a92b1 keep
+  PLAN sentry sentry /etc/systemd/system/pft-imagescan.timer 0644 CURRENT b032b32475ac b032b32475ac keep
+  PLAN sentry sentry /etc/systemd/system/pft-imagescan-heal.service 0644 CURRENT b875cce11f24 b875cce11f24 keep
+  PLAN validator validator /usr/local/bin/pft-imagescan 0755 BEHIND bb027a0db8f8 3fa34d8867f9 write
+  PLAN validator validator /usr/local/lib/pft-imagescan/imagescan_lib.py 0644 CURRENT 9e81c51341c4 9e81c51341c4 keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan.service 0644 CURRENT f593113a92b1 f593113a92b1 keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan.timer 0644 CURRENT b032b32475ac b032b32475ac keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan-heal.service 0644 CURRENT b875cce11f24 b875cce11f24 keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan-pull.service 0644 CURRENT d0aa46a02ca3 d0aa46a02ca3 keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan-pull.timer 0644 CURRENT 08a47543bf00 08a47543bf00 keep
+  [2026-12-25T00:58:48Z] order: sentry validator
+  [2026-12-25T00:58:48Z] dry run (no --apply): nothing changed
+  (exit 0)
+$ sudo -n pft-fleet sync --addon imagescan --to efe5739b8020cd256e2bac3b87af63ad243f1705 --apply --reason 'task_7e8e8ca6097d490a7ecc2a83beeb5b35: imagescan 1.1.1 bounded-memory Debian tracker check'
+  [2026-12-25T00:59:31Z] sync imagescan to efe5739b8020cd256e2bac3b87af63ad243f1705 (2026-12-25T00:55:54+00:00) REF main=efe5739b8020cd256e2bac3b87af63ad243f1705
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-imagescan 0755 BEHIND bb027a0db8f8 3fa34d8867f9 write
+  PLAN sentry sentry /usr/local/lib/pft-imagescan/imagescan_lib.py 0644 CURRENT 9e81c51341c4 9e81c51341c4 keep
+  PLAN sentry sentry /etc/systemd/system/pft-imagescan.service 0644 CURRENT f593113a92b1 f593113a92b1 keep
+  PLAN sentry sentry /etc/systemd/system/pft-imagescan.timer 0644 CURRENT b032b32475ac b032b32475ac keep
+  PLAN sentry sentry /etc/systemd/system/pft-imagescan-heal.service 0644 CURRENT b875cce11f24 b875cce11f24 keep
+  PLAN validator validator /usr/local/bin/pft-imagescan 0755 BEHIND bb027a0db8f8 3fa34d8867f9 write
+  PLAN validator validator /usr/local/lib/pft-imagescan/imagescan_lib.py 0644 CURRENT 9e81c51341c4 9e81c51341c4 keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan.service 0644 CURRENT f593113a92b1 f593113a92b1 keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan.timer 0644 CURRENT b032b32475ac b032b32475ac keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan-heal.service 0644 CURRENT b875cce11f24 b875cce11f24 keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan-pull.service 0644 CURRENT d0aa46a02ca3 d0aa46a02ca3 keep
+  PLAN validator validator /etc/systemd/system/pft-imagescan-pull.timer 0644 CURRENT 08a47543bf00 08a47543bf00 keep
+  [2026-12-25T00:59:31Z] order: sentry validator
+  [2026-12-25T00:59:31Z] sentry: 1 file(s) to write
+  PRE sentry pft-maint window active PASS
+  PRE sentry node server_state=full PASS
+  PRE sentry pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP sentry /usr/local/bin/pft-imagescan sha256 bb027a0db8f8 -> /var/lib/pft-fleet/backup/20261225T005931Z-imagescan-sentry
+  WRITE sentry /usr/local/bin/pft-imagescan bb027a0db8f8 -> 3fa34d8867f9 mode 0755
+  GATE sentry sha256 /usr/local/bin/pft-imagescan = target 3fa34d8867f9 PASS
+  GATE sentry syntax /usr/local/bin/pft-imagescan bash -n PASS
+  GATE sentry addon units failed=none PASS
+  GATE sentry node server_state=full PASS
+  ACCEPT sentry pft-integrity baseline updated: pft-fleet sync imagescan@efe5739b8020 (pft-imagescan)
+  [2026-12-25T00:59:56Z] SYNCED sentry imagescan -> efe5739b8020
+  [2026-12-25T00:59:56Z] validator: 1 file(s) to write
+  PRE validator pft-maint window active PASS
+  PRE validator node server_state=full PASS
+  PRE validator pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP validator /usr/local/bin/pft-imagescan sha256 bb027a0db8f8 -> /var/lib/pft-fleet/backup/20261225T005931Z-imagescan-validator
+  WRITE validator /usr/local/bin/pft-imagescan bb027a0db8f8 -> 3fa34d8867f9 mode 0755
+  GATE validator sha256 /usr/local/bin/pft-imagescan = target 3fa34d8867f9 PASS
+  GATE validator syntax /usr/local/bin/pft-imagescan bash -n PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync imagescan@efe5739b8020 (pft-imagescan)
+  [2026-12-25T01:01:07Z] SYNCED validator imagescan -> efe5739b8020
+  [2026-12-25T01:01:07Z] sync complete
+  (exit 0)
+GATE PASS fleet sync imagescan both hosts (integrity accepted in the same step)
+== H. (inside the window) budget history cut at the deploy (2026-12-25T01:01:07Z)
+$ on sentry 'grep -n ^HISTORY_FROM= /etc/pft-budget.env'
+  23:HISTORY_FROM=pft-budget-collect.service=1795589238
+  (exit 0)
+$ on sentry '{ grep -q ^HISTORY_FROM= /etc/pft-budget.env || echo HISTORY_FROM= | sudo -n tee -a /etc/pft-budget.env >/dev/null; } && sudo -n sed -i "s/^HISTORY_FROM=.*/& pft-imagescan-heal.service=1798160467 pft-imagescan.service=1798160467/" /etc/pft-budget.env && grep -n ^HISTORY_FROM= /etc/pft-budget.env'
+  23:HISTORY_FROM=pft-budget-collect.service=1795589238 pft-imagescan-heal.service=1798160467 pft-imagescan.service=1798160467
+  (exit 0)
+GATE PASS sentry: HISTORY_FROM extended
+$ on sentry 'sudo -n pft-integrity verify | grep -E "^  \[(WARN|FAIL)\]|RESULT"'
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+GATE PASS sentry: only /etc/pft-budget.env changed
+$ on sentry 'sudo -n pft-integrity accept --reason "task_7e8e8ca6097d490a7ecc2a83beeb5b35: HISTORY_FROM for both imagescan units (1.1.1 deploy)" | tail -1'
+  manifest sha256: 5e5c83b02f98e69c01a096b8a2854f8773033f508db86c8fc863259e8e01a67c -> 4bf0653f24bcbcdfe91182b53d98ab350c645cb65b2e1fb331d12d339eb80ecb (logged to accept.log)
+  (exit 0)
+$ on validator 'grep -n ^HISTORY_FROM= /etc/pft-budget.env'
+  26:HISTORY_FROM=pft-budget-collect.service=1795406400 pft-histarchive.service=1795513921
+  (exit 0)
+$ on validator '{ grep -q ^HISTORY_FROM= /etc/pft-budget.env || echo HISTORY_FROM= | sudo -n tee -a /etc/pft-budget.env >/dev/null; } && sudo -n sed -i "s/^HISTORY_FROM=.*/& pft-imagescan-heal.service=1798160467 pft-imagescan.service=1798160467/" /etc/pft-budget.env && grep -n ^HISTORY_FROM= /etc/pft-budget.env'
+  26:HISTORY_FROM=pft-budget-collect.service=1795406400 pft-histarchive.service=1795513921 pft-imagescan-heal.service=1798160467 pft-imagescan.service=1798160467
+  (exit 0)
+GATE PASS validator: HISTORY_FROM extended
+$ on validator 'sudo -n pft-integrity verify | grep -E "^  \[(WARN|FAIL)\]|RESULT"'
+  RESULT: PASS - 354 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+GATE PASS validator: only /etc/pft-budget.env changed
+$ on validator 'sudo -n pft-integrity accept --reason "task_7e8e8ca6097d490a7ecc2a83beeb5b35: HISTORY_FROM for both imagescan units (1.1.1 deploy)" | tail -1'
+  manifest sha256: a0d2cd6f50a362cae69d15905aeb9881f5d7be23e08cfded7abb1ee842434ea5 -> c046204633613da566a944d0bcc82a38fd396bbd73f8bfb86593cb9a5d7fcb53 (logged to accept.log)
+  (exit 0)
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+== A. after (same snapshot, new binary)
+$ on sentry 'pft-imagescan version'
+  pft-imagescan 1.1.1 (extract e1)
+  (exit 0)
+GATE PASS sentry: 1.1.1 installed
+$ scan sentry after
+  RESULT: 3 images (1 in use), 8133 findings, 3 fixable high/critical in in-use images (not accepted), 0 drift -> exit 1
+  scan rc 1
+  findings_digest c40643544c13ea01f1eb284112c0b71975a4483325f2c6ce526f04b7202740af
+  full_digest e2ef22f94ab8d0a0bc74885a902241058356e525c7cfaadd53b0c8a36e32854b
+  (exit 0)
+GATE PASS sentry: findings digest identical before/after
+GATE FAIL sentry: whole last-scan.json (minus generated_at) identical
+$ on sentry 'diff <(sudo -n jq -S "del(.generated_at)" ~/.cache/t7e8e.eab9PH/before/last-scan.json) <(sudo -n jq -S "del(.generated_at)" ~/.cache/t7e8e.eab9PH/after/last-scan.json) | wc -l'
+  16
+  (exit 0)
+GATE FAIL sentry: diff empty
+$ rss sentry
+  tracker 104536917 bytes
+  8f5ffd2563bccaf3
+  rc 0
+  maxrss_kb 228720
+  (exit 0)
+GATE PASS sentry: new check_feed accepts the same tracker, peak < 384 MiB
+$ on validator 'pft-imagescan version'
+  grep: /etc/pft-imagescan.env: Permission denied
+  pft-imagescan 1.1.1 (extract e1)
+  (exit 0)
+GATE PASS validator: 1.1.1 installed
+$ scan validator after
+  RESULT: 13 images (4 in use), 17654 findings, 3 fixable high/critical in in-use images (not accepted), 0 drift -> exit 1
+  scan rc 1
+  findings_digest f13be8046c5af7ae49b999364ef42f26b64d3eaba04a96285e46445723f7d8f0
+  full_digest f59f19295b2d46e4004cb3320950b704ccfce6ec47193c7fbb164d27451c3425
+  (exit 0)
+GATE PASS validator: findings digest identical before/after
+GATE FAIL validator: whole last-scan.json (minus generated_at) identical
+$ on validator 'diff <(sudo -n jq -S "del(.generated_at)" ~/.cache/t7e8e.30KDFm/before/last-scan.json) <(sudo -n jq -S "del(.generated_at)" ~/.cache/t7e8e.30KDFm/after/last-scan.json) | wc -l'
+  16
+  (exit 0)
+GATE FAIL validator: diff empty
+$ rss validator
+  tracker 104536917 bytes
+  8f5ffd2563bccaf3
+  rc 0
+  maxrss_kb 228736
+  (exit 0)
+GATE PASS validator: new check_feed accepts the same tracker, peak < 384 MiB
+== R. real units (one run each)
+$ on sentry 'date -u +%FT%TZ; sudo -n systemctl start pft-imagescan-heal.service; echo start rc $?; systemctl show -p Result --value pft-imagescan-heal.service; date -u +%FT%TZ'
+  2026-12-25T01:03:27Z
+  start rc 0
+  success
+  2026-12-25T01:03:45Z
+  (exit 0)
+$ on sentry 'date -u +%FT%TZ; sudo -n systemctl start pft-imagescan.service; echo start rc $?; systemctl show -p Result --value pft-imagescan.service; date -u +%FT%TZ'
+  2026-12-25T01:03:45Z
+  start rc 0
+  success
+  2026-12-25T01:04:21Z
+  (exit 0)
+$ on validator 'date -u +%FT%TZ; sudo -n systemctl start pft-imagescan-heal.service; echo start rc $?; systemctl show -p Result --value pft-imagescan-heal.service; date -u +%FT%TZ'
+  2026-12-25T01:04:21Z
+  start rc 0
+  success
+  2026-12-25T01:04:39Z
+  (exit 0)
+$ on validator 'date -u +%FT%TZ; sudo -n systemctl start pft-imagescan.service; echo start rc $?; systemctl show -p Result --value pft-imagescan.service; date -u +%FT%TZ'
+  2026-12-25T01:04:39Z
+  start rc 0
+  success
+  2026-12-25T01:05:25Z
+  (exit 0)
+$ on sentry 'sudo -n sh -c "cat /var/lib/pft-budget/samples.jsonl" | jq -c "select(.kind == \"final\" and (.unit == \"pft-imagescan-heal.service\" or .unit == \"pft-imagescan.service\") and .t_first >= 1798160467) | {unit, result, runtime_sec, peak_mib: (.peak_bytes / 1048576 | floor), peak_unrecl_mib: (.peak_unrecl_bytes / 1048576 | floor), oom_kills}"'
+  {"unit":"pft-imagescan-heal.service","result":null,"runtime_sec":16.119,"peak_mib":319,"peak_unrecl_mib":212,"oom_kills":0}
+  {"unit":"pft-imagescan.service","result":"success","runtime_sec":36.037,"peak_mib":451,"peak_unrecl_mib":340,"oom_kills":0}
+  (exit 0)
+GATE FAIL sentry: both units ran once, result success
+GATE PASS sentry: heal (fetch only) unreclaimable peak 212 MiB < 384 MiB (half the cap)
+GATE PASS sentry: scan unreclaimable peak 340 MiB < 520 MiB (its 1.1.0 p50)
+$ on sentry 'sudo -n pft-budget report | grep -E "^host|imagescan(-heal)?\.service"'
+  host       unit                                          runs       p50       max   max_tot       cap headroom    proj30    proj90   rt_max  oom verdict
+  sentry     pft-imagescan-heal.service                       1    212MiB    212MiB    320MiB    768MiB    3.61x         -         -      16s    0 OK
+  sentry     pft-imagescan.service                            1    340MiB    340MiB    451MiB    768MiB    2.26x         -         -      36s    0 OK
+  (exit 0)
+GATE PASS sentry: no FAIL verdict for the imagescan units
+$ on validator 'sudo -n sh -c "cat /var/lib/pft-budget/samples.jsonl" | jq -c "select(.kind == \"final\" and (.unit == \"pft-imagescan-heal.service\" or .unit == \"pft-imagescan.service\") and .t_first >= 1798160467) | {unit, result, runtime_sec, peak_mib: (.peak_bytes / 1048576 | floor), peak_unrecl_mib: (.peak_unrecl_bytes / 1048576 | floor), oom_kills}"'
+  {"unit":"pft-imagescan-heal.service","result":null,"runtime_sec":16.064,"peak_mib":324,"peak_unrecl_mib":216,"oom_kills":0}
+  {"unit":"pft-imagescan.service","result":"success","runtime_sec":45.993,"peak_mib":439,"peak_unrecl_mib":329,"oom_kills":0}
+  (exit 0)
+GATE FAIL validator: both units ran once, result success
+GATE PASS validator: heal (fetch only) unreclaimable peak 216 MiB < 384 MiB (half the cap)
+GATE PASS validator: scan unreclaimable peak 329 MiB < 520 MiB (its 1.1.0 p50)
+$ on validator 'sudo -n pft-budget report | grep -E "^host|imagescan(-heal)?\.service"'
+  host       unit                                          runs       p50       max   max_tot       cap headroom    proj30    proj90   rt_max  oom verdict
+  validator  pft-imagescan-heal.service                       1    217MiB    217MiB    324MiB    768MiB    3.54x         -         -      16s    0 OK
+  validator  pft-imagescan.service                            1    329MiB    329MiB    440MiB    768MiB    2.33x         -         -      46s    0 OK
+  (exit 0)
+GATE PASS validator: no FAIL verdict for the imagescan units
+== E. metrics, alert, host state
+$ on sentry 'sudo -n systemctl start pft-budget-collect.service; echo $?'
+  0
+  (exit 0)
+$ sudo -n systemctl start pft-budget-collect.service; sudo -n systemctl start pft-budget-pull@sentry.service; echo $?
+  0
+  (exit 0)
+$ curl -s http://<redacted-ip>:9090/api/v1/query --data-urlencode 'query={__name__=~"pft_budget_(projected_30d|peak_unrecl|cap)_bytes",unit="pft-imagescan-heal.service"}' | jq -r '.data.result[] | "\(.metric.__name__) \(.metric.host) \(.value[1])"' | sort
+  pft_budget_cap_bytes sentry 805306368
+  pft_budget_cap_bytes validator 805306368
+  pft_budget_peak_unrecl_bytes sentry 222814808
+  pft_budget_peak_unrecl_bytes validator 227464168
+  (exit 0)
+$ curl -s http://<redacted-ip>:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname == "PFTBudgetCapReached") | "\(.labels.host) \(.labels.unit) \(.state)"'
+  
+  (exit 0)
+GATE PASS PFTBudgetCapReached not active for any imagescan unit
+$ sudo -n pft-integrity verify | tail -1; on sentry 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 354 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+GATE PASS integrity PASS both hosts
+$ sudo -n pft-fleet skew | grep -E 'imagescan|^RESULT|DIVERGED'; echo skew_rc=${PIPESTATUS[0]}
+  sentry     imagescan   CURRENT    
+  validator  imagescan   CURRENT    
+  SUMMARY CURRENT=117 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  skew_rc=0
+  (exit 0)
+GATE PASS fleet skew rc 0
+$ node_ids
+  /postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-25T00:29:29.539047757Z running
+  /postfiatd-sentry 46f57e367e582eca3bc37e0feed2d31fdb6fe731afcc9471ec8bc146d9ab56b8 2026-12-25T00:15:39.527179972Z running
+  (exit 0)
+GATE PASS postfiatd container IDs + StartedAt unchanged on both hosts
+$ curl -s -m 10 http://<redacted-ip>:5005 -d '{"method":"server_info"}' | jq -r .result.info.server_state
+  full
+  (exit 0)
+GATE PASS validator server_state full
+$ curl -s -m 15 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1798160168' | jq -r 'select(.event == "message") | .title'
+  
+  (exit 0)
+$ curl -s -m 15 'https://ntfy.sh/<redacted>/json?poll=1&since=1798160168' | jq -r 'select(.event == "message") | .title' | wc -l
+  0
+  (exit 0)
+GATE PASS operator monitor topic: 0 messages since the run started
+$ curl -s -m 15 'https://ntfy.sh/<redacted>/json?poll=1&since=1798160168' | jq -r 'select(.event == "message") | .title' | wc -l
+  0
+  (exit 0)
+GATE PASS operator alert-bridge topic: 0 messages since the run started
+RESULT: 6 gate(s) failed -> FAIL

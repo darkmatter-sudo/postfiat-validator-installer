@@ -1,0 +1,66 @@
+feedmem-equiv FROM cf1036bd7785d2c6c86aac4e62109cea58db037f TO efe5739b8020cd256e2bac3b87af63ad243f1705 - 2026-12-25T01:09:21Z - PFT_IS_NOW=1798160961 - runner sha256 9bce8f5b9d7c8a02
+$ git show cf1036bd7785d2c6c86aac4e62109cea58db037f:imagescan/pft-imagescan.sh | sha256sum | cut -c1-64; echo 3fa34d8867f900013a8ac0677d435eb1c69fa0a381a754818e095d3d2430eee5; git diff --stat cf1036bd7785d2c6c86aac4e62109cea58db037f efe5739b8020cd256e2bac3b87af63ad243f1705 -- imagescan/imagescan_lib.py | tail -1 | grep -c . || true
+  bb027a0db8f88b75964ec34b2210d8feaecf66c8a818226a99aafccf6984af20
+  3fa34d8867f900013a8ac0677d435eb1c69fa0a381a754818e095d3d2430eee5
+  0
+  (exit 0)
+GATE PASS imagescan_lib.py unchanged FROM..TO (both versions use the installed lib)
+== sentry
+$ on sentry 'sha256sum ~/.cache/t7e8e-eq.yLWIQ4/old.sh /usr/local/bin/pft-imagescan | cut -c1-64'
+  bb027a0db8f88b75964ec34b2210d8feaecf66c8a818226a99aafccf6984af20
+  3fa34d8867f900013a8ac0677d435eb1c69fa0a381a754818e095d3d2430eee5
+  (exit 0)
+GATE PASS sentry: installed binary = TO
+$ on sentry 'sudo -n cp -a /var/cache/pft-imagescan ~/.cache/t7e8e-eq.yLWIQ4/snap && sudo -n sha256sum ~/.cache/t7e8e-eq.yLWIQ4/snap/feeds/feeds.json | cut -c1-16'
+  a09f9ba30e6599ed
+  (exit 0)
+$ on sentry 'sudo -n cp -a ~/.cache/t7e8e-eq.yLWIQ4/snap ~/.cache/t7e8e-eq.yLWIQ4/old && sudo -n mkdir -p ~/.cache/t7e8e-eq.yLWIQ4/tf-old && printf "HOST_LABEL=sentry\nCACHE_DIR=%s\nTEXTFILE_DIR=%s\n" ~/.cache/t7e8e-eq.yLWIQ4/old ~/.cache/t7e8e-eq.yLWIQ4/tf-old | sudo -n tee ~/.cache/t7e8e-eq.yLWIQ4/old.env >/dev/null && sudo -n env PFT_IS_CONF=~/.cache/t7e8e-eq.yLWIQ4/old.env PFT_IS_NOW=1798160961 bash ~/.cache/t7e8e-eq.yLWIQ4/old.sh scan --no-fetch | tail -1'
+  RESULT: 3 images (1 in use), 8139 findings, 3 fixable high/critical in in-use images (not accepted), 0 drift -> exit 1
+  (exit 0)
+$ on sentry 'sudo -n cp -a ~/.cache/t7e8e-eq.yLWIQ4/snap ~/.cache/t7e8e-eq.yLWIQ4/new && sudo -n mkdir -p ~/.cache/t7e8e-eq.yLWIQ4/tf-new && printf "HOST_LABEL=sentry\nCACHE_DIR=%s\nTEXTFILE_DIR=%s\n" ~/.cache/t7e8e-eq.yLWIQ4/new ~/.cache/t7e8e-eq.yLWIQ4/tf-new | sudo -n tee ~/.cache/t7e8e-eq.yLWIQ4/new.env >/dev/null && sudo -n env PFT_IS_CONF=~/.cache/t7e8e-eq.yLWIQ4/new.env PFT_IS_NOW=1798160961 /usr/local/bin/pft-imagescan scan --no-fetch | tail -1'
+  RESULT: 3 images (1 in use), 8139 findings, 3 fixable high/critical in in-use images (not accepted), 0 drift -> exit 1
+  (exit 0)
+$ on sentry 'cd ~/.cache/t7e8e-eq.yLWIQ4 && sudo -n sha256sum old/last-scan.json new/last-scan.json tf-old/*.prom tf-new/*.prom | sed "s#  .*/#  #"'
+  7349a9fc215c34bb7656bce03f287439481f36c88e5416cc9e1cf54f1eff654b  last-scan.json
+  7349a9fc215c34bb7656bce03f287439481f36c88e5416cc9e1cf54f1eff654b  last-scan.json
+  b29274721b3485792c27f57cf3dc40d41cc772342391eb0e70293e9d03eb1492  pft_imagescan_sentry.prom
+  b29274721b3485792c27f57cf3dc40d41cc772342391eb0e70293e9d03eb1492  pft_imagescan_sentry.prom
+  (exit 0)
+GATE PASS sentry: last-scan.json byte-identical (1.1.0 vs 1.1.1, same snapshot, same clock)
+GATE PASS sentry: textfile byte-identical
+$ on sentry 'sudo -n cmp ~/.cache/t7e8e-eq.yLWIQ4/old/last-scan.json ~/.cache/t7e8e-eq.yLWIQ4/new/last-scan.json && echo cmp-identical; sudo -n jq -r ".generated_at, (.images | length), ([.images[].counts.total // 0] | add)" ~/.cache/t7e8e-eq.yLWIQ4/new/last-scan.json'
+  cmp-identical
+  jq: error (at ~/.cache/t7e8e-eq.yLWIQ4/new/last-scan.json:147830): Cannot index array with string "total"
+  1798160961
+  3
+  (exit 5)
+== validator
+$ on validator 'sha256sum ~/.cache/t7e8e-eq.aEYSOY/old.sh /usr/local/bin/pft-imagescan | cut -c1-64'
+  bb027a0db8f88b75964ec34b2210d8feaecf66c8a818226a99aafccf6984af20
+  3fa34d8867f900013a8ac0677d435eb1c69fa0a381a754818e095d3d2430eee5
+  (exit 0)
+GATE PASS validator: installed binary = TO
+$ on validator 'sudo -n cp -a /var/cache/pft-imagescan ~/.cache/t7e8e-eq.aEYSOY/snap && sudo -n sha256sum ~/.cache/t7e8e-eq.aEYSOY/snap/feeds/feeds.json | cut -c1-16'
+  9476a3df60315a4a
+  (exit 0)
+$ on validator 'sudo -n cp -a ~/.cache/t7e8e-eq.aEYSOY/snap ~/.cache/t7e8e-eq.aEYSOY/old && sudo -n mkdir -p ~/.cache/t7e8e-eq.aEYSOY/tf-old && printf "HOST_LABEL=validator\nCACHE_DIR=%s\nTEXTFILE_DIR=%s\n" ~/.cache/t7e8e-eq.aEYSOY/old ~/.cache/t7e8e-eq.aEYSOY/tf-old | sudo -n tee ~/.cache/t7e8e-eq.aEYSOY/old.env >/dev/null && sudo -n env PFT_IS_CONF=~/.cache/t7e8e-eq.aEYSOY/old.env PFT_IS_NOW=1798160961 bash ~/.cache/t7e8e-eq.aEYSOY/old.sh scan --no-fetch | tail -1'
+  RESULT: 13 images (4 in use), 17666 findings, 3 fixable high/critical in in-use images (not accepted), 0 drift -> exit 1
+  (exit 0)
+$ on validator 'sudo -n cp -a ~/.cache/t7e8e-eq.aEYSOY/snap ~/.cache/t7e8e-eq.aEYSOY/new && sudo -n mkdir -p ~/.cache/t7e8e-eq.aEYSOY/tf-new && printf "HOST_LABEL=validator\nCACHE_DIR=%s\nTEXTFILE_DIR=%s\n" ~/.cache/t7e8e-eq.aEYSOY/new ~/.cache/t7e8e-eq.aEYSOY/tf-new | sudo -n tee ~/.cache/t7e8e-eq.aEYSOY/new.env >/dev/null && sudo -n env PFT_IS_CONF=~/.cache/t7e8e-eq.aEYSOY/new.env PFT_IS_NOW=1798160961 /usr/local/bin/pft-imagescan scan --no-fetch | tail -1'
+  RESULT: 13 images (4 in use), 17666 findings, 3 fixable high/critical in in-use images (not accepted), 0 drift -> exit 1
+  (exit 0)
+$ on validator 'cd ~/.cache/t7e8e-eq.aEYSOY && sudo -n sha256sum old/last-scan.json new/last-scan.json tf-old/*.prom tf-new/*.prom | sed "s#  .*/#  #"'
+  7ee01765571c56deac2b12379f8cdf956c0b02bfc92a36b05f3db96101a5b29e  last-scan.json
+  7ee01765571c56deac2b12379f8cdf956c0b02bfc92a36b05f3db96101a5b29e  last-scan.json
+  d0cdd9a05b11c28c0298a787f75ef8ed2242ece6646ec5898b14200bdb03b9a7  pft_imagescan_validator.prom
+  d0cdd9a05b11c28c0298a787f75ef8ed2242ece6646ec5898b14200bdb03b9a7  pft_imagescan_validator.prom
+  (exit 0)
+GATE PASS validator: last-scan.json byte-identical (1.1.0 vs 1.1.1, same snapshot, same clock)
+GATE PASS validator: textfile byte-identical
+$ on validator 'sudo -n cmp ~/.cache/t7e8e-eq.aEYSOY/old/last-scan.json ~/.cache/t7e8e-eq.aEYSOY/new/last-scan.json && echo cmp-identical; sudo -n jq -r ".generated_at, (.images | length), ([.images[].counts.total // 0] | add)" ~/.cache/t7e8e-eq.aEYSOY/new/last-scan.json'
+  cmp-identical
+  jq: error (at ~/.cache/t7e8e-eq.aEYSOY/new/last-scan.json:320447): Cannot index array with string "total"
+  1798160961
+  13
+  (exit 5)
+RESULT: 0 gate(s) failed -> PASS
