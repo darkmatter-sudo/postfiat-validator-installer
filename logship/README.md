@@ -69,6 +69,9 @@ outbound tcp 19532 curl
   sockwatch, and a sockwatch installed later reads it.
 - The rule is limited to `curl` and port 19532. It does not cover journal-upload's own connection
   (`systemd-journal`, which the baseline already records) or curl to any other port.
+- Hosts that had the line added to `/etc/pft-sockwatch.allow` by hand were moved over by
+  [`../sockwatch/drill/dropin-migrate.sh`](../sockwatch/drill/dropin-migrate.sh): `apply`, then the hand-added line
+  removed, then checks around a forced probe (see the task_94a2 section of the [sockwatch README](../sockwatch/README.md)).
 
 ## Check, metrics and alert
 

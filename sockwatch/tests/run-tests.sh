@@ -271,6 +271,8 @@ chmod 620 "$T/allow"; run check; check "group-writable allowlist -> exit 2" "$(i
 rm -f "$T/allow"
 
 echo "== allowlist drop-ins (ALLOW_D = ALLOW.d)"
+# the base code (no ALLOW_D) snapshots where this code refuses: keep the baseline so later sections see the same state
+cp -p "$T/state/baseline.json" "$T/baseline.pre-dropin"
 D="$T/allow.d"; FXC="$HERE/tests/fixtures/estab-logship-curl.ss"
 # the drop-in body exactly as ../logship renders it (plan prints it under its path)
 LSDROP="$(PFT_LS_CONF=/nonexistent bash "$HERE/../logship/pft-logship.sh" plan 2>/dev/null \
@@ -347,6 +349,7 @@ mkconf "ALLOW_D=$T/target.txt"; run check; check "ALLOW_D is a file -> exit 2" "
 ln -s "$D" "$T/dirlink"; mkconf "ALLOW_D=$T/dirlink"; run check; check "ALLOW_D is a symlink -> exit 2" "$(is $RC 2)"
 mkconf "ALLOW_D=$T/missing.d"; run check; check "ALLOW_D missing -> no error (finding reported, exit 1)" "$(is $RC 1)" "rc=$RC $(grep -E "^(RESULT|pft-sockwatch:)" <<<"$OUT" | head -2 | tr "\n" " ")"
 mkconf; rm -rf "$D" "$T/dirlink" "$T/target.txt"; base_fixtures
+cp -p "$T/baseline.pre-dropin" "$T/state/baseline.json"; rm -f "$T/baseline.pre-dropin"
 
 echo "== baseline integrity preflights"
 chmod 644 "$T/state/baseline.json"; run check; check "baseline mode 644 -> exit 2" "$(is $RC 2)"

@@ -382,6 +382,31 @@ window that points at a throwaway target, and grades one clean scan per host. No
 | one clean scan per host, counter present | | `09` L161, L167 (CLI), L178, L189 (unit + textfile), L199 (Prometheus), L203 (no drift alert) |
 | no restart, operator topics quiet | | `09` L221, L227, L239 |
 
+### Allowlist drop-ins: tests and two-host migration (task_94a2)
+
+Until this change the validator and the sentry carried a hand-added `outbound tcp 19532 curl` line in
+`/etc/pft-sockwatch.allow` for `pft-logship check`'s probe (added after a `PFTSockwatchDrift` on 2026-12-25). The
+recorders below replace it with the drop-in that `pft-logship apply` installs and removes itself.
+
+- [`drill/dropin-tests.sh`](drill/dropin-tests.sh) (offline, clean checkout) runs a red step: the current sockwatch and
+  logship suites against both tools at base `b1a5216` (only the drop-in checks fail, and the captured curl row is
+  `UNEXPECTED_OUTBOUND` there). It then runs both suites green, replays the captured row without and with the drop-in,
+  runs the 9 `dropin-*` sockwatch mutants (`ONLY='^dropin-'`) and the 6 logship mutants, then shellcheck, docdrift and
+  the CI pytest entry.
+- [`drill/dropin-migrate.sh`](drill/dropin-migrate.sh) (live checkout at pushed main) works on the sentry first, then
+  the validator. On each host it runs `install.sh` and `pft-logship apply` twice (the 2nd run must leave the drop-in
+  untouched). pft-integrity may report only the two tools and the units they rewrite with the same bytes, and those
+  items are then accepted. Next [`drill/dropin-probe.sh`](drill/dropin-probe.sh)` migrate-main` removes the
+  hand-added line and prints the diff. After that the recorder runs a check, the forced probe (`pft-logship check`)
+  and a second check. A held probe follows: the same curl and certs, 2000 requests in a row. The check reads `ss`
+  through a wrapper that keeps that check's own `ss` output, and it repeats (at most 5 times) until that output holds
+  the probe row. Then comes a live negative control with `ALLOW_D` pointed at an empty dir (a temporary env copy, so
+  nothing installed changes), which must report the same row as `UNEXPECTED_OUTBOUND`, and one run of the sandboxed
+  unit. Alerts are silenced and pft-maint points at a throwaway topic for the whole run. The run ends with integrity
+  PASS, the nodes neither restarted nor out of `full`, and a read-back showing the operator topics received nothing.
+- [`drill/fresh-clone.sh`](drill/fresh-clone.sh) also checks `SHA256SUMS.dropin`, runs the logship suite, its mutants
+  and both red runs, and re-grades both transcripts.
+
 ## Limits
 
 - TCP outbound only: UDP (DNS, NTP) is connectionless and not classified. Listeners are TCP and UDP.
