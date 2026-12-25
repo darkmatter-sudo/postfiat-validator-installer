@@ -26,6 +26,7 @@ and live node containers are only read with `docker inspect`.
 | `mutants.py` | 16 mutant specs of the four new refusal clauses, each a separate (id, file, old, new, intent) entry whose old text must occur exactly once at the head; `mutants.py list` prints all of them. |
 | `jsharness.py` | `test_message_protocol.js` stops at its first failing test. The harness copies the file, replaces its last statement (`main().catch(...)`) with a loop over the same test functions in the same order, and prints `JSTEST ok/FAIL <name>` for each, so every killing JS test is named. |
 | `logs/01-recorded-run.log` | The recorded run (output of `fresh-clone.sh` at the freeze), see Result. |
+| `logs/01-out/` | Per-message reader output of the same recorded run, kept by `fresh-clone.sh` (`KEEP_OUT`, RUN L513): `rows-{js,py}-{base,head,merge}.txt` (one `ROW` per message with the refusal message) and `mut-<id>-rows.txt` for each mutant. `MUTANT_RESULT ... matrix_rows_changed` compares these with the unmutated head (`review-run.sh` L256). |
 | `fresh-clone.sh` | Anonymous clone of this repo at a pinned commit, SHA-256 check of this folder, anonymous clone of postfiatl1v2, rerun of the cloned `review-run.sh`, raw-URL check, review API read. |
 
 ## Steps
