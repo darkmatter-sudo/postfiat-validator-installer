@@ -1,0 +1,28 @@
+MUTANT_APPLY D02 crates/rpc_sdk/src/root_accounts/phrase.rs:L66: passphrase not NFKD
+MUTANT_DIFF D02 - 'let (phrase, passphrase) = (nfkd(phrase), nfkd(passphrase));'
+MUTANT_DIFF D02 + 'let (phrase, passphrase) = (nfkd(phrase), Zeroizing::new(passphrase.to_string()));'
+STEP apply rc=0
+test recovery_phrase::a_phrase_gives_each_chain_its_own_wallet ... ok
+test recovery_phrase::a_new_phrase_restores_its_own_wallet ... ok
+test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... ok
+test recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet ... ok
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+thread 'recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte' (266) panicked at crates/rpc_sdk/tests/root_accounts/recovery_phrase.rs:105:13:
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 22.59s
+STEP pr-rpc-tests id=D02 rc=101
+RESTORE case=0 rc=0 address=pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed
+RESTORE case=1 rc=0 address=pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579
+RESTORE case=2 rc=0 address=pffFEe484B5D23bfC6E134884503c250AE73B034ebF6719ba8657B9Cb35B2ecFaf
+RESTORE case=3 rc=0 address=pf4D34F50b7B33e8907D58D900cAE38f3b915bD3bDE88C1c5C5A13487D66df3a3d
+RESTORE case=4 rc=0 address=pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca
+RESTORE case=5 rc=0 address=pf070D0DBb0D3c38D3bb835162aEC655dF5cE8723C9edB8B86420f949eE789a85D
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=7777ee0b31953f618779b7532098c3d870e99d0e905cf888a0c7286db7cbfa8a backup_seed=83cf68121313cb32471caa4f99f3e76d75ffdf440f6bf9cf49afaa473b1f61d0 root_sha256=f2fbad6dfb35eafbc3cab10d2ed36bc9a37cb32067525bf77d51d31f4788bf7a day_sha256=1cc365fc80127b03327250948e876c70d82016300032e86a2c2e6bd20265ab9b address=pf070D0DBb0D3c38D3bb835162aEC655dF5cE8723C9edB8B86420f949eE789a85D match=FAIL:entropy,seed,address,root_sha,day_sha
+VECTORS cases=6 fails=1
+STEP review-vectors id=D02 rc=1
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pf070D0DBb0D3c38D3bb835162aEC655dF5cE8723C9edB8B86420f949eE789a85D' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pf4b3d7C57566b40b92B33f8BAB848CFB86CA4cB73B36DAD68761b13275d8A0359' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E11-passphrase-nfc-2732B-nfkd-4098B FAIL | expect: rc 1, stderr has 'passphrase is too long', no file change, no secret in stderr | rc=0 stdout='pf6EA202cDB7D6978cCa262525CDbC3F773CEBFD18E9cD66778F3F8182cd446e91\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['p:644:d390fb897c9a208f', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:642c3f0041f71674', 'p:644:d390fb897c9a208f', 'r.json:600:f19c15e32c0fb9ef', 'w:644:69be79ef3c28f55d']
+EDGE rows=63 fails=3
+STEP review-edge id=D02 rc=1
+STEP restored dirty=0

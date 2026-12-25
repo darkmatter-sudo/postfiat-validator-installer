@@ -1,0 +1,1190 @@
+pr891 fresh clone - 2026-12-25T10:22:10Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ 4b65373db24b39016a6ebda725a4f5f31ac04008
+## A. anonymous clone of the review repo, checksums
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/pvi && git -C <tmp>/pvi checkout -q 4b65373db24b39016a6ebda725a4f5f31ac04008
+CHECK ok   HEAD = 4b65373db24b39016a6ebda725a4f5f31ac04008
+$ (cd reviews/pr891-root-account-phrase && sha256sum -c SHA256SUMS)
+.gitignore: OK
+README.md: OK
+edge.py: OK
+edge_wasm.rs: OK
+fresh-clone.sh: OK
+inner.sh: OK
+mutants.py: OK
+review-run.sh: OK
+vectors.py: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+## B. anonymous postfiatl1v2 clone, cloned review-run.sh (fresh scratch)
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git <tmp>/l1v2
+$ bash reviews/pr891-root-account-phrase/review-run.sh <tmp>/l1v2 <tmp>/scratch <tmp>/out
+pr891 recovery-phrase review run - 2026-12-25T10:22:51Z
+head c9170258bc912032f09c6a9b2d7052120953346e
+base 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35
+main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35
+bundle files: review-run.sh=798ecf5ce9b0201b inner.sh=e1d9b87c893ea037 vectors.py=8ee21defd3b6761a edge.py=da6e726169c3a677 edge_wasm.rs=ad8abdd5c56bc287 mutants.py=e61bbc137fe8faa9 
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3
+image rust:1.95.0-bookworm sha256:6258907abe69
+image node:20.20.2-bookworm sha256:8f693eaa7e0a
+
+## 1. pins, diff scope, merge onto main
+ls-remote 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35	refs/heads/main
+ls-remote c9170258bc912032f09c6a9b2d7052120953346e	refs/pull/891/head
+CHECK ok   PR #891 head is still c9170258bc912032f09c6a9b2d7052120953346e
+api state=open merged=False head=c9170258bc912032f09c6a9b2d7052120953346e base_ref=main author=kwandoletcher changed_files=17 additions=896 deletions=69
+CHECK ok   API: PR open, unmerged, head c9170258bc912032f09c6a9b2d7052120953346e, base branch main
+CHECK ok   merge-base(head, base) = base 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35
+diffstat  Cargo.lock                                         |   2 +
+diffstat  crates/rpc_sdk/Cargo.toml                          |   4 +-
+diffstat  crates/rpc_sdk/src/bin/root_account.rs             | 160 ++++++++++++--
+diffstat  crates/rpc_sdk/src/root_accounts.rs                |   1 +
+diffstat  crates/rpc_sdk/src/root_accounts/phrase.rs         | 140 ++++++++++++
+diffstat  crates/rpc_sdk/tests/root_accounts.rs              |   4 +
+diffstat  .../rpc_sdk/tests/root_accounts/recovery_phrase.rs | 238 +++++++++++++++++++++
+diffstat  crates/wallet_wasm/src/root_account_signing.rs     |  26 +--
+diffstat  .../wallets/recovery-phrase-vectors-v1.json        |  72 +++++++
+diffstat  docs/integrate/addresses-keys-signatures.md        |  12 +-
+diffstat  docs/runbooks/sdk-wallet-flow.md                   | 101 ++++++++-
+diffstat  docs/specs/wallet-mnemonic-design.md               |  12 +-
+diffstat  docs/specs/wallet-v1.md                            |   5 +-
+diffstat  docs/wallets/transparent-wallet.md                 |   8 +-
+diffstat  scripts/devnet-validator-profile-check             |  43 +++-
+diffstat  .../fixtures/validator_profile_recovery_phrase.py  | 115 ++++++++++
+diffstat  wallet-web/src/lib/wasm-recovery-phrase.test.js    |  22 ++
+diffstat  17 files changed, 896 insertions(+), 69 deletions(-)
+CHECK ok   17 files changed (= the API's changed_files)
+$ git merge --no-ff --no-edit c9170258bc912032f09c6a9b2d7052120953346e   (on main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35)
+Merge made by the 'ort' strategy.
+ Cargo.lock                                         |   2 +
+ crates/rpc_sdk/Cargo.toml                          |   4 +-
+ crates/rpc_sdk/src/bin/root_account.rs             | 160 ++++++++++++--
+ crates/rpc_sdk/src/root_accounts.rs                |   1 +
+ crates/rpc_sdk/src/root_accounts/phrase.rs         | 140 ++++++++++++
+ crates/rpc_sdk/tests/root_accounts.rs              |   4 +
+ .../rpc_sdk/tests/root_accounts/recovery_phrase.rs | 238 +++++++++++++++++++++
+ crates/wallet_wasm/src/root_account_signing.rs     |  26 +--
+ .../wallets/recovery-phrase-vectors-v1.json        |  72 +++++++
+ docs/integrate/addresses-keys-signatures.md        |  12 +-
+ docs/runbooks/sdk-wallet-flow.md                   | 101 ++++++++-
+ docs/specs/wallet-mnemonic-design.md               |  12 +-
+ docs/specs/wallet-v1.md                            |   5 +-
+ docs/wallets/transparent-wallet.md                 |   8 +-
+ scripts/devnet-validator-profile-check             |  43 +++-
+ .../fixtures/validator_profile_recovery_phrase.py  | 115 ++++++++++
+ wallet-web/src/lib/wasm-recovery-phrase.test.js    |  22 ++
+ 17 files changed, 896 insertions(+), 69 deletions(-)
+ create mode 100644 crates/rpc_sdk/src/root_accounts/phrase.rs
+ create mode 100644 crates/rpc_sdk/tests/root_accounts/recovery_phrase.rs
+ create mode 100644 docs/fixtures/wallets/recovery-phrase-vectors-v1.json
+ create mode 100644 scripts/fixtures/validator_profile_recovery_phrase.py
+ create mode 100644 wallet-web/src/lib/wasm-recovery-phrase.test.js
+CHECK ok   PR merges onto main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 without conflicts (rc=0)
+CHECK ok   merge commit changes exactly the PR's 17 files relative to main
+tree head=ff474e33bf1d69da39da092ed8726a0fe7c26650 merge=ff474e33bf1d69da39da092ed8726a0fe7c26650
+packaged wallet-web wasm last changed in: 1c6077860 2026-12-13
+CHECK ok   the PR does not rebuild wallet-web/src/wasm (the node vector test runs the packaged module as committed)
+wallet_wasm lib.rs 13-#[cfg(feature = "new-devnet-accounts")]
+wallet_wasm lib.rs 14:pub mod root_account_signing;
+CHECK ok   wallet_wasm compiles root_account_signing.rs (the file the PR edits) only with its new-devnet-accounts feature
+CHECK ok   no workflow under .github/workflows names wallet_wasm / postfiat-wallet-wasm
+CHECK ok   no other crate depends on postfiat-wallet-wasm (so no workspace build turns that feature on)
+build-wallet-wasm-release:18:"$WASM_PACK" build crates/wallet_wasm --target web --out-dir pkg --release --locked --features new-devnet-accounts "$@"
+
+## 2. BIP-39 inputs pinned to commits, anchor of the independent recompute, vector recompute without backups
+<scratch>/english.txt: OK
+CHECK ok   BIP-39 english.txt sha256 2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
+<scratch>/trezor-vectors.json: OK
+CHECK ok   trezor vectors.json sha256 fa3b937b7cff9c9b8ecd3aa011faeb8d6dd67993174b72326e83f4de8fdb30f8
+ANCHOR entropy=0000000000000000000000000000000000000000000000000000000000000000 seed=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 expected=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 ok
+ANCHOR entropy=7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f seed=bc09fca1804f7e69da93c2f2028eb238c227f2e9dda30cd63699232578480a4021b146ad717fbb7e451ce9eb835f43620bf5c514db0f8add49f5d121449d3e87 expected=bc09fca1804f7e69da93c2f2028eb238c227f2e9dda30cd63699232578480a4021b146ad717fbb7e451ce9eb835f43620bf5c514db0f8add49f5d121449d3e87 ok
+ANCHOR entropy=8080808080808080808080808080808080808080808080808080808080808080 seed=c0c519bd0e91a2ed54357d9d1ebef6f5af218a153624cf4f2da911a0ed8f7a09e2ef61af0aca007096df430022f7a2b6fb91661a9589097069720d015e4e982f expected=c0c519bd0e91a2ed54357d9d1ebef6f5af218a153624cf4f2da911a0ed8f7a09e2ef61af0aca007096df430022f7a2b6fb91661a9589097069720d015e4e982f ok
+ANCHOR entropy=ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff seed=dd48c104698c30cfe2b6142103248622fb7bb0ff692eebb00089b32d22484e1613912f0a5b694407be899ffd31ed3992c456cdf60f5d4564b8ba3f05a69890ad expected=dd48c104698c30cfe2b6142103248622fb7bb0ff692eebb00089b32d22484e1613912f0a5b694407be899ffd31ed3992c456cdf60f5d4564b8ba3f05a69890ad ok
+ANCHOR entropy=68a79eaca2324873eacc50cb9c6eca8cc68ea5d936f98787c60c7ebc74e6ce7c seed=64c87cde7e12ecf6704ab95bb1408bef047c22db4cc7491c4271d170a1b213d20b385bc1588d9c7b38f1b39d415665b8a9030c9ec653d75e65f847d8fc1fc440 expected=64c87cde7e12ecf6704ab95bb1408bef047c22db4cc7491c4271d170a1b213d20b385bc1588d9c7b38f1b39d415665b8a9030c9ec653d75e65f847d8fc1fc440 ok
+ANCHOR entropy=9f6a2878b2520799a44ef18bc7df394e7061a224d2c33cd015b157d746869863 seed=72be8e052fc4919d2adf28d5306b5474b0069df35b02303de8c1729c9538dbb6fc2d731d5f832193cd9fb6aeecbc469594a70e3dd50811b5067f3b88b28c3e8d expected=72be8e052fc4919d2adf28d5306b5474b0069df35b02303de8c1729c9538dbb6fc2d731d5f832193cd9fb6aeecbc469594a70e3dd50811b5067f3b88b28c3e8d ok
+ANCHOR entropy=066dca1a2bb7e8a1db2832148ce9933eea0f3ac9548d793112d9a95c9407efad seed=26e975ec644423f4a4c4f4215ef09b4bd7ef924e85d1d17c4cf3f136c2863cf6df0a475045652c57eb5fb41513ca2a2d67722b77e954b4b3fc11f7590449191d expected=26e975ec644423f4a4c4f4215ef09b4bd7ef924e85d1d17c4cf3f136c2863cf6df0a475045652c57eb5fb41513ca2a2d67722b77e954b4b3fc11f7590449191d ok
+ANCHOR entropy=f585c11aec520db57dd353c69554b21a89b20fb0650966fa0a9d6f74fd989d8f seed=01f5bced59dec48e362f2c45b5de68b9fd6c92c6634f44d6d40aab69056506f0e35524a518034ddc1192e1dacd32c1ed3eaa3c3b131c88ed8e7e54c49a5d0998 expected=01f5bced59dec48e362f2c45b5de68b9fd6c92c6634f44d6d40aab69056506f0e35524a518034ddc1192e1dacd32c1ed3eaa3c3b131c88ed8e7e54c49a5d0998 ok
+ANCHOR vectors=8 fails=0
+CHECK ok   vectors.py checksum + PBKDF2 reproduce all 8 24-word trezor/python-mnemonic seeds
+wordlist words=2048 sha256=2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
+constants salt=b'postfiat/unified-bip39-kdf/v1/hkdf-salt' root_role=b'postfiat/SLH-DSA-root/hardened/v2' everyday_role=b'postfiat/ML-DSA-87/hardened/v2' hardened=0x80000000
+VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a
+VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896
+VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e
+VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47
+VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5
+VECTORS cases=6 fails=0
+CHECK ok   all 6 published phrases pass the independent checksum and derive
+CHECK ok   expected root entropy / everyday seed written for 6 cases (input of the review-only wasm test)
+
+## 3. Rust tests at base, head and merge (cargo fetch with network, then build + test with --network none)
+STEP fetch tree=base rc=0
+CHECK ok   base: cargo fetch --locked
+STEP fetch tree=head rc=0
+CHECK ok   head: cargo fetch --locked
+STEP fetch tree=merge rc=0
+CHECK ok   merge: cargo fetch --locked
+[base] inner tests base: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+[base] == cargo test --locked -p postfiat-rpc-sdk --features new-devnet-accounts --test root_accounts (base)
+[base] running 3 tests
+[base] test spec_address_vectors_and_strict_text ... ok
+[base] test offline_cli_emits_verifiable_controls_and_restores_public_key has been running for over 60 seconds
+[base] test wc1_root_rollover_revokes_old_signer_and_onboards_after_retirement has been running for over 60 seconds
+[base] test offline_cli_emits_verifiable_controls_and_restores_public_key ... ok
+[base] test wc1_root_rollover_revokes_old_signer_and_onboards_after_retirement ... ok
+[base] test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 252.19s
+[base] STEP rpc tree=base rc=0
+[base] == cargo test --locked -p postfiat-wallet-wasm --features new-devnet-accounts --lib (base)
+[base] running 29 tests
+[base] test b23_signing_tests::browser_asset_and_escrow_fields_reject_unknown_fields_and_preserve_defaults ... ok
+[base] test b23_signing_tests::browser_asset_quote_binds_request_and_rejects_substitution ... ok
+[base] test b23_signing_tests::browser_escrow_quote_binds_request_and_rejects_substitution ... ok
+[base] test b23_signing_tests::browser_b23_asset_fields_and_payments_preserve_review_and_verify ... ok
+[base] test b23_signing_tests::browser_offer_quote_presentation_and_unknown_fields ... ok
+[base] test b23_signing_tests::browser_offer_quote_signs_no_operation_with_a_field_the_wallet_would_drop ... ok
+[base] test b23_signing_tests::browser_offer_quote_signs_nothing_for_text_that_is_not_the_request ... ok
+[base] test b23_signing_tests::browser_offer_quote_signs_only_the_requested_operation ... ok
+[base] test b23_signing_tests::browser_offer_quote_envelope_passes_node_admission_and_execution ... ok
+[base] test fastpay_recovery_wasm_tests::wasm_fastpay_recovery_wrappers_gate_compact_vs_legacy_tags ... ok
+[base] test pq_address_wasm_tests::pq_address_wasm_wrappers_enforce_fips_203_modulus_bound ... ok
+[base] test root_account_signing::option_d_enforces_mnemonic_entropy_and_separates_roles ... ok
+[base] test root_account_signing::option_d_secret_input_is_bounded_and_wiped ... ok
+[base] test b23_signing_tests::browser_offers_round_trip_and_pass_node_admission_and_execution ... ok
+[base] test root_account_signing::tests::option_d_envelope_mldsa87_roundtrip_and_refusals ... ok
+[base] test root_account_signing::tests::option_d_fastpay_transfer_and_cancel_signing ... ok
+[base] test root_account_signing::tests::option_d_fastpay_unwrap_and_cancel_signing ... ok
+[base] test root_account_signing::tests::option_d_message_key_binding_mldsa87_roundtrip_and_refusals ... ok
+[base] test root_account_signing::tests::option_d_message_key_seed_matches_c1_vector_and_rejects_chain_mismatch ... ok
+[base] test tests::browser_private_primary_intent_uses_node_canonical_field_order ... ok
+[base] test tests::owned_transfer_signing_bytes_use_fixed_width_lengths ... ok
+[base] test w3_signing_tests::identity_set_dual_key_mint_rotate_cosigs_and_guards_round_trip ... ok
+[base] test w3_signing_tests::nft_metadata_and_claim_envelopes_round_trip_and_reject_tampering ... ok
+[base] test w3_signing_tests::nft_onchain_mint_transfer_burn_round_trip_executes_and_enforces_lock_guard ... ok
+[base] test w3_signing_tests::pillar7_nav_fee_builders_enforce_protocol_caps_and_round_trip ... ok
+[base] test w3_signing_tests::pillar8_builders_and_delegated_credential_accept_round_trip ... ok
+[base] test w3_signing_tests::unified_bip39_kdf_enforces_strength_and_matches_strong_golden_vector ... ok
+[base] test w3_signing_tests::unified_kdf_preview_init_npub_and_redaction_behave_safely ... ok
+[base] test root_account_signing::tests::option_d_owned_deposit_sign_and_cosign_roundtrip ... ok
+[base] test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.33s
+[base] STEP wasm tree=base rc=0
+CHECK ok   base: rpc tests exit 0
+CHECK ok   base: wasm tests exit 0
+[base] test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 252.19s
+[base] test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.33s
+COUNT base passed=32 failed=0
+[head] inner tests head: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+[head] == cargo test --locked -p postfiat-rpc-sdk --features new-devnet-accounts --test root_accounts (head)
+[head] running 8 tests
+[head] test recovery_phrase::a_new_phrase_restores_its_own_wallet ... ok
+[head] test recovery_phrase::a_phrase_gives_each_chain_its_own_wallet ... ok
+[head] test recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet ... ok
+[head] test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... ok
+[head] test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... ok
+[head] test spec_address_vectors_and_strict_text ... ok
+[head] test offline_cli_emits_verifiable_controls_and_restores_public_key has been running for over 60 seconds
+[head] test wc1_root_rollover_revokes_old_signer_and_onboards_after_retirement has been running for over 60 seconds
+[head] test offline_cli_emits_verifiable_controls_and_restores_public_key ... ok
+[head] test wc1_root_rollover_revokes_old_signer_and_onboards_after_retirement ... ok
+[head] test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 267.77s
+[head] STEP rpc tree=head rc=0
+[head] == cargo test --locked -p postfiat-wallet-wasm --features new-devnet-accounts --lib (head)
+[head] running 29 tests
+[head] test b23_signing_tests::browser_asset_and_escrow_fields_reject_unknown_fields_and_preserve_defaults ... ok
+[head] test b23_signing_tests::browser_asset_quote_binds_request_and_rejects_substitution ... ok
+[head] test b23_signing_tests::browser_escrow_quote_binds_request_and_rejects_substitution ... ok
+[head] test b23_signing_tests::browser_b23_asset_fields_and_payments_preserve_review_and_verify ... ok
+[head] test b23_signing_tests::browser_offer_quote_presentation_and_unknown_fields ... ok
+[head] test b23_signing_tests::browser_offer_quote_signs_no_operation_with_a_field_the_wallet_would_drop ... ok
+[head] test b23_signing_tests::browser_offer_quote_signs_nothing_for_text_that_is_not_the_request ... ok
+[head] test b23_signing_tests::browser_offer_quote_signs_only_the_requested_operation ... ok
+[head] test b23_signing_tests::browser_offer_quote_envelope_passes_node_admission_and_execution ... ok
+[head] test fastpay_recovery_wasm_tests::wasm_fastpay_recovery_wrappers_gate_compact_vs_legacy_tags ... ok
+[head] test pq_address_wasm_tests::pq_address_wasm_wrappers_enforce_fips_203_modulus_bound ... ok
+[head] test root_account_signing::option_d_enforces_mnemonic_entropy_and_separates_roles ... ok
+[head] test root_account_signing::option_d_secret_input_is_bounded_and_wiped ... ok
+[head] test b23_signing_tests::browser_offers_round_trip_and_pass_node_admission_and_execution ... ok
+[head] test root_account_signing::tests::option_d_envelope_mldsa87_roundtrip_and_refusals ... ok
+[head] test root_account_signing::tests::option_d_fastpay_transfer_and_cancel_signing ... ok
+[head] test root_account_signing::tests::option_d_fastpay_unwrap_and_cancel_signing ... ok
+[head] test root_account_signing::tests::option_d_message_key_binding_mldsa87_roundtrip_and_refusals ... ok
+[head] test root_account_signing::tests::option_d_message_key_seed_matches_c1_vector_and_rejects_chain_mismatch ... ok
+[head] test tests::browser_private_primary_intent_uses_node_canonical_field_order ... ok
+[head] test tests::owned_transfer_signing_bytes_use_fixed_width_lengths ... ok
+[head] test w3_signing_tests::identity_set_dual_key_mint_rotate_cosigs_and_guards_round_trip ... ok
+[head] test w3_signing_tests::nft_metadata_and_claim_envelopes_round_trip_and_reject_tampering ... ok
+[head] test w3_signing_tests::nft_onchain_mint_transfer_burn_round_trip_executes_and_enforces_lock_guard ... ok
+[head] test w3_signing_tests::pillar7_nav_fee_builders_enforce_protocol_caps_and_round_trip ... ok
+[head] test w3_signing_tests::pillar8_builders_and_delegated_credential_accept_round_trip ... ok
+[head] test w3_signing_tests::unified_bip39_kdf_enforces_strength_and_matches_strong_golden_vector ... ok
+[head] test w3_signing_tests::unified_kdf_preview_init_npub_and_redaction_behave_safely ... ok
+[head] test root_account_signing::tests::option_d_owned_deposit_sign_and_cosign_roundtrip ... ok
+[head] test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.53s
+[head] STEP wasm tree=head rc=0
+CHECK ok   head: rpc tests exit 0
+CHECK ok   head: wasm tests exit 0
+[head] test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 267.77s
+[head] test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.53s
+COUNT head passed=37 failed=0
+[merge] inner tests merge: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+[merge] == cargo test --locked -p postfiat-rpc-sdk --features new-devnet-accounts --test root_accounts (merge)
+[merge] running 8 tests
+[merge] test recovery_phrase::a_new_phrase_restores_its_own_wallet ... ok
+[merge] test recovery_phrase::a_phrase_gives_each_chain_its_own_wallet ... ok
+[merge] test recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet ... ok
+[merge] test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... ok
+[merge] test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... ok
+[merge] test spec_address_vectors_and_strict_text ... ok
+[merge] test offline_cli_emits_verifiable_controls_and_restores_public_key has been running for over 60 seconds
+[merge] test wc1_root_rollover_revokes_old_signer_and_onboards_after_retirement has been running for over 60 seconds
+[merge] test offline_cli_emits_verifiable_controls_and_restores_public_key ... ok
+[merge] test wc1_root_rollover_revokes_old_signer_and_onboards_after_retirement ... ok
+[merge] test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 270.11s
+[merge] STEP rpc tree=merge rc=0
+[merge] == cargo test --locked -p postfiat-wallet-wasm --features new-devnet-accounts --lib (merge)
+[merge] running 29 tests
+[merge] test b23_signing_tests::browser_asset_and_escrow_fields_reject_unknown_fields_and_preserve_defaults ... ok
+[merge] test b23_signing_tests::browser_asset_quote_binds_request_and_rejects_substitution ... ok
+[merge] test b23_signing_tests::browser_escrow_quote_binds_request_and_rejects_substitution ... ok
+[merge] test b23_signing_tests::browser_b23_asset_fields_and_payments_preserve_review_and_verify ... ok
+[merge] test b23_signing_tests::browser_offer_quote_presentation_and_unknown_fields ... ok
+[merge] test b23_signing_tests::browser_offer_quote_signs_no_operation_with_a_field_the_wallet_would_drop ... ok
+[merge] test b23_signing_tests::browser_offer_quote_signs_nothing_for_text_that_is_not_the_request ... ok
+[merge] test b23_signing_tests::browser_offer_quote_signs_only_the_requested_operation ... ok
+[merge] test b23_signing_tests::browser_offer_quote_envelope_passes_node_admission_and_execution ... ok
+[merge] test fastpay_recovery_wasm_tests::wasm_fastpay_recovery_wrappers_gate_compact_vs_legacy_tags ... ok
+[merge] test pq_address_wasm_tests::pq_address_wasm_wrappers_enforce_fips_203_modulus_bound ... ok
+[merge] test root_account_signing::option_d_enforces_mnemonic_entropy_and_separates_roles ... ok
+[merge] test root_account_signing::option_d_secret_input_is_bounded_and_wiped ... ok
+[merge] test b23_signing_tests::browser_offers_round_trip_and_pass_node_admission_and_execution ... ok
+[merge] test root_account_signing::tests::option_d_envelope_mldsa87_roundtrip_and_refusals ... ok
+[merge] test root_account_signing::tests::option_d_fastpay_transfer_and_cancel_signing ... ok
+[merge] test root_account_signing::tests::option_d_fastpay_unwrap_and_cancel_signing ... ok
+[merge] test root_account_signing::tests::option_d_message_key_binding_mldsa87_roundtrip_and_refusals ... ok
+[merge] test root_account_signing::tests::option_d_message_key_seed_matches_c1_vector_and_rejects_chain_mismatch ... ok
+[merge] test tests::browser_private_primary_intent_uses_node_canonical_field_order ... ok
+[merge] test tests::owned_transfer_signing_bytes_use_fixed_width_lengths ... ok
+[merge] test w3_signing_tests::identity_set_dual_key_mint_rotate_cosigs_and_guards_round_trip ... ok
+[merge] test w3_signing_tests::nft_metadata_and_claim_envelopes_round_trip_and_reject_tampering ... ok
+[merge] test w3_signing_tests::nft_onchain_mint_transfer_burn_round_trip_executes_and_enforces_lock_guard ... ok
+[merge] test w3_signing_tests::pillar7_nav_fee_builders_enforce_protocol_caps_and_round_trip ... ok
+[merge] test w3_signing_tests::pillar8_builders_and_delegated_credential_accept_round_trip ... ok
+[merge] test w3_signing_tests::unified_bip39_kdf_enforces_strength_and_matches_strong_golden_vector ... ok
+[merge] test w3_signing_tests::unified_kdf_preview_init_npub_and_redaction_behave_safely ... ok
+[merge] test root_account_signing::tests::option_d_owned_deposit_sign_and_cosign_roundtrip ... ok
+[merge] test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 62.56s
+[merge] STEP wasm tree=merge rc=0
+CHECK ok   merge: rpc tests exit 0
+CHECK ok   merge: wasm tests exit 0
+[merge] test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 270.11s
+[merge] test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 62.56s
+COUNT merge passed=37 failed=0
+CHECK ok   head: phrases_restore_the_browser_wallet_byte_for_byte ok
+CHECK ok   head: a_new_phrase_restores_its_own_wallet ok
+CHECK ok   head: bad_phrases_are_refused_without_a_file_or_a_leaked_word ok
+CHECK ok   head: an_existing_output_is_kept_and_leaves_no_partial_wallet ok
+CHECK ok   head: a_phrase_gives_each_chain_its_own_wallet ok
+CHECK ok   head: wallet_wasm option_d_enforces_mnemonic_entropy_and_separates_roles ok
+CHECK ok   merge: phrases_restore_the_browser_wallet_byte_for_byte ok
+CHECK ok   merge: a_new_phrase_restores_its_own_wallet ok
+CHECK ok   merge: bad_phrases_are_refused_without_a_file_or_a_leaked_word ok
+CHECK ok   merge: an_existing_output_is_kept_and_leaves_no_partial_wallet ok
+CHECK ok   merge: a_phrase_gives_each_chain_its_own_wallet ok
+CHECK ok   merge: wallet_wasm option_d_enforces_mnemonic_entropy_and_separates_roles ok
+CHECK ok   base has no recovery_phrase tests (new in the PR)
+
+## 4. wallet-web node suite at base, head and merge (npm ci from the pinned lockfile, tests with --network none)
+CHECK ok   package-lock.json unchanged by the PR
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+STEP npm rc=0
+CHECK ok   npm ci --ignore-scripts (head lockfile) installed node_modules
+[base] v20.20.2
+[base] # tests 381
+[base] # pass 381
+[base] # fail 0
+[base] STEP js rc=0
+CHECK ok   base: wallet-web node suite 0 failed
+COUNT js-base # tests 381 # pass 381 # fail 0 
+[head] v20.20.2
+[head] # tests 382
+[head] # pass 382
+[head] # fail 0
+[head] STEP js rc=0
+CHECK ok   head: wallet-web node suite 0 failed
+COUNT js-head # tests 382 # pass 382 # fail 0 
+[merge] v20.20.2
+[merge] # tests 382
+[merge] # pass 382
+[merge] # fail 0
+[merge] STEP js rc=0
+CHECK ok   merge: wallet-web node suite 0 failed
+COUNT js-merge # tests 382 # pass 382 # fail 0 
+CHECK ok   head: wasm-recovery-phrase.test.js (packaged module) ok
+CHECK ok   merge: wasm-recovery-phrase.test.js (packaged module) ok
+
+## 5. byte-exact restore: restore-phrase per vector (head and merge binaries) vs the independent recompute
+[head] RESTORE case=0 rc=0 address=pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed expected=pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed
+[head] RESTORE case=1 rc=0 address=pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579 expected=pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579
+[head] RESTORE case=2 rc=0 address=pffFEe484B5D23bfC6E134884503c250AE73B034ebF6719ba8657B9Cb35B2ecFaf expected=pffFEe484B5D23bfC6E134884503c250AE73B034ebF6719ba8657B9Cb35B2ecFaf
+[head] RESTORE case=3 rc=0 address=pf4D34F50b7B33e8907D58D900cAE38f3b915bD3bDE88C1c5C5A13487D66df3a3d expected=pf4D34F50b7B33e8907D58D900cAE38f3b915bD3bDE88C1c5C5A13487D66df3a3d
+[head] RESTORE case=4 rc=0 address=pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca expected=pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca
+[head] RESTORE case=5 rc=0 address=pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5 expected=pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5
+CHECK ok   head: restore-phrase rc 0 for all 6 cases
+[head] wordlist words=2048 sha256=2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
+[head] constants salt=b'postfiat/unified-bip39-kdf/v1/hkdf-salt' root_role=b'postfiat/SLH-DSA-root/hardened/v2' everyday_role=b'postfiat/ML-DSA-87/hardened/v2' hardened=0x80000000
+[head] VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 backup_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a root_sha256=a88b205589a321b2fa9d425d5bfc64961098b26135959851c34eebd48452844c day_sha256=416133ec2bee63e9a2d51b15282c9377043803941f12bf14fe74ad417c5c94b3 address=pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed match=all
+[head] VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f backup_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 root_sha256=0d42203a3694bf0f9d2ff5ebdf3fccaeb8843dfdf89bb59a56a5b9ed1d0597c1 day_sha256=adf0568316ec4f046e704f92a9130e25789086c53901db6ce59a1e8f940c35ba address=pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579 match=all
+[head] VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 backup_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e root_sha256=15b42c7c815b2a7e88189c6f5675d2243e6e001c27bf04261eff6f35ced0dd49 day_sha256=d7dab10517f0b1826a06b3736d964d4b7ab1249b94b4f5fb1dd6672681585548 address=pffFEe484B5D23bfC6E134884503c250AE73B034ebF6719ba8657B9Cb35B2ecFaf match=all
+[head] VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 backup_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 root_sha256=e72d4beb5155276641d8332778c88c4418e5fef73fe4de1a26d7049e12576593 day_sha256=b2ca63a9987f666b39e9ffcc32ad1af9ff56b329a639b3965d60e74563f15927 address=pf4D34F50b7B33e8907D58D900cAE38f3b915bD3bDE88C1c5C5A13487D66df3a3d match=all
+[head] VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 backup_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 root_sha256=163eda94230d1bd0ae278bbd2870a880683b099424c57db06c79478aae98a408 day_sha256=342d28c4d273fa3f5d3a1c58ab2b3d9b4d5c5027ad9c24698d8ff1be435b9d18 address=pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca match=all
+[head] VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d backup_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 root_sha256=f191bd9a2b7abcec9bddc88c82a323218c1ca547ec51e8c93c231bc388a3694e day_sha256=3ec1a4a19f90c54af34ec57c53f8fb5c46d12ef92963a81c3cf5e5973a490e8e address=pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5 match=all
+[head] VECTORS cases=6 fails=0
+CHECK ok   head: every backup's entropy/seed = independent recompute, address and both backup SHA-256 = the vector
+[merge] RESTORE case=0 rc=0 address=pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed expected=pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed
+[merge] RESTORE case=1 rc=0 address=pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579 expected=pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579
+[merge] RESTORE case=2 rc=0 address=pffFEe484B5D23bfC6E134884503c250AE73B034ebF6719ba8657B9Cb35B2ecFaf expected=pffFEe484B5D23bfC6E134884503c250AE73B034ebF6719ba8657B9Cb35B2ecFaf
+[merge] RESTORE case=3 rc=0 address=pf4D34F50b7B33e8907D58D900cAE38f3b915bD3bDE88C1c5C5A13487D66df3a3d expected=pf4D34F50b7B33e8907D58D900cAE38f3b915bD3bDE88C1c5C5A13487D66df3a3d
+[merge] RESTORE case=4 rc=0 address=pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca expected=pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca
+[merge] RESTORE case=5 rc=0 address=pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5 expected=pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5
+CHECK ok   merge: restore-phrase rc 0 for all 6 cases
+[merge] wordlist words=2048 sha256=2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
+[merge] constants salt=b'postfiat/unified-bip39-kdf/v1/hkdf-salt' root_role=b'postfiat/SLH-DSA-root/hardened/v2' everyday_role=b'postfiat/ML-DSA-87/hardened/v2' hardened=0x80000000
+[merge] VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 backup_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a root_sha256=a88b205589a321b2fa9d425d5bfc64961098b26135959851c34eebd48452844c day_sha256=416133ec2bee63e9a2d51b15282c9377043803941f12bf14fe74ad417c5c94b3 address=pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed match=all
+[merge] VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f backup_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 root_sha256=0d42203a3694bf0f9d2ff5ebdf3fccaeb8843dfdf89bb59a56a5b9ed1d0597c1 day_sha256=adf0568316ec4f046e704f92a9130e25789086c53901db6ce59a1e8f940c35ba address=pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579 match=all
+[merge] VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 backup_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e root_sha256=15b42c7c815b2a7e88189c6f5675d2243e6e001c27bf04261eff6f35ced0dd49 day_sha256=d7dab10517f0b1826a06b3736d964d4b7ab1249b94b4f5fb1dd6672681585548 address=pffFEe484B5D23bfC6E134884503c250AE73B034ebF6719ba8657B9Cb35B2ecFaf match=all
+[merge] VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 backup_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 root_sha256=e72d4beb5155276641d8332778c88c4418e5fef73fe4de1a26d7049e12576593 day_sha256=b2ca63a9987f666b39e9ffcc32ad1af9ff56b329a639b3965d60e74563f15927 address=pf4D34F50b7B33e8907D58D900cAE38f3b915bD3bDE88C1c5C5A13487D66df3a3d match=all
+[merge] VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 backup_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 root_sha256=163eda94230d1bd0ae278bbd2870a880683b099424c57db06c79478aae98a408 day_sha256=342d28c4d273fa3f5d3a1c58ab2b3d9b4d5c5027ad9c24698d8ff1be435b9d18 address=pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca match=all
+[merge] VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d backup_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 root_sha256=f191bd9a2b7abcec9bddc88c82a323218c1ca547ec51e8c93c231bc388a3694e day_sha256=3ec1a4a19f90c54af34ec57c53f8fb5c46d12ef92963a81c3cf5e5973a490e8e address=pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5 match=all
+[merge] VECTORS cases=6 fails=0
+CHECK ok   merge: every backup's entropy/seed = independent recompute, address and both backup SHA-256 = the vector
+
+## 6. fail-safe edge matrix (edge.py) on the head and merge binaries
+[head] binary sha256=0d8801e485c647668734a5cb5188f72078024c04f41e347fb5f19a6351fa0acb
+[head] EDGE E01-unknown-word-5 ok   | expect: rc 1, stderr has 'word 5 is not in the English word list', no file change, no secret in stderr | rc=1 stdout='' stderr='word 5 is not in the English word list' files_before=['w:644:c667ae2bfe239c93'] files_after=['w:644:c667ae2bfe239c93']
+[head] EDGE E01-unknown-word-5-verify ok   | expect: rc 1, stderr has 'word 5 is not in the English word list', no file change, no secret in stderr | rc=1 stdout='' stderr='word 5 is not in the English word list' files_before=['w:644:c667ae2bfe239c93'] files_after=['w:644:c667ae2bfe239c93']
+[head] EDGE E02-bad-checksum ok   | expect: rc 1, stderr has 'fail their checksum', no file change, no secret in stderr | rc=1 stdout='' stderr='the words fail their checksum, check each word and the order' files_before=['w:644:3bc941acd2c3b8c0'] files_after=['w:644:3bc941acd2c3b8c0']
+[head] EDGE E02-bad-checksum-verify ok   | expect: rc 1, stderr has 'fail their checksum', no file change, no secret in stderr | rc=1 stdout='' stderr='the words fail their checksum, check each word and the order' files_before=['w:644:3bc941acd2c3b8c0'] files_after=['w:644:3bc941acd2c3b8c0']
+[head] EDGE E03-23-words ok   | expect: rc 1, stderr has 'expected 24 words, found 23', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 23' files_before=['w:644:f232a65999f5bf55'] files_after=['w:644:f232a65999f5bf55']
+[head] EDGE E03-23-words-verify ok   | expect: rc 1, stderr has 'expected 24 words, found 23', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 23' files_before=['w:644:f232a65999f5bf55'] files_after=['w:644:f232a65999f5bf55']
+[head] EDGE E04-25-words ok   | expect: rc 1, stderr has 'expected 24 words, found 25', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 25' files_before=['w:644:053846c9575748ed'] files_after=['w:644:053846c9575748ed']
+[head] EDGE E04-25-words-verify ok   | expect: rc 1, stderr has 'expected 24 words, found 25', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 25' files_before=['w:644:053846c9575748ed'] files_after=['w:644:053846c9575748ed']
+[head] EDGE E05-12-word-valid-bip39 ok   | expect: rc 1, stderr has 'expected 24 words, found 12', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 12' files_before=['w:644:c557eec878dfd852'] files_after=['w:644:c557eec878dfd852']
+[head] EDGE E05-12-word-valid-bip39-verify ok   | expect: rc 1, stderr has 'expected 24 words, found 12', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 12' files_before=['w:644:c557eec878dfd852'] files_after=['w:644:c557eec878dfd852']
+[head] EDGE E06-upper-tabs-crlf-words ok   | expect: rc 0, address = vector 4 address | rc=0 address='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+[head] EDGE E07-passphrase-nfc ok   | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+[head] EDGE E07-passphrase-nfd ok   | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+[head] EDGE E08-passphrase-crlf ok   | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR\r\n' address='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+[head] EDGE E08-passphrase-no-newline ok   | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR' address='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+[head] EDGE E09-passphrase-trailing-space ok   | expect: rc 0 and a different address than vector 1 (documented: compare the address) | rc=0 file_bytes='TREZOR \n' address='pfF469fb8a4F1ef0165601a812E56B091c5e88c1Af3cA064dFB4201d81153EeE2F' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' stderr='Compare this address with the one you wrote down. If they di'
+[head] EDGE E09-passphrase-lowercase ok   | expect: rc 0 and a different address than vector 1 (documented: compare the address) | rc=0 file_bytes='trezor\n' address='pfbf21574813E49bbB36dA2c6320b0A98b9Ad357D6006cC843B5F4B64eCd892333' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' stderr='Compare this address with the one you wrote down. If they di'
+[head] EDGE E10-passphrase-bom ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:0aec39fb671fe94d', 'w:644:69be79ef3c28f55d'] files_after=['p:644:0aec39fb671fe94d', 'w:644:69be79ef3c28f55d']
+[head] EDGE E10-passphrase-tab ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:c7b7493b7ddbb817', 'w:644:69be79ef3c28f55d'] files_after=['p:644:c7b7493b7ddbb817', 'w:644:69be79ef3c28f55d']
+[head] EDGE E10-passphrase-nul ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:c71a522af1914b5c', 'w:644:69be79ef3c28f55d'] files_after=['p:644:c71a522af1914b5c', 'w:644:69be79ef3c28f55d']
+[head] EDGE E10-passphrase-empty ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:01ba4719c80b6fe9', 'w:644:69be79ef3c28f55d'] files_after=['p:644:01ba4719c80b6fe9', 'w:644:69be79ef3c28f55d']
+[head] EDGE E10-passphrase-two-lines ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:d94d3c5e97fe0353', 'w:644:69be79ef3c28f55d'] files_after=['p:644:d94d3c5e97fe0353', 'w:644:69be79ef3c28f55d']
+[head] EDGE E10-passphrase-cr-inside ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:3ac6c1c5ff41f4b5', 'w:644:69be79ef3c28f55d'] files_after=['p:644:3ac6c1c5ff41f4b5', 'w:644:69be79ef3c28f55d']
+[head] EDGE E11-passphrase-4096-ascii ok   | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=0 nfc_bytes=4096 nfkd_bytes=4096 entropy='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+[head]   E11-4097-ascii nfc_bytes=4097 nfkd_bytes=4097
+[head] EDGE E11-passphrase-4097-ascii ok   | expect: rc 1, stderr has 'passphrase is too long', no file change, no secret in stderr | rc=1 stdout='' stderr='passphrase is too long' files_before=['p:644:f3e0505f7872ccb2', 'w:644:69be79ef3c28f55d'] files_after=['p:644:f3e0505f7872ccb2', 'w:644:69be79ef3c28f55d']
+[head]   E11-nfc-2732B-nfkd-4098B nfc_bytes=2732 nfkd_bytes=4098
+[head] EDGE E11-passphrase-nfc-2732B-nfkd-4098B ok   | expect: rc 1, stderr has 'passphrase is too long', no file change, no secret in stderr | rc=1 stdout='' stderr='passphrase is too long' files_before=['p:644:d390fb897c9a208f', 'w:644:69be79ef3c28f55d'] files_after=['p:644:d390fb897c9a208f', 'w:644:69be79ef3c28f55d']
+[head] EDGE E12-words-16384-bytes ok   | expect: rc 0, address = vector 0 | rc=0 file_bytes=16384 address='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed'
+[head] EDGE E12-words-16385-bytes ok   | expect: rc 1, stderr has 'input is too large', no file change, no secret in stderr | rc=1 stdout='' stderr='the words or passphrase input is too large' files_before=['w:644:9e192c6073a10717'] files_after=['w:644:9e192c6073a10717']
+[head] EDGE E13-words-not-utf8 ok   | expect: rc 1, stderr has 'must be UTF-8 text', no file change, no secret in stderr | rc=1 stdout='' stderr='the words and passphrase must be UTF-8 text' files_before=['w:644:62be94cbdc06b9cd'] files_after=['w:644:62be94cbdc06b9cd']
+[head] EDGE E14-words-path-is-the-phrase ok   | expect: rc 1, stderr has 'cannot read the words or passphrase', no file change, no secret in stderr | rc=1 stdout='' stderr='cannot read the words or passphrase: No such file or directory (os error 2)' files_before=['w:644:62be94cbdc06b9cd'] files_after=['w:644:62be94cbdc06b9cd']
+[head] EDGE E15-index-2147483647 ok   | expect: rc 0, backup entropy = reference for index 2147483647 | rc=0 address='pf67df63Be5EFfA01287B05a768304a009F9B303bce580e06438cceFB5d75084D2' entropy='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c' reference='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c'
+[head] EDGE E15-index-2147483648 ok   | expect: rc 1, stderr has 'account index exceeds 31 bits', no file change, no secret in stderr | rc=1 stdout='' stderr='account index exceeds 31 bits' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E15-index-4294967295 ok   | expect: rc 1, stderr has 'account index exceeds 31 bits', no file change, no secret in stderr | rc=1 stdout='' stderr='account index exceeds 31 bits' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E15-index-minus-1 ok   | expect: rc 1, stderr has 'invalid unsigned integer', no file change, no secret in stderr | rc=1 stdout='' stderr='invalid unsigned integer' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E15-index-plus-1 ok   | expect: rc 0, backup entropy = reference for index 1 | rc=0 address='pfD11CF2c637C653904Ec59932d8D74C9ce048be32559Df9d729e803859E92d8d4' entropy='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+[head] EDGE E15-index-abc ok   | expect: rc 1, stderr has 'invalid unsigned integer', no file change, no secret in stderr | rc=1 stdout='' stderr='invalid unsigned integer' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E16-repeated-account-index ok   | expect: observed: accepted, last value wins (address = index 1) | rc_index1=0 rc=0 address_repeated='pfD11CF2c637C653904Ec59932d8D74C9ce048be32559Df9d729e803859E92d8d4' address_index1='pfD11CF2c637C653904Ec59932d8D74C9ce048be32559Df9d729e803859E92d8d4'
+[head] EDGE E17-verify-match-writes-nothing ok   | expect: rc 0, stdout = address, files and mtime unchanged | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed' files=['w:644:69be79ef3c28f55d']
+[head] EDGE E17-verify-wrong-address ok   | expect: rc 1, stderr has 'do not match the expected address', no file change, no secret in stderr | rc=1 stdout='' stderr='the words do not match the expected address' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E17-verify-invalid-address ok   | expect: rc 1, stderr has 'invalid expected address', no file change, no secret in stderr | rc=1 stdout='' stderr='invalid expected address' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E18-missing-output-dir ok   | expect: rc 1, stderr has 'create temporary file', no file change, no secret in stderr | rc=1 stdout='' stderr='create temporary file: No such file or directory (os error 2) at path "<scratch>/edge-tmp/e-hq70_s06/nodir/.tmpxiMnuf"' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E19-read-only-output-dir ok   | expect: rc 1, stderr has 'create temporary file', no file change, no secret in stderr | rc=1 stdout='' stderr='create temporary file: Permission denied (os error 13) at path "<scratch>/edge-tmp/e-hq70_s06/ro/.tmpOQx77B"' files_before=['ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['ro/:555', 'w:644:69be79ef3c28f55d']
+[head] EDGE E20-second-output-dir-read-only ok   | expect: rc 1, stderr has 'create temporary file', no file change, no secret in stderr | rc=1 stdout='' stderr='create temporary file: Permission denied (os error 13) at path "<scratch>/edge-tmp/e-hq70_s06/half-ro/.tmpMyXk4b"' files_before=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d']
+[head] EDGE E21-root-equals-everyday ok   | expect: rc 1, stderr has 'create r.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create r.json: File exists (os error 17)' files_before=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d']
+[head] EDGE E22-dangling-symlink-output ok   | expect: rc 1, stderr has 'create link', no file change, no secret in stderr | rc=1 stdout='' stderr='create link: File exists (os error 17)' files_before=['half/:755', 'half-ro/:555', 'link->target-not-there', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'link->target-not-there', 'ro/:555', 'w:644:69be79ef3c28f55d']
+[head] EDGE E22-symlink-target-not-created ok   | expect: target-not-there absent | exists=False
+[head] EDGE E23-restore-day-exists-root-rolled-back ok   | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create d.json: File exists (os error 17)' files_before=['d.json:644:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link->target-not-there', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['d.json:644:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link->target-not-there', 'ro/:555', 'w:644:69be79ef3c28f55d']
+[head] EDGE E24-create-words-equals-root ok   | expect: rc 1, stderr has 'create w', no file change, no secret in stderr | rc=1 stdout='' stderr='create w: File exists (os error 17)' files_before=[] files_after=[]
+[head] EDGE E25-create-day-exists-words-and-root-rolled-back ok   | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create d.json: File exists (os error 17)' files_before=['d.json:644:6ca7ea2feefc88ec'] files_after=['d.json:644:6ca7ea2feefc88ec']
+[head] EDGE E26-create-words-stdin ok   | expect: rc 1, stderr has 'needs a file name for the words', no file change, no secret in stderr | rc=1 stdout='' stderr='create-phrase needs a file name for the words, not -' files_before=[] files_after=[]
+[head] EDGE E27-create-passphrase-stdin ok   | expect: rc 0, 3 files mode 0o600, words = 24 words + newline | rc=0 address='pf7b608BB051d47e8113e8D44914Aa534DeF482f579A5cc4F69E5BACD4B0D09a0F' modes={'w': '0o600', 'r.json': '0o600', 'd.json': '0o600'} stderr=''
+[head] EDGE E28-create-delete-restore-words-stdin ok   | expect: rc 0, same address, root+day sha256 equal to the created ones | rc=0 created_address='pf7b608BB051d47e8113e8D44914Aa534DeF482f579A5cc4F69E5BACD4B0D09a0F' restored='pf7b608BB051d47e8113e8D44914Aa534DeF482f579A5cc4F69E5BACD4B0D09a0F' root_sha='a00e019d92717bfbabb3653b177811de9d66c2c8a6d87bb82759e26fdbb97dbc' day_sha='32f9afdd724dfe43c86851ab9b7c3b425740ea1342a605339e7426cc4fb38e92' equal={'r.json': True, 'd.json': True}
+[head] EDGE E29-words-and-passphrase-both-stdin ok   | expect: rc 1, stderr has 'expected 24 words, found 0', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 0' files_before=[] files_after=[]
+[head] EDGE E30-unknown-option ok   | expect: rc 1, stderr has 'postfiat-root-account create-phrase', no file change, no secret in stderr | rc=1 stdout='' stderr='postfiat-root-account create CHAIN GENESIS_HEX VERSION ROOT_BACKUP [SHA3-384|SHA-384]\npostfiat-root-account verify-backup CHAIN GENESIS_HEX VERSION ROOT_BACKUP ' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E30-option-without-value ok   | expect: rc 1, stderr has 'postfiat-root-account create-phrase', no file change, no secret in stderr | rc=1 stdout='' stderr='postfiat-root-account create CHAIN GENESIS_HEX VERSION ROOT_BACKUP [SHA3-384|SHA-384]\npostfiat-root-account verify-backup CHAIN GENESIS_HEX VERSION ROOT_BACKUP ' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E30-extra-positional ok   | expect: rc 1, stderr has 'postfiat-root-account create-phrase', no file change, no secret in stderr | rc=1 stdout='' stderr='postfiat-root-account create CHAIN GENESIS_HEX VERSION ROOT_BACKUP [SHA3-384|SHA-384]\npostfiat-root-account verify-backup CHAIN GENESIS_HEX VERSION ROOT_BACKUP ' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E30-bad-chain-hash ok   | expect: rc 1, stderr has 'postfiat-root-account create-phrase', no file change, no secret in stderr | rc=1 stdout='' stderr='postfiat-root-account create CHAIN GENESIS_HEX VERSION ROOT_BACKUP [SHA3-384|SHA-384]\npostfiat-root-account verify-backup CHAIN GENESIS_HEX VERSION ROOT_BACKUP ' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E30-empty-chain ok   | expect: rc 1, stderr has 'invalid chain domain', no file change, no secret in stderr | rc=1 stdout='' stderr='invalid chain domain' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[head] EDGE E31-modes-umask-000 ok   | expect: rc 0/0, words + both backups mode 0o600 | rc=(0, 0) modes={'w': '0o600', 'r.json': '0o600', 'd.json': '0o600'}
+[head] EDGE E32-phrase-127-bytes ok   | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='sell announce end file crew menu join hunt grab reason net east park refuse claim relief boil equip come put keen siren sea few' phrase_bytes=127 entropy='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901' reference='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901'
+[head] EDGE E32-phrase-128-bytes ok   | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+[head] EDGE E32-phrase-129-bytes ok   | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='light jazz only crazy mail mobile denial trick eager chef mom seek era size age long winter start add moon detail old talent crew' phrase_bytes=129 entropy='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525' reference='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525'
+[head] EDGE E33-no-secret-in-any-refusal ok   | expect: no refusal stderr contains abandon/abandom/zebra/about/trezor/hamster | leaks=[]
+[head] EDGE rows=63 fails=0
+CHECK ok   head: edge matrix rows=63 fails=0
+[merge] binary sha256=0d8801e485c647668734a5cb5188f72078024c04f41e347fb5f19a6351fa0acb
+[merge] EDGE E01-unknown-word-5 ok   | expect: rc 1, stderr has 'word 5 is not in the English word list', no file change, no secret in stderr | rc=1 stdout='' stderr='word 5 is not in the English word list' files_before=['w:644:c667ae2bfe239c93'] files_after=['w:644:c667ae2bfe239c93']
+[merge] EDGE E01-unknown-word-5-verify ok   | expect: rc 1, stderr has 'word 5 is not in the English word list', no file change, no secret in stderr | rc=1 stdout='' stderr='word 5 is not in the English word list' files_before=['w:644:c667ae2bfe239c93'] files_after=['w:644:c667ae2bfe239c93']
+[merge] EDGE E02-bad-checksum ok   | expect: rc 1, stderr has 'fail their checksum', no file change, no secret in stderr | rc=1 stdout='' stderr='the words fail their checksum, check each word and the order' files_before=['w:644:3bc941acd2c3b8c0'] files_after=['w:644:3bc941acd2c3b8c0']
+[merge] EDGE E02-bad-checksum-verify ok   | expect: rc 1, stderr has 'fail their checksum', no file change, no secret in stderr | rc=1 stdout='' stderr='the words fail their checksum, check each word and the order' files_before=['w:644:3bc941acd2c3b8c0'] files_after=['w:644:3bc941acd2c3b8c0']
+[merge] EDGE E03-23-words ok   | expect: rc 1, stderr has 'expected 24 words, found 23', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 23' files_before=['w:644:f232a65999f5bf55'] files_after=['w:644:f232a65999f5bf55']
+[merge] EDGE E03-23-words-verify ok   | expect: rc 1, stderr has 'expected 24 words, found 23', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 23' files_before=['w:644:f232a65999f5bf55'] files_after=['w:644:f232a65999f5bf55']
+[merge] EDGE E04-25-words ok   | expect: rc 1, stderr has 'expected 24 words, found 25', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 25' files_before=['w:644:053846c9575748ed'] files_after=['w:644:053846c9575748ed']
+[merge] EDGE E04-25-words-verify ok   | expect: rc 1, stderr has 'expected 24 words, found 25', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 25' files_before=['w:644:053846c9575748ed'] files_after=['w:644:053846c9575748ed']
+[merge] EDGE E05-12-word-valid-bip39 ok   | expect: rc 1, stderr has 'expected 24 words, found 12', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 12' files_before=['w:644:c557eec878dfd852'] files_after=['w:644:c557eec878dfd852']
+[merge] EDGE E05-12-word-valid-bip39-verify ok   | expect: rc 1, stderr has 'expected 24 words, found 12', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 12' files_before=['w:644:c557eec878dfd852'] files_after=['w:644:c557eec878dfd852']
+[merge] EDGE E06-upper-tabs-crlf-words ok   | expect: rc 0, address = vector 4 address | rc=0 address='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+[merge] EDGE E07-passphrase-nfc ok   | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+[merge] EDGE E07-passphrase-nfd ok   | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+[merge] EDGE E08-passphrase-crlf ok   | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR\r\n' address='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+[merge] EDGE E08-passphrase-no-newline ok   | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR' address='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+[merge] EDGE E09-passphrase-trailing-space ok   | expect: rc 0 and a different address than vector 1 (documented: compare the address) | rc=0 file_bytes='TREZOR \n' address='pfF469fb8a4F1ef0165601a812E56B091c5e88c1Af3cA064dFB4201d81153EeE2F' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' stderr='Compare this address with the one you wrote down. If they di'
+[merge] EDGE E09-passphrase-lowercase ok   | expect: rc 0 and a different address than vector 1 (documented: compare the address) | rc=0 file_bytes='trezor\n' address='pfbf21574813E49bbB36dA2c6320b0A98b9Ad357D6006cC843B5F4B64eCd892333' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' stderr='Compare this address with the one you wrote down. If they di'
+[merge] EDGE E10-passphrase-bom ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:0aec39fb671fe94d', 'w:644:69be79ef3c28f55d'] files_after=['p:644:0aec39fb671fe94d', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E10-passphrase-tab ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:c7b7493b7ddbb817', 'w:644:69be79ef3c28f55d'] files_after=['p:644:c7b7493b7ddbb817', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E10-passphrase-nul ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:c71a522af1914b5c', 'w:644:69be79ef3c28f55d'] files_after=['p:644:c71a522af1914b5c', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E10-passphrase-empty ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:01ba4719c80b6fe9', 'w:644:69be79ef3c28f55d'] files_after=['p:644:01ba4719c80b6fe9', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E10-passphrase-two-lines ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:d94d3c5e97fe0353', 'w:644:69be79ef3c28f55d'] files_after=['p:644:d94d3c5e97fe0353', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E10-passphrase-cr-inside ok   | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=1 stdout='' stderr='the passphrase must be one line of text' files_before=['p:644:3ac6c1c5ff41f4b5', 'w:644:69be79ef3c28f55d'] files_after=['p:644:3ac6c1c5ff41f4b5', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E11-passphrase-4096-ascii ok   | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=0 nfc_bytes=4096 nfkd_bytes=4096 entropy='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+[merge]   E11-4097-ascii nfc_bytes=4097 nfkd_bytes=4097
+[merge] EDGE E11-passphrase-4097-ascii ok   | expect: rc 1, stderr has 'passphrase is too long', no file change, no secret in stderr | rc=1 stdout='' stderr='passphrase is too long' files_before=['p:644:f3e0505f7872ccb2', 'w:644:69be79ef3c28f55d'] files_after=['p:644:f3e0505f7872ccb2', 'w:644:69be79ef3c28f55d']
+[merge]   E11-nfc-2732B-nfkd-4098B nfc_bytes=2732 nfkd_bytes=4098
+[merge] EDGE E11-passphrase-nfc-2732B-nfkd-4098B ok   | expect: rc 1, stderr has 'passphrase is too long', no file change, no secret in stderr | rc=1 stdout='' stderr='passphrase is too long' files_before=['p:644:d390fb897c9a208f', 'w:644:69be79ef3c28f55d'] files_after=['p:644:d390fb897c9a208f', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E12-words-16384-bytes ok   | expect: rc 0, address = vector 0 | rc=0 file_bytes=16384 address='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed'
+[merge] EDGE E12-words-16385-bytes ok   | expect: rc 1, stderr has 'input is too large', no file change, no secret in stderr | rc=1 stdout='' stderr='the words or passphrase input is too large' files_before=['w:644:9e192c6073a10717'] files_after=['w:644:9e192c6073a10717']
+[merge] EDGE E13-words-not-utf8 ok   | expect: rc 1, stderr has 'must be UTF-8 text', no file change, no secret in stderr | rc=1 stdout='' stderr='the words and passphrase must be UTF-8 text' files_before=['w:644:62be94cbdc06b9cd'] files_after=['w:644:62be94cbdc06b9cd']
+[merge] EDGE E14-words-path-is-the-phrase ok   | expect: rc 1, stderr has 'cannot read the words or passphrase', no file change, no secret in stderr | rc=1 stdout='' stderr='cannot read the words or passphrase: No such file or directory (os error 2)' files_before=['w:644:62be94cbdc06b9cd'] files_after=['w:644:62be94cbdc06b9cd']
+[merge] EDGE E15-index-2147483647 ok   | expect: rc 0, backup entropy = reference for index 2147483647 | rc=0 address='pf67df63Be5EFfA01287B05a768304a009F9B303bce580e06438cceFB5d75084D2' entropy='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c' reference='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c'
+[merge] EDGE E15-index-2147483648 ok   | expect: rc 1, stderr has 'account index exceeds 31 bits', no file change, no secret in stderr | rc=1 stdout='' stderr='account index exceeds 31 bits' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E15-index-4294967295 ok   | expect: rc 1, stderr has 'account index exceeds 31 bits', no file change, no secret in stderr | rc=1 stdout='' stderr='account index exceeds 31 bits' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E15-index-minus-1 ok   | expect: rc 1, stderr has 'invalid unsigned integer', no file change, no secret in stderr | rc=1 stdout='' stderr='invalid unsigned integer' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E15-index-plus-1 ok   | expect: rc 0, backup entropy = reference for index 1 | rc=0 address='pfD11CF2c637C653904Ec59932d8D74C9ce048be32559Df9d729e803859E92d8d4' entropy='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+[merge] EDGE E15-index-abc ok   | expect: rc 1, stderr has 'invalid unsigned integer', no file change, no secret in stderr | rc=1 stdout='' stderr='invalid unsigned integer' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E16-repeated-account-index ok   | expect: observed: accepted, last value wins (address = index 1) | rc_index1=0 rc=0 address_repeated='pfD11CF2c637C653904Ec59932d8D74C9ce048be32559Df9d729e803859E92d8d4' address_index1='pfD11CF2c637C653904Ec59932d8D74C9ce048be32559Df9d729e803859E92d8d4'
+[merge] EDGE E17-verify-match-writes-nothing ok   | expect: rc 0, stdout = address, files and mtime unchanged | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed' files=['w:644:69be79ef3c28f55d']
+[merge] EDGE E17-verify-wrong-address ok   | expect: rc 1, stderr has 'do not match the expected address', no file change, no secret in stderr | rc=1 stdout='' stderr='the words do not match the expected address' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E17-verify-invalid-address ok   | expect: rc 1, stderr has 'invalid expected address', no file change, no secret in stderr | rc=1 stdout='' stderr='invalid expected address' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E18-missing-output-dir ok   | expect: rc 1, stderr has 'create temporary file', no file change, no secret in stderr | rc=1 stdout='' stderr='create temporary file: No such file or directory (os error 2) at path "<scratch>/edge-tmp/e-xye_cs8n/nodir/.tmpicDT55"' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E19-read-only-output-dir ok   | expect: rc 1, stderr has 'create temporary file', no file change, no secret in stderr | rc=1 stdout='' stderr='create temporary file: Permission denied (os error 13) at path "<scratch>/edge-tmp/e-xye_cs8n/ro/.tmp7joB8n"' files_before=['ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['ro/:555', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E20-second-output-dir-read-only ok   | expect: rc 1, stderr has 'create temporary file', no file change, no secret in stderr | rc=1 stdout='' stderr='create temporary file: Permission denied (os error 13) at path "<scratch>/edge-tmp/e-xye_cs8n/half-ro/.tmp8s0VHs"' files_before=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E21-root-equals-everyday ok   | expect: rc 1, stderr has 'create r.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create r.json: File exists (os error 17)' files_before=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E22-dangling-symlink-output ok   | expect: rc 1, stderr has 'create link', no file change, no secret in stderr | rc=1 stdout='' stderr='create link: File exists (os error 17)' files_before=['half/:755', 'half-ro/:555', 'link->target-not-there', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'link->target-not-there', 'ro/:555', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E22-symlink-target-not-created ok   | expect: target-not-there absent | exists=False
+[merge] EDGE E23-restore-day-exists-root-rolled-back ok   | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create d.json: File exists (os error 17)' files_before=['d.json:644:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link->target-not-there', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['d.json:644:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link->target-not-there', 'ro/:555', 'w:644:69be79ef3c28f55d']
+[merge] EDGE E24-create-words-equals-root ok   | expect: rc 1, stderr has 'create w', no file change, no secret in stderr | rc=1 stdout='' stderr='create w: File exists (os error 17)' files_before=[] files_after=[]
+[merge] EDGE E25-create-day-exists-words-and-root-rolled-back ok   | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create d.json: File exists (os error 17)' files_before=['d.json:644:6ca7ea2feefc88ec'] files_after=['d.json:644:6ca7ea2feefc88ec']
+[merge] EDGE E26-create-words-stdin ok   | expect: rc 1, stderr has 'needs a file name for the words', no file change, no secret in stderr | rc=1 stdout='' stderr='create-phrase needs a file name for the words, not -' files_before=[] files_after=[]
+[merge] EDGE E27-create-passphrase-stdin ok   | expect: rc 0, 3 files mode 0o600, words = 24 words + newline | rc=0 address='pf3d05d159A026F7d3Ba18CF50C925aE694abB15840c43C114592D122978c21e1A' modes={'w': '0o600', 'r.json': '0o600', 'd.json': '0o600'} stderr=''
+[merge] EDGE E28-create-delete-restore-words-stdin ok   | expect: rc 0, same address, root+day sha256 equal to the created ones | rc=0 created_address='pf3d05d159A026F7d3Ba18CF50C925aE694abB15840c43C114592D122978c21e1A' restored='pf3d05d159A026F7d3Ba18CF50C925aE694abB15840c43C114592D122978c21e1A' root_sha='e76c2583c53ded2cfff11db31c8c774ea8da12837b3aac4f9b24b0973eea1e81' day_sha='73eba90e025dee0fff04ff863426d1960eacad3beedaad7465148aaa31c2d91f' equal={'r.json': True, 'd.json': True}
+[merge] EDGE E29-words-and-passphrase-both-stdin ok   | expect: rc 1, stderr has 'expected 24 words, found 0', no file change, no secret in stderr | rc=1 stdout='' stderr='expected 24 words, found 0' files_before=[] files_after=[]
+[merge] EDGE E30-unknown-option ok   | expect: rc 1, stderr has 'postfiat-root-account create-phrase', no file change, no secret in stderr | rc=1 stdout='' stderr='postfiat-root-account create CHAIN GENESIS_HEX VERSION ROOT_BACKUP [SHA3-384|SHA-384]\npostfiat-root-account verify-backup CHAIN GENESIS_HEX VERSION ROOT_BACKUP ' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E30-option-without-value ok   | expect: rc 1, stderr has 'postfiat-root-account create-phrase', no file change, no secret in stderr | rc=1 stdout='' stderr='postfiat-root-account create CHAIN GENESIS_HEX VERSION ROOT_BACKUP [SHA3-384|SHA-384]\npostfiat-root-account verify-backup CHAIN GENESIS_HEX VERSION ROOT_BACKUP ' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E30-extra-positional ok   | expect: rc 1, stderr has 'postfiat-root-account create-phrase', no file change, no secret in stderr | rc=1 stdout='' stderr='postfiat-root-account create CHAIN GENESIS_HEX VERSION ROOT_BACKUP [SHA3-384|SHA-384]\npostfiat-root-account verify-backup CHAIN GENESIS_HEX VERSION ROOT_BACKUP ' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E30-bad-chain-hash ok   | expect: rc 1, stderr has 'postfiat-root-account create-phrase', no file change, no secret in stderr | rc=1 stdout='' stderr='postfiat-root-account create CHAIN GENESIS_HEX VERSION ROOT_BACKUP [SHA3-384|SHA-384]\npostfiat-root-account verify-backup CHAIN GENESIS_HEX VERSION ROOT_BACKUP ' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E30-empty-chain ok   | expect: rc 1, stderr has 'invalid chain domain', no file change, no secret in stderr | rc=1 stdout='' stderr='invalid chain domain' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+[merge] EDGE E31-modes-umask-000 ok   | expect: rc 0/0, words + both backups mode 0o600 | rc=(0, 0) modes={'w': '0o600', 'r.json': '0o600', 'd.json': '0o600'}
+[merge] EDGE E32-phrase-127-bytes ok   | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='sell announce end file crew menu join hunt grab reason net east park refuse claim relief boil equip come put keen siren sea few' phrase_bytes=127 entropy='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901' reference='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901'
+[merge] EDGE E32-phrase-128-bytes ok   | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+[merge] EDGE E32-phrase-129-bytes ok   | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='light jazz only crazy mail mobile denial trick eager chef mom seek era size age long winter start add moon detail old talent crew' phrase_bytes=129 entropy='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525' reference='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525'
+[merge] EDGE E33-no-secret-in-any-refusal ok   | expect: no refusal stderr contains abandon/abandom/zebra/about/trezor/hamster | leaks=[]
+[merge] EDGE rows=63 fails=0
+CHECK ok   merge: edge matrix rows=63 fails=0
+CHECK ok   head and merge edge verdicts identical row by row
+
+## 7. review-only wallet_wasm test: option_d_inputs (the browser path) = independent recompute for every vector
+review wasm test inserted before line 190
+REVIEW_WASM case=0 root=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a
+REVIEW_WASM case=1 root=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896
+REVIEW_WASM case=2 root=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e
+REVIEW_WASM case=3 root=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47
+REVIEW_WASM case=4 root=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1
+REVIEW_WASM case=5 root=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5
+test root_account_signing::review_pr891_wasm_inputs_match_the_independent_recompute ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.26s
+STEP wasmrev rc=0
+STEP restored dirty=0
+CHECK ok   review-only wasm test ran and passed for 6 cases
+CHECK ok   head tree clean again
+
+## 8. mutants: each applied alone to a head copy; PR tests (rpc_sdk or wallet_wasm) and the review checks
+MUTANT_SPEC D01 crates/rpc_sdk/src/root_accounts/phrase.rs words not lowercased (capitals refused) :: 'words.make_ascii_lowercase();' -> ''
+MUTANT_SPEC D02 crates/rpc_sdk/src/root_accounts/phrase.rs passphrase not NFKD :: 'let (phrase, passphrase) = (nfkd(phrase), nfkd(passphrase));' -> 'let (phrase, passphrase) = (nfkd(phrase), Zeroizing::new(passphrase.to_string()));'
+MUTANT_SPEC D03 crates/rpc_sdk/src/root_accounts/phrase.rs account index without the hardened bit :: '&(account_index | HARDENED).to_be_bytes(),' -> '&account_index.to_be_bytes(),'
+MUTANT_SPEC D04 crates/rpc_sdk/src/root_accounts/phrase.rs key index 0 instead of hardened 0 :: '&HARDENED.to_be_bytes(),\n    ] {' -> '&0u32.to_be_bytes(),\n    ] {'
+MUTANT_SPEC D05 crates/rpc_sdk/src/root_accounts/phrase.rs root and everyday roles swapped :: 'Ok((child(ROOT_ROLE), child(EVERYDAY_ROLE)))' -> 'Ok((child(EVERYDAY_ROLE), child(ROOT_ROLE)))'
+MUTANT_SPEC D06 crates/rpc_sdk/src/root_accounts/phrase.rs 2047 PBKDF2 rounds :: 'for _ in 1..2048 {' -> 'for _ in 1..2047 {'
+MUTANT_SPEC D07 crates/rpc_sdk/src/root_accounts/phrase.rs HMAC key of exactly 128 bytes hashed first :: 'if words.len() > key.len() {' -> 'if words.len() >= key.len() {'
+MUTANT_SPEC D08 crates/rpc_sdk/src/root_accounts/phrase.rs PBKDF2 salt prefix 'mnemonic ' :: 'hmac(&[b"mnemonic", passphrase.as_bytes()' -> 'hmac(&[b"mnemonic ", passphrase.as_bytes()'
+MUTANT_SPEC D09 crates/rpc_sdk/src/root_accounts/phrase.rs chain ID left out of the HKDF info :: 'chain_id.as_bytes(),' -> 'b"",'
+MUTANT_SPEC D10 crates/rpc_sdk/src/root_accounts/phrase.rs index 2^31 accepted :: 'if account_index >= HARDENED {' -> 'if account_index > HARDENED {'
+MUTANT_SPEC D11 crates/rpc_sdk/src/root_accounts/phrase.rs 4096-byte passphrase refused :: 'if passphrase.len() > MAX_PASSPHRASE_BYTES {' -> 'if passphrase.len() >= MAX_PASSPHRASE_BYTES {'
+MUTANT_SPEC D12 crates/rpc_sdk/src/root_accounts/phrase.rs trailing passphrase whitespace trimmed :: 'let (phrase, passphrase) = (nfkd(phrase), nfkd(passphrase));\n    let words' -> 'let (phrase, passphrase) = (nfkd(phrase), nfkd(passphrase));\n    let passphrase = Zeroizing::new(passphrase.trim_end().to_string());\n    let words'
+MUTANT_SPEC R01 crates/rpc_sdk/src/bin/root_account.rs verify-phrase accepts any address :: 'if root.address != expected {' -> 'if false && root.address != expected {'
+MUTANT_SPEC R02 crates/rpc_sdk/src/bin/root_account.rs control characters accepted in the passphrase :: "line.contains(|c: char| c.is_control() || c == '\\u{feff}')" -> "line.contains(|c: char| c == '\\u{feff}')"
+MUTANT_SPEC R03 crates/rpc_sdk/src/bin/root_account.rs byte-order mark accepted in the passphrase :: "|| c == '\\u{feff}')" -> ')'
+MUTANT_SPEC R04 crates/rpc_sdk/src/bin/root_account.rs CRLF passphrase file refused :: "let line = line.strip_suffix('\\r').unwrap_or(line);" -> 'let line = line;'
+MUTANT_SPEC R05 crates/rpc_sdk/src/bin/root_account.rs 16385-byte secret input accepted :: 'if bytes.len() > LIMIT {' -> 'if bytes.len() > LIMIT + 1 {'
+MUTANT_SPEC R06 crates/rpc_sdk/src/bin/root_account.rs read error repeats the path (= the words) :: 'format!("cannot read the words or passphrase: {e}")' -> 'format!("cannot read the words or passphrase {path}: {e}")'
+MUTANT_SPEC R07 crates/rpc_sdk/src/bin/root_account.rs create-phrase accepts - for the words :: 'if new && *words == "-" {' -> 'if false {'
+MUTANT_SPEC R08 crates/rpc_sdk/src/bin/root_account.rs empty passphrase file accepted :: 'if line.is_empty() || line' -> 'if line'
+MUTANT_SPEC R09 crates/rpc_sdk/src/bin/root_account.rs index masked to 31 bits :: '"--account-index" => account_index = number(value)?,' -> '"--account-index" => account_index = number::<u32>(value)? & 0x7fff_ffff,'
+MUTANT_SPEC P01 crates/rpc_sdk/src/bin/root_account.rs no rollback of files already created :: 'let _ = std::fs::remove_file(path);' -> 'let _ = path;'
+MUTANT_SPEC P02 crates/rpc_sdk/src/bin/root_account.rs files created one by one (no all-or-nothing) :: 'files.extend([(*root_path, &root_bytes[..]), (*day_path, &day_bytes[..])]);\n            create_files(&files)?;' -> 'files.extend([(*root_path, &root_bytes[..]), (*day_path, &day_bytes[..])]);\n            for (p, b) in &files { create_file(p, b)?; }'
+MUTANT_SPEC P03 crates/rpc_sdk/src/bin/root_account.rs existing output overwritten :: 'temp.persist_noclobber(path)' -> 'temp.persist(path)'
+MUTANT_SPEC W01 crates/wallet_wasm/src/root_account_signing.rs wasm path derives the next account :: 'phrase::inputs(phrase, passphrase, chain, account)' -> 'phrase::inputs(phrase, passphrase, chain, account.wrapping_add(1))'
+MUTANT_SPEC W02 crates/wallet_wasm/src/root_account_signing.rs wasm path ignores its chain :: 'phrase::inputs(phrase, passphrase, chain, account)' -> 'phrase::inputs(phrase, passphrase, "postfiat-devnet-2", account)'
+MUTANT_CHECK total=26 stale=0
+CHECK ok   every mutant's old text occurs exactly once at head
+mutants run: all 26
+MUTANT_APPLY D01 crates/rpc_sdk/src/root_accounts/phrase.rs:L75: words not lowercased (capitals refused)
+MUTANT_DIFF D01 - 'words.make_ascii_lowercase();'
+MUTANT_DIFF D01 + ''
+STEP apply rc=0
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 19.92s
+STEP pr-rpc-tests id=D01 rc=101
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 match=FAIL:backup-missing (restore-phrase wrote no backup for this case)
+VECTORS cases=6 fails=1
+STEP review-vectors id=D01 rc=1
+EDGE E06-upper-tabs-crlf-words FAIL | expect: rc 0, address = vector 4 address | rc=1 address='' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=1 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=1 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE rows=63 fails=3
+STEP review-edge id=D01 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D01 pr_tests=killed review=detected
+CHECK ok   D01 applied
+CHECK ok   D01: killed by the PR's tests
+CHECK ok   D01: head copy clean again
+MUTANT_APPLY D02 crates/rpc_sdk/src/root_accounts/phrase.rs:L66: passphrase not NFKD
+MUTANT_DIFF D02 - 'let (phrase, passphrase) = (nfkd(phrase), nfkd(passphrase));'
+MUTANT_DIFF D02 + 'let (phrase, passphrase) = (nfkd(phrase), Zeroizing::new(passphrase.to_string()));'
+STEP apply rc=0
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 22.59s
+STEP pr-rpc-tests id=D02 rc=101
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=7777ee0b31953f618779b7532098c3d870e99d0e905cf888a0c7286db7cbfa8a backup_seed=83cf68121313cb32471caa4f99f3e76d75ffdf440f6bf9cf49afaa473b1f61d0 root_sha256=f2fbad6dfb35eafbc3cab10d2ed36bc9a37cb32067525bf77d51d31f4788bf7a day_sha256=1cc365fc80127b03327250948e876c70d82016300032e86a2c2e6bd20265ab9b address=pf070D0DBb0D3c38D3bb835162aEC655dF5cE8723C9edB8B86420f949eE789a85D match=FAIL:entropy,seed,address,root_sha,day_sha
+VECTORS cases=6 fails=1
+STEP review-vectors id=D02 rc=1
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pf070D0DBb0D3c38D3bb835162aEC655dF5cE8723C9edB8B86420f949eE789a85D' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pf4b3d7C57566b40b92B33f8BAB848CFB86CA4cB73B36DAD68761b13275d8A0359' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E11-passphrase-nfc-2732B-nfkd-4098B FAIL | expect: rc 1, stderr has 'passphrase is too long', no file change, no secret in stderr | rc=0 stdout='pf6EA202cDB7D6978cCa262525CDbC3F773CEBFD18E9cD66778F3F8182cd446e91\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['p:644:d390fb897c9a208f', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:642c3f0041f71674', 'p:644:d390fb897c9a208f', 'r.json:600:f19c15e32c0fb9ef', 'w:644:69be79ef3c28f55d']
+EDGE rows=63 fails=3
+STEP review-edge id=D02 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D02 pr_tests=killed review=detected
+CHECK ok   D02 applied
+CHECK ok   D02: killed by the PR's tests
+CHECK ok   D02: head copy clean again
+MUTANT_APPLY D03 crates/rpc_sdk/src/root_accounts/phrase.rs:L128: account index without the hardened bit
+MUTANT_DIFF D03 - '&(account_index | HARDENED).to_be_bytes(),'
+MUTANT_DIFF D03 + '&account_index.to_be_bytes(),'
+STEP apply rc=0
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 11.70s
+STEP pr-rpc-tests id=D03 rc=101
+VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_entropy=d30a3d9bdcd46dd8d6370fe5ae96e53973d74e583f8523ec2c2d74cf29ee4b54 backup_seed=ab99f696841fa43c430a8f9ae1b1b6f4e0b6912be664dcd93413abd64f6d608b root_sha256=1b570cd7811658dbdb48a7146792c767d4abe3d0805e4ad7d0a08d33fbd03755 day_sha256=91d6e745ce488fc484fde0b712e7a72dbe64f1a58b1fc93465f905409735cbdf address=pf16475D3429f45E80473a36A1fd26AbEF1D60354Ce1e14A04aE8041A153428B4b match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_entropy=d49199955af81c645346d950102a33bde00ba12575f88d2315017b44091f4468 backup_seed=b6dc4bc92c433f2538e22cfd8eb512a4f815dc886e926b9e09718392c521f19b root_sha256=86062ccb8b9c31db1607c8670c5031f306b76dbdb71700aed8b8ea5884a5d92f day_sha256=8fd108677d0d5bcedda712c588488e478d41b92c226d94565362e3c3e17cb369 address=pf39e864cB9Fd3193e442b17dB49c9ddA407d55Cc9659e0D7c22EfB6E5b09b3D91 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_entropy=5bb12ccd9c6353b898b2b836d52918e84ed3b7f68135a80a67a16e5b939be4b5 backup_seed=cfbc1095d52c5924e20a790366160b35ba535e53d5c483bf7396d311ae037a70 root_sha256=e801c8c0843f9297c49e7677a5459586147128a603c82c4271d4fa010be7d054 day_sha256=84ba4810118670e77ce3974b89758cf353538322e6f43f389a11f4bcb726c176 address=pf584Ca9e87F6aA87d106A784D6BB80b2074abd44b8C98cdD83e86A6D87A8CDEa8 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_entropy=b89c120498384d8db19381bb2b807a6674151c13e3df9139427315e60e03e118 backup_seed=0c59282d7b960fa403bc12b42b31ddf281efc1713a02ccae534a2e3e827a21eb root_sha256=02f2fdca5253c33c9d25cdecc5f4a3940f736ddc2f2ca738876f10f02e20366c day_sha256=597304f3d2be03b7263c7d8d47eeca190cd551b5edaee49b61e8972d00292817 address=pf2A40585dFF416b53C2196a2A6cdeE1107A60786A928b9e89DD24432316CfaE56 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_entropy=3d67d3d43f336fd4128b840c30973f9ff1fe106aba66de52a04034d3c757fd1a backup_seed=df8ccc9f432eb1dfee18a58138d6487433f8b87d1c039ee8261b82fbaacec2ad root_sha256=949bf2227dae325bebe254f4d7dce167a27d4fb6b91e8cfccb2a6c678e6e3795 day_sha256=5e4d8ba395d4a0a9dbaa947e36217a076cd4a322e4f937b3d2449e84f45f95cf address=pfB2B436aCd78654fcd4C8eCA178D4ccEd70cE47113D0a846bFaBce7543c293c9D match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=2ec03b44fc284e624fd50d20127d90e33ea3eee8dfcd9f5bb7bbea485c918587 backup_seed=a3c94a9784b2c1953ec8ab5d2f80a30774f469d0a0ef1fe9f176b228a4bfaad1 root_sha256=51911a1782a58c2d1fa0d167dc6852d9c879daad868c899dd0bcb60bf9606b03 day_sha256=b39cdb8ca328488fa51295b5cd75dcf61653bfb265fa82572d7cd7ce21589866 address=pf6EDC1dCab8eFD4D6aeff133c0aD056E7315448fCF2521f19DdA550cB367aff75 match=FAIL:entropy,seed,address,root_sha,day_sha
+VECTORS cases=6 fails=6
+STEP review-vectors id=D03 rc=1
+EDGE E06-upper-tabs-crlf-words FAIL | expect: rc 0, address = vector 4 address | rc=0 address='pfB2B436aCd78654fcd4C8eCA178D4ccEd70cE47113D0a846bFaBce7543c293c9D' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pf6EDC1dCab8eFD4D6aeff133c0aD056E7315448fCF2521f19DdA550cB367aff75' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pf6EDC1dCab8eFD4D6aeff133c0aD056E7315448fCF2521f19DdA550cB367aff75' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E08-passphrase-crlf FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR\r\n' address='pf39e864cB9Fd3193e442b17dB49c9ddA407d55Cc9659e0D7c22EfB6E5b09b3D91' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E08-passphrase-no-newline FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR' address='pf39e864cB9Fd3193e442b17dB49c9ddA407d55Cc9659e0D7c22EfB6E5b09b3D91' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E11-passphrase-4096-ascii FAIL | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=0 nfc_bytes=4096 nfkd_bytes=4096 entropy='4a623a2d1f7ac43123e041c807c5824521c29bc25397686b0158a7e51ce9d7e0' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+EDGE E12-words-16384-bytes FAIL | expect: rc 0, address = vector 0 | rc=0 file_bytes=16384 address='pf16475D3429f45E80473a36A1fd26AbEF1D60354Ce1e14A04aE8041A153428B4b'
+EDGE E15-index-2147483647 FAIL | expect: rc 0, backup entropy = reference for index 2147483647 | rc=0 address='pf659c233Dbf6fBdD0f08f9F7E2868fEaE0e864139C780336b07a95E4d5558e352' entropy='736d928f5070a48c837742a9864547add5c6a88429e4154924f376a5cad0d4c2' reference='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c'
+EDGE E15-index-plus-1 FAIL | expect: rc 0, backup entropy = reference for index 1 | rc=0 address='pf58004eeEAF00fBB751B63ce3b5E40Da2fAb337D68B2222B7Af644d77830EE14E' entropy='7bc335881bc0ff7d502cceaee7e9af000ed9daf98fe541ca1e66bfbd7487647c' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+EDGE E17-verify-match-writes-nothing FAIL | expect: rc 0, stdout = address, files and mtime unchanged | rc=1 stdout='' files=['w:644:69be79ef3c28f55d']
+EDGE E32-phrase-127-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='sell announce end file crew menu join hunt grab reason net east park refuse claim relief boil equip come put keen siren sea few' phrase_bytes=127 entropy='18c47a8fd798561fbb660b202fca420e8f23bf3e43e2761d386d669dd2188ec7' reference='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901'
+EDGE E32-phrase-128-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='aad462abfe8817d215dc144bbe54c13cb98408f5964da70825c5eb15705c18b0' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+EDGE E32-phrase-129-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='light jazz only crazy mail mobile denial trick eager chef mom seek era size age long winter start add moon detail old talent crew' phrase_bytes=129 entropy='0cf5ae78ed0f17176016b3b69aaec579d763b65c8731e4fe56226fa5462bb0af' reference='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525'
+EDGE rows=63 fails=13
+STEP review-edge id=D03 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D03 pr_tests=killed review=detected
+CHECK ok   D03 applied
+CHECK ok   D03: killed by the PR's tests
+CHECK ok   D03: head copy clean again
+MUTANT_APPLY D04 crates/rpc_sdk/src/root_accounts/phrase.rs:L129: key index 0 instead of hardened 0
+MUTANT_DIFF D04 - '&HARDENED.to_be_bytes(),\n    ] {'
+MUTANT_DIFF D04 + '&0u32.to_be_bytes(),\n    ] {'
+STEP apply rc=0
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 12.08s
+STEP pr-rpc-tests id=D04 rc=101
+VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_entropy=21a8716a0143465610903b11b5dba613e8237fe6680124ac7be114bf64275b34 backup_seed=d1a1b76a325d5710db8942952d4c0a52bc5bc44bbd1aec4480b77b4bdac2fa31 root_sha256=d065c4a172c04c331eac4b7364f64f4339a881854335f43c166bb02c29fb0351 day_sha256=e507bb24a067066a7c341bcb15e8b37abde4ddd5c666a4e903e878566b3a0e4e address=pf66E23Bd6C3dB145804B929960B5F3F0E05Cc1C56be07b5e1Ea8515748E3326c7 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_entropy=330799c5a703cf964ddc467740c2e85659b8fbbb93218b68500fbeb27d041481 backup_seed=ac5e5acbd05fc795a15f7a3788417095ee7631cc3681ed09498059f78b1aaf15 root_sha256=3130e57021978aa52ed166df417cfd6a26bb1a45ef23a51534da0e06ae1694f4 day_sha256=ec9c593932ab91d5adfd80d82965e28a73999c235538376f713057520472b130 address=pf2bF12Cf69850Ab029929E749194db7991A7Ba88Ff42f99CCE9c5Eb513F3537a9 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_entropy=9c31119636ccb7eaa5fc401031568caf02374e5116192d0f4cf338d38edcf4d7 backup_seed=e8ceff079445263da2e44ae9ec72eee5e197fbccf700b8b5918a65965fef0ca5 root_sha256=7b779431e2ab1ddfb626f614b6d10b08fabb480cbb4cd0076acc050d2abe0561 day_sha256=c7b4531dae4dc49fd63ce5198351509d9a0ee58de718dfcbe1170308cb59a74c address=pf524500541643dA48Ff23733A4c40bb1cC06c80D6a497C9272a67C9e8b71f0109 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_entropy=646c63ba4ec103080554b364c729118dc27871aaf9d65942a4bd536ae9cc093c backup_seed=ba29326788d624f14b817c8a19ae265fb3bb73846a2c04d749159727e6dc927d root_sha256=24134ace87d7e82136efe23c6b442291d5a579126daf64442bf6c2dd1e1fd9b6 day_sha256=c1bd9b3c3de4c3d1b9abb0ba03c51008cb7800500775a07e152a5400b17bb0e7 address=pfa8A9BdB50d3904e1021568779ecA52025c0638d1Bb198a9062F18F88493e7219 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_entropy=d9a2521da3449af69a8765f4d4b16ab1490ed7dcfc99314d29346dd94a1476d4 backup_seed=065d5004b681ad48dd28d14ffa4d2638133107e743c489ef77e81172f18d38e7 root_sha256=8b9c7d2f98ef10f8479bf101674895f2f2125af0971d44ebbb110a2987a1b942 day_sha256=1317772af68915241c65f7aa824f78bbd05f11ad2222ab4eef6ec0ec6134bebd address=pf64FD9C9190733e8446D07AcF18B9145C8ADC470C145F2caf4936905D187EEfE3 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=3f6269951ec37ba089bddeb58106f82c38640f3a471568af44cb9746dd6b270a backup_seed=513378cea191c6ddca88eccf2590839e596fe2ba2c0223623140e21eb19368f0 root_sha256=cfef96d3bb73000916fc0c29b9f0d93312a78c445cd5ecbc785c0dbb31e80682 day_sha256=3443f8a20869f385c174a63de59e2dc07dfb140ae5a56845a53b87c210a187a6 address=pf29dFb063960666420E3eD3e35A3CEe46539b1D7560D2a5453D72F48DA75A734f match=FAIL:entropy,seed,address,root_sha,day_sha
+VECTORS cases=6 fails=6
+STEP review-vectors id=D04 rc=1
+EDGE E06-upper-tabs-crlf-words FAIL | expect: rc 0, address = vector 4 address | rc=0 address='pf64FD9C9190733e8446D07AcF18B9145C8ADC470C145F2caf4936905D187EEfE3' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pf29dFb063960666420E3eD3e35A3CEe46539b1D7560D2a5453D72F48DA75A734f' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pf29dFb063960666420E3eD3e35A3CEe46539b1D7560D2a5453D72F48DA75A734f' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E08-passphrase-crlf FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR\r\n' address='pf2bF12Cf69850Ab029929E749194db7991A7Ba88Ff42f99CCE9c5Eb513F3537a9' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E08-passphrase-no-newline FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR' address='pf2bF12Cf69850Ab029929E749194db7991A7Ba88Ff42f99CCE9c5Eb513F3537a9' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E11-passphrase-4096-ascii FAIL | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=0 nfc_bytes=4096 nfkd_bytes=4096 entropy='c62c6951ae8fa38f2a7a16b2cd671c32a7a2ba6253479bfef4502dc6651df37c' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+EDGE E12-words-16384-bytes FAIL | expect: rc 0, address = vector 0 | rc=0 file_bytes=16384 address='pf66E23Bd6C3dB145804B929960B5F3F0E05Cc1C56be07b5e1Ea8515748E3326c7'
+EDGE E15-index-2147483647 FAIL | expect: rc 0, backup entropy = reference for index 2147483647 | rc=0 address='pfEfA394236eBC9eE03E7049fc773b001998403D1bCc383E84c2143b9c31D16F8F' entropy='195d3783a7cc3c4da144697d518e72893adf976a85922b92723fa017819f9136' reference='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c'
+EDGE E15-index-plus-1 FAIL | expect: rc 0, backup entropy = reference for index 1 | rc=0 address='pfd6B3609BeCF70A3C569Cd7dd94a9e3867A429BC3064bC5C01072B9d2FCf486Cf' entropy='fc1af45e5a79d995651c70de45e7da5e8c41a3ab081738ad5718eab8abb46f60' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+EDGE E17-verify-match-writes-nothing FAIL | expect: rc 0, stdout = address, files and mtime unchanged | rc=1 stdout='' files=['w:644:69be79ef3c28f55d']
+EDGE E32-phrase-127-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='sell announce end file crew menu join hunt grab reason net east park refuse claim relief boil equip come put keen siren sea few' phrase_bytes=127 entropy='8e156d822051637a6a868382b18c10bd2345c347c9deb34b5d9c946296bfe598' reference='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901'
+EDGE E32-phrase-128-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='4eeda66101f305430731638004790f07a6c0ba0be464ef26c7568b4f85f4f39b' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+EDGE E32-phrase-129-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='light jazz only crazy mail mobile denial trick eager chef mom seek era size age long winter start add moon detail old talent crew' phrase_bytes=129 entropy='e94f242c19657d525a2d1b185d857546a10d7246c36eb6d10342e59ae917ae8d' reference='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525'
+EDGE rows=63 fails=13
+STEP review-edge id=D04 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D04 pr_tests=killed review=detected
+CHECK ok   D04 applied
+CHECK ok   D04: killed by the PR's tests
+CHECK ok   D04: head copy clean again
+MUTANT_APPLY D05 crates/rpc_sdk/src/root_accounts/phrase.rs:L62: root and everyday roles swapped
+MUTANT_DIFF D05 - 'Ok((child(ROOT_ROLE), child(EVERYDAY_ROLE)))'
+MUTANT_DIFF D05 + 'Ok((child(EVERYDAY_ROLE), child(ROOT_ROLE)))'
+STEP apply rc=0
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 14.06s
+STEP pr-rpc-tests id=D05 rc=101
+VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_entropy=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_seed=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 root_sha256=7b2765016c1dbb12b4a7f902740d6d23484f719e09bb646c9e5459839faf0968 day_sha256=63477f5d5d36b38fb654a3a6518fa89268adfdbf870671a173f18d5fff04ae16 address=pf0627961BBC760004f4f926EB2A3DB060584c042Da336A364F57fa59534fa2d6F match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_entropy=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_seed=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f root_sha256=c179a6d08f328042a84526e961d4878d676a67b2743d7b0e70e1a174a3d5b9a2 day_sha256=bdf9ef18fb173362948b2da3ce2851464ffb8765e46bc411fdd3a81828aebe68 address=pf7D260B8e8B2186b2d580bf7B9d568895014b3968B4656051F65f3a33E4e1f8da match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_entropy=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_seed=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 root_sha256=59225787612f998861c23f88db8798aef71af1f537bd6dbd04cc51a435b325c5 day_sha256=9220c842a6dcd0782a4ad11713033759b8db95b7e5e0e7db9970b5c6d5ab8098 address=pf872fbB54E5A00Ff6e5ec35f270980FA32fB027f6743cf3DC7155555E695380CA match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_entropy=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_seed=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 root_sha256=ab119ab457383526455d858e6b21957a3432b99490c0fc59d918e95fcda50de1 day_sha256=b1c4d3f8244bcd7f012f31f79db0e8b2cf70d098e65993acbffab2f06c266611 address=pf08086421353ae3AC9A3590FA1a149cE2c7762dc61Cf2E1cd2c2757E5e25F8126 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_entropy=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_seed=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 root_sha256=a25025148c27e1070476432c41c48225d6b211f9d549f3328b4bccc2ae4c619d day_sha256=90998e63b83885d977c4759013065c493acf9ba47757b2ce7b1c2240ab83f56b address=pfB8F1537DaDD65C06DEc3E592187c3FF03F1C2Ac7F6b08c70a2569F7d7a2f6927 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_seed=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d root_sha256=50259b6e64ccacf1ef870334490cc6bcf051f602962610e2acf2c08f13a29d2e day_sha256=658b8f78341f01e9216c0e93bee4659d3a434961635a34c1c0b180bee50622d5 address=pf799fe29917132F93Fe44cCA6d4be6Ba81b5eda32c238274164D38B02ddcf4f5A match=FAIL:entropy,seed,address,root_sha,day_sha
+VECTORS cases=6 fails=6
+STEP review-vectors id=D05 rc=1
+EDGE E06-upper-tabs-crlf-words FAIL | expect: rc 0, address = vector 4 address | rc=0 address='pfB8F1537DaDD65C06DEc3E592187c3FF03F1C2Ac7F6b08c70a2569F7d7a2f6927' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pf799fe29917132F93Fe44cCA6d4be6Ba81b5eda32c238274164D38B02ddcf4f5A' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pf799fe29917132F93Fe44cCA6d4be6Ba81b5eda32c238274164D38B02ddcf4f5A' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E08-passphrase-crlf FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR\r\n' address='pf7D260B8e8B2186b2d580bf7B9d568895014b3968B4656051F65f3a33E4e1f8da' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E08-passphrase-no-newline FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR' address='pf7D260B8e8B2186b2d580bf7B9d568895014b3968B4656051F65f3a33E4e1f8da' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E11-passphrase-4096-ascii FAIL | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=0 nfc_bytes=4096 nfkd_bytes=4096 entropy='93a8fa6a75044e4e4b5a73496a67a393a81e4090488c316315cf9751945ecda3' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+EDGE E12-words-16384-bytes FAIL | expect: rc 0, address = vector 0 | rc=0 file_bytes=16384 address='pf0627961BBC760004f4f926EB2A3DB060584c042Da336A364F57fa59534fa2d6F'
+EDGE E15-index-2147483647 FAIL | expect: rc 0, backup entropy = reference for index 2147483647 | rc=0 address='pfC9b20ee8029010B4b6F6106C68a7D7D9C2aEaeFCf9D91a52990935258f94b18d' entropy='25581d2a8beda3bee585130ab660fe317e36756493011896700861e7f62f09f9' reference='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c'
+EDGE E15-index-plus-1 FAIL | expect: rc 0, backup entropy = reference for index 1 | rc=0 address='pf8478fE6cDf543e22526e1AD6F79c652d8BE2ceadFaaafd2a383c34699D5B19C4' entropy='679cd222a44a2a8a384ee468cde233f2a059970a3fe81385601470e03f7d8cf1' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+EDGE E17-verify-match-writes-nothing FAIL | expect: rc 0, stdout = address, files and mtime unchanged | rc=1 stdout='' files=['w:644:69be79ef3c28f55d']
+EDGE E32-phrase-127-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='sell announce end file crew menu join hunt grab reason net east park refuse claim relief boil equip come put keen siren sea few' phrase_bytes=127 entropy='605069dd91a719c29c0b8a30e5fde6210298a9c2a138dfb7af3cee3da9b947b4' reference='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901'
+EDGE E32-phrase-128-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='a5e6eff63054f28df28dff1df9f27b00f21d7962b2d36900607006e06843355a' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+EDGE E32-phrase-129-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='light jazz only crazy mail mobile denial trick eager chef mom seek era size age long winter start add moon detail old talent crew' phrase_bytes=129 entropy='90b26741cb76947d2f81b0d3fc51dde690ecf10d34fb62e70923c41d989ab026' reference='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525'
+EDGE rows=63 fails=13
+STEP review-edge id=D05 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D05 pr_tests=killed review=detected
+CHECK ok   D05 applied
+CHECK ok   D05: killed by the PR's tests
+CHECK ok   D05: head copy clean again
+MUTANT_APPLY D06 crates/rpc_sdk/src/root_accounts/phrase.rs:L108: 2047 PBKDF2 rounds
+MUTANT_DIFF D06 - 'for _ in 1..2048 {'
+MUTANT_DIFF D06 + 'for _ in 1..2047 {'
+STEP apply rc=0
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 11.70s
+STEP pr-rpc-tests id=D06 rc=101
+VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_entropy=953e84617e0329ed57e0ec9020ef74f6cb7a2565191d480727ce5ddbc2d069ba backup_seed=34920971443355b03b17ea21360f822308a93f335335b3d109a118f4d49b67f0 root_sha256=f5204cc68d75b0d49a135c23fb5901d483e037b65310bae2ea09354dee6ba1a2 day_sha256=c5566e21f72369545d82a1d0072bf30b01b6e1d229cff4f356025f16c8dabbd7 address=pf5DA1BCC81Eb0DE2b411a9732B2064A264aCACb8C70963bCC95D95bc5d629013a match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_entropy=aa8fe3ef6f51dc767088361d970d914ebef09fde9b641b1eb2cf3bc43352addf backup_seed=8d646ecdf7aed31263cc9984a745400b89eb162c8c87e1fac641e6c3a91d9156 root_sha256=0195f17dacfb015c2d00c72ee4e1f64b54034a750b4cab3c3d3da74c65e0f7d6 day_sha256=ee41e64e75d806abab8ccc65fe22446c4e68e6e72443b35d486ada0c823b58c1 address=pf277e71B76D642463B785b0bf770368D9AAed9198aDfEA3e5C9A87070a74A22C9 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_entropy=1114094d9dddcc1cc2a29e210a1d5f91ac2866f44a9ca764fd958f733e6f8c97 backup_seed=f776f8d789cb3c0496b1f43b168169bb959b317406fdffbeaa5850f9e54a39b7 root_sha256=e833e2db3eb77c01720a79f3801f3cd4df8e42227ad5ad6bc5e82e6ee53fc404 day_sha256=f5150bc5fdb494ca589458d9b6f013366d9a1cac967f75fd42b84c452d98fae3 address=pf89C5C9B1DEBF3Ff106D20335db1976e81EA5DE913c915D91b10a5Fb42975f4DC match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_entropy=9ce2de7b53471df8ae7e0c9ccff2d6bd65ed29d6f57bb18f3ff334290c62a800 backup_seed=925037820550b16c3775302368aab184e868d97027687264678760efd04e30d1 root_sha256=8cf54120e66a19fb844a35bf50fd400cd720d0b416244a103e75141fc7eda643 day_sha256=66dc1ca06f16da0ef18cf754bf78409dfdee63aef68369dc4b60ce536ab49004 address=pf92c3d39DC8b4392F08a6c7F60a83259A029b4B116D2DCCc87B728207e0b3B24D match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_entropy=4b411f3c557a80f28446f4344493e178c9a445b08420c7356f0b1ffe1e1bea76 backup_seed=91584e2f8b282d9af1dbd5c61de644fecbd479ea435b6a252ca200d235e29934 root_sha256=09d1b84b9ea228d98450493aaca2214363b7e2cec99e069e32d6e55c38e017a1 day_sha256=3a4c9b167b8cc8dfb9ec62699d3b4e5e629f65e898430909d03924046199cc08 address=pfd3811923d69D5cdA0e2A2D8e840CfE28210e0aB6dca402fCE31DA7A1Ba2000c2 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=23dcbfc450ecf34c0236ea266f1686375867e192c3c2a381551fdd6f125c7ce1 backup_seed=7e9ace54fcceee173d69823223491471096fc06ef40f05cf88fca1a5def708b6 root_sha256=644c044f95548a86cda1981dd6f33ab0f8231fbacafb1b17fa1e57034ce6d2ae day_sha256=a7ed0cf633b7ee262fb5f0f2cfb511d12a2792e2ff745ecaf3fd9b3119c30dac address=pfB5F4f88cBEA1C78f335ff814451cDf90ef9401e09ED29B9E3235a3f8D0ae6B58 match=FAIL:entropy,seed,address,root_sha,day_sha
+VECTORS cases=6 fails=6
+STEP review-vectors id=D06 rc=1
+EDGE E06-upper-tabs-crlf-words FAIL | expect: rc 0, address = vector 4 address | rc=0 address='pfd3811923d69D5cdA0e2A2D8e840CfE28210e0aB6dca402fCE31DA7A1Ba2000c2' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pfB5F4f88cBEA1C78f335ff814451cDf90ef9401e09ED29B9E3235a3f8D0ae6B58' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pfB5F4f88cBEA1C78f335ff814451cDf90ef9401e09ED29B9E3235a3f8D0ae6B58' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E08-passphrase-crlf FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR\r\n' address='pf277e71B76D642463B785b0bf770368D9AAed9198aDfEA3e5C9A87070a74A22C9' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E08-passphrase-no-newline FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR' address='pf277e71B76D642463B785b0bf770368D9AAed9198aDfEA3e5C9A87070a74A22C9' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E11-passphrase-4096-ascii FAIL | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=0 nfc_bytes=4096 nfkd_bytes=4096 entropy='159a4b4177f4c0313d484a4f2d8f868515ca5b8434537aaff5810db56550dca1' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+EDGE E12-words-16384-bytes FAIL | expect: rc 0, address = vector 0 | rc=0 file_bytes=16384 address='pf5DA1BCC81Eb0DE2b411a9732B2064A264aCACb8C70963bCC95D95bc5d629013a'
+EDGE E15-index-2147483647 FAIL | expect: rc 0, backup entropy = reference for index 2147483647 | rc=0 address='pf299Ae7aeC7Ece8a2b02699C5764fEcf4d40AD9190106aaA2b4C8b802E7C93F42' entropy='b57d3303df631dcb15f2b75346df6cba985b9fe3220f04c7ec7ac254ab3c8282' reference='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c'
+EDGE E15-index-plus-1 FAIL | expect: rc 0, backup entropy = reference for index 1 | rc=0 address='pfD70a86d2A090123ed824d6cbcc45909AeA851413c3A5766b0961191c982fFa9d' entropy='536547c702e114b914a46313e4f42ebf69dee7f91281b3176a89838974fa9a09' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+EDGE E17-verify-match-writes-nothing FAIL | expect: rc 0, stdout = address, files and mtime unchanged | rc=1 stdout='' files=['w:644:69be79ef3c28f55d']
+EDGE E32-phrase-127-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='sell announce end file crew menu join hunt grab reason net east park refuse claim relief boil equip come put keen siren sea few' phrase_bytes=127 entropy='c44566feaff9faec15108db8f39c58ec9dc842a0979997f75b60fcb7861a4a14' reference='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901'
+EDGE E32-phrase-128-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='4f6521da2169b4775cfc0a66c85a5861a293500f1913ede86a431efbc0c4d94d' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+EDGE E32-phrase-129-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='light jazz only crazy mail mobile denial trick eager chef mom seek era size age long winter start add moon detail old talent crew' phrase_bytes=129 entropy='2f111fe3609f5b1112c89655c4b2582956aa1a272b63a7967d52e781c4adb98b' reference='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525'
+EDGE rows=63 fails=13
+STEP review-edge id=D06 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D06 pr_tests=killed review=detected
+CHECK ok   D06 applied
+CHECK ok   D06: killed by the PR's tests
+CHECK ok   D06: head copy clean again
+MUTANT_APPLY D07 crates/rpc_sdk/src/root_accounts/phrase.rs:L87: HMAC key of exactly 128 bytes hashed first
+MUTANT_DIFF D07 - 'if words.len() > key.len() {'
+MUTANT_DIFF D07 + 'if words.len() >= key.len() {'
+STEP apply rc=0
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 23.14s
+STEP pr-rpc-tests id=D07 rc=0
+VECTORS cases=6 fails=0
+STEP review-vectors id=D07 rc=0
+EDGE E32-phrase-128-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='63142a7d8f1e9596e10c24b40c8c2b56dcca7ad2d7d91988f31713b12c4d280f' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+EDGE rows=63 fails=1
+STEP review-edge id=D07 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D07 pr_tests=survived review=detected
+CHECK ok   D07 applied
+CHECK ok   D07: predicted PR-test survivor, caught by the review checks
+CHECK ok   D07: head copy clean again
+MUTANT_APPLY D08 crates/rpc_sdk/src/root_accounts/phrase.rs:L106: PBKDF2 salt prefix 'mnemonic '
+MUTANT_DIFF D08 - 'hmac(&[b"mnemonic", passphrase.as_bytes()'
+MUTANT_DIFF D08 + 'hmac(&[b"mnemonic ", passphrase.as_bytes()'
+STEP apply rc=0
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 11.10s
+STEP pr-rpc-tests id=D08 rc=101
+VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_entropy=eb2a5b069c30267a7b01ea3dd84776051f63f7be13abd66208589a519e3311a4 backup_seed=864be34b22437a70d7d4f36e5bc9a3da1402881861e7a97ecb2ccd060f37908f root_sha256=02db6037452a3a97b001bd5110a91faf52bb92abb0c3dae2f7e96335b596b8d0 day_sha256=53f5f89781875562ab2cafeee1b37521ea3ba14527f0e1b3c677f91d96667fcf address=pf3a69f4A62472Ace84880E8D8c193996BBeBf393e66645b2507E4fde11673Ae17 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_entropy=5be427deb3aaa012381f2518bc781213a160f069a12c669f2ce08eb6cbdf63bf backup_seed=4a6cb128450725afda94602158996c078351c53ca5026287e5d773c4753d8908 root_sha256=d8fe0682a33954c929972d8acd2902a01fa9613c15ed601664de7abd443ab9a6 day_sha256=9370ecc02f9a022136b25d0f10cd6b27bf0371047d41074aae3fb4de0b69f893 address=pfD359F328349D3aca6c1f4184B4cBAB462C0e2a70b12E1DFA21fa6a658f8fcC00 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_entropy=5c5298e9efb14374666eea117efbd60051d95913fe73e87cd8ceb55c9ac74aae backup_seed=6756676a691743fec6cfca4a646a5a8c5e38dcd9d0052c521559ba8f7d891f29 root_sha256=66a2f29d52d256d040dd9d1791fbfb162c3a81e7c824eda9133152e8db3bd748 day_sha256=3953f5bb62ef9381e9dcf193eb5162cc062f30a91c92e9f5b10fdf557ab608d7 address=pfd562c7842972498A6717a7e749A127Fa0CE8Ca4E40F82117AD1B2aD47B5039fC match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_entropy=721bc38cc1994846d63169486125a677d6142b76f33bdb33966de1b77985821b backup_seed=6c5906da3e71e949247d507a1b0d3ff9c7c51011c643bb2fb7d6e052430408ca root_sha256=bf1c8262508fe7603bf6ab719756a8df284d09cb07cf4d519af83f4b1a81b944 day_sha256=32a06ed1a136fe3697ae0148c4447c92606256c4eb40ff231d9776bdd176be58 address=pf05a4d85949BF49454C6D828f410D58f65dC77D52033e460624CcaE2A7C6a13De match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_entropy=dc1b4b9652383ee250403e97e185e7464a811a3b4c6e4b6d86796ad2040c80d1 backup_seed=e2bbfc802ac1e0629e2744038c4f1b01846cbcc829ce3038ebbbd77e7c22f036 root_sha256=c0869f54eb83df6095b9755f80b2da5a65133525eddb24ba3fe8293d232a7889 day_sha256=b53bf40e9a25d878ae49d02377001a3f5662745d2cc59ebfdc7f7016f4ce6563 address=pf801381f93DBDc7d43c390517dcE1c09B1f658B625Ee5B94224AF6d96204Fa4f5 match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=3ad08375fb4f2b9bb7eb5bc7291816732e5a9206230f84a01cbdf41ee2db2a57 backup_seed=1caf9bd0749fa9c32c2483ffc3edb2cc0634bd334e28150cdd49c4a65bb359cc root_sha256=2332657e8e7540e23616f30a8b34a8deea008b800a1fcb05d6264c196ee05046 day_sha256=c7020c1ed42e9bb9b6c42f56e7c272e6f9e8dffd08f2d47e5f667197a57e6833 address=pfe6F8537300f19Bf5cDDa9D25a25315DF7B3358ce54FB4C1047b89354f008506e match=FAIL:entropy,seed,address,root_sha,day_sha
+VECTORS cases=6 fails=6
+STEP review-vectors id=D08 rc=1
+EDGE E06-upper-tabs-crlf-words FAIL | expect: rc 0, address = vector 4 address | rc=0 address='pf801381f93DBDc7d43c390517dcE1c09B1f658B625Ee5B94224AF6d96204Fa4f5' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pfe6F8537300f19Bf5cDDa9D25a25315DF7B3358ce54FB4C1047b89354f008506e' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pfe6F8537300f19Bf5cDDa9D25a25315DF7B3358ce54FB4C1047b89354f008506e' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E08-passphrase-crlf FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR\r\n' address='pfD359F328349D3aca6c1f4184B4cBAB462C0e2a70b12E1DFA21fa6a658f8fcC00' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E08-passphrase-no-newline FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR' address='pfD359F328349D3aca6c1f4184B4cBAB462C0e2a70b12E1DFA21fa6a658f8fcC00' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E11-passphrase-4096-ascii FAIL | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=0 nfc_bytes=4096 nfkd_bytes=4096 entropy='eeccd8b19f1cfa0b64327c70ba5d48f18f1db80aa6804bb0fa13c5cdab222a8a' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+EDGE E12-words-16384-bytes FAIL | expect: rc 0, address = vector 0 | rc=0 file_bytes=16384 address='pf3a69f4A62472Ace84880E8D8c193996BBeBf393e66645b2507E4fde11673Ae17'
+EDGE E15-index-2147483647 FAIL | expect: rc 0, backup entropy = reference for index 2147483647 | rc=0 address='pfE2B9A28a318Baa0cA162e3A0B27F1daB4C49757c2f2AD5C9C931ebD9Ebb80F8f' entropy='de0a6131a00044216dba207c8b052b312399d27b15076763c69daa0c637c3955' reference='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c'
+EDGE E15-index-plus-1 FAIL | expect: rc 0, backup entropy = reference for index 1 | rc=0 address='pff829cceeB7b787Cf055B2c3B5E61129bCEC10D8d902528553C93F299B52D8Ae9' entropy='fbbf759f2046ef12bda0e49ee204f21cc880a695ebeda023ef87c8bf99a0a2a1' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+EDGE E17-verify-match-writes-nothing FAIL | expect: rc 0, stdout = address, files and mtime unchanged | rc=1 stdout='' files=['w:644:69be79ef3c28f55d']
+EDGE E32-phrase-127-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='sell announce end file crew menu join hunt grab reason net east park refuse claim relief boil equip come put keen siren sea few' phrase_bytes=127 entropy='affee92a60370403fbce071d49ce4ee1b826ba75a8dc307e8678df5e418d6fc8' reference='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901'
+EDGE E32-phrase-128-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='12a4df32c528a158fa837dc440fabe70d8031ffbc57c0d3e2cc1aa0f823e362e' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+EDGE E32-phrase-129-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='light jazz only crazy mail mobile denial trick eager chef mom seek era size age long winter start add moon detail old talent crew' phrase_bytes=129 entropy='d83077023989fb133e2d166ff4c8e0419ff2cdca0a376a06cf8da698b230b206' reference='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525'
+EDGE rows=63 fails=13
+STEP review-edge id=D08 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D08 pr_tests=killed review=detected
+CHECK ok   D08 applied
+CHECK ok   D08: killed by the PR's tests
+CHECK ok   D08: head copy clean again
+MUTANT_APPLY D09 crates/rpc_sdk/src/root_accounts/phrase.rs:L127: chain ID left out of the HKDF info
+MUTANT_DIFF D09 - 'chain_id.as_bytes(),'
+MUTANT_DIFF D09 + 'b"",'
+STEP apply rc=0
+test recovery_phrase::a_phrase_gives_each_chain_its_own_wallet ... FAILED
+test recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte ... FAILED
+---- recovery_phrase::a_phrase_gives_each_chain_its_own_wallet stdout ----
+---- recovery_phrase::phrases_restore_the_browser_wallet_byte_for_byte stdout ----
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 3 filtered out; finished in 15.23s
+STEP pr-rpc-tests id=D09 rc=101
+VEC 0 chain=postfiat-devnet-2 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday_seed=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a backup_entropy=85335c32738bacd7a6aa74bb5276e1817832cabeeb595e3daf44c50b752cb2c8 backup_seed=a39f48b867ad51b1415003eecd7b6f7843f9723148efdeeb34ffc77e680ba4ba root_sha256=7a33bb106374beebd360ae94db4383973b62291815d29252ebc5b7255af0907e day_sha256=a19836ed0fe311b444e2fc9e090010b9f73a197165c5269d93fc46956997e376 address=pf9c04Cd460e85B531b7D5c61eDD20638e25705C96cD7ED3d69D892587E441138b match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 1 chain=postfiat-devnet-2 index=0 passphrase='TREZOR' seed64=bda85446c68413707090a52022edd26a1c9462295029f2e60cd7c4f2bbd3097170af7a4d73245cafa9c3cca8d561a7c3de6f5d4a10be8ed2a5e608d68f92fcc8 root_entropy=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday_seed=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896 backup_entropy=083c4f3d27526ed75d8d2de1cc0ee18a72839d4a580da1608cedfc11919526bb backup_seed=497418342743566b0f1d3f9829e518b21e8470b55810723ce0caf8a8d3d4ee9e root_sha256=a93dcc88937cbec7736ab924a0409c3093b9bdc9d0f7181668ddd1df890dd1f7 day_sha256=eda0c71699888c72a3a81195981cdc69077c84da10f70253b07f82ee70e15a27 address=pfB7B7167EE9D55fbDCc4b191502cCBb1215074168f3E6529784f02b465C22062F match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 2 chain=postfiat-devnet-2 index=1 passphrase='' seed64=e28a37058c7f5112ec9e16a3437cf363a2572d70b6ceb3b6965447623d620f14d06bb321a26b33ec15fcd84a3b5ddfd5520e230c924c87aaa0d559749e044fef root_entropy=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday_seed=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e backup_entropy=5ca06718353070fcf8c682aa88231790fd2b5868e81ca37e00d45c11806e4167 backup_seed=a66d5cf57c0c141ebfcc290f52c59376202ab96f3923abdece1eba08e63c6a80 root_sha256=0609ead9cec428c38164278592708d5f687628ddfc2989f206e8905788031abe day_sha256=99baaf8c86fadf4aca1fc0a49c2a69fcd403da6c255147456ab1c784edeb3434 address=pfCFA0e12344fD2ACd98e93BAAB484949cAF8B903f3700b1944eFb28983B87EE8e match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 3 chain=postfiat-devnet-3 index=0 passphrase='' seed64=408b285c123836004f4b8842c89324c1f01382450c0d439af345ba7fc49acf705489c6fc77dbd4e3dc1dd8cc6bc9f043db8ada1e243c4a0eafb290d399480840 root_entropy=f3f195439e0fdd3e56fcf2384a09a2abb3c9137979434c08dad6ae3cc0e38bf6 everyday_seed=99251a585b6fb55544bc339020558ac4e636cda20887687fd0aaddcdcd110d47 backup_entropy=85335c32738bacd7a6aa74bb5276e1817832cabeeb595e3daf44c50b752cb2c8 backup_seed=a39f48b867ad51b1415003eecd7b6f7843f9723148efdeeb34ffc77e680ba4ba root_sha256=260912de2b0644ebb9bb0200bab54ee2186c7e102bc7a854e0c45c1e38ea6e41 day_sha256=a19836ed0fe311b444e2fc9e090010b9f73a197165c5269d93fc46956997e376 address=pf9c04Cd460e85B531b7D5c61eDD20638e25705C96cD7ED3d69D892587E441138b match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 4 chain=postfiat-devnet-2 index=0 passphrase='' seed64=17e4b5661796eeff8904550f8572289317ece7c1cc1316469f8f4c986c1ffd7b9f4c3aeac3e1713ffc21fa33707d09d57a2ece358d72111ef7c7658e7b33f2d5 root_entropy=63f54a91be0d559cc2862132bc4564820d7a89cf16f45150ab5302a3495b1b91 everyday_seed=b7ba09b9755680c2668cdf1c809e7f8e63cbbb7d4fb574001d008309ac4a2ec1 backup_entropy=14f61e89ce55f06099f51c096ab1b96f97e4c275d2e0095499cc735f41fac734 backup_seed=ea4b329075a20cf653508633c68ec36b19731e47e1c13c6ba6808129a7e3b833 root_sha256=804f6a33f58c44f9d5e0e7ebb312fb83cd1507260754643c18a84e3a6f4aef9a day_sha256=3c21085f29fc70f27780c66e426d8c5be01d795a818f645c296961b7ad39955b address=pf823f2D5F0B4e7BccBBF001c22d061423B1Fad674DAB81bd1d2A38f045Eb969cf match=FAIL:entropy,seed,address,root_sha,day_sha
+VEC 5 chain=postfiat-devnet-2 index=7 passphrase='Straße ① Å' seed64=16d276c414c3a0abb504fe9fed4361cc937aaf6bdb94f26034af2106ab0dc8d071d8c72c270a1ca35f6c9267b6faeeb8cf05276b69a2312ad3e5d40b7ef5b830 root_entropy=084fd3b9e36a156e23e6b2994dc360b2e7a551ad8be0b740fe19d417dd53a42d everyday_seed=e9f56a6e0de0fafeed1121546fbe808d436ca9023ee8a183c6ef3735f0c518f5 backup_entropy=046f67af786eb65849b4f434be028b3ac698518cb45436e36d3ba6cba35b64b3 backup_seed=fcb1dbcc4c82c731daf4a8d7544005eceec62b3c00d7b146e336979ba190e084 root_sha256=977a0d3582a0a1380bd078bfdc38921d675e156676ef8a94fb65e30d8850daf3 day_sha256=e54fb8b949fa473697c4b71ddc502fa443ba8daa5cd456668616ca031c802ede address=pff723776d8df59807eB6d89221eA0E534e7c77aF29a86663a8921f5b4Abe42101 match=FAIL:entropy,seed,address,root_sha,day_sha
+VECTORS cases=6 fails=6
+STEP review-vectors id=D09 rc=1
+EDGE E06-upper-tabs-crlf-words FAIL | expect: rc 0, address = vector 4 address | rc=0 address='pf823f2D5F0B4e7BccBBF001c22d061423B1Fad674DAB81bd1d2A38f045Eb969cf' vector4='pf46e93cda3Bb9fa7e7BA36DA523dF907C4064ACf598804D9a387a6043fF8224ca'
+EDGE E07-passphrase-nfc FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a020c385' address='pff723776d8df59807eB6d89221eA0E534e7c77aF29a86663a8921f5b4Abe42101' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E07-passphrase-nfd FAIL | expect: rc 0, address = vector 5 address | rc=0 passphrase_utf8_hex='53747261c39f6520e291a02041cc8a' address='pff723776d8df59807eB6d89221eA0E534e7c77aF29a86663a8921f5b4Abe42101' vector5='pfd5Af8FB6a0D5cAC77F2d7CE0B10F03030f66a9C9612d152A7A4414b794A2DCE5'
+EDGE E08-passphrase-crlf FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR\r\n' address='pfB7B7167EE9D55fbDCc4b191502cCBb1215074168f3E6529784f02b465C22062F' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E08-passphrase-no-newline FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=0 file_bytes='TREZOR' address='pfB7B7167EE9D55fbDCc4b191502cCBb1215074168f3E6529784f02b465C22062F' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE E11-passphrase-4096-ascii FAIL | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=0 nfc_bytes=4096 nfkd_bytes=4096 entropy='9df0f4ba72c5e9baaed4ac1888f61607c7495799a33f40370ea9775d55a6c719' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+EDGE E12-words-16384-bytes FAIL | expect: rc 0, address = vector 0 | rc=0 file_bytes=16384 address='pf9c04Cd460e85B531b7D5c61eDD20638e25705C96cD7ED3d69D892587E441138b'
+EDGE E15-index-2147483647 FAIL | expect: rc 0, backup entropy = reference for index 2147483647 | rc=0 address='pf6079Df8f823408Df7c2D752c634c3cb3D785ce875C7d37BB388c64a38137A11E' entropy='4941c7e58d252a877917328772f2eaf0ffa75120d77322a572adec5beb865f75' reference='856d7267827beaf27c9414d72a8cfacc495820f9f4427a92349adc7d6fdb686c'
+EDGE E15-index-plus-1 FAIL | expect: rc 0, backup entropy = reference for index 1 | rc=0 address='pfA64DDA178c380D805E7444989822eaE035166E69644EDC4944168C1eda03103e' entropy='a738f2162b011604760dd0e74358840438703000609c61d0bacda78dcab07c28' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+EDGE E17-verify-match-writes-nothing FAIL | expect: rc 0, stdout = address, files and mtime unchanged | rc=1 stdout='' files=['w:644:69be79ef3c28f55d']
+EDGE E32-phrase-127-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='sell announce end file crew menu join hunt grab reason net east park refuse claim relief boil equip come put keen siren sea few' phrase_bytes=127 entropy='4732b34f3516ca4fbc7684dacf103c73210691d554b82308ccbfdae4169cf771' reference='6fd91ba8fd9897ce2551f40df1f2b49a61014b471d305e5a544c61a15f049901'
+EDGE E32-phrase-128-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='rare giant vague seat upon busy tumble fun risk check anger old shell skirt dice phone nerve grape box belt kiwi ten ladder flag' phrase_bytes=128 entropy='b0485b9403c4e8d5f6177f6587e6869089dac5c0934d45b4b1dc842777fa2c3d' reference='68e6d8264ea07880b01b4776ab29715ac5830e19f9b7dbd0c38ebb9027004721'
+EDGE E32-phrase-129-bytes FAIL | expect: rc 0, entropy = reference (hashlib.pbkdf2_hmac) | rc=0 phrase='light jazz only crazy mail mobile denial trick eager chef mom seek era size age long winter start add moon detail old talent crew' phrase_bytes=129 entropy='243f8d45365c5153ccf6e66d87c36a7717e6e275f2643c68448b7d04fb78c217' reference='b2530e419cf60207eeb363f9203594efe468605468f52640ffb31913d0186525'
+EDGE rows=63 fails=13
+STEP review-edge id=D09 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D09 pr_tests=killed review=detected
+CHECK ok   D09 applied
+CHECK ok   D09: killed by the PR's tests
+CHECK ok   D09: head copy clean again
+MUTANT_APPLY D10 crates/rpc_sdk/src/root_accounts/phrase.rs:L57: index 2^31 accepted
+MUTANT_DIFF D10 - 'if account_index >= HARDENED {'
+MUTANT_DIFF D10 + 'if account_index > HARDENED {'
+STEP apply rc=0
+test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... FAILED
+---- recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 23.16s
+STEP pr-rpc-tests id=D10 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=D10 rc=0
+EDGE E15-index-2147483648 FAIL | expect: rc 1, stderr has 'account index exceeds 31 bits', no file change, no secret in stderr | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['w:644:69be79ef3c28f55d'] files_after=['d.json:600:416133ec2bee63e9', 'r.json:600:a88b205589a321b2', 'w:644:69be79ef3c28f55d']
+EDGE E15-index-plus-1 FAIL | expect: rc 0, backup entropy = reference for index 1 | rc=1 address='' entropy='086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+EDGE rows=63 fails=2
+STEP review-edge id=D10 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D10 pr_tests=killed review=detected
+CHECK ok   D10 applied
+CHECK ok   D10: killed by the PR's tests
+CHECK ok   D10: head copy clean again
+MUTANT_APPLY D11 crates/rpc_sdk/src/root_accounts/phrase.rs:L71: 4096-byte passphrase refused
+MUTANT_DIFF D11 - 'if passphrase.len() > MAX_PASSPHRASE_BYTES {'
+MUTANT_DIFF D11 + 'if passphrase.len() >= MAX_PASSPHRASE_BYTES {'
+STEP apply rc=0
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 20.61s
+STEP pr-rpc-tests id=D11 rc=0
+VECTORS cases=6 fails=0
+STEP review-vectors id=D11 rc=0
+EDGE E11-passphrase-4096-ascii FAIL | expect: rc 0, backup entropy = reference PBKDF2/HKDF | rc=1 nfc_bytes=4096 nfkd_bytes=4096 entropy='' reference='3f7e780f8455f3c9da4c069d25a99f0888f8d13a8e5bcf60f421a2947dcafa51'
+EDGE rows=63 fails=1
+STEP review-edge id=D11 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D11 pr_tests=survived review=detected
+CHECK ok   D11 applied
+CHECK ok   D11: predicted PR-test survivor, caught by the review checks
+CHECK ok   D11: head copy clean again
+MUTANT_APPLY D12 crates/rpc_sdk/src/root_accounts/phrase.rs:L66: trailing passphrase whitespace trimmed
+MUTANT_DIFF D12 - 'let (phrase, passphrase) = (nfkd(phrase), nfkd(passphrase));\n    let words'
+MUTANT_DIFF D12 + 'let (phrase, passphrase) = (nfkd(phrase), nfkd(passphrase));\n    let passphrase = Zeroizing::new(passphrase.trim_end().to_string());\n    let words'
+STEP apply rc=0
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 19.53s
+STEP pr-rpc-tests id=D12 rc=0
+VECTORS cases=6 fails=0
+STEP review-vectors id=D12 rc=0
+EDGE E09-passphrase-trailing-space FAIL | expect: rc 0 and a different address than vector 1 (documented: compare the address) | rc=0 file_bytes='TREZOR \n' address='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579' stderr='Compare this address with the one you wrote down. If they di'
+EDGE rows=63 fails=1
+STEP review-edge id=D12 rc=1
+STEP restored dirty=0
+MUTANT_RESULT D12 pr_tests=survived review=detected
+CHECK ok   D12 applied
+CHECK ok   D12: predicted PR-test survivor, caught by the review checks
+CHECK ok   D12: head copy clean again
+MUTANT_APPLY R01 crates/rpc_sdk/src/bin/root_account.rs:L644: verify-phrase accepts any address
+MUTANT_DIFF R01 - 'if root.address != expected {'
+MUTANT_DIFF R01 + 'if false && root.address != expected {'
+STEP apply rc=0
+test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... FAILED
+---- recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 20.81s
+STEP pr-rpc-tests id=R01 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=R01 rc=0
+EDGE E17-verify-wrong-address FAIL | expect: rc 1, stderr has 'do not match the expected address', no file change, no secret in stderr | rc=0 stdout='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579\n' stderr='' files_before=['w:644:69be79ef3c28f55d'] files_after=['w:644:69be79ef3c28f55d']
+EDGE rows=63 fails=1
+STEP review-edge id=R01 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R01 pr_tests=killed review=detected
+CHECK ok   R01 applied
+CHECK ok   R01: killed by the PR's tests
+CHECK ok   R01: head copy clean again
+MUTANT_APPLY R02 crates/rpc_sdk/src/bin/root_account.rs:L208: control characters accepted in the passphrase
+MUTANT_DIFF R02 - "line.contains(|c: char| c.is_control() || c == '\\u{feff}')"
+MUTANT_DIFF R02 + "line.contains(|c: char| c == '\\u{feff}')"
+STEP apply rc=0
+test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... FAILED
+---- recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 26.86s
+STEP pr-rpc-tests id=R02 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=R02 rc=0
+EDGE E10-passphrase-tab FAIL | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=0 stdout='pf3ef4d5279a4B638909c8b4F1996b6a4babaBd19929958bC633b1b9136Ae520f3\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['p:644:c7b7493b7ddbb817', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:bd84b88d138c33e0', 'p:644:c7b7493b7ddbb817', 'r.json:600:f081963ef6caf55b', 'w:644:69be79ef3c28f55d']
+EDGE E10-passphrase-nul FAIL | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=0 stdout='pf16C18180881A9d0FaEAe2900A28D2A778562769b84922126D6a10d98bF60Df6b\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['p:644:c71a522af1914b5c', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:9312910dc8b9417d', 'p:644:c71a522af1914b5c', 'r.json:600:f9f5bf8bca7f0131', 'w:644:69be79ef3c28f55d']
+EDGE E10-passphrase-two-lines FAIL | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=0 stdout='pf27B2A8950BC2aE8A35A3D1E818f806fD19491Db3DAf30C52dD82DFC527BB46d0\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['p:644:d94d3c5e97fe0353', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:013b7b429776e351', 'p:644:d94d3c5e97fe0353', 'r.json:600:fa067f10caf50807', 'w:644:69be79ef3c28f55d']
+EDGE E10-passphrase-cr-inside FAIL | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=0 stdout='pf082f060863D1Bff8A67B83dD715Fc835c436D44Dfe90b0acAE7956A774a7bbD4\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['p:644:3ac6c1c5ff41f4b5', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:253f08c0d850f4d8', 'p:644:3ac6c1c5ff41f4b5', 'r.json:600:594ff6547c267177', 'w:644:69be79ef3c28f55d']
+EDGE rows=63 fails=4
+STEP review-edge id=R02 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R02 pr_tests=killed review=detected
+CHECK ok   R02 applied
+CHECK ok   R02: killed by the PR's tests
+CHECK ok   R02: head copy clean again
+MUTANT_APPLY R03 crates/rpc_sdk/src/bin/root_account.rs:L208: byte-order mark accepted in the passphrase
+MUTANT_DIFF R03 - "|| c == '\\u{feff}')"
+MUTANT_DIFF R03 + ')'
+STEP apply rc=0
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 25.90s
+STEP pr-rpc-tests id=R03 rc=0
+VECTORS cases=6 fails=0
+STEP review-vectors id=R03 rc=0
+EDGE E10-passphrase-bom FAIL | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=0 stdout='pf41A4B8Ea39aEF435D5a41d059482ABe3661b7CFeD4A2d4283f26Ff7b6a98F227\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['p:644:0aec39fb671fe94d', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:f155a9b69a764ccf', 'p:644:0aec39fb671fe94d', 'r.json:600:1da0005bf3857efc', 'w:644:69be79ef3c28f55d']
+EDGE rows=63 fails=1
+STEP review-edge id=R03 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R03 pr_tests=survived review=detected
+CHECK ok   R03 applied
+CHECK ok   R03: predicted PR-test survivor, caught by the review checks
+CHECK ok   R03: head copy clean again
+MUTANT_APPLY R04 crates/rpc_sdk/src/bin/root_account.rs:L206: CRLF passphrase file refused
+MUTANT_DIFF R04 - "let line = line.strip_suffix('\\r').unwrap_or(line);"
+MUTANT_DIFF R04 + 'let line = line;'
+STEP apply rc=0
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 22.88s
+STEP pr-rpc-tests id=R04 rc=0
+VECTORS cases=6 fails=0
+STEP review-vectors id=R04 rc=0
+EDGE E08-passphrase-crlf FAIL | expect: rc 0, address = vector 1 (TREZOR) address | rc=1 file_bytes='TREZOR\r\n' address='' vector1='pfFa44f13Fb8471F9B209Fc0B075CB0B86133AD4E7f437FDa076a8A59Be8A64579'
+EDGE rows=63 fails=1
+STEP review-edge id=R04 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R04 pr_tests=survived review=detected
+CHECK ok   R04 applied
+CHECK ok   R04: predicted PR-test survivor, caught by the review checks
+CHECK ok   R04: head copy clean again
+MUTANT_APPLY R05 crates/rpc_sdk/src/bin/root_account.rs:L192: 16385-byte secret input accepted
+MUTANT_DIFF R05 - 'if bytes.len() > LIMIT {'
+MUTANT_DIFF R05 + 'if bytes.len() > LIMIT + 1 {'
+STEP apply rc=0
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 21.14s
+STEP pr-rpc-tests id=R05 rc=0
+VECTORS cases=6 fails=0
+STEP review-vectors id=R05 rc=0
+EDGE E12-words-16385-bytes FAIL | expect: rc 1, stderr has 'input is too large', no file change, no secret in stderr | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['w:644:9e192c6073a10717'] files_after=['d.json:600:416133ec2bee63e9', 'r.json:600:a88b205589a321b2', 'w:644:9e192c6073a10717']
+EDGE rows=63 fails=1
+STEP review-edge id=R05 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R05 pr_tests=survived review=detected
+CHECK ok   R05 applied
+CHECK ok   R05: predicted PR-test survivor, caught by the review checks
+CHECK ok   R05: head copy clean again
+MUTANT_APPLY R06 crates/rpc_sdk/src/bin/root_account.rs:L191: read error repeats the path (= the words)
+MUTANT_DIFF R06 - 'format!("cannot read the words or passphrase: {e}")'
+MUTANT_DIFF R06 + 'format!("cannot read the words or passphrase {path}: {e}")'
+STEP apply rc=0
+test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... FAILED
+---- recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 21.76s
+STEP pr-rpc-tests id=R06 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=R06 rc=0
+EDGE E14-words-path-is-the-phrase FAIL | expect: rc 1, stderr has 'cannot read the words or passphrase', no file change, no secret in stderr | rc=1 stdout='' stderr='cannot read the words or passphrase abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon aban' files_before=['w:644:62be94cbdc06b9cd'] files_after=['w:644:62be94cbdc06b9cd']
+EDGE E33-no-secret-in-any-refusal FAIL | expect: no refusal stderr contains abandon/abandom/zebra/about/trezor/hamster | leaks=[('E14-words-path-is-the-phrase', ['abandon'])]
+EDGE rows=63 fails=2
+STEP review-edge id=R06 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R06 pr_tests=killed review=detected
+CHECK ok   R06 applied
+CHECK ok   R06: killed by the PR's tests
+CHECK ok   R06: head copy clean again
+MUTANT_APPLY R07 crates/rpc_sdk/src/bin/root_account.rs:L612: create-phrase accepts - for the words
+MUTANT_DIFF R07 - 'if new && *words == "-" {'
+MUTANT_DIFF R07 + 'if false {'
+STEP apply rc=0
+test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... FAILED
+---- recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 23.38s
+STEP pr-rpc-tests id=R07 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=R07 rc=0
+EDGE E26-create-words-stdin FAIL | expect: rc 1, stderr has 'needs a file name for the words', no file change, no secret in stderr | rc=0 stdout='pf9b3Aa993d9ecE9A52056cA62470cC11983b6B19c04D603FCf105A83Aa8bbdfA2\n' stderr='' files_before=[] files_after=['-:600:274b3eda309a08e1', 'd.json:600:d2a1dd449a7df565', 'r.json:600:b6e93a67593693b4']
+STEP review-edge id=R07 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R07 pr_tests=killed review=detected
+CHECK ok   R07 applied
+CHECK ok   R07: killed by the PR's tests
+CHECK ok   R07: head copy clean again
+MUTANT_APPLY R08 crates/rpc_sdk/src/bin/root_account.rs:L208: empty passphrase file accepted
+MUTANT_DIFF R08 - 'if line.is_empty() || line'
+MUTANT_DIFF R08 + 'if line'
+STEP apply rc=0
+test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... FAILED
+---- recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 27.21s
+STEP pr-rpc-tests id=R08 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=R08 rc=0
+EDGE E10-passphrase-empty FAIL | expect: rc 1, stderr has 'one line of text', no file change, no secret in stderr | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['p:644:01ba4719c80b6fe9', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:416133ec2bee63e9', 'p:644:01ba4719c80b6fe9', 'r.json:600:a88b205589a321b2', 'w:644:69be79ef3c28f55d']
+EDGE rows=63 fails=1
+STEP review-edge id=R08 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R08 pr_tests=killed review=detected
+CHECK ok   R08 applied
+CHECK ok   R08: killed by the PR's tests
+CHECK ok   R08: head copy clean again
+MUTANT_APPLY R09 crates/rpc_sdk/src/bin/root_account.rs:L213: index masked to 31 bits
+MUTANT_DIFF R09 - '"--account-index" => account_index = number(value)?,'
+MUTANT_DIFF R09 + '"--account-index" => account_index = number::<u32>(value)? & 0x7fff_ffff,'
+STEP apply rc=0
+test recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word ... FAILED
+---- recovery_phrase::bad_phrases_are_refused_without_a_file_or_a_leaked_word stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 22.48s
+STEP pr-rpc-tests id=R09 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=R09 rc=0
+EDGE E15-index-2147483648 FAIL | expect: rc 1, stderr has 'account index exceeds 31 bits', no file change, no secret in stderr | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['w:644:69be79ef3c28f55d'] files_after=['d.json:600:416133ec2bee63e9', 'r.json:600:a88b205589a321b2', 'w:644:69be79ef3c28f55d']
+EDGE E15-index-4294967295 FAIL | expect: rc 1, stderr has 'account index exceeds 31 bits', no file change, no secret in stderr | rc=1 stdout='' stderr='create r.json: File exists (os error 17)' files_before=['d.json:600:416133ec2bee63e9', 'r.json:600:a88b205589a321b2', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:416133ec2bee63e9', 'r.json:600:a88b205589a321b2', 'w:644:69be79ef3c28f55d']
+EDGE E15-index-plus-1 FAIL | expect: rc 0, backup entropy = reference for index 1 | rc=1 address='' entropy='086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932' reference='0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d'
+EDGE rows=63 fails=3
+STEP review-edge id=R09 rc=1
+STEP restored dirty=0
+MUTANT_RESULT R09 pr_tests=killed review=detected
+CHECK ok   R09 applied
+CHECK ok   R09: killed by the PR's tests
+CHECK ok   R09: head copy clean again
+MUTANT_APPLY P01 crates/rpc_sdk/src/bin/root_account.rs:L118: no rollback of files already created
+MUTANT_DIFF P01 - 'let _ = std::fs::remove_file(path);'
+MUTANT_DIFF P01 + 'let _ = path;'
+STEP apply rc=0
+test recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet ... FAILED
+---- recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 24.46s
+STEP pr-rpc-tests id=P01 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=P01 rc=0
+EDGE E21-root-equals-everyday FAIL | expect: rc 1, stderr has 'create r.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create r.json: File exists (os error 17)' files_before=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'r.json:600:a88b205589a321b2', 'ro/:555', 'w:644:69be79ef3c28f55d']
+EDGE E23-restore-day-exists-root-rolled-back FAIL | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create r.json: File exists (os error 17)' files_before=['d.json:644:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link->target-not-there', 'r.json:600:a88b205589a321b2', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['d.json:644:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link->target-not-there', 'r.json:600:a88b205589a321b2', 'ro/:555', 'w:644:69be79ef3c28f55d']
+EDGE E24-create-words-equals-root FAIL | expect: rc 1, stderr has 'create w', no file change, no secret in stderr | rc=1 stdout='' stderr='create w: File exists (os error 17)' files_before=[] files_after=['w:600:739fafb708ebd3d2']
+EDGE E25-create-day-exists-words-and-root-rolled-back FAIL | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create w: File exists (os error 17)' files_before=['d.json:644:6ca7ea2feefc88ec', 'w:600:739fafb708ebd3d2'] files_after=['d.json:644:6ca7ea2feefc88ec', 'w:600:739fafb708ebd3d2']
+EDGE rows=63 fails=4
+STEP review-edge id=P01 rc=1
+STEP restored dirty=0
+MUTANT_RESULT P01 pr_tests=killed review=detected
+CHECK ok   P01 applied
+CHECK ok   P01: killed by the PR's tests
+CHECK ok   P01: head copy clean again
+MUTANT_APPLY P02 crates/rpc_sdk/src/bin/root_account.rs:L628: files created one by one (no all-or-nothing)
+MUTANT_DIFF P02 - 'files.extend([(*root_path, &root_bytes[..]), (*day_path, &day_bytes[..])]);\n            create_files(&files)?;'
+MUTANT_DIFF P02 + 'files.extend([(*root_path, &root_bytes[..]), (*day_path, &day_bytes[..])]);\n            for (p, b) in &files { create_file(p, b)?; }'
+STEP apply rc=0
+test recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet ... FAILED
+---- recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 22.38s
+STEP pr-rpc-tests id=P02 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=P02 rc=0
+EDGE E20-second-output-dir-read-only FAIL | expect: rc 1, stderr has 'create temporary file', no file change, no secret in stderr | rc=1 stdout='' stderr='create temporary file: Permission denied (os error 13) at path "<scratch>/edge-tmp/e-i9i9pejs/half-ro/.tmpEkJ5R1"' files_before=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d', 'half/r.json:600:a88b205589a321b2']
+EDGE E21-root-equals-everyday FAIL | expect: rc 1, stderr has 'create r.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create r.json: File exists (os error 17)' files_before=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d', 'half/r.json:600:a88b205589a321b2'] files_after=['half/:755', 'half-ro/:555', 'r.json:600:a88b205589a321b2', 'ro/:555', 'w:644:69be79ef3c28f55d', 'half/r.json:600:a88b205589a321b2']
+EDGE E23-restore-day-exists-root-rolled-back FAIL | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create r.json: File exists (os error 17)' files_before=['d.json:644:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link->target-not-there', 'r.json:600:a88b205589a321b2', 'ro/:555', 'w:644:69be79ef3c28f55d', 'half/r.json:600:a88b205589a321b2'] files_after=['d.json:644:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link->target-not-there', 'r.json:600:a88b205589a321b2', 'ro/:555', 'w:644:69be79ef3c28f55d', 'half/r.json:600:a88b205589a321b2']
+EDGE E24-create-words-equals-root FAIL | expect: rc 1, stderr has 'create w', no file change, no secret in stderr | rc=1 stdout='' stderr='create w: File exists (os error 17)' files_before=[] files_after=['w:600:b9ef8e2dbb385ec9']
+EDGE E25-create-day-exists-words-and-root-rolled-back FAIL | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=1 stdout='' stderr='create w: File exists (os error 17)' files_before=['d.json:644:6ca7ea2feefc88ec', 'w:600:b9ef8e2dbb385ec9'] files_after=['d.json:644:6ca7ea2feefc88ec', 'w:600:b9ef8e2dbb385ec9']
+EDGE rows=63 fails=5
+STEP review-edge id=P02 rc=1
+STEP restored dirty=0
+MUTANT_RESULT P02 pr_tests=killed review=detected
+CHECK ok   P02 applied
+CHECK ok   P02: killed by the PR's tests
+CHECK ok   P02: head copy clean again
+MUTANT_APPLY P03 crates/rpc_sdk/src/bin/root_account.rs:L107: existing output overwritten
+MUTANT_DIFF P03 - 'temp.persist_noclobber(path)'
+MUTANT_DIFF P03 + 'temp.persist(path)'
+STEP apply rc=0
+test recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet ... FAILED
+---- recovery_phrase::an_existing_output_is_kept_and_leaves_no_partial_wallet stdout ----
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 27.36s
+STEP pr-rpc-tests id=P03 rc=101
+VECTORS cases=6 fails=0
+STEP review-vectors id=P03 rc=0
+EDGE E21-root-equals-everyday FAIL | expect: rc 1, stderr has 'create r.json', no file change, no secret in stderr | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['half/:755', 'half-ro/:555', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['half/:755', 'half-ro/:555', 'r.json:600:416133ec2bee63e9', 'ro/:555', 'w:644:69be79ef3c28f55d']
+EDGE E22-dangling-symlink-output FAIL | expect: rc 1, stderr has 'create link', no file change, no secret in stderr | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['half/:755', 'half-ro/:555', 'link->target-not-there', 'r.json:600:416133ec2bee63e9', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:416133ec2bee63e9', 'half/:755', 'half-ro/:555', 'link:600:a88b205589a321b2', 'r.json:600:416133ec2bee63e9', 'ro/:555', 'w:644:69be79ef3c28f55d']
+EDGE E23-restore-day-exists-root-rolled-back FAIL | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=0 stdout='pfeFf3cf836f9986Ac23faC6f7990BB35abb325a065e860Ba95081B9CAf5fB86ed\n' stderr='Compare this address with the one you wrote down. If they differ, this is another wallet: check the passphrase, CHAIN, --chain-hash and --account-index.' files_before=['d.json:600:6ca7ea2feefc88ec', 'half/:755', 'half-ro/:555', 'link:600:a88b205589a321b2', 'r.json:600:416133ec2bee63e9', 'ro/:555', 'w:644:69be79ef3c28f55d'] files_after=['d.json:600:416133ec2bee63e9', 'half/:755', 'half-ro/:555', 'link:600:a88b205589a321b2', 'r.json:600:a88b205589a321b2', 'ro/:555', 'w:644:69be79ef3c28f55d']
+EDGE E24-create-words-equals-root FAIL | expect: rc 1, stderr has 'create w', no file change, no secret in stderr | rc=0 stdout='pf79f71e77dF500bcdD718C7D695A52941D3b033068d5F2E45b11f28fA0d63B6bA\n' stderr='' files_before=[] files_after=['d.json:600:478e0aeb12729de7', 'w:600:fcd67a9df0bee3f5']
+EDGE E25-create-day-exists-words-and-root-rolled-back FAIL | expect: rc 1, stderr has 'create d.json', no file change, no secret in stderr | rc=0 stdout='pf240b468ac6698A7A6beb10Ce61a0e4db8ece94683789C8F61d721Bf4049c1907\n' stderr='' files_before=['d.json:600:6ca7ea2feefc88ec', 'w:600:fcd67a9df0bee3f5'] files_after=['d.json:600:a0528deb317142e1', 'r.json:600:bbec0750cc9370d7', 'w:600:099cd63a6c12f127']
+EDGE rows=63 fails=5
+STEP review-edge id=P03 rc=1
+STEP restored dirty=0
+MUTANT_RESULT P03 pr_tests=killed review=detected
+CHECK ok   P03 applied
+CHECK ok   P03: killed by the PR's tests
+CHECK ok   P03: head copy clean again
+MUTANT_APPLY W01 crates/wallet_wasm/src/root_account_signing.rs:L164: wasm path derives the next account
+MUTANT_DIFF W01 - 'phrase::inputs(phrase, passphrase, chain, account)'
+MUTANT_DIFF W01 + 'phrase::inputs(phrase, passphrase, chain, account.wrapping_add(1))'
+STEP apply rc=0
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.46s
+STEP pr-wasm-tests id=W01 rc=0
+REVIEW_WASM case=0 root=0fc7c1ea0e985053990cdfd08c155be30dddc10c39da4ab341a9b7c298ee956d everyday=679cd222a44a2a8a384ee468cde233f2a059970a3fe81385601470e03f7d8cf1
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.04s
+STEP review-wasm id=W01 rc=101
+STEP restored dirty=0
+MUTANT_RESULT W01 pr_tests=survived review=detected
+CHECK ok   W01 applied
+CHECK ok   W01: predicted PR-test survivor, caught by the review checks
+CHECK ok   W01: head copy clean again
+MUTANT_APPLY W02 crates/wallet_wasm/src/root_account_signing.rs:L164: wasm path ignores its chain
+MUTANT_DIFF W02 - 'phrase::inputs(phrase, passphrase, chain, account)'
+MUTANT_DIFF W02 + 'phrase::inputs(phrase, passphrase, "postfiat-devnet-2", account)'
+STEP apply rc=0
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.92s
+STEP pr-wasm-tests id=W02 rc=0
+REVIEW_WASM case=0 root=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a
+REVIEW_WASM case=1 root=df03c01d8be46410c4c8423b47f8a66143b365e0530a7697c2ff3c16d836342f everyday=15d1fe9cbd29d2f06ca001f2fd2e212222b736211f62029c0d57652fd598d896
+REVIEW_WASM case=2 root=65e489cf1bcf1fb065fa070c866582863d1d2668a635a151264bbdacd892f9e8 everyday=1dd680423362ea968e622878a8b266c92bf9ed2184b95c12ec31d429b57aae6e
+REVIEW_WASM case=3 root=086b32843418b102db8472289aa997abc3bb3cb025182df893c21cb44639d932 everyday=02be5af7a120ffca676b2a7f8a044f6897207119bd41dc6b306c1ade852cbb7a
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.13s
+STEP review-wasm id=W02 rc=101
+STEP restored dirty=0
+MUTANT_RESULT W02 pr_tests=survived review=detected
+CHECK ok   W02 applied
+CHECK ok   W02: predicted PR-test survivor, caught by the review checks
+CHECK ok   W02: head copy clean again
+
+## 9. pinned-head lines cited in the review
+CHECK ok   words lowercased before checksum and PBKDF2: crates/rpc_sdk/src/root_accounts/phrase.rs:75 contains 'words.make_ascii_lowercase();'
+CHECK ok   4096-byte cap after NFKD: crates/rpc_sdk/src/root_accounts/phrase.rs:71 contains 'if passphrase.len() > MAX_PASSPHRASE_BYTES {'
+CHECK ok   HMAC key over 128 bytes hashed first: crates/rpc_sdk/src/root_accounts/phrase.rs:87 contains 'if words.len() > key.len() {'
+CHECK ok   hardened account index in the HKDF info: crates/rpc_sdk/src/root_accounts/phrase.rs:128 contains '&(account_index | HARDENED).to_be_bytes(),'
+CHECK ok   rollback of files already created: crates/rpc_sdk/src/bin/root_account.rs:118 contains 'let _ = std::fs::remove_file(path);'
+CHECK ok   16 KiB secret input limit: crates/rpc_sdk/src/bin/root_account.rs:192 contains 'if bytes.len() > LIMIT {'
+CHECK ok   CRLF passphrase line accepted: crates/rpc_sdk/src/bin/root_account.rs:206 contains 'let line = line.strip_suffix('\r').unwrap_or(line);'
+CHECK ok   control characters and BOM refused: crates/rpc_sdk/src/bin/root_account.rs:208 contains 'line.contains(|c: char| c.is_control() || c == '\u{feff}')'
+CHECK ok   a repeated option overwrites the earlier one: crates/rpc_sdk/src/bin/root_account.rs:213 contains '"--account-index" => account_index = number(value)?,'
+CHECK ok   wasm path delegates to phrase::inputs: crates/wallet_wasm/src/root_account_signing.rs:164 contains 'phrase::inputs(phrase, passphrase, chain, account)'
+CHECK ok   wasm test checks inequality only: crates/wallet_wasm/src/root_account_signing.rs:196 contains 'let (other, next) = option_d_inputs(&strong, "", "test", 1).unwrap();'
+CHECK ok   vector test: crates/rpc_sdk/tests/root_accounts/recovery_phrase.rs:80 contains 'fn phrases_restore_the_browser_wallet_byte_for_byte() {'
+
+MUTANT_RESULT D01 pr_tests=killed review=detected
+MUTANT_RESULT D02 pr_tests=killed review=detected
+MUTANT_RESULT D03 pr_tests=killed review=detected
+MUTANT_RESULT D04 pr_tests=killed review=detected
+MUTANT_RESULT D05 pr_tests=killed review=detected
+MUTANT_RESULT D06 pr_tests=killed review=detected
+MUTANT_RESULT D07 pr_tests=survived review=detected
+MUTANT_RESULT D08 pr_tests=killed review=detected
+MUTANT_RESULT D09 pr_tests=killed review=detected
+MUTANT_RESULT D10 pr_tests=killed review=detected
+MUTANT_RESULT D11 pr_tests=survived review=detected
+MUTANT_RESULT D12 pr_tests=survived review=detected
+MUTANT_RESULT R01 pr_tests=killed review=detected
+MUTANT_RESULT R02 pr_tests=killed review=detected
+MUTANT_RESULT R03 pr_tests=survived review=detected
+MUTANT_RESULT R04 pr_tests=survived review=detected
+MUTANT_RESULT R05 pr_tests=survived review=detected
+MUTANT_RESULT R06 pr_tests=killed review=detected
+MUTANT_RESULT R07 pr_tests=killed review=detected
+MUTANT_RESULT R08 pr_tests=killed review=detected
+MUTANT_RESULT R09 pr_tests=killed review=detected
+MUTANT_RESULT P01 pr_tests=killed review=detected
+MUTANT_RESULT P02 pr_tests=killed review=detected
+MUTANT_RESULT P03 pr_tests=killed review=detected
+MUTANT_RESULT W01 pr_tests=survived review=detected
+MUTANT_RESULT W02 pr_tests=survived review=detected
+
+RERUN_RESULT fails=0
+CHECK ok   cloned review-run.sh exit 0
+CHECK ok   cloned review-run.sh RESULT fails=0
+# CHECK lines in the cloned run: 144 ok, 0 FAIL
+# kept the out dir of this run
+## C. raw URLs pinned to 4b65373db24b39016a6ebda725a4f5f31ac04008 (unauthenticated)
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/.gitignore
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/README.md
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/SHA256SUMS
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/edge.py
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/edge_wasm.rs
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/fresh-clone.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/inner.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/mutants.py
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/review-run.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4b65373db24b39016a6ebda725a4f5f31ac04008/reviews/pr891-root-account-phrase/vectors.py
+# raw URLs checked: 10
+
+FRESH CLONE 4b65373db24b39016a6ebda725a4f5f31ac04008 fails=0
+exit=0
