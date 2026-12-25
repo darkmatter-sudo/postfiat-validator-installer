@@ -421,3 +421,83 @@ def _scan_outcome(tmp_path, sd, ti):
     assert 'feed="debian",outcome=' not in prom  # entries from before outcomes existed export none
     scan = json.loads((cache / "last-scan.json").read_text())
     assert scan["feeds"]["go"]["outcome"] == "retried_fresh" and "outcome" not in scan["feeds"]["debian"]
+
+
+# ------------------------------------------------------------------ debian tracker validation (bounded memory)
+
+def deb_route(fe, body, lm=T):
+    fe["conf"].write_text(fe["conf"].read_text().replace("FEEDS=ubuntu-noble", "FEEDS=debian"))
+    fe["o"].routes[TRACKER] = {"cached": (body, lm, '"c-deb"'), "origin": (body, lm, '"c-deb"'), "head_lm": lm}
+
+
+def deb_refused(fe, why):
+    r = fetch(fe)
+    assert r.returncode == 1 and "debian: REFUSED (debian-tracker feed unusable: " + why in r.stdout, r.stdout + r.stderr
+    assert not (fe["cache"] / "feeds" / "feeds.json").exists()
+
+
+def pkgs(n, inner=None):
+    return {f"pkg{i}": ({} if inner is None else inner) for i in range(n)}
+
+
+def test_debian_tracker_exactly_1000_packages_accepted(fenv):
+    deb_route(fenv, json.dumps(pkgs(1000)).encode())
+    r = fetch(fenv)
+    assert r.returncode == 0 and "debian: fresh" in r.stdout, r.stdout + r.stderr
+    assert meta(fenv)["debian"]["timestamp_epoch"] == T
+
+
+def test_debian_tracker_999_packages_refused(fenv):
+    deb_route(fenv, json.dumps(pkgs(999)).encode())
+    deb_refused(fenv, "tracker JSON has fewer than 1000 source packages")
+
+
+def test_debian_tracker_nested_objects_do_not_count(fenv):
+    # 999 source packages, each with CVE objects holding release objects: only the top level counts
+    body = {"releases": {f"rel{j}": {"status": "open"} for j in range(5)}}
+    deb_route(fenv, json.dumps(pkgs(999, {f"CVE-{k}": body for k in range(3)})).encode())
+    deb_refused(fenv, "tracker JSON has fewer than 1000 source packages")
+
+
+def test_debian_tracker_duplicate_keys_count_once(fenv):
+    # 1001 members but 999 distinct names: json.load kept 999 dict entries, so this must stay refused
+    s = json.dumps(pkgs(999))[:-1] + ', "pkg0": {}, "pkg1": {}}'
+    deb_route(fenv, s.encode())
+    deb_refused(fenv, "tracker JSON has fewer than 1000 source packages")
+
+
+def test_debian_tracker_non_object_top_level_refused(fenv):
+    deb_route(fenv, json.dumps([{f"pkg{i}": {}} for i in range(5000)]).encode())
+    deb_refused(fenv, "tracker JSON has fewer than 1000 source packages")
+
+
+def test_debian_tracker_unparseable_refused(fenv):
+    good = json.dumps(pkgs(1200)).encode()
+    deb_route(fenv, good[:-1])                      # truncated: the closing brace is missing
+    deb_refused(fenv, "Expecting")
+
+
+def test_debian_tracker_without_last_modified_refused(fenv):
+    deb_route(fenv, tracker(), lm=None)
+    deb_refused(fenv, "no Last-Modified header")
+
+
+def test_debian_tracker_validation_memory_is_bounded(tmp_path):
+    # ~17 MB shaped like the real tracker (package -> CVE -> releases): a whole json.load costs ~8x the file in RSS,
+    # the counting hook ~2.5x. Run in a fresh process so RUSAGE_CHILDREN sees only this validation.
+    rels = ["bookworm", "bullseye", "trixie", "sid", "buster"]
+    cve = {"description": "x" * 60, "scope": "local",
+           "releases": {r: {"status": "resolved", "repositories": {r: "1.2.3-1"}, "fixed_version": "1.2.3-1",
+                            "urgency": "low"} for r in rels}}
+    f = tmp_path / "tracker.json"
+    f.write_text(json.dumps({f"src{i}": {f"CVE-2026-{i:05d}{j}": cve for j in range(8)} for i in range(3000)}))
+    size = f.stat().st_size
+    probe = ("import resource, subprocess, sys\n"
+             "r = subprocess.run(['bash', '-c', 'source <(sed -n \"/^check_feed() {/,/^}/p\" \"$1\"); "
+             "check_feed debian-tracker \"$2\" \"Thu, 26 Nov 2026 13:33:20 GMT\"', '-', sys.argv[1], sys.argv[2]],"
+             " capture_output=True, text=True)\n"
+             "print(r.returncode, r.stdout.strip(), resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)\n")
+    out = subprocess.run(["python3", "-I", "-c", probe, str(SCRIPT), str(f)], capture_output=True, text=True,
+                         timeout=120).stdout.split()
+    assert out[:2] == ["0", "1795700000"], out
+    assert size > 15_000_000 and int(out[2]) * 1024 < 4 * size, f"maxrss {out[2]} KiB for a {size} byte tracker"

@@ -83,6 +83,24 @@ MUTANTS = [
      "ExecStart=/usr/local/bin/pft-imagescan fetch", "ExecStart=/usr/local/bin/pft-imagescan scan"),
     ("U02", "unit", "heal unit can reach the docker socket",
      "InaccessiblePaths=-/run/docker.sock -/var/run/docker.sock -/run/containerd\n", ""),
+    ("S11", "sh", "tracker: duplicate top-level keys counted twice",
+     "self.n = len({k for k, _ in pairs})", "self.n = len(pairs)"),
+    ("S12", "sh", "tracker: non-object top level accepted",
+     "if not isinstance(d, Obj) or d.n < 1000:", "if isinstance(d, Obj) and d.n < 1000:"),
+    ("S13", "sh", "tracker: exactly 1000 source packages refused", "d.n < 1000:", "d.n <= 1000:"),
+    ("S14", "sh", "tracker: package count ignored", "d.n < 1000:", "d.n < 0:"),
+    ("S15", "sh", "tracker: missing Last-Modified accepted", "        if not lm:\n", "        if False:\n"),
+    ("S16", "sh", "tracker: parse error tolerated",
+     "            d = json.load(f, object_pairs_hook=Obj)\n",
+     ("            try:\n                d = json.load(f, object_pairs_hook=Obj)\n"
+      "            except ValueError:\n                d = Obj([(str(i), 0) for i in range(1000)])\n")),
+    ("S17", "sh", "tracker: nested objects counted as packages",
+     "self.n = len({k for k, _ in pairs})",
+     "self.n = len({k for k, _ in pairs}) + sum(v.n for _, v in pairs if isinstance(v, Obj))"),
+    ("S18", "sh", "tracker: parsed objects kept (whole-file memory)",
+     '__slots__ = ("n",)\n\n            def __init__(self, pairs):\n                self.n = len({k for k, _ in pairs})',
+     ('__slots__ = ("n", "keep")\n\n            def __init__(self, pairs):\n'
+      '                self.n = len({k for k, _ in pairs}); self.keep = dict(pairs)')),
     ("L01", "lib", "feed sha256 pin ignored", 'if got != m["sha256"]:', "if False:"),
     ("L02", "lib", "feed fetch age ignored", "if age > max_age_days * 86400:", "if False:"),
     ("L03", "lib", "feed own-timestamp age ignored", "if now - ts > max_content_age_days * 86400:", "if False:"),
@@ -139,8 +157,9 @@ def suite(tmp, timeout):
                            cwd=tmp, env=env, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return "TIMEOUT", ""
-    last = (r.stdout.strip().splitlines() or [""])[-1]
-    return r.returncode, last
+    lines = r.stdout.strip().splitlines() or [""]
+    killer = next((ln.split()[1] for ln in lines if ln.startswith("FAILED ")), "")  # -x: the first (only) failure
+    return r.returncode, lines[-1] + (f" | killed by {killer}" if killer else "")
 
 
 def copy_module(base):

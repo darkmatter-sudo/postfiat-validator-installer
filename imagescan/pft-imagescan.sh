@@ -53,7 +53,7 @@
 # shellcheck disable=SC2016
 set -uo pipefail
 umask 022
-VERSION=1.1.0
+VERSION=1.1.1
 EXTRACT_VERSION=e1
 
 HOST_LABEL=validator; PEER_LABEL=sentry; FEEDS="ubuntu-jammy ubuntu-noble debian go"
@@ -116,9 +116,17 @@ try:
                 raise ValueError(f"zip member {bad} fails its CRC")
             json.loads(z.read("index/db.json"))
     elif kind == "debian-tracker":
+        # The whole tracker as dicts costs ~5.5x its size in RSS (104.5 MB -> 563 MiB, 2026-12-25), so collapse
+        # every object as soon as it is parsed into its count of distinct keys: the parser still checks the whole
+        # file, the top level becomes an Obj, and the nested CVE bodies are never kept.
+        class Obj:
+            __slots__ = ("n",)
+
+            def __init__(self, pairs):
+                self.n = len({k for k, _ in pairs})
         with open(path, "rb") as f:
-            d = json.load(f)
-        if not isinstance(d, dict) or len(d) < 1000:
+            d = json.load(f, object_pairs_hook=Obj)
+        if not isinstance(d, Obj) or d.n < 1000:
             raise ValueError("tracker JSON has fewer than 1000 source packages")
         if not lm:
             raise ValueError("no Last-Modified header (the tracker JSON has no timestamp of its own)")
