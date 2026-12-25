@@ -1,0 +1,21 @@
+# post-run check after logs/24 (2026-12-25T05:12:06Z, TZ=UTC): its only failed gate was PFTKeyEscrowStale{reason=drift} pending (for: 2h, since 05:02:59Z) after the install changed files; pft-keyescrow.service was re-run once at 05:10:16Z (as the older recorders do in their restore step; journal-fix-run.sh does not)
+$ systemctl show -p Result -p ExecMainExitTimestamp pft-keyescrow.service
+  Result=success
+  ExecMainExitTimestamp=Fri 2026-12-25 05:10:16 UTC
+$ grep -h '^pft_keyescrow_drift_items' /var/lib/pft-exporter/textfile/pft_keyescrow.prom
+  pft_keyescrow_drift_items{node="validator"} 0
+$ curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.state)"' | sort -u
+  PFTAlertPipelineWatchdog firing
+  PFTImagescanFixableHighCritical firing
+  PFTRuleDead firing
+  PFTUpstreamFeedQuiet firing
+$ curl -s http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'
+  1
+$ sudo -n pft-integrity verify | tail -1; ssh relay 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 354 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+$ sudo -n stat -c '%s %n' /var/lib/pft-exporter/textfile/pft_budget_validator.prom /var/lib/pft-exporter/textfile/pft_budget_sentry.prom; grep -h '^pft_budget_up{' /var/lib/pft-exporter/textfile/pft_budget_validator.prom /var/lib/pft-exporter/textfile/pft_budget_sentry.prom
+  61062 /var/lib/pft-exporter/textfile/pft_budget_validator.prom
+  34131 /var/lib/pft-exporter/textfile/pft_budget_sentry.prom
+  pft_budget_up{host="validator"} 1
+  pft_budget_up{host="sentry"} 1
