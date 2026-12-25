@@ -43,7 +43,7 @@ echo "\$ SW_UNDER_TEST=<pft-sockwatch.sh at 0eaa3a7> SKIP_PROMTOOL=1 bash sockwa
 git show 0eaa3a70475d5713b4c73d28235e2cdbc0e6a1a6:sockwatch/pft-sockwatch.sh > "$W/base.sh"
 REDOUT="$(TMPDIR=$W SW_UNDER_TEST="$W/base.sh" SKIP_PROMTOOL=1 bash sockwatch/tests/run-tests.sh 2>&1)"; echo "    (exit $?)"
 grep -E '^CHECK FAIL|^RESULT' <<<"$REDOUT" | red | sed 's/^/    | /'
-check "red: the pre-fix code fails the vanished-ownerless case and nothing before the ownerless section" "$(grep -q '^CHECK FAIL (1) vanished ownerless flow' <<<"$REDOUT" && [ "$(sed '/^== ownerless/,$d' <<<"$REDOUT" | grep -c '^CHECK FAIL')" = 0 ] && echo 0 || echo 1)"
+check "red: the pre-fix code fails the vanished-ownerless case and nothing before the ownerless section outside the drop-in sections (0eaa3a7 predates the drop-ins)" "$(grep -q '^CHECK FAIL (1) vanished ownerless flow' <<<"$REDOUT" && [ "$(sed -e '/^== ownerless/,$d' -e '/^== allowlist drop-ins/,/^== baseline integrity/d' <<<"$REDOUT" | grep -c '^CHECK FAIL')" = 0 ] && echo 0 || echo 1)"
 echo "\$ SW_UNDER_TEST=<pft-sockwatch.sh at b1a5216> SKIP_PROMTOOL=1 bash sockwatch/tests/run-tests.sh   (red: pre-drop-in code)"
 git show b1a5216728db1345e48607f89034761057b65a63:sockwatch/pft-sockwatch.sh > "$W/base-dropin.sh"
 REDD="$(TMPDIR=$W SW_UNDER_TEST="$W/base-dropin.sh" SKIP_PROMTOOL=1 bash sockwatch/tests/run-tests.sh 2>&1)"; echo "    (exit $?)"
