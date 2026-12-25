@@ -311,7 +311,7 @@ the message text. Duplicate top-level names count once, as the dict did.
 
 | | validator | sentry |
 |---|---|---|
-| `check_feed` peak RSS, live 104.5 MB tracker, 1.1.0 -> 1.1.1 | 576,712 KB -> 228,736 KB | 579,488 KB -> 228,720 KB |
+| `check_feed` peak RSS, live 104.5 MB tracker, 1.1.0 -> 1.1.1 (log 32 L50/L208, L28/L184) | 579,556 KB -> 228,736 KB | 579,496 KB -> 228,720 KB |
 | `pft-imagescan-heal.service` unreclaimable peak, 1.1.0 p50 -> 1.1.1 run | 510 MiB -> 216 MiB | 539 MiB -> 212 MiB |
 | `pft-imagescan.service` unreclaimable peak, 1.1.0 p50 -> 1.1.1 run | 521 MiB -> 329 MiB | 520 MiB -> 340 MiB |
 | pft-budget verdict heal / scan after (headroom) | OK 3.54x / OK 2.33x | OK 3.61x / OK 2.26x |
@@ -326,7 +326,7 @@ runs; the projection returns after `PROJ_MIN_RUNS` (10) runs since then.
 
 | log | script | what | result |
 |---|---|---|---|
-| `30-before.log`, `30b-before-sentry-rss.log` | ad hoc (in the log) | 1.1.0 `check_feed` RSS and pft-budget lines on both hosts (the sentry RSS line in 30 failed on ssh quoting; re-run in 30b) | 563 / 566 MiB |
+| `30-before.log`, `30b-before-sentry-rss.log` | ad hoc (in the log) | 1.1.0 `check_feed` RSS and pft-budget lines on both hosts (the sentry RSS line in 30 failed on ssh quoting; re-run in 30b) | 576,712 KB on both |
 | `31-tests.log` | shellcheck, ruff, pytest | at d181a51 | clean, 85 passed |
 | `32-feedmem-run-FAIL-6-grader-gates.log` | `drill/feedmem-run.sh` at efe5739 | before scans, fleet sync in a pft-maint window, HISTORY_FROM, after scans, real units, alert, integrity, skew, node IDs, topics | 6 FAIL, all grader errors: the whole-file comparison removed only `generated_at`, but `feeds[].age_seconds` also counts from the scan clock (`32b-sentry-fulldiff.log`: 4 feeds x 4 lines, the only difference; findings digests equal); and the sampler records `result: null` for the heal unit (systemd garbage-collects the timer-less oneshot, so its InvocationID is gone; 11/11 earlier sentry heal records are null too) while `systemctl show -p Result` printed `success` in the run. Every other gate PASS |
 | `33-feedmem-equiv.log` | `drill/feedmem-equiv.sh` (committed after 32) | 1.1.0 (`git show cf1036b`) and installed 1.1.1 scan one snapshot with `PFT_IS_NOW` pinned | PASS: `last-scan.json` and textfile byte-identical on both hosts |
