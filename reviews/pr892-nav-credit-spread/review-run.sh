@@ -211,7 +211,7 @@ if want 4; then
   step "4 edge cases (head and merge)"
   for t in head merge; do py_c "$t" "python -I /r/edge.py /src/$T" >"$OUT/edge-$t.txt" 2>&1; done
   cat "$OUT/edge-head.txt"
-  check "$(grep -q '^EDGE_SUMMARY cases=26 red=5 unexpected=0$' "$OUT/edge-head.txt" && cmp -s "$OUT/edge-head.txt" "$OUT/edge-merge.txt"; echo $?)" "26 edge cases behave as recorded (21 green, 5 red findings), identical at merge"
+  check "$(grep -q '^EDGE_SUMMARY cases=28 red=7 unexpected=0$' "$OUT/edge-head.txt" && cmp -s "$OUT/edge-head.txt" "$OUT/edge-merge.txt"; echo $?)" "28 edge cases behave as recorded (21 green, 7 red findings), identical at merge"
 fi
 
 if want 5; then
@@ -296,6 +296,9 @@ if want 6; then
   cite "$HEAD_" "$T/methodology.json" 14 '"min_strike_share_of_price": 0.3,' || ok=1
   cite "$HEAD_" "$T/methodology.json" 15 '"max_strike_share_of_price": 0.62' || ok=1
   cite "$HEAD_" "$T/test_nav_credit_spread.py" 183 "def test_nothing_after_an_hour_changes_that_hour(self):" || ok=1
+  cite "$HEAD_" "$T/nav_credit_spread.py" 230 "self.premium[coin] = vol / (self.forecast[coin] * self.multiplier)" || ok=1
+  cite "$HEAD_" "$T/nav_credit_spread.py" 252 "vol = self.forecast[claim] * self.multiplier" || ok=1
+  cite "$HEAD_" "$T/README.md" 76 "- Model volatility = forecast x index lift x premium" || ok=1
   check $ok "every cited head line holds the quoted text"
   echo "README_GATES_LINE omits the 30%-62% strike-share gate of methodology.json L14-15 (finding, docs)"
 fi

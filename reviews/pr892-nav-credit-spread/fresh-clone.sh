@@ -2,7 +2,7 @@
 # Fresh anonymous check of the published PR #892 review: clone darkmatter-sudo/postfiat-validator-installer at a
 # pinned commit with no credentials, verify reviews/pr892-nav-credit-spread/SHA256SUMS, clone postfiatorg/postfiatl1v2
 # anonymously (full clone), run the CLONED review-run.sh with STEPS=$FC_STEPS (default all: pins, scope, merge onto
-# main, unit tests at base/head/merge, replay + fixture quotes byte-for-byte, the independent reader, 26 edge cases,
+# main, unit tests at base/head/merge, replay + fixture quotes byte-for-byte, the independent reader, 28 edge cases,
 # 29 mutants, the pinned citations and the live-node check; KEEP_OUT=<dir> keeps its out dir), then confirm every
 # published file of this folder returns HTTP 200 as a raw URL pinned to the commit and is byte-identical to the clone,
 # and (if given) that the PR review returns HTTP 200.

@@ -194,6 +194,18 @@ got = after if isinstance(after, str) else ("kept, same" if after.get(t) == befo
 edge("E21", "green", "BTC/ETH index of 2022-11-06T16:00Z removed", "the 16:00 reading is kept and unchanged (uses 15:00's index)",
      got, got == "kept, same")
 
+# E22 quote mode: the volatility index enters the model volatility (README L76, code L252) and the premium (L230) as the same
+# multiplier, so it cancels. Scale every BTC/ETH index value by 3 and 10: compare the Binance model and penalty figures.
+base_p = tool.price_coin(coin(("B", "binance", "exchange", 1), ("U", "zzz", "exchange", 1)), S, M)
+for f in (3, 10):
+    s = copy.deepcopy(S)
+    for k in s["volatility_index"]:
+        s["volatility_index"][k] = {h: v * f for h, v in s["volatility_index"][k].items()}
+    p = tool.price_coin(coin(("B", "binance", "exchange", 1), ("U", "zzz", "exchange", 1)), s, M)
+    same = [(h["low"], h["high"]) for h in p["holdings"]] == [(h["low"], h["high"]) for h in base_p["holdings"]]
+    edge("E22", "red", f"BTC/ETH volatility index x{f}", "README L76 'forecast x index lift x premium': a higher index changes the model figure",
+         f"figures {'identical' if same else 'changed'}; basis now '{p['holdings'][0]['basis']}'", same and p["holdings"][0]["basis"] != base_p["holdings"][0]["basis"])
+
 red = sum(c == "red" for _, c, _ in rows)
 bad = sum(not ok for _, _, ok in rows)
 print(f"EDGE_SUMMARY cases={len(rows)} red={red} unexpected={bad}")
