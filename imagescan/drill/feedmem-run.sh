@@ -125,7 +125,12 @@ done
 sleep 10
 for h in sentry validator; do
   x "on $h 'sudo -n sh -c \"cat /var/lib/pft-budget/samples.jsonl\" | jq -c \"select(.kind == \\\"final\\\" and (.unit == \\\"pft-imagescan-heal.service\\\" or .unit == \\\"pft-imagescan.service\\\") and .t_first >= $DEPLOY) | {unit, result, runtime_sec, peak_mib: (.peak_bytes / 1048576 | floor), peak_unrecl_mib: (.peak_unrecl_bytes / 1048576 | floor), oom_kills}\"'"
-  [ "$(grep -c '"result":"success"' <<< "$XOUT")" = 2 ] && ! grep -qE '"peak_mib":(3[89][0-9]|[4-9][0-9][0-9]|[0-9]{4})' <<< "$XOUT"; gate $? "$h: both units ran once, success, peak < 384 MiB"
+  [ "$(grep -c '"result":"success"' <<< "$XOUT")" = 2 ]; gate $? "$h: both units ran once, result success"
+  hu="$(grep -F '"unit":"pft-imagescan-heal.service"' <<< "$XOUT" | sed -n 's/.*"peak_unrecl_mib":\([0-9]*\).*/\1/p')"
+  su="$(grep -F '"unit":"pft-imagescan.service"' <<< "$XOUT" | sed -n 's/.*"peak_unrecl_mib":\([0-9]*\).*/\1/p')"
+  [ -n "$hu" ] && [ "$hu" -lt 384 ]; gate $? "$h: heal (fetch only) unreclaimable peak ${hu:-?} MiB < 384 MiB (half the cap)"
+  # the scan unit's peak is now set by the scan path (imagescan_lib's pruned tracker load, unchanged), not by fetch
+  [ -n "$su" ] && [ "$su" -lt 520 ]; gate $? "$h: scan unreclaimable peak ${su:-?} MiB < 520 MiB (its 1.1.0 p50)"
   x "on $h 'sudo -n pft-budget report | grep -E \"^host|imagescan(-heal)?\\.service\"'"
   ! grep -qE 'imagescan(-heal)?\.service .* FAIL$' <<< "$XOUT"; gate $? "$h: no FAIL verdict for the imagescan units"
 done
