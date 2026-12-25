@@ -168,3 +168,13 @@ graded in step 9 (L1130-1142, 12 `CHECK ok`).
 2. The repo's `.pubscan.conf` gets one `[allow-paths]` line, `reviews/pr891-root-account-phrase/logs/* = secret-key`:
    the logs print seeds and entropy derived from PUBLIC test phrases (trezor vectors, the PR's published vectors,
    phrases made up by `edge.py`), which the scanner's `secret-key` rule cannot tell from real keys.
+
+## Verification follow-up (after the submission)
+
+`logs/03-e17-probe.log`: a supplementary, separately recorded probe for edge row E17 (`verify-phrase` with a matching
+address writes nothing). The recorded E17 row compares the listing and `st_mtime_ns` before and after in code
+(`edge.py` L249-254) but prints only the after listing; `verify/probe_e17.py` imports the same frozen `edge.py`
+(`listing`, `run`, `phrase_cmd`) and prints both snapshots (listing, `st_mtime_ns`, size, full sha256) around the same
+call, on a fresh build of the PR head (`verify/run-e17-probe.sh`, same build settings as `inner.sh`, `--network none`
+for build and probe). Result: `COMPARE listing_equal=True mtime_equal=True -> ok (nothing written)`. Both scripts are
+published byte-identical to the copies that ran (the log prints `probe_e17.py`'s sha256).
