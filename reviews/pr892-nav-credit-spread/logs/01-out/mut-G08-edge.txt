@@ -1,0 +1,29 @@
+EDGE E01 [green] HYPE 30-P open interest 100000 | expected: quoted | actual: quoted | as-expected
+EDGE E01 [green] HYPE 30-P open interest 99999.99 | expected: model | actual: model | as-expected
+EDGE E02 [green] HYPE 30-P bid 0.336 ask 0.672 (2x = 0.672) | expected: quoted | actual: quoted | as-expected
+EDGE E02 [green] HYPE 30-P bid 0.336 ask 0.6721 (2x = 0.672) | expected: model | actual: model | as-expected
+EDGE E03 [green] take_snapshot expiry window, puts expiring 59/60/130/131 days out | expected: [60.0, 130.0] kept | actual: [60.0, 130.0] | as-expected
+EDGE E04 [green] BTC index last at 2026-12-25T02:20Z | expected: priced | actual: priced | as-expected
+EDGE E04 [green] BTC index last at 2026-12-25T02:19Z | expected: refused | actual: refused | as-expected
+EDGE E05 [red] BNB closes complete (896 hours) but never fell | expected: a figure, or a refusal that names zero downside moves | actual: ValueError: not enough hourly prices for BNB | as-expected
+EDGE E06 [red] holding without a kind | expected: a ValueError naming the holding, like the other input checks | actual: KeyError 'kind' (main's __main__ wrapper prints 'nav_credit_spread: KeyError: 'kind'') | as-expected
+EDGE E07 [green] venue 'HYPERLIQUID ' | expected: quoted | actual: quoted | as-expected
+EDGE E07 [green] venue 'Hyper Liquid' | expected: penalty | actual: penalty | as-expected
+EDGE E07 [green] venue 'Interactive Brokers' | expected: not covered | actual: not covered | as-expected
+EDGE E09 [red] values 1e308 + 1e308 on Binance (each finite, sum inf) | expected: refused (total is not finite) - README: never zero for a venue | actual: weights [0.0, 0.0] charge 0.0..0.0 | as-expected
+EDGE E10 [red] HYPE 30-P bid 29.8 ask 29.9 (above 30 x DF = 29.70) | expected: refused as an impossible quote | actual: quoted 83.04..83.04 a year | as-expected
+EDGE E11 [green] BTC 26MAR27 duplicates in two settlement currencies | expected: BTC-settled kept (higher open interest) | actual: BTC_USDC-26MAR27-15000-P,BTC_USDC-26MAR27-20000-P,BTC_USDC-26MAR27-25000-P,BTC_USDC-26MAR27-28000-P,BTC_USDC-26MAR27-30000-P | UNEXPECTED
+EDGE E12 [red] all BTC 26MAR27 (91 d) puts fail the open-interest gate; 4 26FEB27 (63 d, inside 60-130) pass | expected: fall back to the 63-day expiry, or say BTC dropped out | actual: usable BTC puts 0 (BTC leaves the premium and crash set silently) | as-expected
+EDGE E13 [green] holdings [] | expected: ValueError holdings must be... | actual: ValueError: holdings must be zero or more and add up to more | as-expected
+EDGE E13 [green] holdings [('A', 'binance', 'exchange', 0)] | expected: ValueError holdings must be... | actual: ValueError: holdings must be zero or more and add up to more | as-expected
+EDGE E14 [green] schwab + unknown venue | expected: charge None, share_not_covered 0.5, share_at_penalty 0.5 | actual: None 0.5 0.5 | as-expected
+EDGE E15 [green] fixture snapshot digest vs README 'snapshot ff470ed2a49cb5cc' | expected: ff470ed2a49cb5cc | actual: ff470ed2a49cb5cc | as-expected
+EDGE E16 [green] BNB close of the last hour (2026-12-25T03:00Z) missing | expected: model (one-hour grace) | actual: model | as-expected
+EDGE E17 [green] HYPE 30-P with forward 60 (strike exactly 50%) | expected: quoted from HYPE_USDC-26MAR27-30-P | actual: quoted HYPE_USDC-26MAR27-30-P | as-expected
+EDGE E18 [green] two readings over 25% exactly 72 h apart (ev-200 h, ev-128 h) | expected: same episode (gap <= 72 h merges): 2 episodes overall | actual: 2 episodes: [('2022-10-28T16:00Z', '2022-10-31T16:00Z'), ('2022-11-05T14:00Z', '2022-11-06T02:00Z')] | as-expected
+EDGE E19 [green] a reading of exactly 25% (ev-100 h) | expected: not an alarm (> level): first episode ends at ev-128 h | actual: first episode ends 2022-10-31T16:00Z | as-expected
+EDGE E20 [green] event-window reading equal to the earlier high (50%), then 60% | expected: first new high = the 60% hour | actual: 2022-11-06T02:00Z | as-expected
+EDGE E21 [green] BTC/ETH index of 2022-11-06T16:00Z removed | expected: the 16:00 reading is kept and unchanged (uses 15:00's index) | actual: kept, same | as-expected
+EDGE E22 [red] BTC/ETH volatility index x3 | expected: README L76 'forecast x index lift x premium': a higher index changes the model figure | actual: figures identical; basis now 'BNB volatility 177% times a premium of 0.44 to 0.48' | as-expected
+EDGE E22 [red] BTC/ETH volatility index x10 | expected: README L76 'forecast x index lift x premium': a higher index changes the model figure | actual: figures identical; basis now 'BNB volatility 589% times a premium of 0.13 to 0.14' | as-expected
+EDGE_SUMMARY cases=28 red=7 unexpected=1
