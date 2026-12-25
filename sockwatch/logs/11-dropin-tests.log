@@ -1,0 +1,433 @@
+allowlist drop-in test run - 2026-12-25T18:45:57Z - HEAD 16ee7a140f431b8482001d1dc8ae9d1bd0ca4156 (clean: yes)
+$ sha256sum sockwatch/pft-sockwatch.sh logship/pft-logship.sh sockwatch/tests/run-tests.sh logship/tests/run-tests.sh sockwatch/tests/mutants.sh logship/tests/mutants.sh sockwatch/tests/fixtures/estab-logship-curl.ss sockwatch/drill/dropin-tests.sh
+  930c7431d0d200b67b0b2056264dc3df3a3a671d35b8e9f1eee8cc5a4263855a  sockwatch/pft-sockwatch.sh
+  9981a752161bf06b0e76426a98f3cacf19fb8a969a01491ed9b0c8f01402bad0  logship/pft-logship.sh
+  89d046f38c32db568f9de2996ac605980cbd1f761d5b09a20fb72458df82e6c5  sockwatch/tests/run-tests.sh
+  e4fd6de607444329a3e45837a47b05306761e949e540ca079cfcebcec36c5b94  logship/tests/run-tests.sh
+  6267f31db52cd6949f63e456a3121a32c9eecc8f9dc03d667d7f321c3a763abe  sockwatch/tests/mutants.sh
+  4fa6cc5b01b1a440b2c1fef3c2c5adb720b33b84217552f770bb0f6e76f957fb  logship/tests/mutants.sh
+  677fc5111eae5502cb5c1c4215df4ad565f284bdf22cca4695d3f36b2f3b3a78  sockwatch/tests/fixtures/estab-logship-curl.ss
+  d0d5e851102b2882e64d020275f1fc5a8f3e4d3136b778632fb224e3fea35f8e  sockwatch/drill/dropin-tests.sh
+$ cat sockwatch/tests/fixtures/estab-logship-curl.ss   (real ss row of the check timer's curl probe, addresses replaced by documentation ranges)
+  0      0      198.51.100.7:45004 203.0.113.20:19532 users:(("curl",pid=2500725,fd=5))
+
+== 1a. red: HEAD sockwatch suite against pft-sockwatch.sh at base b1a5216 (pre-fix)
+$ git show b1a5216:sockwatch/pft-sockwatch.sh | sha256sum
+  827770765dbf54cf8493dc72e4e3dd8c06ac2dde1a14d9448c35c5d167631a01
+$ SW_UNDER_TEST=<base copy> SKIP_PROMTOOL=1 bash sockwatch/tests/run-tests.sh   (section headers, the drop-in sections in full, RESULT)
+  == allowlist drop-ins (ALLOW_D = ALLOW.d)
+  CHECK ok   logship plan renders its drop-in (outbound tcp 19532 curl)
+  CHECK ok   replay: logship curl probe without drop-in -> UNEXPECTED_OUTBOUND port=19532 proc=curl, exit 1
+  CHECK ok   empty drop-in dir -> same finding, no INFO line, no error
+  CHECK FAIL replay: with logship's drop-in -> findings=0 allowlisted=1, exit 0
+  CHECK FAIL INFO line names the loaded drop-in
+  CHECK FAIL --json: no finding, allowlisted 1
+  CHECK ok   ALLOW_D in the env file overrides ALLOW.d (drop-in there is not read)
+  CHECK FAIL main allowlist + drop-in are one set -> allowlisted=2, exit 0
+  CHECK FAIL drop-in alone still applies without a main allowlist (22 now reported)
+  == drop-in names and order
+  CHECK ok   other suffixes / dotfiles ignored (malformed + world-writable ones too) -> finding back, exit 1
+  CHECK FAIL drop-ins load in C-locale order (Z < a < b), comment-only file counts
+  CHECK FAIL two malformed drop-ins -> exit 2, the first in order is reported with FILE:LINE (a.allow:3)
+  CHECK FAIL main allowlist is read before the drop-ins (its error wins: allow:1)
+  CHECK FAIL malformed line in a later drop-in -> exit 2 b.allow:1 bad proto
+  CHECK FAIL snapshot also refuses a malformed drop-in -> exit 2
+  == drop-in safety (exit 2)
+  CHECK FAIL world-writable drop-in -> exit 2 naming it
+  CHECK FAIL group-writable drop-in -> exit 2
+  CHECK ok   control: same drop-in at 644 -> exit 0
+  CHECK FAIL unsafe drop-in with --textfile -> exit 2 and up 0 written
+  CHECK FAIL symlinked drop-in -> exit 2 (not a regular file)
+  CHECK FAIL dangling symlink drop-in -> exit 2
+  CHECK FAIL directory named *.allow -> exit 2
+  CHECK FAIL group-writable drop-in dir -> exit 2
+  CHECK FAIL world-writable drop-in dir -> exit 2
+  CHECK ok   control: dir back to 755 -> exit 0
+  CHECK FAIL drop-in dir owned by another uid -> exit 2
+  CHECK FAIL ALLOW_D is a file -> exit 2
+  CHECK FAIL ALLOW_D is a symlink -> exit 2
+  CHECK FAIL ALLOW_D missing -> no error (finding reported, exit 1) (rc=0 RESULT: OK findings=0 (new 0 widened 0 gone 0 outbound 0) allowlisted=0 -> exit 0 )
+  RESULT: fails=22 checks=167
+  (exit 1)
+CHECK ok   red sockwatch: suite exits 1 against the base
+CHECK ok   red sockwatch: the failures are all in the drop-in sections (22 in the drop-in sections, 0 elsewhere)
+CHECK ok   red sockwatch: base reports the captured curl row (UNEXPECTED_OUTBOUND port=19532 proc=curl, exit 1)
+CHECK ok   red sockwatch: base ignores logship's drop-in (replay with it still fails)
+
+== 1b. red: HEAD logship suite against pft-logship.sh at base b1a5216 (pre-fix)
+$ git show b1a5216:logship/pft-logship.sh | sha256sum
+  ed9a14df8265260a28fbf1bb1fcfe99f9c0e9a5ce36dd8d050adf4ad0c584cd0
+$ PFT_LS_SCRIPT=<base copy> bash logship/tests/run-tests.sh   (FAIL lines + summary)
+  FAIL - plan drop-in: 
+  FAIL - dry drop-in: absent pft-logship apply --dry-run - 2026-12-25T18:49:50Z - this host validator-host -> pe
+  FAIL - apply drop-in: rc=0 absent pft-logship apply - 2026-12-25T18:49:50Z - this host validator-host -> peer 
+  FAIL - rerun: rc=0 664 1700000000.000000000 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 /
+  FAIL - edit: rc=0 664 1798224591.539961214 ede0234b9cdaad9901114898c636ea881b43b5b07f29dd117e2d6bc994650041 / 
+  FAIL - mode: rc=0 664
+  FAIL - rollback dry drop-in: pft-logship rollback --dry-run - 2026-12-25T18:49:52Z
+  FAIL - rollback: rc=0 664 1798224591.539961214 ede0234b9cdaad9901114898c636ea881b43b5b07f29dd117e2d6bc99465004
+  FAIL - rollback x2: rc=0
+  FAIL - purge: rc=0 664 1798224591.539961214 ede0234b9cdaad9901114898c636ea881b43b5b07f29dd117e2d6bc994650041
+  61 passed, 10 failed
+  (exit 1)
+CHECK ok   red logship: suite exits 1 against the base
+CHECK ok   red logship: the failing tests are exactly the 10 drop-in tests (the 11th, 'others untouched', holds at the base too) (10 failed: apply drop-in,dry drop-in,edit,mode,plan drop-in,purge,rerun,rollback,rollback dry drop-in,rollback x2)
+CHECK ok   red logship: every pre-existing test passes at the base
+
+== 2a. green: full sockwatch suite against HEAD (promtool via Docker)
+$ bash sockwatch/tests/run-tests.sh
+  == shellcheck
+  CHECK ok   shellcheck clean (tool, install.sh, tests, drills)
+  == usage and preflight (exit 2)
+  CHECK ok   no command -> exit 2
+  CHECK ok   unknown command -> exit 2
+  CHECK ok   unknown check option -> exit 2
+  CHECK ok   missing baseline -> exit 2 (pft-sockwatch: no baseline (~/.cache/dropin-rec.mrFYLW/sockwatch-test.e9Ys98/state/baseline.json): run 'pft-sockwatch snapshot' first)
+  CHECK ok   missing baseline with --textfile -> exit 2 and up 0 written
+  CHECK ok   not root -> exit 2
+  CHECK ok   missing ss -> exit 2
+  CHECK ok   missing jq -> exit 2
+  CHECK ok   missing nsenter (CONTAINERS=auto) -> exit 2
+  CHECK ok   missing docker (CONTAINERS=auto) -> exit 2
+  CHECK ok   bad CONTAINERS -> exit 2
+  CHECK ok   bad HOST_LABEL -> exit 2
+  CHECK ok   ss failing -> exit 2, no baseline written
+  == snapshot: root-owned JSON, idempotent
+  CHECK ok   first snapshot -> exit 0, written
+  CHECK ok   baseline mode 600 / state dir 700 / salt 600
+  CHECK ok   baseline counts: 14 listeners (dual-stack sshd merged), 3 outbound classes, 2 namespaces
+  CHECK ok   no bind address stored in the baseline
+  CHECK ok   host-network container skipped, shared namespace collected once
+  CHECK ok   socket without an owner -> proc "-"
+  CHECK ok   scopes: %lo, v4-mapped 127, 127.0.0.11 loopback; *, :: wildcard; specific address
+  CHECK ok   outbound: inbound sshd and loopback flows excluded
+  CHECK ok   repeated snapshot -> unchanged, same sha256 and mtime
+  CHECK ok   third snapshot -> unchanged
+  CHECK ok   salt kept across snapshots
+  == check: clean
+  CHECK ok   no drift -> exit 0, RESULT: OK
+  CHECK ok   textfile: up 1, all four classes 0
+  CHECK ok   textfile mode 644, no temp files left
+  == findings, one class at a time
+  CHECK ok   NEW_LISTENER loopback -> exit 1
+  CHECK ok   textfile NEW_LISTENER 1, others 0
+  CHECK ok   finding ID stable across checks
+  CHECK ok   NEW_LISTENER 0.0.0.0 -> wildcard
+  CHECK ok   WIDENED_BIND loopback->wildcard -> exit 1
+  CHECK ok   textfile WIDENED_BIND 1
+  CHECK ok   WIDENED_BIND address->wildcard
+  CHECK ok   narrowed bind (wildcard->loopback) is not a finding
+  CHECK ok   GONE_LISTENER -> exit 1
+  CHECK ok   textfile GONE_LISTENER 1
+  CHECK ok   GONE_LISTENER in a container namespace (ns=postfiatd)
+  CHECK ok   UNEXPECTED_OUTBOUND -> exit 1
+  CHECK ok   textfile UNEXPECTED_OUTBOUND 1
+  CHECK ok   remote address never printed
+  CHECK ok   new inbound session and loopback flow are not outbound findings
+  CHECK ok   NEW_LISTENER in a container namespace (ns=postfiatd)
+  == all four classes at once, JSON, redaction
+  CHECK ok   --json: 4 findings, one per class, exit 1
+  CHECK ok   --json: every id is sw-<12 hex>, all distinct
+  CHECK ok   same finding -> same ID when other findings change
+  CHECK ok   --redact: other ports -> <port>, 22 kept
+  CHECK ok   RESULT line counts each class
+  CHECK ok   --notify without NOTIFY_TOPIC sends nothing
+  CHECK ok   --notify: one push to the configured topic, [DRILL] title
+  CHECK ok   --notify body is port-redacted and lists 4 findings
+  CHECK ok   --notify with no findings sends nothing
+  == allowlist
+  CHECK ok   ephemeral port change without allowlist -> NEW + GONE
+  CHECK ok   allow 'listen tcp * containerd loopback' -> exit 0, allowlisted=2
+  CHECK ok   allowlisted loopback scope does not cover a wildcard bind
+  CHECK ok   allowlisted WIDENED_BIND
+  CHECK ok   ns= limits a rule to one namespace
+  CHECK ok   allowlisted UNEXPECTED_OUTBOUND
+  CHECK ok   allowlisted GONE_LISTENER
+  CHECK ok   malformed allowlist 'listen tcp 70000 x' -> exit 2
+  CHECK ok   malformed allowlist 'listen tcp 22' -> exit 2
+  CHECK ok   malformed allowlist 'outbound udp 53 x' -> exit 2
+  CHECK ok   malformed allowlist 'listen tcp 22 sshd everywhere' -> exit 2
+  CHECK ok   malformed allowlist 'permit tcp 22 sshd' -> exit 2
+  CHECK ok   malformed allowlist 'listen tcp 22 ss%hd' -> exit 2
+  CHECK ok   world-writable allowlist -> exit 2
+  CHECK ok   group-writable allowlist -> exit 2
+  == allowlist drop-ins (ALLOW_D = ALLOW.d)
+  CHECK ok   logship plan renders its drop-in (outbound tcp 19532 curl)
+  CHECK ok   replay: logship curl probe without drop-in -> UNEXPECTED_OUTBOUND port=19532 proc=curl, exit 1
+  CHECK ok   empty drop-in dir -> same finding, no INFO line, no error
+  CHECK ok   replay: with logship's drop-in -> findings=0 allowlisted=1, exit 0
+  CHECK ok   INFO line names the loaded drop-in
+  CHECK ok   --json: no finding, allowlisted 1
+  CHECK ok   ALLOW_D in the env file overrides ALLOW.d (drop-in there is not read)
+  CHECK ok   main allowlist + drop-in are one set -> allowlisted=2, exit 0
+  CHECK ok   drop-in alone still applies without a main allowlist (22 now reported)
+  == drop-in names and order
+  CHECK ok   other suffixes / dotfiles ignored (malformed + world-writable ones too) -> finding back, exit 1
+  CHECK ok   drop-ins load in C-locale order (Z < a < b), comment-only file counts
+  CHECK ok   two malformed drop-ins -> exit 2, the first in order is reported with FILE:LINE (a.allow:3)
+  CHECK ok   main allowlist is read before the drop-ins (its error wins: allow:1)
+  CHECK ok   malformed line in a later drop-in -> exit 2 b.allow:1 bad proto
+  CHECK ok   snapshot also refuses a malformed drop-in -> exit 2
+  == drop-in safety (exit 2)
+  CHECK ok   world-writable drop-in -> exit 2 naming it
+  CHECK ok   group-writable drop-in -> exit 2
+  CHECK ok   control: same drop-in at 644 -> exit 0
+  CHECK ok   unsafe drop-in with --textfile -> exit 2 and up 0 written
+  CHECK ok   symlinked drop-in -> exit 2 (not a regular file)
+  CHECK ok   dangling symlink drop-in -> exit 2
+  CHECK ok   directory named *.allow -> exit 2
+  CHECK ok   group-writable drop-in dir -> exit 2
+  CHECK ok   world-writable drop-in dir -> exit 2
+  CHECK ok   control: dir back to 755 -> exit 0
+  CHECK ok   drop-in dir owned by another uid -> exit 2
+  CHECK ok   ALLOW_D is a file -> exit 2
+  CHECK ok   ALLOW_D is a symlink -> exit 2
+  CHECK ok   ALLOW_D missing -> no error (finding reported, exit 1) (rc=1 RESULT: DRIFT findings=1 (new 0 widened 0 gone 0 outbound 1) allowlisted=0 -> exit 1 )
+  == baseline integrity preflights
+  CHECK ok   baseline mode 644 -> exit 2
+  CHECK ok   foreign/corrupt baseline -> exit 2
+  CHECK ok   missing salt -> exit 2
+  CHECK ok   restored baseline -> exit 0
+  == snapshot merges outbound classes; --reset replaces them
+  CHECK ok   snapshot without the curl flow keeps the curl class (unchanged)
+  CHECK ok   snapshot --reset drops it
+  CHECK ok   curl flow after --reset -> UNEXPECTED_OUTBOUND
+  CHECK ok   re-snapshot accepts it -> exit 0
+  CHECK ok   snapshot accepts a new listener -> exit 0
+  CHECK ok   ...and reports it GONE once it stops
+  CHECK ok   snapshot after it stopped -> exit 0
+  == IDs depend on the host salt
+  CHECK ok   ID unchanged after unrelated re-snapshots
+  CHECK ok   another salt -> another ID (not derivable from the port)
+  == CONTAINERS=none
+  CHECK ok   CONTAINERS=none needs no nsenter/docker; node namespace listeners reported GONE
+  == pull (validator copies the peer's textfile)
+  CHECK ok   pull: valid peer textfile copied
+  CHECK ok   pull: wrong host label rejected, old copy kept
+  CHECK ok   pull: foreign metric rejected
+  CHECK ok   pull: refuses to overwrite its own textfile
+  CHECK ok   pull: no PULL_SSH -> exit 2
+  CHECK ok   no temp files left in the textfile dir
+  == isolated (lo-only) container namespaces: ISOLATED_NS=skip (default) | watch
+  CHECK ok   (a) lo-only namespace skipped -> exit 0, RESULT: OK
+  CHECK ok   (a) one INFO line with name and listener count
+  CHECK ok   (a) textfile pft_sockwatch_isolated_ns_skipped 1, findings all 0
+  CHECK ok   (a) --json lists the skipped namespace, sw-iso in no finding
+  CHECK ok   (a) snapshot with it running -> unchanged (not recorded), INFO line
+  CHECK ok   (b) eth0 control namespace -> NEW_LISTENER, exit 1, still 1 skipped
+  CHECK ok   (c) ISOLATED_NS=watch -> 2 NEW_LISTENER in sw-iso, exit 1, metric 0, no INFO
+  CHECK ok   (d) namespace gains eth0 -> 2 NEW_LISTENER (loopback + wildcard), metric 0
+  CHECK ok   (d) back to lo only -> skipped again, exit 0
+  CHECK ok   (d) empty interface list is not 'isolated' -> watched
+  CHECK ok   (d) unreadable interface list -> watched (fail safe)
+  CHECK ok   (e) host NEW_LISTENER + node GONE_LISTENER beside a skipped namespace, exit 1
+  CHECK ok   baseline entries of a now-isolated namespace are not reported GONE
+  CHECK ok   ...and GONE once that container is removed
+  CHECK ok   re-snapshot without it -> exit 0, baseline back to the original sha256
+  CHECK ok   (f) ISOLATED_NS=bogus -> check exit 2
+  CHECK ok   (f) ISOLATED_NS=SKIP -> check exit 2
+  CHECK ok   (f) ISOLATED_NS=bogus -> snapshot exit 2, baseline untouched
+  CHECK ok   (f) ISOLATED_NS=bogus with --textfile -> up 0
+  CHECK ok   (f) empty ISOLATED_NS= -> default skip, exit 0
+  == ownerless outbound re-sample (OUTBOUND_RESAMPLE_SECS, default 2)
+  CHECK ok   (1) vanished ownerless flow -> exit 0, RESULT: OK (rc=0)
+  CHECK ok   (1) one INFO transient-outbound line for it
+  CHECK ok   (1) textfile pft_sockwatch_transient_outbound_dropped 1, findings all 0
+  CHECK ok   (1) re-sampled once (2 established reads on host) after one 2 s wait (sleep 2 recorded, >= 2000 ms) (calls=2 sleep=2 ms=3346)
+  CHECK ok   (1) remote address never printed
+  CHECK ok   (1) --json: transient_outbound_dropped listed, no address, no flow key
+  CHECK ok   (2) persistent ownerless flow -> UNEXPECTED_OUTBOUND proc=-, exit 1
+  CHECK ok   (2) no INFO line, metric 0, re-sampled once
+  CHECK ok   (2) same flow owned in the re-sample (any owner) -> still present, kept
+  CHECK ok   (2) same local+remote port, other remote address -> another flow: dropped
+  CHECK ok   (2) same remote, other local port -> another flow: dropped
+  CHECK ok   (2) two ownerless flows of one class, one gone -> class kept, exit 1, metric 0
+  CHECK ok   (2) ...both gone -> class dropped, flows=2, metric 2
+  CHECK ok   (3) owned unexpected flow -> UNEXPECTED_OUTBOUND proc=sw-drill, no re-sample, metric 0 (calls=1)
+  CHECK ok   (3) owned unexpected + vanished ownerless -> only the owned one reported
+  CHECK ok   (4) owned baselined flows only -> exit 0, no re-sample, no wait, metric 0 (calls host=1 node=1)
+  CHECK ok   (4) snapshot stores the ownerless class, never flows/nspid/addresses
+  CHECK ok   (4) baselined ownerless class -> no finding, not re-sampled
+  CHECK ok   (5) re-sample ss error -> finding kept, WARN line, exit 1, up 1, metric 0 (rc=1)
+  CHECK ok   (6) container namespace: vanished ownerless flow dropped via nsenter re-sample
+  CHECK ok   (6) --redact: dropped non-public port prints as <port>
+  CHECK ok   (6) re-sample failing in both namespaces -> both kept, 2 WARN lines
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=0 -> no re-sample, no wait, ownerless flow reported (version-1 behaviour)
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=1 -> dropped after a 1 s re-sample (sleep 1 recorded) (ms=1966)
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=31 -> exit 2
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=abc -> exit 2
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=-1 -> exit 2
+  CHECK ok   (7) OUTBOUND_RESAMPLE_SECS=1.5 -> exit 2
+  CHECK ok   baseline unchanged by the re-sample block
+  == promtool: ../alerts/sockwatch.rules.yml + tests, red control
+  CHECK ok   promtool check rules sockwatch.rules.yml
+  CHECK ok   promtool test rules sockwatch.tests.yml
+  CHECK ok   the rule carries no page label (digest-only)
+  CHECK ok   prometheus.yml lists the rule file
+  CHECK ok   red control: hold 25m -> 5m makes the one-check-blip case fail
+  CHECK ok   version
+  RESULT: fails=0 checks=172
+  (exit 0)
+CHECK ok   green sockwatch: RESULT fails=0, exit 0 (RESULT: fails=0 checks=172)
+CHECK ok   green sockwatch: every drop-in check ran and passed (29 checks, 0 FAIL in the sections)
+CHECK ok   green replay: captured curl row without the drop-in -> UNEXPECTED_OUTBOUND, exit 1
+CHECK ok   green replay: with logship's drop-in (bytes from logship plan) -> findings=0 allowlisted=1, exit 0
+CHECK ok   green sockwatch: promtool ran (not skipped)
+
+== 2b. green: full logship suite against HEAD
+$ bash logship/tests/run-tests.sh
+  ok   - real cursor at the newest entry -> lag 0, exit 0
+  ok   - textfile up 1 lag 0
+  ok   - 95.5 s behind -> 95, within MAX_LAG 120
+  ok   - 121 s behind -> exit 1, metric still written
+  ok   - cursor newer than newest local entry (clock step) -> clamped to 0
+  ok   - last LAST_CURSOR line wins
+  ok   - no cursor -> exit 1, up 0, no lag series
+  ok   - presence control: textfile has the up series header
+  ok   - cursor without t= -> exit 1, up 0
+  ok   - no temp files left in the textfile dir
+  ok   - plan shows the upload URL with <peer> and the peer label
+  ok   - plan never prints PEER_ADDR (rule shown with <peer>)
+  ok   - both drop-ins pin the pft-logship CA
+  ok   - sign: creates the pair CA, cert verifies against it
+  ok   - sign: SAN from the CSR, serverAuth+clientAuth, CA:FALSE, CN kept
+  ok   - sign: ca.key 0600 in a 0700 dir
+  ok   - sign again: same CA key reused, no new CA
+  ok   - sign without CA_HERE=1 -> exit 3 (wrong host)
+  ok   - sign: CSR without IP SAN -> exit 3
+  ok   - presence control: tampered CSR parses (subject changed)
+  ok   - sign: CSR with a bad self-signature -> exit 3
+  ok   - sign: unparsable CSR -> exit 3
+  ok   - check: all good -> PASS exit 0 (presence control for the FAIL cases below)
+  ok   - check output carries no addresses
+  ok   - check --textfile: TLS fails, lag 0 -> pft_logship_up 0 (lag still written)
+  ok   - check: metrics timer down -> exit 1
+  ok   - check: receiver socket down -> exit 1
+  ok   - check: TLS handshake fails (curl 000) -> exit 1
+  ok   - check: send lag 300s > 120 -> exit 1
+  ok   - check: nothing received from the peer -> exit 1
+  ok   - check: peer's newest entry 420s old -> exit 1
+  ok   - check: cursor unchanged 130s with lag 30s -> STALLED exit 1 (0 at 0s and 60s)
+  ok   - check: cursor moved -> stall timer resets
+  ok   - check: cert/key mismatch -> exit 1
+  ok   - check: cert from another CA -> exit 1
+  ok   - check without conf -> exit 3
+  ok   - apply --dry-run: prints UFW rule, upload URL, credential and vacuum cap
+  ok   - apply --dry-run: installs itself + pft-logship-check.timer (check --textfile every minute)
+  ok   - apply --dry-run: no file under the root changed
+  ok   - apply --dry-run: addresses masked (<peer>/<self>)
+  ok   - rollback --dry-run: deletes the same UFW rule, keeps received journals, changes nothing
+  ok   - rollback --dry-run: stops the check timer, removes it, the installed script and the metrics file
+  ok   - apply without conf -> exit 3
+  ok   - apply: non-label SELF_NAME -> exit 3
+  ok   - plan: bridge unit for postfiatd, python -I, no journald rate limit
+  ok   - check: bridge active + postfiatd entry 5s old -> PASS (presence control)
+  ok   - check: bridge unit down -> exit 1
+  ok   - check: no postfiatd entries in the journal -> exit 1
+  ok   - check: newest postfiatd entry 320s old (bridge stuck) -> exit 1
+  ok   - apply --dry-run: installs the bridge and enables pft-logship-dockerlog@postfiatd, changes nothing
+  ok   - apply: bridge source missing -> exit 3
+  ok   - rollback --dry-run: stops + removes the bridge, keeps its state
+  ok   - check: DOCKER_NAMESPACE=pftnode reads the bridge entries in that namespace -> PASS
+  ok   - check: entries only in namespace pftnode but DOCKER_NAMESPACE unset -> exit 1 (red control)
+  ok   - check: DOCKER_NAMESPACE=pftnode but the bridge still logs to the system journal -> exit 1
+  ok   - check: bad DOCKER_NAMESPACE -> exit 3
+  ok   - apply: bad container name -> exit 3
+  ok   - apply: new host.key is created under umask 077, then exit 4 (waiting for the cert)
+  ok   - plan: drop-in = comment lines + exactly one rule 'outbound tcp 19532 curl'
+  ok   - apply --dry-run: shows the drop-in, does not write it
+  ok   - apply (no allow.d yet): creates the dir 755 and the drop-in 644, bytes == plan
+       rerun: before 644 1700000000.000000000 13d7c8902dc69d2f1eedab07780d434b7b972fe67cd22363688374f0a7daf7d3 | after 644 1700000000.000000000 13d7c8902dc69d2f1eedab07780d434b7b972fe67cd22363688374f0a7daf7d3
+  ok   - apply rerun: drop-in left untouched (mode, mtime, sha256 identical; '= unchanged')
+       edited: before 644 1798224793.066731937 0e48a4e7fd49fb275a0e0765f1d460462287e4591228ad72d6de4cc12118111c | after 644 1798224793.402729902 13d7c8902dc69d2f1eedab07780d434b7b972fe67cd22363688374f0a7daf7d3
+  ok   - apply after a hand edit: drop-in rewritten to the rendered body
+  ok   - apply after chmod 664: mode back to 644
+  ok   - apply: another add-on's drop-in and the main allowlist untouched (mode, mtime, sha256)
+  ok   - rollback --dry-run: shows the drop-in removal, keeps the file
+  ok   - rollback: drop-in removed; dir, other drop-in and main allowlist kept
+  ok   - rollback again (nothing to remove): exit 0
+  ok   - rollback --purge-keys: drop-in removed too
+  ok   - unknown command -> exit 3
+  ok   - unknown option -> exit 3
+  
+  71 passed, 0 failed
+  (exit 0)
+CHECK ok   green logship: 71 passed, 0 failed, exit 0
+CHECK ok   green logship: the 11 drop-in lifecycle tests passed (11/11)
+$ bash logship/tests/test-dockerlog.sh | tail -n 1
+  16 passed, 0 failed
+  (exit 0)
+CHECK ok   logship bridge suite unchanged and passing
+
+== 3. mutants
+$ ONLY='^dropin-' bash sockwatch/tests/mutants.sh
+  CONTROL unmodified copy: ok (RESULT: fails=0 checks=167)
+  MUTANT dropin-dir-not-read: 1 line(s) changed, bash -n ok:
+      + list="" || exit 2   # allow_dropins died (its message is already on stderr)
+    killed (RESULT: fails=9 checks=167; first: replay: with logship's drop-in -> findings=0 allowlisted=1, exit 0)
+  MUTANT dropin-any-suffix: 1 line(s) changed, bash -n ok:
+      + for f in "$ALLOW_D"/*; do
+    killed (RESULT: fails=1 checks=167; first: other suffixes / dotfiles ignored (malformed + world-writable ones too) -> finding back, exit 1)
+  MUTANT dropin-no-file-owner-check: 1 line(s) changed, bash -n ok:
+      + true || die "$f: drop-in is not owned by uid $OWNER_UID or is group/world-writable"
+    killed (RESULT: fails=3 checks=167; first: world-writable drop-in -> exit 2 naming it)
+  MUTANT dropin-symlink-allowed: 1 line(s) changed, bash -n ok:
+      + true || die "$f: drop-in is not a regular file"
+    killed (RESULT: fails=1 checks=167; first: symlinked drop-in -> exit 2 (not a regular file))
+  MUTANT dropin-no-dir-owner-check: 1 line(s) changed, bash -n ok:
+      + true || die "allowlist drop-in dir $ALLOW_D is not owned by uid $OWNER_UID or is group/world-writable"
+    killed (RESULT: fails=3 checks=167; first: group-writable drop-in dir -> exit 2)
+  MUTANT dropin-missing-dir-is-error: 1 line(s) changed, bash -n ok:
+      + [ -e "$ALLOW_D" ] || [ -L "$ALLOW_D" ] || true
+    killed (RESULT: fails=109 checks=167; first: first snapshot -> exit 0, written)
+  MUTANT dropin-error-without-file: 1 line(s) changed, bash -n ok:
+      + function err(msg) { printf "%s:%d: %s\n", "allowlist", FNR, msg > "/dev/stderr"; bad = 1; exit }
+    killed (RESULT: fails=3 checks=167; first: two malformed drop-ins -> exit 2, the first in order is reported with FILE:LINE (a.allow:3))
+  MUTANT dropin-main-allowlist-dropped: 1 line(s) changed, bash -n ok:
+      + true
+    killed (RESULT: fails=12 checks=167; first: allow 'listen tcp * containerd loopback' -> exit 0, allowlisted=2)
+  MUTANT dropin-no-info-line: 1 line(s) changed, bash -n ok:
+      + true || echo "INFO allowlist drop-ins=$(grep -c '' <<<"$dropins") ($(paste -sd ' ' - <<<"$dropins")) in ${ALLOW_D##*/}"
+    killed (RESULT: fails=2 checks=167; first: INFO line names the loaded drop-in)
+  MUTANTS killed=9 total=9 control=ok
+  (exit 0)
+CHECK ok   sockwatch drop-in mutants: 9 of 9 killed, unmodified control passes (MUTANTS killed=9 total=9 control=ok)
+$ bash logship/tests/mutants.sh
+  CONTROL unmodified copy: ok (71 passed, 0 failed)
+  MUTANT apply-skips-dropin: 1 line(s) changed, bash -n ok:
+      + true || die "sockwatch drop-in write failed" 1
+    killed (66 passed, 5 failed; first: dry drop-in: absent pft-logship apply --dry-run - 2026-12-25T19:29:48Z - this host validator-host ->)
+  MUTANT apply-always-rewrites: 1 line(s) changed, bash -n ok:
+      + && cmp -s "$R$1" <(printf '%s\n' "$3"); then :; fi
+    killed (70 passed, 1 failed; first: rerun: rc=0 644 1700000000.000000000 13d7c8902dc69d2f1eedab07780d434b7b972fe67cd22363688374f0a7daf7d)
+  MUTANT unchanged-ignores-mode: 1 line(s) changed, bash -n ok:
+      + if [ -f "$R$1" ] && [ ! -L "$R$1" ] && true \
+    killed (70 passed, 1 failed; first: mode: rc=0 664)
+  MUTANT unchanged-ignores-content: 1 line(s) changed, bash -n ok:
+      + && true; then echo "= $1 unchanged"; return 0; fi
+    killed (70 passed, 1 failed; first: edit: rc=0 644 1798227052.873050215 0e48a4e7fd49fb275a0e0765f1d460462287e4591228ad72d6de4cc12118111c)
+  MUTANT rollback-keeps-dropin: 1 line(s) changed, bash -n ok:
+      + :
+    killed (67 passed, 4 failed; first: rollback dry drop-in: pft-logship rollback --dry-run - 2026-12-25T19:31:27Z)
+  MUTANT dropin-rule-too-wide: 1 line(s) changed, bash -n ok:
+      + outbound tcp $PORT *
+    killed (69 passed, 2 failed; first: plan drop-in: # pft-logship (written by 'pft-logship apply', removed by 'pft-logship rollback'; do n)
+  MUTANTS killed=6 total=6 control=ok
+  (exit 0)
+CHECK ok   logship drop-in mutants: 6 of 6 killed, unmodified control passes (MUTANTS killed=6 total=6 control=ok)
+
+== 4. shellcheck, docdrift, CI pytest entry
+$ shellcheck -x sockwatch/pft-sockwatch.sh sockwatch/install.sh sockwatch/tests/run-tests.sh sockwatch/tests/mutants.sh sockwatch/drill/*.sh logship/pft-logship.sh logship/tests/run-tests.sh logship/tests/mutants.sh
+  (exit 0)
+CHECK ok   shellcheck clean
+$ python3 -I docdrift/check_docdrift.py | grep -E '^(SUMMARY (sockwatch|logship)|RESULT)'
+  RESULT CLEAN: 107 READMEs, 93 tools, 1394 invocations, 768 flags, open=0 allowed=7 
+  (exit 0)
+CHECK ok   docdrift: RESULT CLEAN, open=0
+$ SKIP_PROMTOOL=1 python3 -m pytest -q -p no:cacheprovider sockwatch/tests | tail -n 1
+  1 passed in 224.61s (0:03:44)
+  (exit 0)
+CHECK ok   CI pytest entry passes
+
+TESTS_RESULT fails=0 2026-12-25T19:36:04Z
+exit=0

@@ -407,6 +407,28 @@ recorders below replace it with the drop-in that `pft-logship apply` installs an
 - [`drill/fresh-clone.sh`](drill/fresh-clone.sh) also checks `SHA256SUMS.dropin`, runs the logship suite, its mutants
   and both red runs, and re-grades both transcripts.
 
+Results (freeze [`16ee7a1`](https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/16ee7a140f431b8482001d1dc8ae9d1bd0ca4156), `SHA256SUMS.dropin`):
+
+| log | what it shows |
+|---|---|
+| [`logs/11-dropin-tests.log`](logs/11-dropin-tests.log) | clone of the freeze, 18:45:57-19:36:04Z, `TESTS_RESULT fails=0` (L432): red at base `b1a5216` (sockwatch 22 FAIL all in the drop-in sections, L50-55; logship 61/10, exactly the drop-in tests, L70-75), green sockwatch 172 checks fails=0 (L268-275) and logship 71/0 (L352-360), 9 + 6 mutants killed (L362-417), shellcheck, docdrift, CI pytest (L419-430) |
+| [`logs/12-dropin-migrate.log`](logs/12-dropin-migrate.log) | two-host migration 18:46-18:56Z, `dropin-migrate done ... PASS fails=0` (L478). The copy's path on the sentry is shown as `<sentry-copy>` in 2 lines (L128, L132); nothing else differs from the raw run |
+
+| requirement | where |
+|---|---|
+| drop-in written by `apply`, 755/644 root, bytes = `plan` | `12` L109-146 (sentry), L265-302 (validator) |
+| 2nd `apply`: `= ... unchanged`, same mtime_ns | `12` L147-154, L303-310 |
+| integrity: only the two tools + units rewritten with the same bytes, accept, PASS | `12` L155-173, L311-329; end L455 |
+| main allowlist diff (hand-added line removed) | `12` L174-189, L330-345 |
+| check exit 0 findings=0 before / after the forced probe (`pft-logship check` exit 0) | `12` L190-218, L346-374 |
+| held probe seen in the check's own `ss` output, findings=0 | `12` L219-228, L375-385 |
+| live control without the drop-in: `UNEXPECTED_OUTBOUND port=19532 proc=curl`, exit 1 | `12` L229-239, L386-400 |
+| unit run, textfile, Prometheus, fleet CURRENT, no alert | `12` L240-249, L401-438 |
+| no node restart, both `full`, operator topics received nothing | `12` L460-476 |
+| red at the base, then green (sockwatch 172 / 0, logship 71 / 0) | `11` L14-75, L77-360 |
+| replay of the captured `ss` row: `UNEXPECTED_OUTBOUND` without the drop-in, `findings=0 allowlisted=1` with it | `11` L273-274 (base: L54-55) |
+| 9 sockwatch + 6 logship single-site mutants, each killed, unmodified control passes | `11` L362-417 |
+
 ## Limits
 
 - TCP outbound only: UDP (DNS, NTP) is connectionless and not classified. Listeners are TCP and UDP.
