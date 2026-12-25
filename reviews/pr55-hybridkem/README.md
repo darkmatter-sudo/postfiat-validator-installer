@@ -56,7 +56,99 @@ image's `/usr/local/go/src/crypto/tls`. "Model" = the file's header says it simp
 
 ## Results
 
-<!-- RESULTS -->
+Recorded run 01: `fresh-clone.sh 039dcb3f08ea150186a634ca7754d5137f77ddcc` (the freeze commit of this folder),
+2026-12-25 15:01:15Z-15:10:43Z, full transcript in [`logs/01-fresh-clone.log`](logs/01-fresh-clone.log)
+(line numbers below are in that file), kept outputs in [`logs/01-out/`](logs/01-out/).
+It ends `RERUN_RESULT fails=0` (L445; 88 CHECK ok, 0 FAIL) and `FRESH CLONE ... fails=0` (L461).
+
+**Pins and tests (L23-57).** head `9c072f40`, main = base `0085a1ff` (L26); head merges into main with an identical
+package tree `661ca490` (L38); go1.24.13 (L40), Python 3.12.16 (L41). gofmt clean and vet rc=0 at both trees;
+`go test -race -count=1 ./...`: **head 51 pass / 0 fail / 0 skip (L49), merge 51 / 0 / 0 (L57)**, of which the 5
+`TestHybridKEM*` tests.
+
+**1000-run oracle.** Head: `ORACLE go runs=1000 mismatches=0` (L199), `RunHybridHandshake` x1000 -> 1000 success
+decisions (L200), `oracle.py`: RFC 7748 self-test 5/5 (L233), **1000 runs x 21 checks, 0 mismatches** (L234), 1000
+distinct ek/ct/client share/tag (L235). Merge: the same at L241-242 and L275-277. The oracle files are published
+gzip-compressed (`logs/01-out/{head,merge}/review/oracle.jsonl.gz`); `gzip -dc ... | sha256sum` equals the sha256
+printed in the log (head `5be379b7...`, merge `01650a8a...`). They hold the ephemeral test keys of each run, generated
+inside the container for this run only.
+
+**Edge matrix (head, L202-218; merge identical outcomes).** Each row is one fresh handshake; values abbreviated here,
+full hex on the log line. All 17 rows match their prediction.
+
+| row | log | case | len | observed | KCE | decapsulation error | compared values |
+|---|---|---|---|---|---|---|---|
+| E01 | L202 | untampered flight | 1088→1088 | ok | False | - | {"ss_mlkem_client": "62c373b2…2d4e13e3", "ss_mlkem_equal": true, "ss_mlkem_server": "62c373b2…2d4e13e3"} |
+| E02 | L203 | ct[0]^=0x01 (TamperMLKEMCiphertext site) | 1088→1088 | key_confirmation | True | - | {"ss_mlkem_client": "3c9d9387…2351cce0", "ss_mlkem_equal": false, "ss_mlkem_server": "394fc15d…d5b8394e"} |
+| E03 | L204 | ct[1087]^=0x80 (last byte) | 1088→1088 | key_confirmation | True | - | {"ss_mlkem_client": "1c8d1281…f53ff189", "ss_mlkem_equal": false, "ss_mlkem_server": "1e0549a3…86875aab"} |
+| E04 | L205 | ct[:10] (TruncateCiphertext site) | 1088→10 | decapsulation | False | mlkem: invalid ciphertext length | {"ss_mlkem_client": "17131c81…88b284e9", "ss_mlkem_equal": false, "ss_mlkem_server": ""} |
+| E05 | L206 | ct[:1087] | 1088→1087 | decapsulation | False | mlkem: invalid ciphertext length | {"ss_mlkem_client": "5f9d254d…c84e36b5", "ss_mlkem_equal": false, "ss_mlkem_server": ""} |
+| E06 | L207 | ct+0x00 (1089 bytes) | 1088→1089 | decapsulation | False | mlkem: invalid ciphertext length | {"ss_mlkem_client": "406811a3…dfb00d48", "ss_mlkem_equal": false, "ss_mlkem_server": ""} |
+| E07 | L208 | ct empty | 1088→0 | decapsulation | False | mlkem: invalid ciphertext length | {"ss_mlkem_client": "d596e381…a3f38098", "ss_mlkem_equal": false, "ss_mlkem_server": ""} |
+| E08 | L209 | ct replaced by another run's well-formed ct | 1088→1088 | key_confirmation | True | - | {"ss_mlkem_client": "5cbda233…6887375f", "ss_mlkem_equal": false, "ss_mlkem_server": "23b13b27…dbabaf47"} |
+| E09 | L210 | client_pub[0]^=0x01 (TamperX25519PublicKey site) | 32→32 | key_confirmation | True | - | {"ss_x25519_client": "fab38f40…0a898b05", "ss_x25519_equal": false, "ss_x25519_server": "c2afcb2c…593b584e"} |
+| E10 | L211 | client_pub[31]^=0x80 (bit X25519 ignores) | 32→32 | key_confirmation | True | - | {"ss_x25519_client": "982a4557…d74cca1f", "ss_x25519_equal": true, "ss_x25519_server": "982a4557…d74cca1f"} |
+| E11 | L212 | client_pub all-zero (low-order point) | 32→32 | other_error | False | - | {"ecdh_error": "crypto/e…er point", "ss_x25519_client": "2316e280…1ca3f445", "ss_x25519_equal": false, "ss_x25519_server": ""} |
+| E12 | L213 | client_pub u=1 (low-order point) | 32→32 | other_error | False | - | {"ecdh_error": "crypto/e…er point", "ss_x25519_client": "34ac4aec…ef3f5464", "ss_x25519_equal": false, "ss_x25519_server": ""} |
+| E13 | L214 | client_pub 31 bytes | 32→31 | other_error | False | - | {"parse_error": "crypto/e…blic key", "ss_x25519_client": "5c4c950e…2d87830d"} |
+| E14 | L215 | tag[0]^=0x01 (TamperConfirmationTag site) | 32→32 | key_confirmation | True | - | {} |
+| E15 | L216 | tag empty | 32→0 | key_confirmation | True | - | {} |
+| E16 | L217 | tag+0x00 (33 bytes) | 32→33 | key_confirmation | True | - | {} |
+| E17 | L218 | tag[:16] (truncated prefix) | 32→16 | key_confirmation | True | - | {} |
+
+**Classification events (L219-225).** One decision per run, stage `handshake`, host `x25519mlkem768`, port 0:
+
+| row | mode | outcome | events | failure_class | next_action | error |
+|---|---|---|---|---|---|---|
+| C01 | TamperNone | ok | 1 | - | succeed | - |
+| C02 | TamperMLKEMCiphertext | key_confirmation | 1 | tls | give_up | key confirmation failed: key-confirmation tag mismatch |
+| C03 | TamperX25519PublicKey | key_confirmation | 1 | tls | give_up | (same) |
+| C04 | TamperConfirmationTag | key_confirmation | 1 | tls | give_up | (same) |
+| C05 | TruncateCiphertext | decapsulation | 1 | tls | give_up | ML-KEM decapsulation: mlkem: invalid ciphertext length |
+| C06 | TamperMode(99) | **ok** | 1 | - | **succeed** | - (F4) |
+| C07 | TamperMLKEMCiphertext, logger nil | key_confirmation | - | tls | give_up | no panic; decision on the result |
+
+**Mutants (L301-395).** 18 specs, 0 stale (L301); baseline PR tests pass. Per mutant: the PR's full `go test`, then
+the review test (N=100) and `oracle.py`. **11 killed by the PR's tests, 7 survive them; all 18 detected** (L395 checks
+all 18 ran).
+
+| id | hybridkem.go | change | PR tests | killing PR tests / review detector | log |
+|---|---|---|---|---|---|
+| M01 | L225 | ct tamper `^= 0x01` -> `^= 0x00` | killed | TestHybridKEMTamperedCiphertext | L307 |
+| M02 | L227 | X25519 tamper no-op | killed | TestHybridKEMTamperedX25519 | L312 |
+| M03 | L229 | tag tamper no-op | killed | TestHybridKEMTamperedConfirmationTag | L317 |
+| M04 | L231 | `[:10]` -> `[:]` | killed | TestHybridKEMTruncatedCiphertext | L322 |
+| M05 | L267 | `if false && !hmac.Equal(...)` | killed | 3 tamper tests; edges E02,E03,E08-E10,E14-E17 | L327 |
+| M06 | L270 | `ConfirmationOK = false` | killed | TestHybridKEMUntampered; E01; oracle | L332 |
+| M07 | L249 | `DecapsulationError = nil` | killed | TestHybridKEMTruncatedCiphertext; E04-E07 | L337 |
+| M08 | L249-250 | `if false {` after Decapsulate | killed | TestHybridKEMTruncatedCiphertext; E04-E07 | L342 |
+| M09 | L176 | FailureTLS -> FailureTransport | killed | TamperedCiphertext, TruncatedCiphertext | L347 |
+| M10 | L178 | `Decision.Error = ""` | killed | TestHybridKEMTamperedCiphertext | L352 |
+| M11 | L183 | `logger.Log` removed | killed | TestHybridKEMTamperedCiphertext | L357 |
+| M12 | L133 | `h.Write(ssX25519)` removed | **survived** | review: TestReviewOracle + oracle.py `secret`,`tag` 100/100 | L362 |
+| M13 | L134 | `h.Write(ssKEM)` removed | **survived** | same | L367 |
+| M14 | L133-134 | combiner order swapped (= draft order) | **survived** | same | L372 |
+| M15 | L142 | label `key confirmation` -> `key-confirmation` | **survived** | oracle `tag` 100/100 | L377 |
+| M16 | L152 | `h.Write(serverEK)` removed | **survived** | oracle `transcript`,`tag` 100/100 | L382 |
+| M17 | L154 | `h.Write(clientX25519Pub)` removed | **survived** | **edge E10 accepted** + oracle `transcript`,`tag` | L387 |
+| M18 | L155 | `h.Write(ciphertext)` removed | **survived** | oracle `transcript`,`tag` 100/100 | L392 |
+
+A PR-side test that kills all seven survivors: a known-answer test that fixes `ssX25519`, `ssKEM`, `ek`, both X25519
+shares and `ct` and compares `deriveSecret`, `transcriptHash` and `confirmationTag` to constants (computed outside
+Go, e.g. with `oracle.py`), plus the E10 case (`x25519Pub[31] ^= 0x80` must fail key confirmation). M14 deliberately
+equals the draft's order: the test should pin whichever order the authors choose.
+
+### Disclosures
+
+- Dry runs before the freeze (not published): dev03 stopped by me at the mutant step after it showed a runner bug
+  (the mutant loop's `REVIEW_N=100` did not reach the container, so the oracle count check failed for every
+  mutant); fixed, plus an edge-mismatch parser fix and a shared Go build cache. dev04 (4 mutants) and dev05 (all
+  steps, `RESULT fails=0`, same file hashes as the freeze) followed. The recorded run is the first run of the frozen
+  commit.
+- `fresh-clone.sh` section B's label reads "anonymous postfiatpostfiatd clone" (a copy-edit slip from the template);
+  the clone URL it uses is `https://github.com/postfiatorg/postfiatd.git` (fresh-clone.sh L18). Left as frozen.
+- Not reimplemented: ML-KEM itself. The oracle checks that both sides' ML-KEM secrets agree, the sizes, and
+  everything built on top; ML-KEM correctness rests on Go's `crypto/mlkem`.
 
 ## Reproduce
 
