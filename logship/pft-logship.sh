@@ -21,7 +21,9 @@
 #  lag      reads journal-upload's saved cursor and the newest local journal entry and prints the forwarding lag
 #           (newest local entry time - time of the last uploaded entry, from the cursor's t= field). With
 #           --textfile also writes pft_logship_up / pft_logship_lag_seconds for the pft exporter (atomic rename).
-#  rollback disables the units, removes drop-ins/timers/UFW rule; keeps received journals (and keys unless --purge-keys).
+#  rollback disables the units, removes drop-ins/timers/UFW rule and the pft-sockwatch allowlist drop-in
+#           (/etc/pft-sockwatch.allow.d/pft-logship.allow, which apply writes); keeps received journals (and keys
+#           unless --purge-keys).
 #
 # Exit codes: 0 ok, 1 lag/check failure, 3 usage/config error, 4 apply waiting for a signed certificate.
 # Conf: PFT_LS_CONF (/etc/pft-logship.env, root-owned, sourced first): SELF_NAME, PEER_NAME (labels such as
@@ -65,6 +67,8 @@ SELF_BIN=/usr/local/sbin/pft-logship
 SELF_SRC="${PFT_LS_SELF_SRC:-${BASH_SOURCE[0]}}"
 CHECK_STATE=/var/lib/pft-logship/check.state
 DL_BIN=/usr/local/sbin/pft-logship-dockerlog
+# ../sockwatch reads every *.allow file in this directory after /etc/pft-sockwatch.allow
+SW_DROPIN=/etc/pft-sockwatch.allow.d/pft-logship.allow
 DL_UNIT=/etc/systemd/system/pft-logship-dockerlog@.service
 DL_SRC="${PFT_LS_DL_SRC:-$(dirname "${BASH_SOURCE[0]}")/pft-logship-dockerlog.py}"
 # journal-upload runs with DynamicUser=yes: it gets the root-only key as a credential at this fixed path
@@ -153,6 +157,15 @@ render_ufw() { # [ADDR] [allow|delete allow] -> the one UFW rule apply adds (pee
   printf 'ufw %s proto tcp from %s to any port %d comment pft-logship\n' "${2:-allow}" "${1:-<peer>}" "$PORT"
 }
 
+render_sockwatch_dropin() { # -> pft-sockwatch allowlist drop-in: the check timer's curl probe of the peer
+  cat <<EOF
+# pft-logship (written by 'pft-logship apply', removed by 'pft-logship rollback'; do not edit, apply rewrites it).
+# pft-logship-check.timer runs 'check' every minute; its mutual-TLS probe is a short-lived curl to the peer's
+# systemd-journal-remote, which pft-sockwatch would otherwise report as UNEXPECTED_OUTBOUND.
+outbound tcp $PORT curl
+EOF
+}
+
 print_plan() {
   echo "pft-logship plan - $(date -u +%FT%TZ) - $(grep PRETTY_NAME "$R/etc/os-release" 2>/dev/null | cut -d'"' -f2)"
   echo "this host: ${SELF_NAME:-<unset>} | peer: ${PEER_NAME:-<unset: PEER_NAME in /etc/pft-logship.env>} | peer address: $([ -n "$PEER_ADDR" ] && echo '<set, not printed>' || echo '<unset>') | CA here: $CA_HERE"
@@ -166,6 +179,7 @@ print_plan() {
   echo; echo "== $CHK_UNIT.service"; render_check_service
   echo; echo "== $CHK_UNIT.timer"; render_check_timer
   echo; echo "== $DL_UNIT (containers: ${DOCKER_CONTAINERS:-none})"; render_dockerlog_unit
+  echo; echo "== $SW_DROPIN"; render_sockwatch_dropin
   echo; echo "== firewall"; render_ufw ""
   echo; echo "== steps apply will take"
   echo "1. apt-get install systemd-journal-remote (receiver + uploader units, disabled until configured)"
@@ -180,7 +194,9 @@ print_plan() {
   echo "   docker timestamp, so the container is never touched (no log-driver change, no restart)"
   echo "6. install this script as $SELF_BIN and start pft-logship-check.timer: 'check --textfile' every minute"
   echo "   keeps pft_logship_up / pft_logship_lag_seconds fresh for the exporter and alerts/logship.rules.yml"
-  echo "7. pft-integrity accept for the new package/units/config (no postfiatd restart at any step)"
+  echo "7. write $SW_DROPIN (only if its content differs), so ../sockwatch"
+  echo "   does not report the check's curl probe as UNEXPECTED_OUTBOUND; rollback removes it"
+  echo "8. pft-integrity accept for the new package/units/config (no postfiatd restart at any step)"
 }
 
 # --- apply / sign / check / rollback ---------------------------------------------------------------------------
@@ -204,6 +220,11 @@ put() { # PATH MODE BODY : write a file (dry-run: only show it)
   echo "+ write $1 ($2)"
   if [ "$DRY" -eq 1 ]; then mask "$3" | sed 's/^/    /'; return 0; fi
   mkdir -p "$(dirname "$R$1")" && printf '%s\n' "$3" > "$R$1" && chmod "$2" "$R$1"
+}
+put_changed() { # PATH MODE BODY : put, unless the file already has exactly this body and mode (left untouched, mtime kept)
+  if [ -f "$R$1" ] && [ ! -L "$R$1" ] && [ "$(stat -c %a "$R$1")" = "$2" ] \
+    && cmp -s "$R$1" <(printf '%s\n' "$3"); then echo "= $1 unchanged"; return 0; fi
+  put "$@"
 }
 need_conf() {
   local v
@@ -296,6 +317,7 @@ do_apply() {
   put "$CHK_UNIT.timer" 644 "$(render_check_timer)"
   run "$SYSTEMCTL" daemon-reload
   run "$SYSTEMCTL" enable --now pft-logship-check.timer || die "check timer did not start" 1
+  put_changed "$SW_DROPIN" 644 "$(render_sockwatch_dropin)" || die "sockwatch drop-in write failed" 1
   if [ "$DRY" -eq 1 ]; then echo "dry-run: nothing changed"
   else echo "applied. Next: sudo pft-integrity accept --reason 'pft-logship apply', then pft-logship check"; fi
 }
@@ -371,6 +393,7 @@ do_rollback() { # removes config, units and the UFW rule; keeps received journal
   for c in $DOCKER_CONTAINERS; do run "$SYSTEMCTL" disable --now "pft-logship-dockerlog@$c.service"; done
   run rm -f "$R$DL_UNIT" "$R$DL_BIN" "$R$CHK_UNIT.service" "$R$CHK_UNIT.timer" "$R$SELF_BIN" "$R$TEXTFILE_DIR/pft_logship.prom"
   run rm -f "$R$UPLOAD_DROPIN" "$R$REMOTE_DROPIN" "$R$UNIT_DROPIN" "$R$VAC_UNIT.service" "$R$VAC_UNIT.timer" "$R$CHECK_STATE"
+  run rm -f "$R$SW_DROPIN"
   if [ -n "$PEER_ADDR" ]; then
     # shellcheck disable=SC2046  # word splitting of the rendered rule is intended
     run $(render_ufw "$PEER_ADDR" "delete allow")

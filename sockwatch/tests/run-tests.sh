@@ -270,6 +270,84 @@ run check; check "world-writable allowlist -> exit 2" "$(is $RC 2)"
 chmod 620 "$T/allow"; run check; check "group-writable allowlist -> exit 2" "$(is $RC 2)"
 rm -f "$T/allow"
 
+echo "== allowlist drop-ins (ALLOW_D = ALLOW.d)"
+D="$T/allow.d"; FXC="$HERE/tests/fixtures/estab-logship-curl.ss"
+# the drop-in body exactly as ../logship renders it (plan prints it under its path)
+LSDROP="$(PFT_LS_CONF=/nonexistent bash "$HERE/../logship/pft-logship.sh" plan 2>/dev/null \
+  | awk '/^== \/etc\/pft-sockwatch.allow.d\/pft-logship.allow$/ { on = 1; next } on && /^$/ { exit } on')"
+check "logship plan renders its drop-in (outbound tcp 19532 curl)" "$(has "$LSDROP" '^outbound tcp 19532 curl$')"
+base_fixtures; rm -rf "$D" "$T/allow"
+cat "$FXC" >> "$F/estab.host"     # real ss row of pft-logship-check's curl probe (validator, redacted addresses)
+run check; check "replay: logship curl probe without drop-in -> UNEXPECTED_OUTBOUND port=19532 proc=curl, exit 1" \
+  "$( [ $RC = 1 ] && has "$OUT" '^FINDING sw-[0-9a-f]{12} UNEXPECTED_OUTBOUND ns=host proto=tcp port=19532 proc=curl ' | grep -q 0 \
+      && has "$OUT" '^RESULT: DRIFT findings=1 \(new 0 widened 0 gone 0 outbound 1\) allowlisted=0 -> exit 1$' | grep -q 0 && echo 0 || echo 1)"
+mkdir -m 755 "$D"
+run check; check "empty drop-in dir -> same finding, no INFO line, no error" "$( [ $RC = 1 ] && hasnt "$OUT" '^INFO allowlist' | grep -q 0 && echo 0 || echo 1)"
+printf '%s\n' "$LSDROP" > "$D/pft-logship.allow"; chmod 644 "$D/pft-logship.allow"
+run check; check "replay: with logship's drop-in -> findings=0 allowlisted=1, exit 0" \
+  "$( [ $RC = 0 ] && has "$OUT" '^RESULT: OK findings=0 \(new 0 widened 0 gone 0 outbound 0\) allowlisted=1 -> exit 0$' | grep -q 0 && echo 0 || echo 1)"
+check "INFO line names the loaded drop-in" "$(has "$OUT" '^INFO allowlist drop-ins=1 \(pft-logship.allow\) in allow.d$')"
+run check --json; check "--json: no finding, allowlisted 1" "$(jq -e '(.findings | length) == 0 and .allowlisted == 1' <<<"$OUT" >/dev/null 2>&1; echo $?)"
+mkconf "ALLOW_D=$T/elsewhere.d"
+run check; check "ALLOW_D in the env file overrides ALLOW.d (drop-in there is not read)" "$( [ $RC = 1 ] && has "$OUT" 'port=19532 proc=curl' | grep -q 0 && echo 0 || echo 1)"
+mkconf
+echo '0      0          198.51.100.7:40100     203.0.113.77:22    users:(("sw-drill",pid=97,fd=3))' >> "$F/estab.host"
+printf 'outbound tcp 22 *\n' > "$T/allow"; chmod 644 "$T/allow"
+run check; check "main allowlist + drop-in are one set -> allowlisted=2, exit 0" "$( [ $RC = 0 ] && has "$OUT" 'allowlisted=2 -> exit 0' | grep -q 0 && echo 0 || echo 1)"
+rm -f "$T/allow"
+run check; check "drop-in alone still applies without a main allowlist (22 now reported)" \
+  "$( [ $RC = 1 ] && has "$OUT" 'port=22 proc=sw-drill' | grep -q 0 && hasnt "$OUT" 'port=19532' | grep -q 0 && echo 0 || echo 1)"
+sed -i '/sw-drill/d' "$F/estab.host"
+
+echo "== drop-in names and order"
+mv "$D/pft-logship.allow" "$D/pft-logship.allow.bak"
+printf 'this is not an allowlist line\n' > "$D/README"; printf 'garbage\n' > "$D/.pft-logship.allow.swp"
+printf 'garbage\n' > "$D/x.allow~"; printf 'garbage\n' > "$D/y.allow.dpkg-old"; printf 'garbage\n' > "$D/.hidden.allow"
+chmod 666 "$D/README" "$D/x.allow~"   # ignored files are not ownership-checked either
+run check; check "other suffixes / dotfiles ignored (malformed + world-writable ones too) -> finding back, exit 1" \
+  "$( [ $RC = 1 ] && has "$OUT" 'port=19532 proc=curl' | grep -q 0 && hasnt "$OUT" '^INFO allowlist' | grep -q 0 && echo 0 || echo 1)"
+rm -f "$D"/*; rm -f "$D"/.[!.]*
+printf 'outbound tcp 19532 curl\n' > "$D/b.allow"; printf '# nothing yet\n' > "$D/a.allow"; printf 'listen tcp 9 x\n' > "$D/Z.allow"
+chmod 644 "$D"/*.allow
+run check; check "drop-ins load in C-locale order (Z < a < b), comment-only file counts" \
+  "$( [ $RC = 0 ] && has "$OUT" '^INFO allowlist drop-ins=3 \(Z.allow a.allow b.allow\) in allow.d$' | grep -q 0 && echo 0 || echo 1)"
+printf '# header\n\nlisten tcp 70000 x\n' > "$D/a.allow"; printf 'outbound udp 53 x\n' > "$D/b.allow"
+run check; check "two malformed drop-ins -> exit 2, the first in order is reported with FILE:LINE (a.allow:3)" \
+  "$( [ $RC = 2 ] && has "$OUT" 'allow\.d/a\.allow:3: bad port 70000$' | grep -q 0 && hasnt "$OUT" 'b\.allow:1' | grep -q 0 && echo 0 || echo 1)"
+printf 'permit tcp 22 sshd\n' > "$T/allow"; chmod 644 "$T/allow"
+run check; check "main allowlist is read before the drop-ins (its error wins: allow:1)" "$( [ $RC = 2 ] && has "$OUT" '/allow:1: expected listen' | grep -q 0 && echo 0 || echo 1)"
+rm -f "$T/allow"; printf '# ok\n' > "$D/a.allow"
+run check; check "malformed line in a later drop-in -> exit 2 b.allow:1 bad proto" "$( [ $RC = 2 ] && has "$OUT" 'b\.allow:1: bad proto udp$' | grep -q 0 && echo 0 || echo 1)"
+run snapshot; check "snapshot also refuses a malformed drop-in -> exit 2" "$(is $RC 2)"
+rm -f "$D"/*.allow
+
+echo "== drop-in safety (exit 2)"
+printf 'outbound tcp 19532 curl\n' > "$D/pft-logship.allow"; chmod 666 "$D/pft-logship.allow"
+run check; check "world-writable drop-in -> exit 2 naming it" "$( [ $RC = 2 ] && has "$OUT" 'pft-logship\.allow: drop-in is not owned by uid [0-9]+ or is group/world-writable' | grep -q 0 && echo 0 || echo 1)"
+chmod 620 "$D/pft-logship.allow"; run check; check "group-writable drop-in -> exit 2" "$(is $RC 2)"
+chmod 644 "$D/pft-logship.allow"; run check; check "control: same drop-in at 644 -> exit 0" "$(is $RC 0)"
+run check --textfile; chmod 664 "$D/pft-logship.allow"; run check --textfile
+check "unsafe drop-in with --textfile -> exit 2 and up 0 written" "$( [ $RC = 2 ] && tf up | grep -q '} 0$' && echo 0 || echo 1)"
+chmod 644 "$D/pft-logship.allow"
+printf 'outbound tcp 19532 curl\n' > "$T/target.txt"; chmod 644 "$T/target.txt"; ln -s "$T/target.txt" "$D/link.allow"
+run check; check "symlinked drop-in -> exit 2 (not a regular file)" "$( [ $RC = 2 ] && has "$OUT" 'link\.allow: drop-in is not a regular file' | grep -q 0 && echo 0 || echo 1)"
+rm -f "$D/link.allow"; ln -s "$T/nonexistent" "$D/dangling.allow"
+run check; check "dangling symlink drop-in -> exit 2" "$(is $RC 2)"
+rm -f "$D/dangling.allow"; mkdir "$D/sub.allow"
+run check; check "directory named *.allow -> exit 2" "$(is $RC 2)"
+rmdir "$D/sub.allow"
+chmod 775 "$D"; run check; check "group-writable drop-in dir -> exit 2" "$( [ $RC = 2 ] && has "$OUT" 'drop-in dir .* is not owned by uid' | grep -q 0 && echo 0 || echo 1)"
+chmod 757 "$D"; run check; check "world-writable drop-in dir -> exit 2" "$(is $RC 2)"
+chmod 755 "$D"; run check; check "control: dir back to 755 -> exit 0" "$(is $RC 0)"
+if [ "$(id -u)" != 0 ]; then   # a dir owned by another uid: root-owned /usr/share (the suite runs unprivileged)
+  mkconf "ALLOW_D=/usr/share"; run check
+  check "drop-in dir owned by another uid -> exit 2" "$( [ $RC = 2 ] && has "$OUT" 'drop-in dir /usr/share is not owned' | grep -q 0 && echo 0 || echo 1)"
+fi
+mkconf "ALLOW_D=$T/target.txt"; run check; check "ALLOW_D is a file -> exit 2" "$( [ $RC = 2 ] && has "$OUT" 'is not a directory' | grep -q 0 && echo 0 || echo 1)"
+ln -s "$D" "$T/dirlink"; mkconf "ALLOW_D=$T/dirlink"; run check; check "ALLOW_D is a symlink -> exit 2" "$(is $RC 2)"
+mkconf "ALLOW_D=$T/missing.d"; run check; check "ALLOW_D missing -> no error (finding reported, exit 1)" "$(is $RC 1)" "rc=$RC $(grep -E "^(RESULT|pft-sockwatch:)" <<<"$OUT" | head -2 | tr "\n" " ")"
+mkconf; rm -rf "$D" "$T/dirlink" "$T/target.txt"; base_fixtures
+
 echo "== baseline integrity preflights"
 chmod 644 "$T/state/baseline.json"; run check; check "baseline mode 644 -> exit 2" "$(is $RC 2)"
 chmod 600 "$T/state/baseline.json"

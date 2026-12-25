@@ -24,7 +24,7 @@ pft-sockwatch version
 |---|---|
 | 0 | no drift (`snapshot`: baseline written or unchanged) |
 | 1 | drift findings (`check`); `pull`: fetch/validation failed |
-| 2 | preflight or usage error: `ss`, `jq`, `nsenter` or `docker` missing (the last two only with `CONTAINERS=auto`), no baseline or salt, baseline/salt not mode 600 root, baseline not a version-1 sockwatch file, allowlist malformed or group/world-writable, not root |
+| 2 | preflight or usage error: `ss`, `jq`, `nsenter` or `docker` missing (the last two only with `CONTAINERS=auto`), no baseline or salt, baseline/salt not mode 600 root, baseline not a version-1 sockwatch file, allowlist or an allowlist drop-in malformed (`FILE:LINE: reason`) or group/world-writable, drop-in dir unsafe or a drop-in not a regular file, not root |
 
 `--redact` prints every port other than `PUBLIC_PORTS` (default `22 2559`) as `<port>`; `--notify` pushes one
 message per check with findings to `NOTIFY_TOPIC` (unset by default, so production never pushes; the drill sets a
@@ -141,6 +141,29 @@ allows only churn measured on these hosts: containerd's CRI port and Docker's em
 every restart), postfiatd's peer dials, docker-proxy's forwards, and HTTP/HTTPS from any process (apt, ntfy pushes,
 git, image pulls). The validator also enables `outbound tcp 22 ssh` (its pull timers ssh to the sentry).
 
+### Drop-ins (`/etc/pft-sockwatch.allow.d/*.allow`)
+
+Lines another add-on needs ship as that add-on's own file in `/etc/pft-sockwatch.allow.d/` (`ALLOW_D` in the env
+file; default `ALLOW` + `.d`), not as a hand edit of `/etc/pft-sockwatch.allow`. The add-on writes the file when it
+is installed and removes it when it is removed, so the allowlist follows what is actually deployed.
+
+- Same line format as the main allowlist. `check` and `snapshot` read `/etc/pft-sockwatch.allow` first, then every
+  `*.allow` file in C-locale name order. All rules form one set: the order only decides which error is reported
+  first.
+- Only names ending in `.allow` are read. `README`, `*.allow.bak`, `*.allow~`, `*.dpkg-old` and dotfiles (editor swap
+  files) are ignored, not checked. A missing or empty directory is fine.
+- Exit 2 (nothing is compared) if the directory is not a real directory (also a symlink), is not owned by root
+  or is group/world-writable; if a drop-in is a symlink, a directory or any other non-regular file, is not owned by
+  root or is group/world-writable; or if any line in any file is malformed. The error names the file and line:
+  `pft-sockwatch: /etc/pft-sockwatch.allow.d/x.allow:3: bad port 70000`.
+- When drop-ins are loaded, `check` prints `INFO allowlist drop-ins=N (a.allow b.allow) in pft-sockwatch.allow.d`.
+  Matches are counted in `allowlisted=N` like main-allowlist matches.
+- `install.sh --uninstall --purge` leaves the directory alone: its files belong to other add-ons, which remove them
+  themselves.
+
+Current drop-ins: [`../logship`](../logship/) writes `pft-logship.allow` (`outbound tcp 19532 curl`, its
+per-minute mutual-TLS probe of the peer's journal-remote) on `apply` and removes it on `rollback`.
+
 ## Metrics and alert
 
 `check --textfile` writes `pft_sockwatch_HOST.prom` (mode 644, atomic rename): `pft_sockwatch_up`,
@@ -198,14 +221,15 @@ Removed: `/usr/local/bin/pft-sockwatch`, `/etc/systemd/system/pft-sockwatch.serv
 `/etc/systemd/system/pft-sockwatch.timer`, `/etc/systemd/system/pft-sockwatch-pull.service`,
 `/etc/systemd/system/pft-sockwatch-pull.timer`, `/var/lib/pft-exporter/textfile/pft_sockwatch_*.prom`, the
 `pft_sockwatch` lines of `/etc/pft-rulecheck.conf`; with `--purge` also `/var/lib/pft-sockwatch/`,
-`/etc/pft-sockwatch.env`, `/etc/pft-sockwatch.allow`.
+`/etc/pft-sockwatch.env`, `/etc/pft-sockwatch.allow`. `/etc/pft-sockwatch.allow.d/` is never removed (other
+add-ons own its files).
 
 ## Tests
 
 ```
-bash sockwatch/tests/run-tests.sh                 # 143 checks, no root/network; promtool via Docker (SKIP_PROMTOOL=1)
+bash sockwatch/tests/run-tests.sh                 # 172 checks, no root/network; promtool via Docker (SKIP_PROMTOOL=1)
 python3 -m pytest -q sockwatch/tests              # the same suite for CI (promtool runs in the rules job)
-bash sockwatch/tests/mutants.sh                   # 21 mutants (ISOLATED_NS + re-sample code), each must make the suite fail (DRY=1: print them only)
+bash sockwatch/tests/mutants.sh                   # 30 mutants (ISOLATED_NS, re-sample, drop-in code), each must make the suite fail (DRY=1: print them only; ONLY=REGEX: a subset)
 ```
 
 `ss`, `nsenter`, `docker` and `curl` are stubs replaying fixture output; `/proc/PID/ns/net` is a fake tree. Covered:

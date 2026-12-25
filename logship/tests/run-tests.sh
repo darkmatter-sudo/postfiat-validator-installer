@@ -279,6 +279,62 @@ out="$(PATH="$SB:$PATH" PFT_LS_SYSTEMCTL="$SB/systemctl" PFT_LS_CONF="$WORK/key.
   || bad "key umask: rc=$rc umask=$(cat "$WORK/umask.genpkey" 2>/dev/null) $out"
 rm -rf "$WORK/root/etc/pft-logship"; mv "$WORK/pft-logship.saved" "$WORK/root/etc/pft-logship"
 
+# ---- sockwatch allowlist drop-in: apply writes only its own file, idempotently; rollback removes only it -----------
+# Real apply/rollback under the temp root (earlier tests left a valid cert pair); package, ufw, systemctl and chown are
+# PATH stubs that log and succeed. The drop-in must be byte-identical to what 'plan' prints (../sockwatch's suite
+# replays the real curl ss row against that body).
+SWD="$WORK/root/etc/pft-sockwatch.allow.d"; DROP="$SWD/pft-logship.allow"; LB="$WORK/lcbin"; mkdir -p "$LB" "$WORK/root/usr/local/sbin"
+printf '#!/bin/sh\necho "install ok installed"\n' > "$LB/dpkg-query"
+for b in ufw systemctl chown; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls.log"\nexit 0\n' "$b" "$WORK" > "$LB/$b"; done
+printf '#!/bin/sh\necho "apt-get must not run" >&2; exit 99\n' > "$LB/apt-get"
+chmod +x "$LB"/*
+lc() { PATH="$LB:$PATH" PFT_LS_SYSTEMCTL="$LB/systemctl" PFT_LS_CONF="$WORK/pair.env" bash "$LS" "$@" 2>&1; }
+snap() { [ -e "$1" ] && echo "$(stat -c '%a %.9Y' "$1") $(sha256sum < "$1" | cut -c1-64)" || echo absent; }   # MODE MTIME_NS sha256
+want="$(PFT_LS_CONF="$WORK/pair.env" bash "$LS" plan | awk '/^== \/etc\/pft-sockwatch.allow.d\/pft-logship.allow$/ { on = 1; next } on && /^$/ { exit } on')"
+[ "$(grep -v '^#' <<<"$want")" = "outbound tcp 19532 curl" ] && [ "$(grep -c '^#' <<<"$want")" -ge 1 ] \
+  && ok "plan: drop-in = comment lines + exactly one rule 'outbound tcp 19532 curl'" || bad "plan drop-in: $want"
+mkdir -p "$SWD"; printf 'outbound tcp 8443 other-tool\n' > "$SWD/other.allow"; printf 'listen tcp 22 sshd\n' > "$WORK/root/etc/pft-sockwatch.allow"
+o0="$(snap "$SWD/other.allow")"; m0="$(snap "$WORK/root/etc/pft-sockwatch.allow")"
+out="$(PFT_LS_CONF="$WORK/pair.env" bash "$LS" apply --dry-run 2>&1)"
+grep -qx '+ write /etc/pft-sockwatch.allow.d/pft-logship.allow (644)' <<<"$out" && grep -qx '    outbound tcp 19532 curl' <<<"$out" && [ "$(snap "$DROP")" = absent ] \
+  && ok "apply --dry-run: shows the drop-in, does not write it" || bad "dry drop-in: $(snap "$DROP") $out"
+rmdir "$SWD" 2>/dev/null; rm -f "$SWD/other.allow"; rmdir "$SWD"
+out="$(lc apply)"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(snap "$DROP" | cut -d' ' -f1)" = 644 ] && [ "$(stat -c %a "$SWD")" = 755 ] && cmp -s "$DROP" <(printf '%s\n' "$want") \
+  && grep -qx '+ write /etc/pft-sockwatch.allow.d/pft-logship.allow (644)' <<<"$out" \
+  && ok "apply (no allow.d yet): creates the dir 755 and the drop-in 644, bytes == plan" || bad "apply drop-in: rc=$rc $(snap "$DROP") $out"
+mkdir -p "$SWD"; printf 'outbound tcp 8443 other-tool\n' > "$SWD/other.allow"; touch -d @1700000000 "$SWD/other.allow"; o0="$(snap "$SWD/other.allow")"
+touch -d @1700000000 "$DROP"; d1="$(snap "$DROP")"
+out="$(lc apply)"; rc=$?; d2="$(snap "$DROP")"
+echo "     rerun: before $d1 | after $d2"
+[ "$rc" -eq 0 ] && [ "$d1" = "$d2" ] && grep -qx '= /etc/pft-sockwatch.allow.d/pft-logship.allow unchanged' <<<"$out" \
+  && ok "apply rerun: drop-in left untouched (mode, mtime, sha256 identical; '= unchanged')" || bad "rerun: rc=$rc $d1 / $d2"
+printf 'outbound tcp * *\n' >> "$DROP"; t1="$(snap "$DROP")"; out="$(lc apply)"; rc=$?; t2="$(snap "$DROP")"
+echo "     edited: before $t1 | after $t2"
+[ "$rc" -eq 0 ] && cmp -s "$DROP" <(printf '%s\n' "$want") && [ "$t1" != "$t2" ] \
+  && ok "apply after a hand edit: drop-in rewritten to the rendered body" || bad "edit: rc=$rc $t1 / $t2"
+chmod 664 "$DROP"; out="$(lc apply)"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(stat -c %a "$DROP")" = 644 ] && ok "apply after chmod 664: mode back to 644" || bad "mode: rc=$rc $(stat -c %a "$DROP")"
+[ "$(find "$SWD" -mindepth 1 -printf '%f\n' | sort | tr '\n' ' ')" = "other.allow pft-logship.allow " ] && [ "$(snap "$SWD/other.allow")" = "$o0" ] \
+  && [ "$(snap "$WORK/root/etc/pft-sockwatch.allow")" = "$m0" ] \
+  && ok "apply: another add-on's drop-in and the main allowlist untouched (mode, mtime, sha256)" || bad "others touched: $(ls -A "$SWD")"
+out="$(PFT_LS_CONF="$WORK/pair.env" bash "$LS" rollback --dry-run 2>&1)"
+grep -qx '+ rm -f .*/etc/pft-sockwatch.allow.d/pft-logship.allow' <<<"$out" && [ -f "$DROP" ] \
+  && ok "rollback --dry-run: shows the drop-in removal, keeps the file" || bad "rollback dry drop-in: $out"
+out="$(lc rollback)"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(snap "$DROP")" = absent ] && [ -d "$SWD" ] && [ "$(snap "$SWD/other.allow")" = "$o0" ] \
+  && [ "$(snap "$WORK/root/etc/pft-sockwatch.allow")" = "$m0" ] \
+  && ok "rollback: drop-in removed; dir, other drop-in and main allowlist kept" || bad "rollback: rc=$rc $(snap "$DROP") $out"
+out="$(lc rollback)"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(snap "$DROP")" = absent ] && ok "rollback again (nothing to remove): exit 0" || bad "rollback x2: rc=$rc"
+out="$(lc apply)"; mv "$WORK/root/etc/pft-logship" "$WORK/pft-logship.keep"; mkdir -p "$WORK/root/etc/pft-logship/tls"
+cp -p "$WORK/pft-logship.keep/tls/"* "$WORK/root/etc/pft-logship/tls/"
+out="$(lc rollback --purge-keys)"; rc=$?
+[ "$rc" -eq 0 ] && [ "$(snap "$DROP")" = absent ] && [ ! -d "$WORK/root/etc/pft-logship/tls" ] \
+  && ok "rollback --purge-keys: drop-in removed too" || bad "purge: rc=$rc $(snap "$DROP")"
+rm -rf "$WORK/root/etc/pft-logship"; mv "$WORK/pft-logship.keep" "$WORK/root/etc/pft-logship"
+rm -rf "$SWD" "$WORK/root/etc/pft-sockwatch.allow"
+
 # usage errors
 bash "$LS" bogus >/dev/null 2>&1; [ $? -eq 3 ] && ok "unknown command -> exit 3" || bad "unknown command"
 bash "$LS" lag --nope >/dev/null 2>&1; [ $? -eq 3 ] && ok "unknown option -> exit 3" || bad "unknown option"

@@ -20,6 +20,7 @@ in journald at all. Switching the driver means recreating the container, which t
 | `pft-logship-dockerlog.py` | the docker json-file -> journal bridge (state: last timestamp + lines seen at it) |
 | `check.sh` | offline checks: shellcheck, ruff, both stub suites, mutation controls M1-M5, promtool |
 | `tests/run-tests.sh`, `tests/test-dockerlog.sh` | stub-based unit tests (fake journalctl/systemctl/curl/openssl/docker) with captured real fixtures |
+| `tests/mutants.sh` | 6 one-line mutants of the pft-sockwatch drop-in code (write, unchanged check, rollback, rule); each must make `run-tests.sh` fail |
 | `drill-marker.sh`, `drill-delete.sh`, `drill-badcert.sh`, `drill-outage.sh` | the four live drills |
 | `drill-bridge-restart.sh` | live resume drill of the installed bridge unit (stop, 60 s of node logging, start, journal vs `docker logs`) |
 | `lag-sample.sh` | 1h forwarding-lag sampler (median / p95 / max per host) |
@@ -47,6 +48,27 @@ DynamicUser and gets the key as a systemd credential. `apply` also adds one UFW 
 peer address only, `pft-logship-vacuum.timer` (hourly `journalctl --vacuum-size=STORE_CAP` on the received files,
 because journal-remote in systemd 249 has no `MaxUse=`), the bridge units, and `pft-logship-check.timer`.
 `rollback` removes all of that. It keeps the received journals, and it keeps the keys unless you pass `--purge-keys`.
+
+### pft-sockwatch drop-in
+
+`pft-logship check` (run every minute by `pft-logship-check.timer`) tests the mutual-TLS handshake with a short-lived
+`curl` to the peer's TCP 19532. [`../sockwatch`](../sockwatch/) sees that connection as an outbound class
+`tcp|19532|curl`, and when its check catches one it reports `UNEXPECTED_OUTBOUND`. So `apply` writes
+`/etc/pft-sockwatch.allow.d/pft-logship.allow` (0644 root, directory 0755), which holds a comment and one rule:
+
+```
+outbound tcp 19532 curl
+```
+
+- `apply` writes the file only when its content or mode differs from what it renders, and prints `= ... unchanged`
+  otherwise. A rerun leaves the mtime as it is, so pft-integrity has nothing new to report. A hand edit is
+  overwritten on the next `apply`.
+- `apply --dry-run` and `plan` print the file. `rollback` (with or without `--purge-keys`) removes it, and nothing
+  else in the directory. A second `rollback` is a no-op.
+- Neither command touches `/etc/pft-sockwatch.allow` or any other drop-in. The file is harmless on a host without
+  sockwatch, and a sockwatch installed later reads it.
+- The rule is limited to `curl` and port 19532. It does not cover journal-upload's own connection
+  (`systemd-journal`, which the baseline already records) or curl to any other port.
 
 ## Check, metrics and alert
 

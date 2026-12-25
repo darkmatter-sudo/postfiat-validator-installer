@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Mutation check for the ISOLATED_NS and ownerless-outbound re-sample code in pft-sockwatch.sh: each mutant is a copy of the tool with one literal
+# Mutation check for the ISOLATED_NS, ownerless-outbound re-sample and allowlist drop-in (ALLOW_D) code in pft-sockwatch.sh: each mutant is a copy of the tool with one literal
 # replacement (the text must occur exactly once; the changed line is printed); tests/run-tests.sh runs against it
 # (SW_UNDER_TEST, SKIP_PROMTOOL=1) and must FAIL (mutant killed). A control run of the unmodified copy must pass.
 # Ends with "MUTANTS killed=K total=N control=ok|FAIL"; exit 0 only if every mutant is killed and the control passes.
-#   bash sockwatch/tests/mutants.sh             (DRY=1: generate and print the mutants, run nothing)
+#   bash sockwatch/tests/mutants.sh             (DRY=1: generate and print the mutants, run nothing;
+#                                                ONLY=REGEX: only the mutants whose name matches, e.g. ONLY='^dropin-')
 # shellcheck disable=SC2016 # mutant texts are literal source text
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -78,6 +79,34 @@ MUTANTS=(
   dropped-port-not-redacted
   '.findings |= red | .transient_outbound_dropped |= red'
   '.findings |= red'
+  # allowlist drop-ins (ALLOW_D/*.allow)
+  dropin-dir-not-read
+  'list="$(allow_dropins)" || exit 2'
+  'list="" || exit 2'
+  dropin-any-suffix
+  'for f in "$ALLOW_D"/*.allow; do'
+  'for f in "$ALLOW_D"/*; do'
+  dropin-no-file-owner-check
+  'owned_ok "$f" || die'
+  'true || die'
+  dropin-symlink-allowed
+  '{ [ -f "$f" ] && [ ! -L "$f" ]; } || die'
+  'true || die'
+  dropin-no-dir-owner-check
+  'owned_ok "$ALLOW_D" || die'
+  'true || die'
+  dropin-missing-dir-is-error
+  '[ -e "$ALLOW_D" ] || [ -L "$ALLOW_D" ] || return 0'
+  '[ -e "$ALLOW_D" ] || [ -L "$ALLOW_D" ] || true'
+  dropin-error-without-file
+  'printf "%s:%d: %s\n", file, FNR, msg'
+  'printf "%s:%d: %s\n", "allowlist", FNR, msg'
+  dropin-main-allowlist-dropped
+  '[ ! -f "$ALLOW" ] || files+=("$ALLOW")'
+  'true'
+  dropin-no-info-line
+  '[ -z "$dropins" ] || echo "INFO allowlist'
+  'true || echo "INFO allowlist'
 )
 run_suite() { SW_UNDER_TEST="$1" SKIP_PROMTOOL=1 bash "$HERE/tests/run-tests.sh" > "$2" 2>&1; }
 cp "$HERE/pft-sockwatch.sh" "$M/control.sh"
@@ -89,6 +118,7 @@ fi
 killed=0; total=0
 for ((i = 0; i < ${#MUTANTS[@]}; i += 3)); do
   name="${MUTANTS[i]}"; old="${MUTANTS[i + 1]}"; new="${MUTANTS[i + 2]}"
+  [[ "$name" =~ ${ONLY:-.} ]] || continue
   total=$((total + 1))
   rest="${SRC//"$old"/}"; n=$(( (${#SRC} - ${#rest}) / ${#old} ))
   if [ "$n" != 1 ]; then echo "MUTANT $name: text found $n times, must be exactly once (FAIL)"; continue; fi

@@ -49,7 +49,7 @@
 # when no such connection is open at snapshot time); --reset replaces them with only the current ones.
 #
 # Config: /etc/pft-sockwatch.env (KEY=VALUE, root-owned): HOST_LABEL (validator), STATE_DIR (/var/lib/pft-sockwatch),
-#   ALLOW (/etc/pft-sockwatch.allow), TEXTFILE_DIR (/var/lib/pft-exporter/textfile), CONTAINERS (auto|none),
+#   ALLOW (/etc/pft-sockwatch.allow), ALLOW_D (ALLOW + ".d"), TEXTFILE_DIR (/var/lib/pft-exporter/textfile), CONTAINERS (auto|none),
 #   ISOLATED_NS (skip|watch, default skip), OUTBOUND_RESAMPLE_SECS (0-30, default 2; 0 = no re-sample),
 #   PUBLIC_PORTS ("22 2559": printed as-is by --redact, every other port prints as <port>),
 #   NOTIFY_SERVER (https://ntfy.sh), NOTIFY_TOPIC (empty = --notify does nothing), NOTIFY_PREFIX (e.g. [DRILL]),
@@ -58,6 +58,12 @@
 # Allowlist lines (`*` matches anything; SCOPE = widest allowed scope, default wildcard; ns= limits to one namespace):
 #   listen   PROTO PORT PROC [loopback|address|wildcard] [ns=NAME]
 #   outbound tcp   PORT PROC [ns=NAME]
+# Drop-ins: every ALLOW_D/*.allow file (same line format) is read after ALLOW, in C-locale name order, so an add-on
+# can ship and remove its own lines without editing ALLOW. Other names (README, *.allow.bak, *.dpkg-old, dotfiles)
+# are ignored; a missing or empty ALLOW_D is fine. The directory and every drop-in must be owned by root and not
+# group/world-writable, and a drop-in must be a regular file (no symlink): anything else is exit 2, as is a malformed
+# line in any file (reported as FILE:LINE: reason). Rules from all files are one set: order changes nothing but
+# which error is reported first.
 # shellcheck disable=SC2016 # jq programs are single-quoted on purpose
 set -euo pipefail
 shopt -s inherit_errexit
@@ -78,6 +84,7 @@ conf_get() { # KEY DEFAULT
 HOST_LABEL="$(conf_get HOST_LABEL validator)"
 STATE_DIR="$(conf_get STATE_DIR /var/lib/pft-sockwatch)"
 ALLOW="$(conf_get ALLOW /etc/pft-sockwatch.allow)"
+ALLOW_D="$(conf_get ALLOW_D "$ALLOW.d")"
 TEXTFILE_DIR="$(conf_get TEXTFILE_DIR /var/lib/pft-exporter/textfile)"
 CONTAINERS="$(conf_get CONTAINERS auto)"
 ISOLATED_NS="$(conf_get ISOLATED_NS skip)"
@@ -267,26 +274,44 @@ resample_outbound() {
 }
 
 # ---- allowlist --------------------------------------------------------------------------------------------
-allow_json() { # -> JSON array of rules; die 2 on a malformed line
-  [ -f "$ALLOW" ] || { echo '[]'; return 0; }
-  local out
-  out="$(awk '
-    { sub(/#.*/, "") } NF == 0 { next }
-    {
-      t = $1; ns = "*"; sc = "wildcard"; n = 0
-      for (i = 2; i <= NF; i++) { if ($i ~ /^ns=/) ns = substr($i, 4); else f[++n] = $i }
-      if (t == "listen" && (n == 3 || n == 4)) { if (n == 4) sc = f[4] }
-      else if (t == "outbound" && n == 3) { sc = "" }
-      else { printf "line %d: expected listen PROTO PORT PROC [SCOPE] [ns=NAME] or outbound tcp PORT PROC [ns=NAME]\n", NR > "/dev/stderr"; bad = 1; exit }
-      if (f[1] !~ /^(tcp|udp|\*)$/ || (t == "outbound" && f[1] == "udp")) { printf "line %d: bad proto %s\n", NR, f[1] > "/dev/stderr"; bad = 1; exit }
-      if (f[2] !~ /^([0-9]+|\*)$/ || (f[2] != "*" && (f[2] < 1 || f[2] > 65535))) { printf "line %d: bad port %s\n", NR, f[2] > "/dev/stderr"; bad = 1; exit }
-      if (f[3] !~ /^[A-Za-z0-9._:*-]+$/) { printf "line %d: bad proc %s\n", NR, f[3] > "/dev/stderr"; bad = 1; exit }
-      if (t == "listen" && sc !~ /^(loopback|address|wildcard)$/) { printf "line %d: bad scope %s\n", NR, sc > "/dev/stderr"; bad = 1; exit }
-      if (ns !~ /^[A-Za-z0-9*][A-Za-z0-9_.-]*$/) { printf "line %d: bad ns %s\n", NR, ns > "/dev/stderr"; bad = 1; exit }
-      printf "%s\t%s\t%s\t%s\t%s\t%s\n", t, f[1], f[2], f[3], sc, ns
-    }
-    END { if (bad) exit 1 }' "$ALLOW")" || die "allowlist $ALLOW is malformed"
-  printf '%s\n' "$out" | "$JQ" -R -s '[split("\n")[] | select(length > 0) | split("\t")
+allow_dropins() { # -> ALLOW_D/*.allow, one path per line, in C-locale order; die 2 on an unsafe dir or file
+  [ -e "$ALLOW_D" ] || [ -L "$ALLOW_D" ] || return 0
+  { [ -d "$ALLOW_D" ] && [ ! -L "$ALLOW_D" ]; } || die "allowlist drop-in dir $ALLOW_D is not a directory"
+  owned_ok "$ALLOW_D" || die "allowlist drop-in dir $ALLOW_D is not owned by uid $OWNER_UID or is group/world-writable"
+  local f
+  for f in "$ALLOW_D"/*.allow; do
+    [ -e "$f" ] || [ -L "$f" ] || continue   # no drop-ins: the pattern stays unexpanded
+    { [ -f "$f" ] && [ ! -L "$f" ]; } || die "$f: drop-in is not a regular file"
+    owned_ok "$f" || die "$f: drop-in is not owned by uid $OWNER_UID or is group/world-writable"
+    printf '%s\n' "$f"
+  done
+}
+allow_json() { # -> JSON array of rules from ALLOW, then each drop-in; die 2 on a malformed line (FILE:LINE: reason)
+  local out="" files=() f rows list
+  [ ! -f "$ALLOW" ] || files+=("$ALLOW")
+  list="$(allow_dropins)" || exit 2   # allow_dropins died (its message is already on stderr)
+  while IFS= read -r f; do [ -z "$f" ] || files+=("$f"); done <<<"$list"
+  for f in ${files[@]+"${files[@]}"}; do
+    rows="$(awk -v file="$f" '
+      function err(msg) { printf "%s:%d: %s\n", file, FNR, msg > "/dev/stderr"; bad = 1; exit }
+      { sub(/#.*/, "") } NF == 0 { next }
+      {
+        t = $1; ns = "*"; sc = "wildcard"; n = 0
+        for (i = 2; i <= NF; i++) { if ($i ~ /^ns=/) ns = substr($i, 4); else f[++n] = $i }
+        if (t == "listen" && (n == 3 || n == 4)) { if (n == 4) sc = f[4] }
+        else if (t == "outbound" && n == 3) { sc = "" }
+        else err("expected listen PROTO PORT PROC [SCOPE] [ns=NAME] or outbound tcp PORT PROC [ns=NAME]")
+        if (f[1] !~ /^(tcp|udp|\*)$/ || (t == "outbound" && f[1] == "udp")) err("bad proto " f[1])
+        if (f[2] !~ /^([0-9]+|\*)$/ || (f[2] != "*" && (f[2] < 1 || f[2] > 65535))) err("bad port " f[2])
+        if (f[3] !~ /^[A-Za-z0-9._:*-]+$/) err("bad proc " f[3])
+        if (t == "listen" && sc !~ /^(loopback|address|wildcard)$/) err("bad scope " sc)
+        if (ns !~ /^[A-Za-z0-9*][A-Za-z0-9_.-]*$/) err("bad ns " ns)
+        printf "%s\t%s\t%s\t%s\t%s\t%s\n", t, f[1], f[2], f[3], sc, ns
+      }
+      END { if (bad) exit 1 }' "$f")" || die "allowlist $f is malformed"
+    out="$out$rows"$'\n'
+  done
+  printf '%s' "$out" | "$JQ" -R -s '[split("\n")[] | select(length > 0) | split("\t")
     | {type: .[0], proto: .[1], port: .[2], proc: .[3], scope: .[4], ns: .[5]}]'
 }
 
@@ -413,7 +438,7 @@ cmd_snapshot() {
 }
 
 cmd_check() {
-  local json=false redact=false notify_on=false cur allow res n line id k lines=""
+  local json=false redact=false notify_on=false cur allow res n line id k lines="" dropins
   while [ $# -gt 0 ]; do
     case "$1" in
       --json) json=true ;; --textfile) TEXTFILE=true ;; --redact) redact=true ;; --notify) notify_on=true ;;
@@ -423,6 +448,7 @@ cmd_check() {
   done
   preflight true
   allow="$(allow_json)"
+  dropins="$(allow_dropins | sed 's|.*/||')"
   cur="$(collect)"
   cur="$(resample_outbound "$cur")" || die "re-sample failed"
   res="$(compare "$cur" "$allow")" || die "compare failed"
@@ -443,6 +469,7 @@ cmd_check() {
     "$JQ" --arg host "$HOST_LABEL" '{host: $host} + .' <<<"$res"
   else
     "$JQ" -r --arg host "$HOST_LABEL" '"pft-sockwatch check host=\($host) listeners=\(.listeners) outbound_classes=\(.outbound_classes) namespaces=\(.namespaces | length) allowlisted=\(.allowlisted)"' <<<"$res"
+    [ -z "$dropins" ] || echo "INFO allowlist drop-ins=$(grep -c '' <<<"$dropins") ($(paste -sd ' ' - <<<"$dropins")) in ${ALLOW_D##*/}"
     "$JQ" -r '.isolated_ns_skipped[] | "INFO isolated-ns skipped ns=\(.ns) listeners=\(.listeners) (only lo; ISOLATED_NS=skip)"' <<<"$res"
     "$JQ" -r --arg s "$RESAMPLE_SECS" '.transient_outbound_dropped[] | "INFO transient-outbound dropped ns=\(.ns) proto=\(.proto) port=\(.port) proc=\(.proc) flows=\(.flows) (ownerless, gone after a \($s) s re-sample)"' <<<"$res"
     "$JQ" -r '.resample_failed[] | "WARN re-sample failed ns=\(.): ownerless outbound findings kept"' <<<"$res"
