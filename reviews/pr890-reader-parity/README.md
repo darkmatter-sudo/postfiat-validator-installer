@@ -83,7 +83,8 @@ freeze only `logs/`, `SHA256SUMS` and this section changed.
 - **Spec/code.** Every `file:line` the PR adds to section 2.4 and the Reader parity row points at the cited code at
   the head (RUN L408-420). Finding: the unchanged line 119 still cites `message-protocol.js:1548-1565` and
   `message_protocol.py:2044-2066` for the sealer suites; those ranges are `MessageKeyBinding` verification (RUN
-  L421-424). The sealers write suite 2 at js 1604/1612 and py 2130/2138, the same on base/main and head (RUN L425-428).
+  L421-424). The sealers' suite checks are js 1603-1604 / 1611-1612 and py 2129-2130 / 2137-2138
+  (RUN L425-428 prints the `requires CIPHER_SUITE` raise lines 1604/1612 and 2130/2138), the same on base/main and head.
 - **Callers.** `openEnvelope` / `open_envelope` outside `docs/` at head and main: the SDK modules, the Python package
   export and the SDK tests only (RUN L429-504). No production reader in the repo changes behaviour.
 - **Live node untouched.** Same container state, start time and restart count before and after (RUN L28, L506-507).
