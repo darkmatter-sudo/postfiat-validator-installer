@@ -105,7 +105,13 @@ MUTANTS = [
         'if t - st["t_checkpoint"] >= self.conf["CHECKPOINT_SEC"]:',
         'if t - st["t_checkpoint"] > self.conf["CHECKPOINT_SEC"] + 1:',
     ),
-    ("B14", B, "result of a later run attributed", 'if res.get("inv") != st["inv"]:', "if False:"),
+    (
+        "B14",
+        B,
+        "result of a later run attributed",
+        'if res.get("inv") == st["inv"] and res.get("result"):',
+        'if res.get("result"):',
+    ),
     ("B15", B, "oom-kill result not counted", 'if res.get("result") == "oom-kill":', 'if res.get("result") == "oom":'),
     (
         "B16",
@@ -117,6 +123,98 @@ MUTANTS = [
     ("B17", B, "invocation change not detected", 'if st is not None and st["inv"] != s["inv"]:', "if False:"),
     ("B18", B, "invocation id never re-checked", 'or t - st["t_invcheck"] >= self.conf["INV_CHECK_SEC"]:', "or False:"),
     ("B19", B, "systemd runtime ignored", 'if rec["runtime_sec"] is None:', "if True:"),
+    # ---- journal fallback (result_source, unknown) and its boundaries
+    ("J01", B, "journal never consulted", 'return dict(res, source="journal") if res else {}', "return {}"),
+    ("J02", B, "journal matches without the trusted _PID=1", '        "_PID=1",\n', ""),
+    ("J03", B, "entries of other units accepted", 'e.get("UNIT") != unit or ', ""),
+    ("J04", B, "entries of other invocations accepted", ' or e.get("INVOCATION_ID") != inv', ""),
+    ("J05", B, "failure entries ignored", "if mid == MSG_UNIT_FAILURE and", "if False and"),
+    ("J06", B, "success entries ignored", "elif mid == MSG_UNIT_SUCCESS:", "elif False:"),
+    ("J07", B, "control process exit beats main exit", "if is_main or not main_seen:", "if True:"),
+    (
+        "J08",
+        B,
+        "a process exit alone counts as a result",
+        "    if result is None:\n        return {}",
+        "    if result is None and status is None:\n        return {}",
+    ),
+    (
+        "J09",
+        B,
+        "max lines boundary: one line short",
+        'splitlines()[: conf["JOURNAL_MAX_LINES"]]',
+        'splitlines()[: conf["JOURNAL_MAX_LINES"] - 1]',
+    ),
+    (
+        "J10",
+        B,
+        "max lines boundary: one line over",
+        'splitlines()[: conf["JOURNAL_MAX_LINES"]]',
+        'splitlines()[: conf["JOURNAL_MAX_LINES"] + 1]',
+    ),
+    (
+        "J11",
+        B,
+        "wait boundary: one second late",
+        't - st["t_gone"] >= self.conf["JOURNAL_WAIT_SEC"]',
+        't - st["t_gone"] > self.conf["JOURNAL_WAIT_SEC"]',
+    ),
+    (
+        "J12",
+        B,
+        "wait boundary: one second early",
+        't - st["t_gone"] >= self.conf["JOURNAL_WAIT_SEC"]',
+        't - st["t_gone"] >= self.conf["JOURNAL_WAIT_SEC"] - 1',
+    ),
+    ("J13", B, "unresolved result left null", 'if kind == "final" and rec["result"] is None:', "if False:"),
+    ("J14", B, "queued lookups never retried", "out = self._retry_pending(t)\n", "out = []\n"),
+    (
+        "J15",
+        B,
+        "stop drops queued lookups",
+        "out = self._retry_pending(self.clock(), give_up=True) if self.pending else []",
+        "out = []",
+    ),
+    (
+        "J16",
+        B,
+        "ino-* ids sent to journalctl",
+        '    if not INV_RE.match(inv or ""):\n        return {}',
+        "    if False:\n        return {}",
+    ),
+    ("J17", B, "unvalidated UNIT_RESULT accepted", ' and RESULT_RE.match(str(e.get("UNIT_RESULT", "")))', ""),
+    ("J18", B, "clean run has no exit status", 'if status is None and result == "success":', "if False:"),
+    ("J19", B, "journalctl timeout not applied", 'timeout=conf["JOURNAL_TIMEOUT"],', "timeout=None,"),
+    ("J20", B, "journal result labelled systemctl", 'dict(res, source="journal")', 'dict(res, source="systemctl")'),
+    (
+        "J21",
+        B,
+        "journal asked although systemctl has the result",
+        'if res.get("inv") == st["inv"] and res.get("result"):',
+        "if False:",
+    ),
+    (
+        "J22",
+        B,
+        "unknown runs counted as failed",
+        'r.get("result") not in (None, "unknown", "success")',
+        'r.get("result") not in (None, "success")',
+    ),
+    (
+        "J23",
+        B,
+        "v1 null results not counted unknown",
+        'r.get("result") in (None, "unknown")',
+        'r.get("result") in ("unknown",)',
+    ),
+    (
+        "J24",
+        B,
+        "unknown_runs metric missing",
+        '        ("unknown_runs", "finished invocations whose Result neither systemctl nor the journal had", "unknown_runs"),\n',
+        "",
+    ),
+    ("J25", B, "failed/unknown reason line missing", "    if failed or unknown:\n", "    if False:\n"),
     # ---- JSONL
     ("B20", B, "no rotation", 'if size and size + len(line) > conf["MAX_BYTES"]:', "if False:"),
     (
@@ -142,7 +240,13 @@ MUTANTS = [
     ),
     ("B24", B, "torn line not counted", "bad += 1  # a torn", "bad += 0  # a torn"),
     # ---- report
-    ("B25", B, "window lower bound dropped", 'lo <= r["t_last"] <= t_now', 'r["t_last"] <= t_now'),
+    (
+        "B25",
+        B,
+        "window lower bound dropped",
+        'max(lo, hist.get(r["unit"], 0)) <= r["t_last"] <= t_now',
+        'r["t_last"] <= t_now',
+    ),
     ("B26", B, "OOM runs not counted from oom_kills", 'r.get("oom_kills", 0) > 0 or', ""),
     ("B27", B, "OOM does not fail", "if ooms:\n        fail.append", "if False:\n        fail.append"),
     (
@@ -169,7 +273,7 @@ MUTANTS = [
         'if cap is None and fail:\n        verdict = "FAIL"',
         'if False:\n        verdict = "FAIL"',
     ),
-    ("B34", B, "projection on too few runs", 'if len(recs) >= conf["MIN_RUNS"] and span_days', "if span_days"),
+    ("B34", B, "projection on too few runs", "if proj_runs_ok(len(recs), conf) and span_days", "if span_days"),
     ("B63", B, "projection over a short span", 'and span_days >= conf["PROJ_MIN_SPAN_DAYS"]:', ":"),
     (
         "B64",
@@ -178,8 +282,8 @@ MUTANTS = [
         'and span_days >= conf["PROJ_MIN_SPAN_DAYS"]:',
         'and span_days > conf["PROJ_MIN_SPAN_DAYS"]:',
     ),
-    ("B35", B, "negative growth lowers projection", "slope = max(0.0, slope)", "slope = slope"),
-    ("B36", B, "projection from the mean time, not now", "base = my + slope * (t_now - mt) / 86400", "base = my"),
+    ("B35", B, "negative growth lowers projection", "slope = max(0.0, fit(points))", "slope = fit(points)"),
+    ("B36", B, "projection level not moved to now", "y + slope_per_day * (t_now - t) / 86400 for t, y", "y for t, y"),
     (
         "B37",
         B,
@@ -322,6 +426,7 @@ MUTANTS = [
     # ---- units
     ("U01", US, "sampler uncapped", "\nMemoryMax=64M\n", "\n"),
     ("U02", US, "sampler writable /", "ProtectSystem=strict\n", "ProtectSystem=full\n"),
+    ("U03", US, "sampler without journal read access", "SupplementaryGroups=systemd-journal\n", ""),
     # ---- alert rules
     (
         "R01",
@@ -398,6 +503,7 @@ def make_copy(work, name, mutate=None):
         os.chmod(x, 0o755)  # promtool runs as nobody in its container
     for f in COPY:
         shutil.copy2(os.path.join(BUD, f), os.path.join(d, f))
+    shutil.copytree(os.path.join(BUD, "tests", "fixtures"), os.path.join(d, "tests", "fixtures"))
     for f in (R, "budget.tests.yml"):
         shutil.copy2(os.path.join(ALERTS, f), os.path.join(d, "alerts", f))
         os.chmod(os.path.join(d, "alerts", f), 0o644)

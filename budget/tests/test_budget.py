@@ -58,6 +58,20 @@ if a[:1] == ["show"]:
     sys.exit(1)
 sys.exit(2)
 """
+# stub journalctl: prints STUB/journal.jsonl unfiltered (journal_result must drop other units/invocations itself),
+# sleeps STUB/journal-sleep seconds first if present; every call's args are appended to STUB/jcalls.
+JOURNALCTL_STUB = r"""#!/usr/bin/env python3
+import os, sys, time
+stub = os.environ["STUB"]
+with open(os.path.join(stub, "jcalls"), "a") as f:
+    f.write(" ".join(sys.argv[1:]) + "\n")
+p = os.path.join(stub, "journal-sleep")
+if os.path.exists(p):
+    time.sleep(float(open(p).read()))
+p = os.path.join(stub, "journal.jsonl")
+if os.path.exists(p):
+    sys.stdout.write(open(p).read())
+"""
 MAINT_STUB = """#!/bin/sh
 echo "$*" >> "$STUB/maint-calls"
 [ -f "$STUB/maint-active" ]
@@ -120,7 +134,12 @@ class Base(unittest.TestCase):
             os.makedirs(d)
         self.systemctl = os.path.join(self.stub, "systemctl")
         self.maint = os.path.join(self.stub, "pft-maint")
-        for path, body in ((self.systemctl, SYSTEMCTL_STUB), (self.maint, MAINT_STUB)):
+        self.journalctl = os.path.join(self.stub, "journalctl")
+        for path, body in (
+            (self.systemctl, SYSTEMCTL_STUB),
+            (self.maint, MAINT_STUB),
+            (self.journalctl, JOURNALCTL_STUB),
+        ):
             with open(path, "w") as f:
                 f.write(body)
             os.chmod(path, 0o755)
@@ -130,6 +149,7 @@ class Base(unittest.TestCase):
             "PFT_BUD_DATA_DIR": self.data,
             "PFT_BUD_DROPIN_ROOT": self.dropins,
             "PFT_BUD_SYSTEMCTL": self.systemctl,
+            "PFT_BUD_JOURNALCTL": self.journalctl,
             "PFT_BUD_MAINT": self.maint,
             "PFT_BUD_HOST": "validator",
         }
@@ -265,14 +285,15 @@ class TestTracker(Base):
         self.assertFalse(tr2.open["pft-old.service"]["from_start"])  # running before the sampler: partial
 
     def test_result_of_other_invocation_is_ignored(self):
-        tr = self.tracker([1, 2, 3])
+        tr = self.tracker([1, 2, 3, 18])
         tr.tick()
         mkcg(self.cg, "pft-a.service", inv="run1")
         tr.tick()
         shutil.rmtree(os.path.join(self.cg, "pft-a.service"))
         self.show("pft-a.service", "run2", result="exit-code", status=1)
-        r = tr.tick()[0]
-        self.assertIsNone(r["result"])
+        self.assertEqual(tr.tick(), [])  # not run1's Result, journal has nothing yet: queued, no record
+        r = tr.tick()[0]  # 15 s (JOURNAL_WAIT_SEC) after the cgroup went away
+        self.assertEqual((r["result"], r["result_source"]), ("unknown", "none"))
         self.assertIsNone(r["exit_status"])
         self.assertEqual(r["runtime_sec"], 0.0)  # sampled span (one sample) when systemd's run is not ours
 
@@ -295,6 +316,7 @@ class TestTracker(Base):
         mkcg(self.cg, "pft-a.service", current=30 * MIB, inv="run1")
         tr.tick()
         mkcg(self.cg, "pft-a.service", current=5 * MIB, inv="run2")
+        self.show("pft-a.service", "run1", result="success")
         out = tr.tick()
         self.assertEqual([(r["inv"], r["peak_bytes"]) for r in out], [("run1", 30 * MIB)])
         self.assertEqual(tr.open["pft-a.service"]["peak"], 5 * MIB)
@@ -314,6 +336,251 @@ class TestTracker(Base):
         tr = self.tracker([5])
         tr.tick()
         self.assertEqual([r["kind"] for r in tr.flush()], ["running"])
+
+
+FIX = os.path.join(HERE, "fixtures")
+# expected outcome per budgetfx unit kind in the captured fixtures (drill/journal-fixtures.sh, log 21)
+FIX_EXPECT = {"ok": ("success", 0), "exit": ("exit-code", 3), "signal": ("signal", 9), "oom": ("oom-kill", 9)}
+REAL_INV = "0123456789abcdef0123456789abcdef"
+
+
+def fixture_runs(host):
+    """[(unit, inv, expected (result, exit_status))] of one host's captured journal fixture, in journal order."""
+    runs = []
+    for line in open(os.path.join(FIX, f"journal-{host}.jsonl")):
+        e = json.loads(line)
+        key = (e["UNIT"], e["INVOCATION_ID"])
+        if key not in [r[:2] for r in runs]:
+            runs.append(key)
+    out, twice = [], 0
+    for unit, inv in runs:
+        if unit == "pft-imagescan-heal.service":
+            exp = ("success", 0)
+        elif unit.startswith("budgetfx-twice-"):
+            exp = [("exit-code", 1), ("success", 0)][twice]  # first run exit 1, second exit 0 (same unit name)
+            twice += 1
+        else:
+            exp = FIX_EXPECT[unit.split("-")[1]]
+        out.append((unit, inv, exp))
+    return out
+
+
+class TestJournal(Base):
+    def use(self, *hosts, lines=None):
+        with open(os.path.join(self.stub, "journal.jsonl"), "w") as f:
+            for h in hosts:
+                f.write(open(os.path.join(FIX, f"journal-{h}.jsonl")).read())
+            for e in lines or ():
+                f.write(json.dumps(e) + "\n")
+
+    def jr(self, unit, inv):
+        return budget.journal_result(unit, inv, 1000, 2000, self.conf)
+
+    def test_fixtures_both_hosts_every_outcome(self):
+        self.use("validator", "sentry")  # both files at once: every lookup must pick only its own unit + invocation
+        seen = set()
+        for host in ("validator", "sentry"):
+            runs = fixture_runs(host)
+            self.assertEqual(len(runs), 7, host)  # ok exit signal oom twice x2 heal
+            for unit, inv, (result, status) in runs:
+                self.assertEqual(self.jr(unit, inv), {"result": result, "exit_status": status}, (host, unit))
+                seen.add(result)
+        self.assertEqual(seen, {"success", "exit-code", "signal", "oom-kill"})
+
+    def test_restart_isolation_same_unit_two_invocations(self):
+        self.use("sentry")
+        twice = [r for r in fixture_runs("sentry") if r[0].startswith("budgetfx-twice-")]
+        (u, inv1, _), (_, inv2, _) = twice
+        self.assertEqual(self.jr(u, inv1), {"result": "exit-code", "exit_status": 1})
+        self.assertEqual(self.jr(u, inv2), {"result": "success", "exit_status": 0})
+
+    def test_wrong_invocation_or_unit(self):
+        self.use("validator")
+        unit, inv, _ = fixture_runs("validator")[1]
+        self.assertEqual(self.jr(unit, REAL_INV), {})
+        self.assertEqual(self.jr("pft-other.service", inv), {})
+
+    def test_ino_fallback_id_never_queries(self):
+        self.use("validator")
+        self.assertEqual(self.jr("pft-a.service", "ino-12345"), {})
+        self.assertEqual(self.jr("pft-a.service", REAL_INV.upper()), {})
+        self.assertEqual(self.calls("jcalls"), [])
+
+    def test_query_is_bounded_and_trusted(self):
+        self.use("validator")
+        self.jr("pft-a.service", REAL_INV)
+        (call,) = self.calls("jcalls")
+        a = call.split()
+        for want in ("_PID=1", "UNIT=pft-a.service", f"INVOCATION_ID={REAL_INV}", "--since=@1000", "--until=@2000"):
+            self.assertIn(want, a)
+        self.assertEqual(a[a.index("-n") + 1], "50")
+
+    def test_timeout_and_missing_journalctl(self):
+        self.use("validator")
+        unit, inv, _ = fixture_runs("validator")[0]
+        with open(os.path.join(self.stub, "journal-sleep"), "w") as f:
+            f.write("3")
+        os.environ["PFT_BUD_JOURNAL_TIMEOUT"] = "1"
+        try:
+            conf = budget.load_conf("/nonexistent")
+        finally:
+            os.environ.pop("PFT_BUD_JOURNAL_TIMEOUT")
+        self.assertEqual(budget.journal_result(unit, inv, 0, 1, conf), {})
+        os.remove(os.path.join(self.stub, "journal-sleep"))
+        self.assertEqual(budget.journal_result(unit, inv, 0, 1, conf)["result"], "success")  # control
+        os.environ["PFT_BUD_JOURNALCTL"] = os.path.join(self.stub, "nope")
+        self.assertEqual(budget.journal_result(unit, inv, 0, 1, conf), {})
+
+    def exit_entries(self, unit="pft-a.service", inv=REAL_INV):
+        b = {"UNIT": unit, "INVOCATION_ID": inv}
+        return [
+            dict(b, MESSAGE_ID=budget.MSG_PROCESS_EXIT, MESSAGE=f"{unit}: Main process exited, code=exited, "
+                 "status=4/NOPERMISSION", EXIT_CODE="exited", EXIT_STATUS="4"),
+            dict(b, MESSAGE_ID=budget.MSG_UNIT_FAILURE, MESSAGE=f"{unit}: Failed with result 'exit-code'.",
+                 UNIT_RESULT="exit-code"),
+        ]  # fmt: skip
+
+    def test_process_exit_without_final_entry_is_not_a_result(self):
+        self.use(lines=self.exit_entries()[:1])
+        self.assertEqual(self.jr("pft-a.service", REAL_INV), {})
+        self.use(lines=self.exit_entries())
+        self.assertEqual(self.jr("pft-a.service", REAL_INV), {"result": "exit-code", "exit_status": 4})
+
+    def test_main_exit_beats_control_process_exit(self):
+        ctl = dict(self.exit_entries()[0], MESSAGE="pft-a.service: Control process exited, code=exited, status=2",
+                   EXIT_STATUS="2")  # fmt: skip
+        self.use(lines=[self.exit_entries()[0], ctl, self.exit_entries()[1]])
+        self.assertEqual(self.jr("pft-a.service", REAL_INV)["exit_status"], 4)
+        self.use(lines=[ctl, self.exit_entries()[1]])  # only a control process exit: that is the status
+        self.assertEqual(self.jr("pft-a.service", REAL_INV)["exit_status"], 2)
+
+    def test_bad_unit_result_is_ignored(self):
+        bad = dict(self.exit_entries()[1], UNIT_RESULT="Exit Code; rm")
+        self.use(lines=[bad])
+        self.assertEqual(self.jr("pft-a.service", REAL_INV), {})
+
+    def test_max_lines_both_sides(self):
+        lines = self.exit_entries()  # the result entry is line 2
+        self.use(lines=lines)
+        for n, want in (("1", {}), ("2", {"result": "exit-code", "exit_status": 4})):
+            os.environ["PFT_BUD_JOURNAL_MAX_LINES"] = n
+            try:
+                conf = budget.load_conf("/nonexistent")
+            finally:
+                os.environ.pop("PFT_BUD_JOURNAL_MAX_LINES")
+            self.assertEqual(budget.journal_result("pft-a.service", REAL_INV, 0, 1, conf), want, n)
+
+    def test_garbage_lines_are_skipped(self):
+        with open(os.path.join(self.stub, "journal.jsonl"), "w") as f:
+            f.write("not json\n[1, 2]\n" + "".join(json.dumps(e) + "\n" for e in self.exit_entries()))
+        self.assertEqual(self.jr("pft-a.service", REAL_INV)["result"], "exit-code")
+
+
+class TestTrackerJournal(Base):
+    """The sampler path: on-demand/transient runs that systemd unloaded (InvocationID cleared, as on the hosts)."""
+
+    def tracker(self, times):
+        it = iter(times)
+        return budget.Tracker(self.conf, clock=lambda: next(it))
+
+    def run_and_vanish(self, tr, unit, inv):
+        tr.tick()
+        mkcg(self.cg, unit, inv=inv)
+        tr.tick()
+        shutil.rmtree(os.path.join(self.cg, unit))
+        self.show(unit, "", result="success", status=0)  # unloaded unit: empty InvocationID, default Result
+
+    def test_unloaded_heal_success_from_journal_both_hosts(self):
+        self.use_fixtures()
+        for host in ("validator", "sentry"):
+            unit, inv, _ = next(r for r in fixture_runs(host) if r[0] == "pft-imagescan-heal.service")
+            shutil.rmtree(self.data)
+            tr = self.tracker([1, 2, 3])
+            self.run_and_vanish(tr, unit, inv)
+            (r,) = tr.tick()
+            self.assertEqual((r["result"], r["result_source"], r["exit_status"]), ("success", "journal", 0), host)
+            self.assertEqual(r["v"], 2)
+
+    def test_transient_failures_from_journal(self):
+        self.use_fixtures(rename=True)
+        for host in ("validator", "sentry"):
+            for unit, inv, (result, status) in fixture_runs(host):
+                if unit.startswith("pft-"):
+                    continue
+                unit = "pft-" + unit  # budgetfx-* were captured outside UNIT_GLOB; sampled here as pft-budgetfx-*
+                tr = self.tracker([1, 2, 3])
+                self.run_and_vanish(tr, unit, inv)
+                (r,) = tr.tick()
+                self.assertEqual((r["result"], r["exit_status"], r["result_source"]), (result, status, "journal"))
+                if result == "oom-kill":
+                    self.assertEqual(r["oom_kills"], 1)
+
+    def use_fixtures(self, rename=False):
+        with open(os.path.join(self.stub, "journal.jsonl"), "w") as f:
+            for h in ("validator", "sentry"):
+                text = open(os.path.join(FIX, f"journal-{h}.jsonl")).read()
+                f.write(text.replace('"budgetfx-', '"pft-budgetfx-') if rename else text)
+
+    def test_systemctl_first_journal_not_asked(self):
+        tr = self.tracker([1, 2, 3])
+        tr.tick()
+        mkcg(self.cg, "pft-a.service", inv=REAL_INV)
+        tr.tick()
+        shutil.rmtree(os.path.join(self.cg, "pft-a.service"))
+        self.show("pft-a.service", REAL_INV, result="exit-code", status=2)
+        (r,) = tr.tick()
+        self.assertEqual((r["result"], r["exit_status"], r["result_source"]), ("exit-code", 2, "systemctl"))
+        self.assertEqual(self.calls("jcalls"), [])
+
+    def test_wait_boundary_then_unknown(self):
+        tr = self.tracker([1, 2, 3, 17, 18])
+        self.run_and_vanish(tr, "pft-a.service", REAL_INV)
+        self.assertEqual(tr.tick(), [])  # t=3: gone, nothing in the journal yet
+        self.assertEqual(tr.tick(), [])  # t=17: 14 s < JOURNAL_WAIT_SEC 15: still waiting
+        (r,) = tr.tick()  # t=18: 15 s: give up
+        self.assertEqual(
+            (r["kind"], r["result"], r["result_source"], r["exit_status"]), ("final", "unknown", "none", None)
+        )
+        self.assertEqual(len(self.calls("jcalls")), 3)
+
+    def test_late_journal_entry_resolves_pending(self):
+        tr = self.tracker([1, 2, 3, 4])
+        self.run_and_vanish(tr, "pft-a.service", REAL_INV)
+        self.assertEqual(tr.tick(), [])
+        with open(os.path.join(self.stub, "journal.jsonl"), "w") as f:
+            f.write("".join(json.dumps(e) + "\n" for e in TestJournal.exit_entries(None)))
+        (r,) = tr.tick()
+        self.assertEqual((r["result"], r["exit_status"], r["result_source"]), ("exit-code", 4, "journal"))
+        self.assertEqual(tr.pending, [])
+
+    def test_restart_kept_cgroup_old_run_gets_own_result(self):
+        os.environ["PFT_BUD_INV_CHECK_SEC"] = "1"
+        self.conf = budget.load_conf("/nonexistent")
+        os.environ.pop("PFT_BUD_INV_CHECK_SEC")
+        self.use_fixtures()
+        (u, inv1, _), (_, inv2, _) = [r for r in fixture_runs("validator") if r[0].startswith("budgetfx-twice-")]
+        unit = "pft-twice.service"  # same entries under a sampled name
+        with open(os.path.join(self.stub, "journal.jsonl")) as f:
+            text = f.read().replace(u, unit)
+        with open(os.path.join(self.stub, "journal.jsonl"), "w") as f:
+            f.write(text)
+        tr = self.tracker([1, 2, 3])
+        tr.tick()
+        mkcg(self.cg, unit, inv=inv1)
+        tr.tick()
+        mkcg(self.cg, unit, inv=inv2)  # restarted, cgroup dir kept: systemctl now shows inv2
+        self.show(unit, inv2, result="success", status=0)
+        (r,) = tr.tick()
+        self.assertEqual(
+            (r["inv"], r["result"], r["exit_status"], r["result_source"]), (inv1, "exit-code", 1, "journal")
+        )
+
+    def test_flush_finalizes_pending(self):
+        tr = self.tracker([1, 2, 3, 4])
+        self.run_and_vanish(tr, "pft-a.service", REAL_INV)
+        tr.tick()
+        (r,) = tr.flush()
+        self.assertEqual((r["kind"], r["result"], r["result_source"]), ("final", "unknown", "none"))
 
 
 class TestJsonl(Base):
@@ -457,6 +724,18 @@ class TestReport(Base):
         u = self.one(recs)
         self.assertEqual(u["verdict"], "WARN")
         self.assertIn("headroom 1.73x < 2x", u["reasons"][0])
+
+    def test_failed_and_unknown_runs(self):
+        recs = [rec("pft-heal.service", T0 + i * DAY, 50 * MIB, result=r) for i, r in enumerate(
+            ["success", "exit-code", "signal", "oom-kill", "unknown", None, "success"])]  # fmt: skip
+        recs.append(rec("pft-heal.service", T0 + 7 * DAY, 50 * MIB, kind="running", result=None))
+        u = self.one(recs, t_now=T0 + 7 * DAY)
+        # v2 "unknown" and v1 null are neither success nor failure; a running checkpoint is not a finished run
+        self.assertEqual((u["failed_runs"], u["unknown_runs"], u["oom_runs"]), (3, 2, 1))
+        self.assertIn("3 failed run(s), 2 run(s) with unknown result in window", u["reasons"])
+        clean = self.one([rec("pft-a.service", T0 + i * DAY, 50 * MIB) for i in range(3)])
+        self.assertEqual((clean["failed_runs"], clean["unknown_runs"]), (0, 0))
+        self.assertFalse(any("unknown result" in x for x in clean["reasons"]))
 
     def test_bounded_histarchive_fits_512(self):
         recs = [rec("pft-histarchive-periodic.service", T0 + i * DAY, 251 * MIB, cap=512 * MIB) for i in range(3)]
@@ -680,6 +959,8 @@ class TestMetrics(Base):
         self.assertIn('pft_budget_verdict{host="validator",unit="pft-b.service"} 3', lines)
         self.assertIn(f'pft_budget_cap_bytes{{host="validator",unit="pft-a.service"}} {1024 * MIB}', lines)
         self.assertFalse(any(x.startswith('pft_budget_cap_bytes{host="validator",unit="pft-b') for x in lines))
+        self.assertIn('pft_budget_failed_runs{host="validator",unit="pft-a.service"} 0', lines)
+        self.assertIn('pft_budget_unknown_runs{host="validator",unit="pft-a.service"} 0', lines)
         self.assertFalse(any(x.startswith("pft_budget_projected_30d_bytes") and "pft-b" in x for x in lines))
         for x in lines:
             if not x.startswith("#"):
@@ -874,7 +1155,8 @@ class TestConf(Base):
 
     def test_bad_values(self):
         for k, v in (("HOST", "Pft Agent"), ("INTERVAL", "0"), ("KEEP", "1.5"), ("FAIL_FRACTION", "2"),
-                     ("MAX_BYTES", "100"), ("WINDOW_DAYS", "x")):  # fmt: skip
+                     ("MAX_BYTES", "100"), ("WINDOW_DAYS", "x"), ("JOURNAL_WAIT_SEC", "0"),
+                     ("JOURNAL_TIMEOUT", "2.5"), ("JOURNAL_MAX_LINES", "-1")):  # fmt: skip
             os.environ["PFT_BUD_" + k] = v
             with self.assertRaises(budget.ConfError, msg=k):
                 budget.load_conf("/nonexistent")
@@ -1017,6 +1299,12 @@ class TestUnits(unittest.TestCase):
         self.assertIn("\nProtectSystem=strict\n", u)
         self.assertIn("\nReadWritePaths=/var/lib/pft-budget\n", u)
         self.assertIn("budget.py --conf /etc/pft-budget.env sample\n", u)
+
+    def test_sampler_reads_journal_unprivileged(self):
+        u = self.unit("pft-budget-sampler.service")
+        self.assertIn("\nUser=pft-budget\n", u)
+        self.assertIn("\nSupplementaryGroups=systemd-journal\n", u)
+        self.assertIn("\nCapabilityBoundingSet=\n", u)
 
     def test_collect_unit(self):
         u = self.unit("pft-budget-collect.service")

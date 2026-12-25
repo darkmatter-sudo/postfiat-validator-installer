@@ -32,7 +32,8 @@ invocation id) it keeps:
 The invocation id comes from `systemctl show -p InvocationID` when a new cgroup dir appears and is rechecked every 30 s.
 The `trusted.invocation_id` xattr would need CAP_SYS_ADMIN, which the sampler does not get. When a cgroup disappears,
 one `final` record is appended to `/var/lib/pft-budget/samples.jsonl` with systemd's `Result`, `ExecMainStatus` and
-runtime for that invocation; a `Result` from a newer run is never attributed to it. Long-running services get a
+runtime for that invocation; a `Result` from a newer run is never attributed to it (see
+[Run results](#run-results-systemctl-journal-unknown) for where the result comes from). Long-running services get a
 `running` checkpoint every 15 min. Units that were already running when the sampler started are marked
 `from_start: false` (their peak may predate it). The JSONL rotates at 4 MiB to `.1` … `.5`, about 24 MiB at most.
 `report`/`metrics` stream that JSONL and keep one slim record per invocation (14 fields, interned strings), not the
@@ -42,6 +43,43 @@ with byte-identical reports (`logs/14-slim-loader-rss.log`, tests `test_report_m
 
 Runs shorter than one poll interval can be missed, and a peak that lasts less than 1 s can be under-read. The sampler
 reports what it saw, with a `samples` count per run.
+
+### Run results: systemctl, journal, unknown
+
+Record schema `v: 2` (since this change; `v: 1` records stay readable) adds `result_source`:
+
+| `result_source` | when | `result` / `exit_status` |
+|---|---|---|
+| `systemctl` | `systemctl show` still has this run's `InvocationID` (timer units, failed units) | `Result`, `ExecMainStatus` |
+| `journal` | systemd has already unloaded the unit (on-demand units such as `pft-imagescan-heal`, `systemd-run -G` transient units: `InvocationID` is empty afterwards) or the unit already started again | from PID 1's own journal entries for that invocation |
+| `none` | neither had it within `JOURNAL_WAIT_SEC` | `unknown` / `null` |
+
+The journal lookup is one `journalctl -o json` call with the matches `_PID=1 UNIT=<unit> INVOCATION_ID=<id>`, a
+`--since/--until` window around the run, at most `JOURNAL_MAX_LINES` (50) entries and a `JOURNAL_TIMEOUT` (5 s)
+limit. `_PID=1` is a trusted field, so a unit cannot fake a result by logging its own `INVOCATION_ID=`. Entries of any
+other unit or invocation are dropped even if journalctl returns them. Mapping (systemd 249 message ids):
+
+| entry | gives |
+|---|---|
+| `7ad2d189…` "Deactivated successfully" | `result: success`, `exit_status: 0` |
+| `d9b373ed…` "Failed with result 'X'" (`UNIT_RESULT`) | `result: X` (`exit-code`, `signal`, `oom-kill`, `timeout`, …) |
+| `98e32220…` "Main process exited" (`EXIT_STATUS`) | `exit_status` (exit code, or signal number for `code=killed`); a main-process exit wins over a control-process exit |
+
+A process exit without a success/failure entry is not a result. journald can lag behind the cgroup removal, so an
+unresolved run is retried on every poll for up to `JOURNAL_WAIT_SEC` (15 s) before it is written as `unknown`. A
+stopping sampler gives queued runs one last lookup. The sampler reads the journal as the unprivileged `pft-budget` user
+with `SupplementaryGroups=systemd-journal` and no capabilities.
+
+`report` counts `failed_runs` (finished runs with a known result other than `success`) and `unknown_runs` (`unknown`,
+and `null` from `v: 1` records), shows `N failed run(s), M run(s) with unknown result in window` under the unit, and
+exports both as `pft_budget_failed_runs` / `pft_budget_unknown_runs`. Neither changes the verdict or pages.
+Signals: a run killed by SIGTERM, SIGHUP, SIGINT or SIGPIPE counts as `success` for a service (systemd's default clean
+signals), so a `signal` result means some other signal, such as SIGKILL.
+
+Test fixtures `tests/fixtures/journal-{validator,sentry}.jsonl` are real PID 1 entries captured on both hosts by
+`drill/journal-fixtures.sh` (transient `budgetfx-*` units: success, exit 3, SIGKILL, a real cgroup OOM kill, one unit
+run twice, plus the last `pft-imagescan-heal` run). `__CURSOR` and `_BOOT_ID` are removed. The OOM case triggers
+kernwatch's `PFTKernel*{class="oom"}` alerts, so silence them for the capture window.
 
 ## Report and verdicts
 
@@ -110,7 +148,7 @@ Drop-ins are new files under `/etc/systemd/system`, so run `sudo pft-integrity a
 
 `pft_budget_up`, `pft_budget_sampler_heartbeat_timestamp_seconds`, `pft_budget_report_timestamp_seconds`,
 `pft_budget_bad_lines`, and per unit `pft_budget_{peak_unrecl,peak_unrecl_p50,peak_total,cap,projected_30d,
-projected_90d}_bytes`, `pft_budget_headroom_ratio`, `pft_budget_{runs,oom_runs,failed_runs}`,
+projected_90d}_bytes`, `pft_budget_headroom_ratio`, `pft_budget_{runs,oom_runs,failed_runs,unknown_runs}`,
 `pft_budget_runtime_max_seconds`, `pft_budget_verdict` (0 OK, 1 WARN, 2 FAIL, 3 UNCAPPED).
 
 ### Alerts
@@ -198,6 +236,15 @@ The stop-gap was removed only after the after-run showed more than 2x headroom u
 | 11 | histarchive RECHECK (`RECHECK=1`): real periodic unit at 512M without the drop-in | **PASS, 0 failed**: 96.6 MiB, oom 0, integrity/skew/schedaudit clean, operator topics 0 |
 | 12 | snapshot: both hosts' sampler JSONL (`logs/data/`), offline report, installed key-file sha256 on both hosts | installed = repo bytes on both hosts |
 | 13 | fresh anonymous public clone at `4a3c294` (`drill/fresh-clone.sh`): sha256 of 6 key files vs both installs (log 12), JSONL sha256, shellcheck, ruff, both suites, promtool, offline report rebuild | **PASS, 0 failed**: 6/6 equal on both hosts, JSONL 2/2 OK, budget 60 passed, histarchive 121 OK, promtool SUCCESS, txt and `--json` report `cmp` exit 0 |
+
+Journal result fallback (record schema v2, `result_source`). Checksums: `logs/journalfix-SHA256SUMS`.
+
+| log | what | result |
+|---|---|---|
+| 20 | `drill/journal-fixtures.sh` on both hosts: the real PID 1 entries behind `tests/fixtures/journal-*.jsonl` | 7 runs per host: success, exit 3, SIGKILL (`signal`), cgroup OOM (`oom-kill`), one unit twice (exit 1, then 0), last `pft-imagescan-heal` |
+| 21 | `tests/mutate.py` at the freeze: J01-J25 (journal lookup, filters, wait/max-lines boundaries, unknown reporting), U03 (journal group), B14 retargeted, B25/B34/B35/B36 retargeted (they no longer matched the code at the base commit) | (filled in at the evidence commit) |
+| 22 | `drill/journal-fix-run.sh`: BEFORE (old helper) and AFTER (`install.sh` on both hosts, `pft-integrity accept` in the same step) probes of `pft-imagescan-heal` and a collected transient unit exiting 1, inside a pft-maint window with a throwaway topic | (filled in at the evidence commit) |
+| 23 | `drill/journalfix-fresh-clone.sh`: anonymous public clone at the evidence commit: sha256 of logs + fixtures, code = freeze, shellcheck, ruff, full suite, published mutant/run results | in log 23 (written after this README) |
 
 ## Uninstall
 

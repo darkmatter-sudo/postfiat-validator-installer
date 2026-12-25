@@ -7,8 +7,11 @@ Type=simple
 # Unprivileged system user created by install.sh, no capabilities: it reads the world-readable cgroup v2 files under
 # /sys/fs/cgroup/system.slice, asks systemd (D-Bus, read-only `systemctl show`) for invocation ids and results, and
 # writes only /var/lib/pft-budget. It samples its own cgroup too, so `pft-budget report` checks this MemoryMax.
+# systemd-journal (read-only journal access): the result of a run that systemd already unloaded (on-demand and
+# transient units) is read back from PID 1's journal entries for that INVOCATION_ID.
 User=pft-budget
 Group=pft-budget
+SupplementaryGroups=systemd-journal
 ExecStart=/usr/bin/python3 -I /usr/local/lib/pft-budget/budget.py --conf /etc/pft-budget.env sample
 Restart=on-failure
 RestartSec=10

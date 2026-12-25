@@ -6,8 +6,11 @@ polling daemon: every INTERVAL seconds it reads the cgroup v2 files of every CGR
 per (unit, invocation id), the peak of memory.current and of the unreclaimable part of memory.stat, the cumulative
 cpu.stat usage, io.stat bytes, memory.events oom_kill and the configured memory.max/memory.high. When an invocation's
 cgroup disappears (or its invocation id changes) one `final` record is appended to DATA_DIR/samples.jsonl with the
-systemd Result/ExecMainStatus/runtime of that invocation; long-running invocations get a `running` checkpoint every
-CHECKPOINT_SEC. The JSONL is size-bounded: samples.jsonl rotates to .1 .. .KEEP at MAX_BYTES.
+systemd Result/ExecMainStatus/runtime of that invocation, and `result_source` says where the result came from:
+`systemctl` (the unit still shows that InvocationID), `journal` (systemd's own journal entries tagged with that
+INVOCATION_ID, for on-demand and transient units that systemd unloaded after the run and for units that already
+started again), or `none` (neither had it within JOURNAL_WAIT_SEC: result `unknown`); long-running invocations get a
+`running` checkpoint every CHECKPOINT_SEC. The JSONL is size-bounded: samples.jsonl rotates to .1 .. .KEEP at MAX_BYTES.
 
   sample [--once]                 run the sampler (--once: one scan, flush every open invocation as `running`)
   report [--json] [--now EPOCH]   per-unit p50/max peaks, runtime, CPU/IO, OOMs, caps, headroom, 30/90-day projection
@@ -31,7 +34,7 @@ import subprocess
 import sys
 import time
 
-VERSION = 1
+VERSION = 2  # record schema: 2 adds result_source and result "unknown" (v1 wrote null)
 MIB = 1024 * 1024
 DEFAULTS = {
     "CGROUP_ROOT": "/sys/fs/cgroup/system.slice",
@@ -55,6 +58,12 @@ DEFAULTS = {
     "MIN_CAP_MIB": "64",
     "STALE_SEC": "300",
     "INV_CHECK_SEC": "30",
+    # journal fallback for a finished invocation whose result `systemctl show` no longer has: retry for up to
+    # JOURNAL_WAIT_SEC (journald may not have the entries yet), each journalctl call capped at JOURNAL_TIMEOUT seconds
+    # and JOURNAL_MAX_LINES entries
+    "JOURNAL_WAIT_SEC": "15",
+    "JOURNAL_TIMEOUT": "5",
+    "JOURNAL_MAX_LINES": "50",
     "HOST": "local",
     # "unit=epoch ...": the report leaves out records of `unit` that ended before epoch (a fix changed its profile)
     "HISTORY_FROM": "",
@@ -102,6 +111,9 @@ def load_conf(path):
         "MIN_CAP_MIB",
         "STALE_SEC",
         "INV_CHECK_SEC",
+        "JOURNAL_WAIT_SEC",
+        "JOURNAL_TIMEOUT",
+        "JOURNAL_MAX_LINES",
     ):
         num[k] = int(_pos_float(conf, k))
         if num[k] != _pos_float(conf, k):
@@ -275,6 +287,81 @@ def unit_result(unit):
     return out
 
 
+# systemd's own entries about a unit run (sd-messages.h). PID 1 tags each with UNIT= and INVOCATION_ID=; matching on
+# the trusted _PID=1 field keeps a unit's own log lines (which could carry any INVOCATION_ID=) out.
+MSG_UNIT_SUCCESS = "7ad2d189f7e94e70a38c781354912448"  # "<unit>: Deactivated successfully." (systemd >= 248)
+MSG_UNIT_FAILURE = "d9b373ed55a64feb8242e02dbe79a49c"  # "<unit>: Failed with result '<r>'." UNIT_RESULT=<r>
+MSG_PROCESS_EXIT = "98e322203f7a4ed290d09fe03c09fe15"  # "<unit>: Main process exited, ..." EXIT_CODE= EXIT_STATUS=
+INV_RE = re.compile(r"^[0-9a-f]{32}$")
+RESULT_RE = re.compile(r"^[a-z][a-z-]{0,31}$")
+
+
+def journalctl_cmd():
+    return os.environ.get("PFT_BUD_JOURNALCTL", "journalctl").split()
+
+
+def journal_result(unit, inv, since, until, conf):
+    """Result and main exit status of invocation `inv` of `unit` from systemd's journal entries, {} if not there.
+
+    Bounded: one journalctl call with matches _PID=1 UNIT=unit INVOCATION_ID=inv, a since/until window, at most
+    JOURNAL_MAX_LINES entries and JOURNAL_TIMEOUT seconds. Entries of any other unit or invocation are ignored even if
+    journalctl returned them. A process exit without a final success/failure entry is not a result (yet)."""
+    if not INV_RE.match(inv or ""):
+        return {}  # an ino-* fallback id: systemd never logged it
+    cmd = journalctl_cmd() + [
+        "--no-pager",
+        "-q",
+        "-o",
+        "json",
+        "--output-fields=MESSAGE_ID,MESSAGE,UNIT,INVOCATION_ID,UNIT_RESULT,EXIT_CODE,EXIT_STATUS",
+        f"--since=@{int(since)}",
+        f"--until=@{math.ceil(until)}",
+        "-n",
+        str(conf["JOURNAL_MAX_LINES"]),
+        "_PID=1",
+        f"UNIT={unit}",
+        f"INVOCATION_ID={inv}",
+    ]
+    try:
+        p = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=conf["JOURNAL_TIMEOUT"],
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    result, status, main_seen = None, None, False
+    for line in p.stdout.splitlines()[: conf["JOURNAL_MAX_LINES"]]:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict) or e.get("UNIT") != unit or e.get("INVOCATION_ID") != inv:
+            continue
+        mid = e.get("MESSAGE_ID")
+        if mid == MSG_UNIT_FAILURE and RESULT_RE.match(str(e.get("UNIT_RESULT", ""))):
+            result = e["UNIT_RESULT"]
+        elif mid == MSG_UNIT_SUCCESS:
+            result = "success"
+        elif mid == MSG_PROCESS_EXIT:
+            is_main = str(e.get("MESSAGE", "")).startswith(f"{unit}: Main process exited")
+            if is_main or not main_seen:
+                try:
+                    status = int(e.get("EXIT_STATUS"))
+                except (TypeError, ValueError):
+                    pass
+                main_seen = main_seen or is_main
+    if result is None:
+        return {}
+    if status is None and result == "success":
+        status = 0  # systemd logs no process exit for a clean run; ExecMainStatus would be 0
+    return {"result": result, "exit_status": status}
+
+
 # ---------------------------------------------------------------- bounded JSONL
 
 
@@ -366,6 +453,7 @@ class Tracker:
     def __init__(self, conf, clock=time.time):
         self.conf, self.clock = conf, clock
         self.open = {}  # unit -> state
+        self.pending = []  # finished invocations whose result is still being looked up in the journal
         self.first_scan = True
         self.last_sample = None
 
@@ -390,26 +478,54 @@ class Tracker:
             "mem_max": st["mem_max"],
             "mem_high": st["mem_high"],
             "result": res.get("result"),
+            "result_source": res.get("source"),
             "exit_status": res.get("exit_status"),
             "runtime_sec": res.get("runtime_sec"),
         }
+        if kind == "final" and rec["result"] is None:
+            rec["result"], rec["result_source"] = "unknown", "none"
         if rec["runtime_sec"] is None:
             rec["runtime_sec"] = round(st["t_last"] - st["t_first"], 3)
         append_record(self.conf, rec)
         st["t_checkpoint"] = st["t_last"]
         return rec
 
-    def _finish(self, st):
-        res = unit_result(st["unit"])
-        if res.get("inv") != st["inv"]:
-            res = {}  # the unit already started again: its Result is not this invocation's
+    def _final(self, st, res):
         if res.get("result") == "oom-kill":
             st["oom_kill"] = max(st["oom_kill"], 1)
         return self._record(st, "final", res)
 
+    def _journal(self, st, t):
+        res = journal_result(st["unit"], st["inv"], st["t_first"] - 60, t + 5, self.conf)
+        return dict(res, source="journal") if res else {}
+
+    def _finish(self, st, t):
+        """Final record now if systemd still shows this invocation's Result, else queue a journal lookup."""
+        res = unit_result(st["unit"])
+        if res.get("inv") == st["inv"] and res.get("result"):
+            return [self._final(st, dict(res, source="systemctl"))]
+        # unloaded (InvocationID cleared) or already started again: its Result is not this invocation's
+        st["t_gone"] = t
+        res = self._journal(st, t)
+        if res:
+            return [self._final(st, res)]
+        self.pending.append(st)
+        return []
+
+    def _retry_pending(self, t, give_up=False):
+        out, keep = [], []
+        for st in self.pending:
+            res = self._journal(st, t)
+            if res or give_up or t - st["t_gone"] >= self.conf["JOURNAL_WAIT_SEC"]:
+                out.append(self._final(st, res))
+            else:
+                keep.append(st)
+        self.pending = keep
+        return out
+
     def tick(self):
         t = self.clock()
-        out = []
+        out = self._retry_pending(t)
         present = scan(self.conf)
         for unit, path in present.items():
             s = read_cgroup(path)
@@ -423,7 +539,7 @@ class Tracker:
             else:
                 s["inv"], s["t_invcheck"] = st["inv"], st["t_invcheck"]
             if st is not None and st["inv"] != s["inv"]:
-                out.append(self._finish(st))
+                out += self._finish(st, t)
                 st = None
             if st is None:
                 st = self.open[unit] = {
@@ -445,13 +561,15 @@ class Tracker:
             if t - st["t_checkpoint"] >= self.conf["CHECKPOINT_SEC"]:
                 out.append(self._record(st, "running"))
         for unit in [u for u in self.open if u not in present]:
-            out.append(self._finish(self.open.pop(unit)))
+            out += self._finish(self.open.pop(unit), t)
         self.first_scan = False
         self.last_sample = t
         return out
 
     def flush(self):
-        return [self._record(st, "running") for st in self.open.values()]
+        """On stop: open invocations become `running` checkpoints, queued lookups get one last try."""
+        out = self._retry_pending(self.clock(), give_up=True) if self.pending else []
+        return out + [self._record(st, "running") for st in self.open.values()]
 
 
 def cmd_sample(conf, args):
@@ -521,7 +639,9 @@ def unit_report(unit, recs, conf, t_now):
     totals = [r["peak_bytes"] for r in recs]
     runtimes = [r["runtime_sec"] for r in recs if r.get("runtime_sec") is not None]
     ooms = sum(1 for r in recs if r.get("oom_kills", 0) > 0 or r.get("result") == "oom-kill")
-    failed = sum(1 for r in recs if r["kind"] == "final" and r.get("result") not in (None, "success"))
+    # v1 records wrote null where v2 writes "unknown": neither is a known success or failure
+    failed = sum(1 for r in recs if r["kind"] == "final" and r.get("result") not in (None, "unknown", "success"))
+    unknown = sum(1 for r in recs if r["kind"] == "final" and r.get("result") in (None, "unknown"))
     latest = max(recs, key=lambda r: r["t_last"])
     cap = latest.get("mem_max")
     max_peak = max(peaks)
@@ -539,6 +659,7 @@ def unit_report(unit, recs, conf, t_now):
         "io_write_max": max(r.get("io_write_bytes", 0) for r in recs),
         "oom_runs": ooms,
         "failed_runs": failed,
+        "unknown_runs": unknown,
         "cap": cap,
         "headroom": round(cap / max_peak, 3) if cap and max_peak else None,
         "proj30": None,
@@ -584,6 +705,8 @@ def unit_report(unit, recs, conf, t_now):
         u["reasons"].append(
             f"runs span {span_days:.2f} d < PROJ_MIN_SPAN_DAYS {conf['PROJ_MIN_SPAN_DAYS']:g}: no projection"
         )
+    if failed or unknown:
+        u["reasons"].append(f"{failed} failed run(s), {unknown} run(s) with unknown result in window")
     u["reasons"] = fail + warn + u["reasons"]
     u["verdict"] = verdict
     u["target"] = target_cap(u, conf)
@@ -729,7 +852,8 @@ def fmt_metrics(rep, conf, heartbeat):
         ("projected_90d_bytes", "90-day projection of the unreclaimable peak", "proj90"),
         ("runs", "invocations in the window", "invocations"),
         ("oom_runs", "OOM-killed invocations in the window", "oom_runs"),
-        ("failed_runs", "invocations whose Result was not success", "failed_runs"),
+        ("failed_runs", "finished invocations whose Result (systemctl or journal) was not success", "failed_runs"),
+        ("unknown_runs", "finished invocations whose Result neither systemctl nor the journal had", "unknown_runs"),
         ("runtime_max_seconds", "longest invocation runtime", "runtime_max"),
         ("verdict", "0 OK, 1 WARN, 2 FAIL, 3 UNCAPPED", None),
     ]
