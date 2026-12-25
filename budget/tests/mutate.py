@@ -211,10 +211,24 @@ MUTANTS = [
         "J24",
         B,
         "unknown_runs metric missing",
-        '        ("unknown_runs", "finished invocations whose Result neither systemctl nor the journal had", "unknown_runs"),\n',
+        '        ("unknown_runs", "finished runs with no Result from systemctl or journal (absent = 0)", "unknown_runs"),\n',
         "",
     ),
     ("J25", B, "failed/unknown reason line missing", "    if failed or unknown:\n", "    if False:\n"),
+    (
+        "J26",
+        B,
+        "zero failed/unknown counts written",
+        "if v is None or (v == 0 and name in SPARSE_SERIES):",
+        "if v is None:",
+    ),
+    (
+        "J27",
+        B,
+        "sparse test inverted (zeros kept, nonzero dropped)",
+        "v == 0 and name in SPARSE_SERIES",
+        "v != 0 and name in SPARSE_SERIES",
+    ),
     # ---- JSONL
     ("B20", B, "no rotation", 'if size and size + len(line) > conf["MAX_BYTES"]:', "if False:"),
     (
@@ -309,7 +323,13 @@ MUTANTS = [
     ("B41", B, "p50 is the lower middle", "return v[lo] + (v[hi] - v[lo]) * (k - lo)", "return v[lo]"),
     # ---- metrics
     ("B42", B, "host label missing on up", 'f"pft_budget_up{{{h}}} 1"', '"pft_budget_up 1"'),
-    ("B43", B, "None values exported", "            if v is None:\n                continue", "            pass"),
+    (
+        "B43",
+        B,
+        "None values exported",
+        "            if v is None or (v == 0 and name in SPARSE_SERIES):\n                continue",
+        "            if v == 0 and name in SPARSE_SERIES:\n                continue",
+    ),
     # ---- plan / apply / rollback guards
     (
         "B44",

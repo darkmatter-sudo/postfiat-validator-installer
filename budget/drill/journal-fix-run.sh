@@ -19,17 +19,30 @@
 #      alert topics read back (0 messages).
 #   bash budget/drill/journal-fix-run.sh 2>&1 | tee LOG     (repo root, agent user, clean pushed HEAD; run detached)
 #   PREFLIGHT_ONLY=1 bash budget/drill/journal-fix-run.sh
+#   RERUN=1: after run 22 (logs/22), which recorded BEFORE on both hosts with the old helper, installed 6f10e97 on both
+#      hosts (integrity accepted) and then stopped: the validator's first v2 collect wrote 70684 B > TEXT_MAX_BYTES
+#      65000 (one failed_runs + one unknown_runs line per unit). The fix writes both only for nonzero counts. RERUN
+#      expects 6f10e97 installed, allows the resulting PFTBudgetStale/PFTJobFailed{pft-budget-collect.timer} at the
+#      preflight only (they must be gone at the end), skips B (the old helper is no longer installed; see logs/22) and
+#      checks the drill unit counts and the validator textfile size after the install.
 set -uo pipefail
 REPO="$(git rev-parse --show-toplevel)"; cd "$REPO" || exit 3
 export TZ=UTC
 SHA="$(git rev-parse HEAD)"; SHORT="$(git rev-parse --short HEAD)"
 AM=http://127.0.0.1:9093; PROM=http://127.0.0.1:9090
 TASK=task_8b07125cdd8ee2c2388838bcc4e3cda0
-FROM="${FROM:-b02085f5477ad796e749c93ffdcfdd6604f4ea0b}"
-EXPECT="budget/README.md budget/budget.py budget/pft-budget.env.example budget/systemd/pft-budget-sampler.service "
+RERUN="${RERUN:-0}"
+if [ "$RERUN" = 1 ]; then
+  FROM="${FROM:-6f10e974546665dc3189b692384fcdd8d77e423e}"; EXPECT="budget/README.md budget/budget.py "
+else
+  FROM="${FROM:-b02085f5477ad796e749c93ffdcfdd6604f4ea0b}"
+  EXPECT="budget/README.md budget/budget.py budget/pft-budget.env.example budget/systemd/pft-budget-sampler.service "
+fi
 DRILL=pft-budget-drill-false.service
 # active before the run and unrelated to pft-budget (feed digests, image findings, memtrend after the 12-25 reboots)
 KNOWN_RE="${KNOWN_RE:-^(PFTUpstreamFeedQuiet|PFTImagescanFixableHighCritical|PFTRuleDead) (pending|firing)\$}"
+PRE_RE="$KNOWN_RE"
+[ "$RERUN" = 0 ] || PRE_RE="^(PFTUpstreamFeedQuiet|PFTImagescanFixableHighCritical|PFTRuleDead|PFTBudgetStale|PFTJobFailed) (pending|firing)\$"
 TT="pft-drill-budjournal-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 TF=/var/lib/pft-exporter/textfile
 NE=/etc/pft-maint/ntfy.env; BK=/etc/pft-maint/ntfy.env.pre-budjournal
@@ -41,7 +54,8 @@ OPS="$(mktemp -p "$HOME/.cache")"; chmod 600 "$OPS"
   R 'for f in /etc/pft-watchdog/ntfy.env /etc/pft-integrity.env /etc/pft-alertpath/ntfy.env; do sudo -n sed -n "s/^NTFY_TOPIC=//p" $f 2>/dev/null; done' </dev/null
   sed -n 's|^NTFY_URL=.*/||p' "$HOME/.config/pft-alerts/ntfy.env" 2>/dev/null
 } | tr -d "\"'\r" | grep -E '^[A-Za-z0-9_-]{8,}$' | sort -u > "$OPS"
-red() { sed -E "s#$TT#<throwaway-topic>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#/home/[a-z0-9_-]+#~#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g" | grep -vFf "$OPS"; }
+HN="$(hostname)"; RHN="$(R hostname 2>/dev/null </dev/null)"; RHN="${RHN:-$HN}"; ME="$(id -un)"
+red() { sed -E "s#$TT#<throwaway-topic>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b$ME\b#<user>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#/home/[a-z0-9_-]+#~#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g" | grep -vFf "$OPS"; }
 XRC=0; XOUT=""
 x() { echo "\$ $*" | red; XOUT="$( (eval "$*") 2>&1)"; XRC=$?; printf '%s\n' "$XOUT" | red | sed 's/^/  /'; echo "  (exit $XRC)"; }
 FAILS=0
@@ -96,7 +110,7 @@ x "srv_state"
 x "node_ids"; NODES_BEFORE="$XOUT"
 [ "$XRC" = 0 ] && [ "$(grep -c . <<<"$XOUT")" = 2 ]; gate $? "both node containers inspected"
 x "other_alerts"
-! grep -vE "$KNOWN_RE" <<<"$XOUT" | grep -q .; gate $? "nothing pending/firing but the watchdog and KNOWN_RE"
+! grep -vE "$PRE_RE" <<<"$XOUT" | grep -q .; gate $? "nothing pending/firing but the watchdog and $([ "$RERUN" = 1 ] && echo "KNOWN_RE + run 22's PFTBudgetStale/PFTJobFailed" || echo KNOWN_RE)"
 x "systemctl show -p NRestarts -p ActiveState pft-budget-sampler.service | tr '\n' ' '; echo; R 'systemctl show -p NRestarts -p ActiveState pft-budget-sampler.service' | tr '\n' ' '"
 [ -s "$OPS" ]; gate $? "operator alert topics found"
 [ "$FAILS" = 0 ] || { echo "preflight failed - stopping before any change"; exit 3; }
@@ -119,7 +133,8 @@ R "sudo -n pft-maint active" </dev/null >/dev/null 2>&1; gate $? "sentry has the
 [ "$FAILS" = 0 ] || { echo "a step failed - stopping (restore runs)"; exit 1; }
 
 echo; echo "== B. BEFORE: old helper ${FROM:0:8}"
-for h in validator sentry; do
+[ "$RERUN" = 0 ] || echo "RERUN: skipped - the old helper b02085f5 is no longer installed; its BEFORE probes on both hosts are in logs/22"
+[ "$RERUN" = 1 ] || for h in validator sentry; do
   x "probe $h before"
   grep -q '^RECORD before heal .*"result":null.*"result_source":null' <<<"$XOUT" && grep -q 'heal systemctl show after: .*InvocationID= ' <<<"$XOUT"
   gate $? "$h BEFORE: heal unloaded (InvocationID empty) -> old record result null"
@@ -163,6 +178,9 @@ done
 x "sudo -n systemctl start pft-budget-collect.service && R 'sudo -n systemctl start pft-budget-collect.service' && sudo -n systemctl start pft-budget-pull@sentry.service && grep -h \"^pft_budget_\\(failed\\|unknown\\)_runs{.*unit=\\\"$DRILL\\\"\" $TF/pft_budget_validator.prom $TF/pft_budget_sentry.prom"
 [ "$(grep -c "^pft_budget_failed_runs{.*$DRILL\"} 1$" <<<"$XOUT")" = 2 ] && [ "$(grep -c "^pft_budget_unknown_runs{.*$DRILL\"} 1$" <<<"$XOUT")" = 2 ]
 gate $? "textfiles (validator + pulled sentry): pft_budget_failed_runs 1 and pft_budget_unknown_runs 1 for $DRILL"
+x "systemctl show -p Result --value pft-budget-collect.service; R 'systemctl show -p Result --value pft-budget-collect.service'; stat -c '%s %n' $TF/pft_budget_validator.prom $TF/pft_budget_sentry.prom; grep -h '^pft_budget_up{' $TF/pft_budget_validator.prom $TF/pft_budget_sentry.prom; grep -hcE '^pft_budget_(failed|unknown)_runs\{.*\} 0\$' $TF/pft_budget_validator.prom $TF/pft_budget_sentry.prom"
+[ "$(grep -cx success <<<"$XOUT")" = 2 ] && [ "$(grep -c '} 1$' <<<"$XOUT")" = 2 ] && [ "$(awk '/pft_budget_validator.prom/ {print ($1 <= 65000)}' <<<"$XOUT")" = 1 ] && [ "$(tail -2 <<<"$XOUT" | tr '\n' ' ')" = "0 0 " ]
+gate $? "collect Result success + pft_budget_up 1 on both hosts, validator textfile <= TEXT_MAX_BYTES 65000, no zero-valued failed/unknown lines"
 
 echo; echo "== E. integrity, skew, samplers, nodes; end window, restore, read back"
 x "sleep 60; systemctl show -p NRestarts -p ActiveState pft-budget-sampler.service; R 'systemctl show -p NRestarts -p ActiveState pft-budget-sampler.service'"

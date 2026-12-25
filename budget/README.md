@@ -72,7 +72,9 @@ with `SupplementaryGroups=systemd-journal` and no capabilities.
 
 `report` counts `failed_runs` (finished runs with a known result other than `success`) and `unknown_runs` (`unknown`,
 and `null` from `v: 1` records), shows `N failed run(s), M run(s) with unknown result in window` under the unit, and
-exports both as `pft_budget_failed_runs` / `pft_budget_unknown_runs`. Neither changes the verdict or pages.
+exports both as `pft_budget_failed_runs` / `pft_budget_unknown_runs`, written only for units with a nonzero count
+(absent = 0): one line per unit for each pushed the validator's textfile (81 units) to 70684 B, over `TEXT_MAX_BYTES`
+65000 (log 22); sparse it is 59945 B. Neither changes the verdict or pages.
 Signals: a run killed by SIGTERM, SIGHUP, SIGINT or SIGPIPE counts as `success` for a service (systemd's default clean
 signals), so a `signal` result means some other signal, such as SIGKILL.
 
@@ -242,9 +244,11 @@ Journal result fallback (record schema v2, `result_source`). Checksums: `logs/jo
 | log | what | result |
 |---|---|---|
 | 20 | `drill/journal-fixtures.sh` on both hosts: the real PID 1 entries behind `tests/fixtures/journal-*.jsonl` | 7 runs per host: success, exit 3, SIGKILL (`signal`), cgroup OOM (`oom-kill`), one unit twice (exit 1, then 0), last `pft-imagescan-heal` |
-| 21 | `tests/mutate.py` at the freeze: J01-J25 (journal lookup, filters, wait/max-lines boundaries, unknown reporting), U03 (journal group), B14 retargeted, B25/B34/B35/B36 retargeted (they no longer matched the code at the base commit) | (filled in at the evidence commit) |
-| 22 | `drill/journal-fix-run.sh`: BEFORE (old helper) and AFTER (`install.sh` on both hosts, `pft-integrity accept` in the same step) probes of `pft-imagescan-heal` and a collected transient unit exiting 1, inside a pft-maint window with a throwaway topic | (filled in at the evidence commit) |
-| 23 | `drill/journalfix-fresh-clone.sh`: anonymous public clone at the evidence commit: sha256 of logs + fixtures, code = freeze, shellcheck, ruff, full suite, published mutant/run results | in log 23 (written after this README) |
+| 21 | `tests/mutate.py` at the first freeze `6f10e97`: J01-J25 (journal lookup, filters, wait/max-lines boundaries, unknown reporting), U03 (journal group), B14 retargeted, B25/B34/B35/B36 retargeted (they no longer matched the code at the base commit) | 109/109 caught, controls PASS, 0 orphans |
+| 22 | `drill/journal-fix-run.sh` at `6f10e97`: BEFORE probes of `pft-imagescan-heal` and a collected transient unit exiting 1 with the old helper, then `install.sh` on both hosts inside a pft-maint window (throwaway topic) | BEFORE 6/6 gates PASS on both hosts (old: `result` null for both runs, `failed_runs` 0); **stopped**: the validator's first v2 collect wrote 70684 B > `TEXT_MAX_BYTES` 65000 (`up 0`); integrity accepted on both hosts, window ended, then fixed by writing `failed_runs`/`unknown_runs` only when nonzero |
+| 23 | `tests/mutate.py` at the second freeze: adds J26/J27 (sparse counters), B43/J24 retargeted | (filled in at the evidence commit) |
+| 24 | `RERUN=1 drill/journal-fix-run.sh`: `install.sh` of the fix on both hosts + `pft-integrity accept` in the same step, AFTER probes, textfile size gate (BEFORE is log 22) | (filled in at the evidence commit) |
+| 25 | `drill/journalfix-fresh-clone.sh`: anonymous public clone at the evidence commit: sha256 of logs + fixtures, code = freeze, shellcheck, ruff, full suite, published mutant/run results | in log 25 (written after this README) |
 
 ## Uninstall
 

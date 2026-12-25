@@ -959,8 +959,28 @@ class TestMetrics(Base):
         self.assertIn('pft_budget_verdict{host="validator",unit="pft-b.service"} 3', lines)
         self.assertIn(f'pft_budget_cap_bytes{{host="validator",unit="pft-a.service"}} {1024 * MIB}', lines)
         self.assertFalse(any(x.startswith('pft_budget_cap_bytes{host="validator",unit="pft-b') for x in lines))
-        self.assertIn('pft_budget_failed_runs{host="validator",unit="pft-a.service"} 0', lines)
-        self.assertIn('pft_budget_unknown_runs{host="validator",unit="pft-a.service"} 0', lines)
+        # zero counts are not written (absent = 0): the validator's textfile must stay under TEXT_MAX_BYTES
+        self.assertFalse(any(x.startswith(("pft_budget_failed_runs{", "pft_budget_unknown_runs{")) for x in lines))
+        self.assertIn("# TYPE pft_budget_unknown_runs gauge", lines)
+
+    def test_metrics_failed_and_unknown_only_when_nonzero(self):
+        recs = [rec("pft-a.service", T0 + i * DAY, 50 * MIB) for i in range(3)]
+        recs += [rec("pft-b.service", T0 + i * DAY, 50 * MIB, result=r) for i, r in enumerate(["exit-code", None])]
+        recs += [rec("pft-c.service", T0 + DAY, 50 * MIB, result="unknown")]
+        p = os.path.join(self.data, "in.jsonl")
+        with open(p, "w") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in recs))
+        lines = budget.fmt_metrics(budget.build_report(self.conf, T0 + 3 * DAY, [p]), self.conf, 1).splitlines()
+        got = sorted(x for x in lines if x.startswith(("pft_budget_failed_runs{", "pft_budget_unknown_runs{")))
+        self.assertEqual(
+            got,
+            [
+                'pft_budget_failed_runs{host="validator",unit="pft-b.service"} 1',
+                'pft_budget_unknown_runs{host="validator",unit="pft-b.service"} 1',
+                'pft_budget_unknown_runs{host="validator",unit="pft-c.service"} 1',
+            ],
+        )
+        self.assertTrue(any(x.startswith('pft_budget_runs{host="validator",unit="pft-a.service"}') for x in lines))
         self.assertFalse(any(x.startswith("pft_budget_projected_30d_bytes") and "pft-b" in x for x in lines))
         for x in lines:
             if not x.startswith("#"):

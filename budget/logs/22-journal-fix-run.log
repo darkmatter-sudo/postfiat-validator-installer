@@ -1,0 +1,174 @@
+pft-budget journal result fallback - 2026-12-25T04:45:11Z - repo HEAD 6f10e974546665dc3189b692384fcdd8d77e423e (clean: yes)
+operator alert topics to read back: 2 (not printed)
+
+== P. preflight (read-only)
+$ sha256sum budget/budget.py budget/drill/journal-fix-run.sh budget/drill/journal-fix-probe.sh; git show b02085f5477ad796e749c93ffdcfdd6604f4ea0b:budget/budget.py | sha256sum; sudo -n sha256sum /usr/local/lib/pft-budget/budget.py; R 'sha256sum /usr/local/lib/pft-budget/budget.py'
+  fa0e7becfdc023bcad58c237bb2b3657e5f4d92fd1fb80b6218fc311c90e56eb  budget/budget.py
+  750204201b79d4d8e29d20f09df519e397910143ea03177c96c9fffe00409252  budget/drill/journal-fix-run.sh
+  a1e42e2759fd82b42194b92cd9827a157dc07e3feeb566f8f9adc63aa5e2c285  budget/drill/journal-fix-probe.sh
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7  -
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7  /usr/local/lib/pft-budget/budget.py
+  b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7  /usr/local/lib/pft-budget/budget.py
+  (exit 0)
+GATE PASS installed helper = b02085f5 bytes on both hosts
+$ git diff --name-only b02085f5477ad796e749c93ffdcfdd6604f4ea0b 6f10e974546665dc3189b692384fcdd8d77e423e -- budget alerts fleet | grep -vE '^budget/(logs|tests|drill)/' | sort | tr '\n' ' '
+  budget/README.md budget/budget.py budget/pft-budget.env.example budget/systemd/pft-budget-sampler.service 
+  (exit 0)
+GATE PASS changed since b02085f5 (outside logs/tests/drill): budget/README.md budget/budget.py budget/pft-budget.env.example budget/systemd/pft-budget-sampler.service 
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 354 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+GATE PASS pft-integrity PASS on both hosts
+$ srv_state
+  full
+  full
+  (exit 0)
+GATE PASS both nodes full or proposing
+$ node_ids
+  /postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2c6c708ab7a03fe 2026-12-25T00:29:29.539047757Z 0
+  /postfiatd-sentry 46f57e367e582eca3bc37e0feed2d31fdb6fe731afcc9471ec8bc146d9ab56b8 2026-12-25T00:15:39.527179972Z 0
+  (exit 0)
+GATE PASS both node containers inspected
+$ other_alerts
+  PFTImagescanFixableHighCritical firing
+  PFTRuleDead firing
+  PFTUpstreamFeedQuiet firing
+  (exit 0)
+GATE PASS nothing pending/firing but the watchdog and KNOWN_RE
+$ systemctl show -p NRestarts -p ActiveState pft-budget-sampler.service | tr '\n' ' '; echo; R 'systemctl show -p NRestarts -p ActiveState pft-budget-sampler.service' | tr '\n' ' '
+  NRestarts=0 ActiveState=active 
+  NRestarts=0 ActiveState=active 
+  (exit 0)
+GATE PASS operator alert topics found
+
+== W. rollout silence + pft-maint window (target: throwaway topic)
+GATE PASS Alertmanager rollout silence until 2026-12-25T05:26:28Z (budget/job/integrity/fleet/rule alerts; not the watchdog)
+GATE PASS pft-maint target swapped to the throwaway topic (had one before: 0)
+$ sudo -n pft-maint start --ttl 30m --reason 'task_8b07125cdd8ee2c2388838bcc4e3cda0 pft-budget journal fallback'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1798173988-750047 until 2026-12-25T05:16:28Z | sentry copy: pushed
+  (exit 0)
+GATE PASS pft-maint window open
+GATE PASS sentry has the window after 10s
+
+== B. BEFORE: old helper b02085f5
+$ probe validator before
+  probe before 2026-12-25T04:46:41Z sampler helper sha256 b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7
+  heal start exit 0
+  heal systemctl show after: Result=success LoadState=loaded InvocationID= 
+  heal invocation (PID 1 journal): bb4b9643748d4bcaa14ee0f486e68408
+  RECORD before heal {"v":1,"unit":"pft-imagescan-heal.service","inv":"bb4b9643748d4bcaa14ee0f486e68408","result":null,"result_source":null,"exit_status":null,"runtime_sec":24.199,"samples":24,"peak_unrecl_bytes":228931488} after 1s
+  false systemd-run exit 1
+  false systemctl show after: Result=success LoadState=not-found InvocationID= 
+  false invocation (PID 1 journal): a9aaeeb6d6ed4f548f931e80d11e4e48
+    journal: 39f53479 Started /bin/sh -c sleep 3; exec /bin/false.
+    journal: 98e32220 pft-budget-drill-false.service: Main process exited, code=exited, status=1/FAILURE
+    journal: d9b373ed pft-budget-drill-false.service: Failed with result 'exit-code'.
+  RECORD before false {"v":1,"unit":"pft-budget-drill-false.service","inv":"a9aaeeb6d6ed4f548f931e80d11e4e48","result":null,"result_source":null,"exit_status":null,"runtime_sec":2.036,"samples":3,"peak_unrecl_bytes":348680} after 1s
+  (exit 0)
+GATE PASS validator BEFORE: heal unloaded (InvocationID empty) -> old record result null
+GATE PASS validator BEFORE: transient exits 1 -> old record result null, exit_status null
+$ drill_row validator
+  {"host":"validator","unit":"pft-budget-drill-false.service","invocations":1,"failed_runs":0,"unknown_runs":null,"reasons":["only 1 run(s) < MIN_RUNS 3: no projection"]}
+  (exit 0)
+GATE PASS validator BEFORE: report counts the failed transient run in failed_runs 0 times (the defect)
+$ probe sentry before
+  probe before 2026-12-25T04:47:15Z sampler helper sha256 b498dfcaca7db89705515725048b1b37b8023e7c2f5b403b515fc089e0b0a2e7
+  heal start exit 0
+  heal systemctl show after: Result=success LoadState=loaded InvocationID= 
+  heal invocation (PID 1 journal): e753a61078ac4180a3226059eb961643
+  RECORD before heal {"v":1,"unit":"pft-imagescan-heal.service","inv":"e753a61078ac4180a3226059eb961643","result":null,"result_source":null,"exit_status":null,"runtime_sec":17.077,"samples":18,"peak_unrecl_bytes":228849032} after 1s
+  false systemd-run exit 1
+  false systemctl show after: Result=success LoadState=not-found InvocationID= 
+  false invocation (PID 1 journal): e76fbe8d538849f8a8c8d1f012544a4d
+    journal: 39f53479 Started /bin/sh -c sleep 3; exec /bin/false.
+    journal: 98e32220 pft-budget-drill-false.service: Main process exited, code=exited, status=1/FAILURE
+    journal: d9b373ed pft-budget-drill-false.service: Failed with result 'exit-code'.
+  RECORD before false {"v":1,"unit":"pft-budget-drill-false.service","inv":"e76fbe8d538849f8a8c8d1f012544a4d","result":null,"result_source":null,"exit_status":null,"runtime_sec":2.01,"samples":3,"peak_unrecl_bytes":335376} after 1s
+  (exit 0)
+GATE PASS sentry BEFORE: heal unloaded (InvocationID empty) -> old record result null
+GATE PASS sentry BEFORE: transient exits 1 -> old record result null, exit_status null
+$ drill_row sentry
+  {"host":"sentry","unit":"pft-budget-drill-false.service","invocations":1,"failed_runs":0,"unknown_runs":null,"reasons":["only 1 run(s) < MIN_RUNS 3: no projection"]}
+  (exit 0)
+GATE PASS sentry BEFORE: report counts the failed transient run in failed_runs 0 times (the defect)
+
+== I. install.sh on both hosts + integrity accept in the same step
+$ sudo -n bash budget/install.sh --host validator
+  2026-12-25T04:47:43Z installed /usr/local/bin/pft-budget (sha256 33c74cc450d392b2912ddbaf4683dd8b4563ee41fe406d57742f7f34b7ec9583)
+  2026-12-25T04:47:43Z installed /usr/local/lib/pft-budget/budget.py (sha256 fa0e7becfdc023bcad58c237bb2b3657e5f4d92fd1fb80b6218fc311c90e56eb)
+  2026-12-25T04:47:45Z sampler started; waiting for its first heartbeat
+  sampler: ok, last scan 0s ago; data 23M in /var/lib/pft-budget
+  2026-12-25T04:47:45Z first collection (through the sandboxed unit):
+  Job for pft-budget-collect.service failed because the control process exited with error code.
+  See "systemctl status pft-budget-collect.service" and "journalctl -xeu pft-budget-collect.service" for details.
+  2026-12-25T04:47:48Z ERROR: first collection failed
+  Dec 25 04:47:48 <host> pft-budget[752630]: pft-budget: textfile 70684 B is over TEXT_MAX_BYTES 65000: up 0
+  Dec 25 04:47:48 <host> systemd[1]: pft-budget-collect.service: Main process exited, code=exited, status=1/FAILURE
+  Dec 25 04:47:48 <host> systemd[1]: pft-budget-collect.service: Failed with result 'exit-code'.
+  Dec 25 04:47:48 <host> systemd[1]: Failed to start pft-budget collect: write the 30-day budget report as pft_budget_* textfile metrics.
+  Dec 25 04:47:48 <host> systemd[1]: pft-budget-collect.service: Consumed 3.309s CPU time.
+  (exit 1)
+GATE FAIL validator: install.sh --host validator exit 0
+$ git archive --format=tar 6f10e974546665dc3189b692384fcdd8d77e423e budget | R 'd=$(mktemp -d -p ~/.cache b8b07-install.XXXXXX) && tar -x -C "$d" && sudo -n bash "$d/budget/install.sh" --host sentry; rc=$?; rm -rf "$d"; exit $rc'
+  2026-12-25T04:47:50Z installed /usr/local/bin/pft-budget (sha256 33c74cc450d392b2912ddbaf4683dd8b4563ee41fe406d57742f7f34b7ec9583)
+  2026-12-25T04:47:50Z installed /usr/local/lib/pft-budget/budget.py (sha256 fa0e7becfdc023bcad58c237bb2b3657e5f4d92fd1fb80b6218fc311c90e56eb)
+  2026-12-25T04:47:51Z sampler started; waiting for its first heartbeat
+  sampler: ok, last scan 0s ago; data 23M in /var/lib/pft-budget
+  2026-12-25T04:47:51Z first collection (through the sandboxed unit):
+  pft_budget_up{host="sentry"} 1
+  pft_budget_sampler_heartbeat_timestamp_seconds{host="sentry"} 1798174074
+  pft_budget_report_timestamp_seconds{host="sentry"} 1798174072
+  2026-12-25T04:47:55Z enabled pft-budget-collect.timer (every 5 minutes at :20)
+  (exit 0)
+GATE PASS sentry: install.sh --host sentry (git archive of budget/ at 6f10e97) exit 0
+$ on validator 'sudo -n pft-integrity verify | grep -E "^[[:space:]]*\[(WARN|FAIL)\]|RESULT"'
+    [WARN] bin:pft-budget                               changed  mtime
+    [WARN] unit:pft-budget-collect.service              changed  mtime
+    [WARN] unit:pft-budget-collect.timer                changed  mtime
+    [FAIL] unit:pft-budget-sampler.service              changed  mtime, sha256
+  RESULT: FAIL - 350 unchanged, 3 warn, 1 fail -> exit 2
+  (exit 0)
+GATE PASS validator: changed integrity items are pft-budget paths only
+$ on validator 'sudo -n pft-integrity accept --reason "task_8b07125cdd8ee2c2388838bcc4e3cda0: pft-budget 6f10e97 journal result fallback via install.sh" | tail -2'
+  pft-integrity accept - 2026-12-25T04:48:57Z: re-baselined 354 items by <user>
+  manifest sha256: c046204633613da566a944d0bcc82a38fd396bbd73f8bfb86593cb9a5d7fcb53 -> 9a0547ff9a6d5a939531369af76252d3be08494e46193d95eda0e5c7075cc776 (logged to accept.log)
+  (exit 0)
+GATE PASS validator: pft-integrity accept
+$ on sentry 'sudo -n pft-integrity verify | grep -E "^[[:space:]]*\[(WARN|FAIL)\]|RESULT"'
+    [WARN] bin:pft-budget                               changed  mtime
+    [WARN] unit:pft-budget-collect.service              changed  mtime
+    [WARN] unit:pft-budget-collect.timer                changed  mtime
+    [FAIL] unit:pft-budget-sampler.service              changed  mtime, sha256
+  RESULT: FAIL - 205 unchanged, 3 warn, 1 fail -> exit 2
+  (exit 0)
+GATE PASS sentry: changed integrity items are pft-budget paths only
+$ on sentry 'sudo -n pft-integrity accept --reason "task_8b07125cdd8ee2c2388838bcc4e3cda0: pft-budget 6f10e97 journal result fallback via install.sh" | tail -2'
+  pft-integrity accept - 2026-12-25T04:49:23Z: re-baselined 209 items by root
+  manifest sha256: 4bf0653f24bcbcdfe91182b53d98ab350c645cb65b2e1fb331d12d339eb80ecb -> 2e1ed95a341248059f40ea4f70ce91563cf06655c2ae63d579ed857ccca4d72d (logged to accept.log)
+  (exit 0)
+GATE PASS sentry: pft-integrity accept
+$ sha256sum budget/budget.py budget/systemd/pft-budget-sampler.service | cut -c1-64; sudo -n sha256sum /usr/local/lib/pft-budget/budget.py /etc/systemd/system/pft-budget-sampler.service | cut -c1-64; R 'sha256sum /usr/local/lib/pft-budget/budget.py /etc/systemd/system/pft-budget-sampler.service' | cut -c1-64
+  fa0e7becfdc023bcad58c237bb2b3657e5f4d92fd1fb80b6218fc311c90e56eb
+  9640584be163eb777a73346779064b4489eac9f5a8a45f0e79582bf92d243957
+  fa0e7becfdc023bcad58c237bb2b3657e5f4d92fd1fb80b6218fc311c90e56eb
+  9640584be163eb777a73346779064b4489eac9f5a8a45f0e79582bf92d243957
+  fa0e7becfdc023bcad58c237bb2b3657e5f4d92fd1fb80b6218fc311c90e56eb
+  9640584be163eb777a73346779064b4489eac9f5a8a45f0e79582bf92d243957
+  (exit 0)
+GATE PASS installed helper + sampler unit = HEAD bytes on both hosts
+$ sudo -n systemctl restart pft-budget-sampler.service && R 'sudo -n systemctl restart pft-budget-sampler.service' && sleep 5 && systemctl is-active pft-budget-sampler.service && R 'systemctl is-active pft-budget-sampler.service' && systemctl show -p SupplementaryGroups --value pft-budget-sampler.service
+  active
+  active
+  systemd-journal
+  (exit 0)
+GATE PASS both samplers restarted on the new unit (SupplementaryGroups=systemd-journal) and active
+a step failed - stopping (restore runs)
+$ sudo -n pft-maint end
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+pft-maint target restored (had a ntfy.env before: 0)
+$ expire rollout silence
+  200
+exit=1

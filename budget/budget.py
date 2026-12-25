@@ -825,6 +825,11 @@ def esc(v):
     return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
+# written only for units with a nonzero count: one line per unit each kept the validator's textfile (81 units) at 70684 B,
+# over TEXT_MAX_BYTES 65000, on the first v2 collect (2026-12-25, logs/22); no alert rule reads either series
+SPARSE_SERIES = ("failed_runs", "unknown_runs")
+
+
 def fmt_metrics(rep, conf, heartbeat):
     h = 'host="{}"'.format(esc(conf["HOST"]))
     code = {"OK": 0, "WARN": 1, "FAIL": 2, "UNCAPPED": 3}
@@ -852,8 +857,8 @@ def fmt_metrics(rep, conf, heartbeat):
         ("projected_90d_bytes", "90-day projection of the unreclaimable peak", "proj90"),
         ("runs", "invocations in the window", "invocations"),
         ("oom_runs", "OOM-killed invocations in the window", "oom_runs"),
-        ("failed_runs", "finished invocations whose Result (systemctl or journal) was not success", "failed_runs"),
-        ("unknown_runs", "finished invocations whose Result neither systemctl nor the journal had", "unknown_runs"),
+        ("failed_runs", "finished runs whose Result was not success (absent = 0)", "failed_runs"),
+        ("unknown_runs", "finished runs with no Result from systemctl or journal (absent = 0)", "unknown_runs"),
         ("runtime_max_seconds", "longest invocation runtime", "runtime_max"),
         ("verdict", "0 OK, 1 WARN, 2 FAIL, 3 UNCAPPED", None),
     ]
@@ -861,7 +866,7 @@ def fmt_metrics(rep, conf, heartbeat):
         lines += [f"# HELP pft_budget_{name} {help_}", f"# TYPE pft_budget_{name} gauge"]
         for u in rep["units"]:
             v = code[u["verdict"]] if key is None else u[key]
-            if v is None:
+            if v is None or (v == 0 and name in SPARSE_SERIES):
                 continue
             lines.append(f'pft_budget_{name}{{host="{esc(u["host"])}",unit="{esc(u["unit"])}"}} {v}')
     return "\n".join(lines) + "\n"
