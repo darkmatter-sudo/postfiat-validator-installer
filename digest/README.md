@@ -63,7 +63,8 @@ sudo ./install.sh --uninstall   # disable pft-digest.timer (no daily message fro
 The default uninstall only disables the timer. Kept: `/usr/local/bin/pft-digest`, the unit files
 `/etc/systemd/system/pft-digest.service` and `/etc/systemd/system/pft-digest.timer`, and `/var/lib/pft-digest/`
 (the day stamp `digest-last`). The three old per-add-on digest timers stay disabled; bring them back with
-`sudo LEGACY_DIGEST=1 ./install.sh --digest` in `../authwatch`, `../valwatch` and `../upstreamwatch`.
+`sudo LEGACY_DIGEST=1 ../authwatch/install.sh --pull --host sentry`,
+`sudo LEGACY_DIGEST=1 ../valwatch/install.sh --digest` and `sudo LEGACY_DIGEST=1 ../upstreamwatch/install.sh --digest`.
 For a full removal also `sudo rm -r /usr/local/bin/pft-digest /var/lib/pft-digest` and the two unit files, then
 `sudo systemctl daemon-reload`, `pft-jobwatch forget pft-digest.timer`, `pft-schedaudit accept` and
 `pft-integrity accept`.

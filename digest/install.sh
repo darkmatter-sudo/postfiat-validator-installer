@@ -6,8 +6,8 @@
 #       digest timers it replaces (pft-authwatch-, pft-valwatch-, pft-upstreamwatch-digest.timer; their unit files
 #       stay, so an uninstall can bring them back).
 #   sudo ./install.sh --uninstall  disables pft-digest.timer (keeps the stamp in /var/lib/pft-digest). It does not
-#       re-enable the old timers: run `sudo LEGACY_DIGEST=1 ./install.sh --digest` in ../authwatch, ../valwatch and
-#       ../upstreamwatch for that.
+#       re-enable the old timers: run `sudo LEGACY_DIGEST=1 ./install.sh --digest` in ../valwatch and ../upstreamwatch
+#       and `sudo LEGACY_DIGEST=1 ./install.sh --pull --host sentry` in ../authwatch for that.
 # NTFY_ENV: /etc/postfiat-monitor.env (root 600), as the add-on digests.
 # Afterwards (the install runner does it): pft-integrity accept, pft-schedaudit accept + collect, pft-jobwatch
 # inventory, pft-fleet sync (manifest rows), as for every add-on with a timer.
