@@ -90,9 +90,9 @@ the result with Alertmanager's `silencedBy`. Any difference is exported as `pft_
 Both are digest-only (`severity: warning`, `notify: digest`, no `page` label): they never push to the phone.
 
 * `PFTSilenceDangerous{host, finding}`: at least one active silence has the finding for 10 min (two runs). A short
-  drill or a planned restart under 10 minutes does not fire it.
+  drill or a planned restart under 10 minutes does not fire it. Check: `sudo pft-silencewatch check`.
 * `PFTSilencewatchStale{host}`: for 10 min the last run is older than 15 min, a run could not read an API
-  (`up 0`), or the matcher cross-check disagrees with Alertmanager.
+  (`up 0`), or the matcher cross-check disagrees with Alertmanager. Check: `systemctl status pft-silencewatch.service`.
 
 Run `sudo pft-silencewatch check` for the silence ids, matchers and comments, then expire or narrow the silence
 (`amtool silence expire ID`).
