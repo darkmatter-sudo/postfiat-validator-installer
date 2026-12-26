@@ -1,0 +1,153 @@
+uninstcheck task_ae41 red/green tests - 2026-12-26T21:39:33Z - PIN b3ae79e8ad38aeacfcf7b52d8b86a484a03e43bf - BASE a200bc88405bc55bc50b228478b5c0110a1e614b
+$ git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+(exit 0)
+$ git checkout -q b3ae79e8ad38aeacfcf7b52d8b86a484a03e43bf && git rev-parse HEAD
+b3ae79e8ad38aeacfcf7b52d8b86a484a03e43bf
+(exit 0)
+$ git worktree add -q --detach ../base a200bc88405bc55bc50b228478b5c0110a1e614b && git -C ../base rev-parse HEAD
+a200bc88405bc55bc50b228478b5c0110a1e614b
+(exit 0)
+
+== step 1 red: PIN's tests against the a200bc8 checker
+$ sha256sum ../redtests/check_uninst.py ../base/uninstcheck/check_uninst.py ../redtests/tests/test_uninst.py uninstcheck/tests/test_uninst.py
+47891d34a9590754e440847c92f803b7274fc14146a812c1d702b46b23acb190  ../redtests/check_uninst.py
+47891d34a9590754e440847c92f803b7274fc14146a812c1d702b46b23acb190  ../base/uninstcheck/check_uninst.py
+31fdef344b0a519b6704cf5ac9bc90d01914029474570ea92a904e9a27ac4950  ../redtests/tests/test_uninst.py
+31fdef344b0a519b6704cf5ac9bc90d01914029474570ea92a904e9a27ac4950  uninstcheck/tests/test_uninst.py
+(exit 0)
+$ cd ../redtests && python3 -m pytest -q -p no:cacheprovider --tb=no -rf --basetemp <tmp>/t1 tests; cd ../repo
+FFFFFFFFFFFFFFFFFFFFFF                                                   [100%]
+=========================== short test summary info ============================
+FAILED tests/test_uninst.py::test_allpass_control - AttributeError: module 'c...
+FAILED tests/test_uninst.py::test_mutation_delete_one_rm_line - AttributeErro...
+FAILED tests/test_uninst.py::test_disabled_only - AttributeError: module 'che...
+FAILED tests/test_uninst.py::test_left_undocumented_when_readme_silent - Attr...
+FAILED tests/test_uninst.py::test_section_outside_uninstall_heading_does_not_count
+FAILED tests/test_uninst.py::test_unresolved_needs_reason[-1] - AttributeErro...
+FAILED tests/test_uninst.py::test_unresolved_needs_reason[scratch copy, removed by the same run-0]
+FAILED tests/test_uninst.py::test_u0 - AttributeError: module 'check_uninst' ...
+FAILED tests/test_uninst.py::test_case_arm_userdel_and_parse_arm_skipped - At...
+FAILED tests/test_uninst.py::test_shared_dirs_appends_and_scratch_are_not_artefacts
+FAILED tests/test_uninst.py::test_reports_and_cli_exit - AssertionError: asse...
+FAILED tests/test_uninst.py::test_systemctl_through_a_variable - AttributeErr...
+FAILED tests/test_uninst.py::test_template_instance_disable_and_mv_rename - A...
+FAILED tests/test_uninst.py::test_discovery_rules - AttributeError: module 'c...
+FAILED tests/test_uninst.py::test_na_row_and_cli - AssertionError: assert 'NA...
+FAILED tests/test_uninst.py::test_addon_without_install_sh_does_not_crash - F...
+FAILED tests/test_uninst.py::test_apply_rollback_classes - AttributeError: mo...
+FAILED tests/test_uninst.py::test_readme_installed_addon - AttributeError: mo...
+FAILED tests/test_uninst.py::test_excluded_installer - AssertionError: assert...
+FAILED tests/test_uninst.py::test_echo_functions_nested_defaults_and_quoted_fragments
+FAILED tests/test_uninst.py::test_scratch_home_dynamic_glob_and_out_of_tree
+FAILED tests/test_uninst.py::test_direct_target_with_dynamic_part_is_a_prefix_glob
+22 failed in 0.36s
+(exit 0)
+
+== step 1 red: the logship crash at a200bc8
+$ python3 -I ../base/uninstcheck/check_uninst.py --root ../base --addon logship --quiet 2>&1 | tail -n 1
+FileNotFoundError: [Errno 2] No such file or directory: '../base/logship/install.sh'
+(exit 1)
+
+== step 1 green: PIN's tests against PIN's checker
+$ python3 -m pytest -q -p no:cacheprovider --tb=short -rf --basetemp <tmp>/t2 uninstcheck/tests
+......................                                                   [100%]
+22 passed in 0.76s
+(exit 0)
+$ python3 -I uninstcheck/check_uninst.py --addon logship --addon docdrift
+NA no-host-installer docdrift
+SUMMARY addons=2 installers=1 rows=4 REMOVED=3 DISABLED_ONLY=0 RESTORED=0 KEPT_DOCUMENTED=0 LEFT_UNDOCUMENTED=0 UNRESOLVED=0 U0=0 EXCLUDED=0 NA=1 open=0
+(exit 0)
+
+== step 2 rollbackgc forget fix: container harness red at a200bc8, green at PIN
+$ bash uninstcheck/jobwatch/run-harness.sh ../base red
+# uninstcheck/jobwatch harness mode=red tree=a200bc88405bc55bc50b228478b5c0110a1e614b harness=b3ae79e8ad38aeacfcf7b52d8b86a484a03e43bf at 2026-12-26T21:39:41Z
+# image: ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+== J1-rollbackgc-uninstall-forgets-collect-timer
+2026-12-26T21:39:42Z disabled pft-rollbackgc-collect.timer, removed the textfile (kept code, units and /etc/pft-rollbackgc.env)
+  sc: disable --now pft-rollbackgc-collect.timer
+check exit 0 (rc 0): ok
+check collect timer disabled: ok
+check textfile removed: ok
+check rulecheck require line removed: ok
+check pft-jobwatch forget pft-rollbackgc-collect.timer: FAIL
+check pft-jobwatch collect after forget: FAIL
+check code and conf kept (README Uninstall): ok
+CASE J1-rollbackgc-uninstall-forgets-collect-timer FAIL
+GRADE J1-rollbackgc-uninstall-forgets-collect-timer           FAIL (expected FAIL)
+== J2-rollbackgc-pull-uninstall-forgets-pull-timer
+2026-12-26T21:39:43Z disabled pft-rollbackgc-pull@sentry.timer, removed the pulled textfile
+  sc: disable --now pft-rollbackgc-pull@sentry.timer
+check exit 0 (rc 0): ok
+check pull timer disabled: ok
+check pulled textfile removed: ok
+check pft-jobwatch forget pft-rollbackgc-pull@sentry.timer: FAIL
+CASE J2-rollbackgc-pull-uninstall-forgets-pull-timer FAIL
+GRADE J2-rollbackgc-pull-uninstall-forgets-pull-timer         FAIL (expected FAIL)
+== J3-control-dockerdisk-uninstall
+2026-12-26T21:39:43Z pft-jobwatch: forgot pft-dockerdisk-collect.timer
+2026-12-26T21:39:43Z disabled pft-dockerdisk-collect.timer, removed the textfile (kept code, units and /etc/pft-dockerdisk.env)
+  sc: disable --now pft-dockerdisk-collect.timer
+  jw: forget pft-dockerdisk-collect.timer
+  jw: collect
+check exit 0 (rc 0): ok
+check collect timer disabled: ok
+check textfile removed: ok
+check rulecheck require line removed: ok
+check pft-jobwatch forget pft-dockerdisk-collect.timer: ok
+check pft-jobwatch collect after forget: ok
+check code and conf kept (README Uninstall): ok
+CASE J3-control-dockerdisk-uninstall PASS
+GRADE J3-control-dockerdisk-uninstall                         PASS (expected PASS)
+SUMMARY mode=red cases=3 pass=1 fail=2 unexpected=0
+RESULT PASS (red as expected)
+(exit 0)
+$ bash uninstcheck/jobwatch/run-harness.sh . green
+# uninstcheck/jobwatch harness mode=green tree=b3ae79e8ad38aeacfcf7b52d8b86a484a03e43bf harness=b3ae79e8ad38aeacfcf7b52d8b86a484a03e43bf at 2026-12-26T21:39:44Z
+# image: ubuntu@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+== J1-rollbackgc-uninstall-forgets-collect-timer
+2026-12-26T21:39:44Z pft-jobwatch: forgot pft-rollbackgc-collect.timer
+2026-12-26T21:39:44Z disabled pft-rollbackgc-collect.timer, removed the textfile (kept code, units and /etc/pft-rollbackgc.env)
+  sc: disable --now pft-rollbackgc-collect.timer
+  jw: forget pft-rollbackgc-collect.timer
+  jw: collect
+check exit 0 (rc 0): ok
+check collect timer disabled: ok
+check textfile removed: ok
+check rulecheck require line removed: ok
+check pft-jobwatch forget pft-rollbackgc-collect.timer: ok
+check pft-jobwatch collect after forget: ok
+check code and conf kept (README Uninstall): ok
+CASE J1-rollbackgc-uninstall-forgets-collect-timer PASS
+GRADE J1-rollbackgc-uninstall-forgets-collect-timer           PASS (expected PASS)
+== J2-rollbackgc-pull-uninstall-forgets-pull-timer
+2026-12-26T21:39:45Z pft-jobwatch: forgot pft-rollbackgc-pull@sentry.timer
+2026-12-26T21:39:45Z disabled pft-rollbackgc-pull@sentry.timer, removed the pulled textfile
+  sc: disable --now pft-rollbackgc-pull@sentry.timer
+  jw: forget pft-rollbackgc-pull@sentry.timer
+  jw: collect
+check exit 0 (rc 0): ok
+check pull timer disabled: ok
+check pulled textfile removed: ok
+check pft-jobwatch forget pft-rollbackgc-pull@sentry.timer: ok
+CASE J2-rollbackgc-pull-uninstall-forgets-pull-timer PASS
+GRADE J2-rollbackgc-pull-uninstall-forgets-pull-timer         PASS (expected PASS)
+== J3-control-dockerdisk-uninstall
+2026-12-26T21:39:46Z pft-jobwatch: forgot pft-dockerdisk-collect.timer
+2026-12-26T21:39:46Z disabled pft-dockerdisk-collect.timer, removed the textfile (kept code, units and /etc/pft-dockerdisk.env)
+  sc: disable --now pft-dockerdisk-collect.timer
+  jw: forget pft-dockerdisk-collect.timer
+  jw: collect
+check exit 0 (rc 0): ok
+check collect timer disabled: ok
+check textfile removed: ok
+check rulecheck require line removed: ok
+check pft-jobwatch forget pft-dockerdisk-collect.timer: ok
+check pft-jobwatch collect after forget: ok
+check code and conf kept (README Uninstall): ok
+CASE J3-control-dockerdisk-uninstall PASS
+GRADE J3-control-dockerdisk-uninstall                         PASS (expected PASS)
+SUMMARY mode=green cases=3 pass=3 fail=0 unexpected=0
+RESULT PASS (green as expected)
+(exit 0)
+
+REDGREEN-TESTS b3ae79e harness_red_rc=0 harness_green_rc=0
