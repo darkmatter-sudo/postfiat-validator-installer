@@ -1,0 +1,38 @@
+APPLIED M01-release-zero-allowed crates/node/src/cobalt_authority.rs:13
+  - release.is_some_and(|h| h != 0 && height >= h)
+  + release.is_some_and(|h| height >= h)
+STEP apply rc=0
+edge module appended after line 212
+== cargo test --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: --test-threads 3
+    Finished `test` profile [unoptimized] target(s) in 6m 03s
+     Running unittests src/lib.rs (<tmp>/scratch/target-head/debug/deps/postfiat_node-f4ffc06fed7c0ebb)
+
+running 4 tests
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... FAILED
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... ok
+
+failures:
+
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold stdout ----
+
+EDGE E18 height=0 release=Some(0) selected=true
+
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold' (51) panicked at crates/node/src/cobalt_authority.rs:426:17:
+assertion `left == right` failed
+  left: true
+ right: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 325.48s
+
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0

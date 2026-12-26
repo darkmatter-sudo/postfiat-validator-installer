@@ -1,0 +1,794 @@
+pr858 fresh clone - 2026-12-26T02:52:21Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ f9087f093f54905e415f775c226795f2bcea3496
+## A. anonymous clone of the review repo, checksums
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/pvi && git -C <tmp>/pvi checkout -q f9087f093f54905e415f775c226795f2bcea3496
+CHECK ok   HEAD = f9087f093f54905e415f775c226795f2bcea3496
+$ (cd reviews/pr858-cobalt-decision && sha256sum -c SHA256SUMS)
+.gitignore: OK
+README.md: OK
+edge_pr858.rs: OK
+fresh-clone.sh: OK
+inner.sh: OK
+mutants.py: OK
+review-run.sh: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+## B. anonymous postfiatl1v2 clone, cloned review-run.sh (fresh scratch)
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git <tmp>/l1v2
+$ reviews/pr858-cobalt-decision/review-run.sh <tmp>/l1v2 <tmp>/scratch <tmp>/out
+pr858 cobalt decision review run - 2026-12-26T02:52:54Z
+head 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+base 85c307b1784b60bd532f203ed9c4a4119484ce99
+main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35
+bundle files: review-run.sh=f9581ea6e9b44455 inner.sh=5212c32dee5a7fa1 mutants.py=04876ff8673ad86e edge_pr858.rs=517580f41cdbfc83 
+mutants: M01-release-zero-allowed M03-quorum-one-short M05-duplicate-positions M06-minimum-ignored M09-parent-unbound M12-epoch-number-unbound M13-roster-digest-unbound M15-position-not-in-message M16-validator-id-not-in-message M17-noncanonical-hex-accepted 
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69
+
+## 1. pins, diff scope, merge onto main
+CHECK ok   commit 0f5db28499ab1714d770df77f49bdd8c6f51a13c present
+CHECK ok   commit 85c307b1784b60bd532f203ed9c4a4119484ce99 present
+CHECK ok   commit 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 present
+CHECK ok   commit 804fdb674699c5e39db2355158d9ca9dfe2c9676 present
+ls-remote 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35	refs/heads/main
+ls-remote 0f5db28499ab1714d770df77f49bdd8c6f51a13c	refs/pull/858/head
+CHECK ok   PR #858 head is still 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+api state=open merged=False head=0f5db28499ab1714d770df77f49bdd8c6f51a13c base_ref=main author=goodalexander changed_files=4 additions=244 deletions=1 mergeable=False mergeable_state=dirty
+CHECK ok   API: PR open, unmerged, head 0f5db28499ab1714d770df77f49bdd8c6f51a13c, base branch main
+CHECK ok   merge-base(head, base) = base 85c307b1784b60bd532f203ed9c4a4119484ce99
+diffstat  crates/node/src/cobalt_authority.rs            | 213 +++++++++++++++++++++++++
+diffstat  crates/node/src/consensus_artifacts_compact.rs |   2 +-
+diffstat  crates/node/src/lib.rs                         |   1 +
+diffstat  docs/plans/active/cobalt-authority-v1.md       |  29 ++++
+diffstat  4 files changed, 244 insertions(+), 1 deletion(-)
+diff A	crates/node/src/cobalt_authority.rs
+diff M	crates/node/src/consensus_artifacts_compact.rs
+diff M	crates/node/src/lib.rs
+diff A	docs/plans/active/cobalt-authority-v1.md
+CHECK ok   exactly 4 files changed: cobalt_authority.rs (new), consensus_artifacts_compact.rs, lib.rs, the plan doc
+diff-line -            || file.certificate.quorum != names.len() * 2 / 3 + 1
+diff-line +            || file.certificate.quorum != bft_quorum_threshold(names.len()).map_err(invalid_data)?
+diff-line +pub mod cobalt_authority;
+$ git merge --no-ff --no-edit 0f5db28499ab1714d770df77f49bdd8c6f51a13c   (on main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35)
+Auto-merging crates/node/src/cobalt_authority.rs
+CONFLICT (add/add): Merge conflict in crates/node/src/cobalt_authority.rs
+Auto-merging crates/node/src/consensus_artifacts_compact.rs
+Auto-merging crates/node/src/lib.rs
+Auto-merging docs/plans/active/cobalt-authority-v1.md
+CONFLICT (add/add): Merge conflict in docs/plans/active/cobalt-authority-v1.md
+Automatic merge failed; fix conflicts and then commit the result.
+merge rc=1; conflicted files: crates/node/src/cobalt_authority.rs docs/plans/active/cobalt-authority-v1.md 
+CHECK ok   merge onto main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 stops with add/add conflicts in exactly cobalt_authority.rs and the plan doc
+main commits since base touching the two files: 
+  7bf77ce851fa4a72437c7b33e2d48d44419fbde7 2026-12-23T02:24:15Z Share the committee start rule and test renewal against authenticated epochs
+  36de08e816333cd3bd0ca0b702e3c31b2b21c882 2026-12-23T02:24:04Z Add the tests for the seven review points of the validator policy drafts
+  804fdb674699c5e39db2355158d9ca9dfe2c9676 2026-12-23T01:35:59Z Release pq-testnet-1 R16: faster approval rounds, delivery recovery, quorum policy decisions (#883)
+CHECK ok   cobalt_authority.rs is absent at base and was added on main by 804fdb674699c5e39db2355158d9ca9dfe2c9676 (an ancestor of main)
+cobalt_authority.rs lines: head 213, main 1743
+main crates/node/src/cobalt_authority.rs:611:    fn release_is_exact_and_disabled_by_default() {
+CHECK ok   main already has a test named release_is_exact_and_disabled_by_default
+main crates/node/src/cobalt_authority.rs:658:    fn validator_decision_is_exact_and_role_bound() {
+CHECK ok   main already has a test named validator_decision_is_exact_and_role_bound
+0f5db284 crates/node/src/consensus_artifacts_compact.rs:420:            || file.certificate.quorum != bft_quorum_threshold(names.len()).map_err(invalid_data)?
+81ce9a9f crates/node/src/consensus_artifacts_compact.rs:414:            || file.certificate.quorum != bft_quorum_threshold(names.len()).map_err(invalid_data)?
+CHECK ok   main already carries the PR's compact-certificate quorum line
+
+## 2. PR tests at head (default features, then new-devnet-accounts)
+info: syncing channel updates for 1.95.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-04-16 for version 1.95.0 (59807616e 2026-04-14)
+info: downloading component clippy
+inner: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+== cargo test --locked -p postfiat-node --lib -- cobalt_authority::tests::
+    Finished `test` profile [unoptimized] target(s) in 14m 26s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-f35394c175d08f0f)
+
+running 1 test
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1286 filtered out; finished in 0.00s
+
+STEP pr-default rc=0
+CHECK ok   default features: 1 passed, 0 failed (release_is_exact_and_disabled_by_default; the other PR test is new-devnet-accounts only)
+== cargo test --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests::
+    Finished `test` profile [unoptimized] target(s) in 13m 28s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-f4ffc06fed7c0ebb)
+
+running 2 tests
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 265.51s
+
+STEP pr-devnet rc=0
+CHECK ok   new-devnet-accounts: 2 passed, 0 failed (both PR tests)
+
+## 3. governance_bft_quorum + check_transport_certificate_file tests at head and base (new-devnet-accounts)
+[head] == [head] cargo test --locked -p postfiat-node --lib --features new-devnet-accounts -- tests::governance_bft_quorum:: consensus_artifacts::compact::tests::
+[head]     Finished `test` profile [unoptimized] target(s) in 4.79s
+[head]      Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-f4ffc06fed7c0ebb)
+[head] 
+[head] running 27 tests
+[head] test consensus_artifacts::compact::tests::block_id_vector_including_a_fastpay_effect ... ok
+[head] test consensus_artifacts::compact::tests::compact_block_certificate_refuses_a_bad_vote_set_before_any_signature ... ok
+[head] test consensus_artifacts::compact::tests::compact_relay_check_refuses_a_bad_vote_set_before_the_commit ... ok
+[head] test tests::governance_bft_quorum::dex_grid_signed_schedule_is_pair_specific_and_binds_both_execution_paths ... ok
+[head] test tests::governance_bft_quorum::dex_limit_price_signed_schedule_keeps_genesis_and_reaches_both_execution_paths ... ok
+[head] test tests::governance_bft_quorum::escrow_security_v2_signed_schedule_on_legacy_genesis ... ok
+[head] test tests::governance_bft_quorum::fee_schedule_v2_signed_cutover_requires_v1_and_a_future_height ... ok
+[head] test tests::governance_bft_quorum::governance_bft_drafting_preserves_stricter_kind_quorums_after_gate ... ok
+[head] test tests::governance_bft_quorum::fastpay_signing_and_committee_prepare_follow_governed_membership ... ok
+[head] test tests::governance_bft_quorum::governance_bft_genesis_option_and_earliest_height ... ok
+[head] test tests::governance_bft_quorum::governance_bft_init_from_genesis_file_enforces_gate_at_block_one ... ok
+[head] test tests::governance_bft_quorum::governance_bft_kind_list_matches_the_cobalt_whitelist ... ok
+[head] test tests::governance_bft_quorum::governance_bft_one_validator_cannot_rotate_another_validators_key ... ok
+[head] test tests::governance_bft_quorum::governance_bft_one_validator_cannot_schedule_or_pull_activation_heights ... ok
+[head] test tests::governance_bft_quorum::governance_bft_ratify_tools_draft_at_the_bft_quorum_after_the_gate ... ok
+[head] test tests::governance_bft_quorum::governance_bft_refuses_a_registry_update_beyond_the_horizon ... ok
+[head] test tests::governance_bft_quorum::governance_bft_refuses_a_registry_update_whose_root_does_not_follow ... ok
+[head] test tests::governance_bft_quorum::governance_bft_refuses_a_second_registry_update_while_one_is_pending ... ok
+[head] test tests::governance_bft_quorum::governance_bft_refuses_two_registry_updates_in_one_batch ... ok
+[head] test tests::governance_bft_quorum::governance_bft_refuses_unsigned_dry_run_records ... ok
+[head] test tests::governance_bft_quorum::owned_input_locks_hold_across_registry_roots ... ok
+[head] test tests::governance_bft_quorum::profile_activation_never_reads_the_legacy_registry ... ok
+[head] test tests::governance_bft_quorum::registry_update_pending_rule_is_inactive_below_the_gate ... ok
+[head] test tests::governance_bft_quorum::governance_bft_every_plain_kind_needs_the_bft_quorum ... ok
+[head] test tests::governance_bft_quorum::retired_lane_keeps_only_members_with_an_ml_lane_key ... ok
+[head] test tests::governance_bft_quorum::validator_registry_for_committed_block_skips_unreflected_future_and_checkpoint_updates ... ok
+[head] test tests::governance_bft_quorum::signed_profile_council_cannot_apply_legacy_roster_actions ... ok
+[head] 
+[head] test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 1360 filtered out; finished in 442.40s
+[head] 
+[head] STEP related-head rc=0
+CHECK ok   head: related tests rc=0, 0 failed (test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 1360 filtered out)
+head: governance_bft_quorum ok=24 compact ok=3
+[base] == [base] cargo test --locked -p postfiat-node --lib --features new-devnet-accounts -- tests::governance_bft_quorum:: consensus_artifacts::compact::tests::
+[base]     Finished `test` profile [unoptimized] target(s) in 16m 44s
+[base]      Running unittests src/lib.rs (<scratch>/target-base/debug/deps/postfiat_node-f4ffc06fed7c0ebb)
+[base] 
+[base] running 27 tests
+[base] test consensus_artifacts::compact::tests::block_id_vector_including_a_fastpay_effect ... ok
+[base] test consensus_artifacts::compact::tests::compact_block_certificate_refuses_a_bad_vote_set_before_any_signature ... ok
+[base] test consensus_artifacts::compact::tests::compact_relay_check_refuses_a_bad_vote_set_before_the_commit ... ok
+[base] test tests::governance_bft_quorum::dex_grid_signed_schedule_is_pair_specific_and_binds_both_execution_paths ... ok
+[base] test tests::governance_bft_quorum::dex_limit_price_signed_schedule_keeps_genesis_and_reaches_both_execution_paths ... ok
+[base] test tests::governance_bft_quorum::escrow_security_v2_signed_schedule_on_legacy_genesis ... ok
+[base] test tests::governance_bft_quorum::fee_schedule_v2_signed_cutover_requires_v1_and_a_future_height ... ok
+[base] test tests::governance_bft_quorum::governance_bft_drafting_preserves_stricter_kind_quorums_after_gate ... ok
+[base] test tests::governance_bft_quorum::fastpay_signing_and_committee_prepare_follow_governed_membership ... ok
+[base] test tests::governance_bft_quorum::governance_bft_genesis_option_and_earliest_height ... ok
+[base] test tests::governance_bft_quorum::governance_bft_init_from_genesis_file_enforces_gate_at_block_one ... ok
+[base] test tests::governance_bft_quorum::governance_bft_kind_list_matches_the_cobalt_whitelist ... ok
+[base] test tests::governance_bft_quorum::governance_bft_one_validator_cannot_rotate_another_validators_key ... ok
+[base] test tests::governance_bft_quorum::governance_bft_one_validator_cannot_schedule_or_pull_activation_heights ... ok
+[base] test tests::governance_bft_quorum::governance_bft_ratify_tools_draft_at_the_bft_quorum_after_the_gate ... ok
+[base] test tests::governance_bft_quorum::governance_bft_refuses_a_registry_update_beyond_the_horizon ... ok
+[base] test tests::governance_bft_quorum::governance_bft_refuses_a_registry_update_whose_root_does_not_follow ... ok
+[base] test tests::governance_bft_quorum::governance_bft_refuses_a_second_registry_update_while_one_is_pending ... ok
+[base] test tests::governance_bft_quorum::governance_bft_refuses_two_registry_updates_in_one_batch ... ok
+[base] test tests::governance_bft_quorum::governance_bft_refuses_unsigned_dry_run_records ... ok
+[base] test tests::governance_bft_quorum::owned_input_locks_hold_across_registry_roots ... ok
+[base] test tests::governance_bft_quorum::profile_activation_never_reads_the_legacy_registry ... ok
+[base] test tests::governance_bft_quorum::registry_update_pending_rule_is_inactive_below_the_gate ... ok
+[base] test tests::governance_bft_quorum::governance_bft_every_plain_kind_needs_the_bft_quorum ... ok
+[base] test tests::governance_bft_quorum::retired_lane_keeps_only_members_with_an_ml_lane_key ... ok
+[base] test tests::governance_bft_quorum::validator_registry_for_committed_block_skips_unreflected_future_and_checkpoint_updates ... ok
+[base] test tests::governance_bft_quorum::signed_profile_council_cannot_apply_legacy_roster_actions ... ok
+[base] 
+[base] test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 1358 filtered out; finished in 477.12s
+[base] 
+[base] STEP related-base rc=0
+CHECK ok   base: related tests rc=0, 0 failed (test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 1358 filtered out)
+base: governance_bft_quorum ok=24 compact ok=3
+CHECK ok   head: compact_relay_check_refuses_a_bad_vote_set_before_the_commit (calls check_transport_certificate_file) ok
+CHECK ok   base and head run the same related tests with the same results
+
+## 4. review-only edge tests at head (new-devnet-accounts; every row prints the compared raw values)
+edge module appended after line 212
+== cargo test --locked -p postfiat-node --lib --features new-devnet-accounts -- review_pr858 --nocapture --test-threads 1
+    Finished `test` profile [unoptimized] target(s) in 5m 41s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-f4ffc06fed7c0ebb)
+
+running 2 tests
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... 
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=afaea3ba8bad4f63ba30dc01a8d2ca3c8e3a1b3a72927237a24996f12990a12887fb81ff602e3c277e5758569117b8a4
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=6 q=max(5,6)=6 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E04 positions=[1, 0, 2, 3, 4, 5] got=err(invalid validator decision quorum)
+EDGE E05 positions=[0, 0, 2, 3, 4] got=err(invalid validator decision quorum)
+EDGE E06 pos1.sig==pos0.sig:true got=err(invalid validator decision signature)
+EDGE E07 len=7 n=6 last_pos=6 got=err(invalid validator decision quorum)
+EDGE E07b positions=[0, 1, 2, 3, 6] got=err(unknown governance voter)
+EDGE E08 sig0_prefix=8F593918AD5034AB got=err(noncanonical validator decision signature)
+EDGE E09 sig_hex_len=9252 want=9254 got=err(invalid validator decision signature length)
+EDGE E09 sig_hex_len=9253 want=9254 got=err(invalid validator decision signature length)
+EDGE E10 sig0 last hex char 9->0 got=err(invalid validator decision signature)
+EDGE E11 protocol_version+1: base_digest=afaea3ba8bad4f63ba30dc01a8d2ca3c8e3a1b3a72927237a24996f12990a12887fb81ff602e3c277e5758569117b8a4 changed_digest=cfd37cd1150ad41ba6f3e87b67fba4cc533bd03c7c7ef10e29782af15fd9494edb4098fca2025e14fc980e50dd809415 got=err(invalid validator decision signature)
+EDGE E11 authority_mode+1: base_digest=afaea3ba8bad4f63ba30dc01a8d2ca3c8e3a1b3a72927237a24996f12990a12887fb81ff602e3c277e5758569117b8a4 changed_digest=26ee815adf2a2c4daee419bbe3da4297868aa109609e233013d2ccaac57a20d29a425c2a0dd60669876a6259ca13ff77 got=err(invalid validator decision signature)
+EDGE E11 epoch.number+1: base_digest=afaea3ba8bad4f63ba30dc01a8d2ca3c8e3a1b3a72927237a24996f12990a12887fb81ff602e3c277e5758569117b8a4 changed_digest=d54ee921060253a063c5e5f70d424f02f2de75f0e8d3bb297d4b05f32a65743013666d91fdbf3e208623e0d74ff92c38 got=err(invalid validator decision signature)
+EDGE E11 roster link_keys of members 4 and 5 swapped: base_digest=afaea3ba8bad4f63ba30dc01a8d2ca3c8e3a1b3a72927237a24996f12990a12887fb81ff602e3c277e5758569117b8a4 changed_digest=1d37f67b82a64246460a8f79d2e0fa35b7bc2afabfa49c480a7f48f191809d1506b41985fe3c96608ca2095df83cf420 got=err(invalid validator decision signature)
+EDGE E11b roster ids swapped 0<->1 got=err(expected 1 to 35 validators in ascending id order)
+EDGE E12 same inputs digest_a=afaea3ba8bad4f63ba30dc01a8d2ca3c8e3a1b3a72927237a24996f12990a12887fb81ff602e3c277e5758569117b8a4 digest_b=afaea3ba8bad4f63ba30dc01a8d2ca3c8e3a1b3a72927237a24996f12990a12887fb81ff602e3c277e5758569117b8a4 verify=ok
+EDGE E13 profile_governance_nonce=18446744073709551614 got=ok
+EDGE E13 profile_governance_nonce=18446744073709551615 got=err(governance nonce overflow)
+EDGE E14 height=0 got=err(invalid governance parent or slot)
+EDGE E14 height=1 got=ok
+EDGE E14 height=18446744073709551615 got=ok
+EDGE E15 parent=uppercase96 len=96 got=err(invalid governance parent or slot)
+EDGE E15 parent=len95 len=95 got=err(invalid governance parent or slot)
+EDGE E15 parent=len97 len=97 got=err(invalid governance parent or slot)
+EDGE E15 parent=len94 len=94 got=err(invalid governance parent or slot)
+EDGE E15 parent=nonhex96 len=96 got=err(invalid hex digit)
+EDGE E15 parent=empty len=0 got=err(invalid governance parent or slot)
+EDGE E16 root_account_hash=None got=err(missing chain hash)
+EDGE E17 pos=0 msg_len=61 = 48+2+11 pos_bytes=0000 id_suffix_ok=true
+EDGE E17 pos=5 msg_len=61 = 48+2+11 pos_bytes=0005 id_suffix_ok=true
+EDGE E17b pos=6 got=err(unknown governance voter)
+ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... 
+EDGE E18 height=0 release=Some(0) selected=false
+EDGE E18 height=18446744073709551615 release=Some(0) selected=false
+EDGE E18 height=0 release=Some(1) selected=false
+EDGE E18 height=1 release=Some(1) selected=true
+EDGE E18 height=18446744073709551615 release=Some(18446744073709551615) selected=true
+EDGE E18b RELEASE=None active(for_new_chain, u64::MAX)=false
+EDGE E19 n=1 old=n*2/3+1=1 bft_quorum_threshold=1
+EDGE E19 n=2 old=n*2/3+1=2 bft_quorum_threshold=2
+EDGE E19 n=3 old=n*2/3+1=3 bft_quorum_threshold=3
+EDGE E19 n=4 old=n*2/3+1=3 bft_quorum_threshold=3
+EDGE E19 n=5 old=n*2/3+1=4 bft_quorum_threshold=4
+EDGE E19 n=6 old=n*2/3+1=5 bft_quorum_threshold=5
+EDGE E19 n=7 old=n*2/3+1=5 bft_quorum_threshold=5
+EDGE E19 n=10 old=n*2/3+1=7 bft_quorum_threshold=7
+EDGE E19 n=100 old=n*2/3+1=67 bft_quorum_threshold=67
+EDGE E19b n=0 old=0*2/3+1=1 bft_quorum_threshold=Err(OrderingError { message: "validator set must be nonempty" })
+EDGE E19c n=usize::MAX/2+1 old_checked_mul=None bft_quorum_threshold=Err(OrderingError { message: "validator count overflow" })
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1387 filtered out; finished in 283.66s
+
+STEP edge rc=0
+STEP restored rc=0
+CHECK ok   edge tests: 2 passed, 0 failed (their asserts are the claims in the README)
+EDGE lines: 68; rows: E00 E01 E04 E05 E06 E07 E07b E08 E09 E10 E11 E11b E12 E13 E14 E15 E16 E17 E17b E18 E18b E19 E19b E19c 
+CHECK ok   head tree clean again after the edge tests
+
+## 5. mutants of crates/node/src/cobalt_authority.rs (each: apply, append edge tests, run all 4 cobalt_authority::tests::, restore)
+mutant M01-release-zero-allowed: selected(): a release pin of 0 selects every height
+mutant M03-quorum-one-short: verify(): accepts one signature fewer than max(bft_quorum_threshold(n), minimum)
+mutant M05-duplicate-positions: verify(): a repeated position counts twice
+mutant M06-minimum-ignored: verify(): the caller's stricter minimum is ignored
+mutant M09-parent-unbound: Statement::new(): the finalized parent is not in the signed tuple
+mutant M12-epoch-number-unbound: Statement::new(): the epoch number is not in the signed tuple
+mutant M13-roster-digest-unbound: Statement::new(): the roster digest is not in the signed tuple
+mutant M15-position-not-in-message: message(): the signer position is not signed
+mutant M16-validator-id-not-in-message: message(): the validator id is not signed
+mutant M17-noncanonical-hex-accepted: verify(): uppercase (non-canonical) signature hex is accepted
+APPLIED M01-release-zero-allowed crates/node/src/cobalt_authority.rs:13
+  - release.is_some_and(|h| h != 0 && height >= h)
+  + release.is_some_and(|h| height >= h)
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... FAILED
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... ok
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 325.48s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold stdout ----
+EDGE E18 height=0 release=Some(0) selected=true
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold' (51) panicked at crates/node/src/cobalt_authority.rs:426:17:
+assertion `left == right` failed
+  left: true
+ right: false
+CHECK ok   M01-release-zero-allowed applied exactly once
+CHECK ok   M01-release-zero-allowed compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M01-release-zero-allowed: all 4 tests ran to a result
+MUTANT_RESULT M01-release-zero-allowed pr_tests_failed=none edge_tests_failed=review_pr858_release_and_compact_threshold last_edge_row_before_panic=E18
+CHECK ok   head tree clean again after M01-release-zero-allowed
+APPLIED M03-quorum-one-short crates/node/src/cobalt_authority.rs:95
+  - if signatures.len() < q
+  + if signatures.len() < q - 1
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... FAILED
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 287.72s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::validator_decision_is_exact_and_role_bound stdout ----
+thread 'cobalt_authority::tests::validator_decision_is_exact_and_role_bound' (52) panicked at crates/node/src/cobalt_authority.rs:192:13:
+assertion `left == right` failed
+  left: true
+ right: false
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=e16010e75fca4b25dd0d2679c986a4cc60224b3bfa52d62f531f8532ac3c9c6652b1cbae587264eb435b8f8ae70bad36
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=ok want_ok=false
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (50) panicked at crates/node/src/cobalt_authority.rs:284:21:
+assertion `left == right` failed
+  left: true
+ right: false
+CHECK ok   M03-quorum-one-short applied exactly once
+CHECK ok   M03-quorum-one-short compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M03-quorum-one-short: all 4 tests ran to a result
+MUTANT_RESULT M03-quorum-one-short pr_tests_failed=validator_decision_is_exact_and_role_bound edge_tests_failed=review_pr858_edges last_edge_row_before_panic=E01
+CHECK ok   head tree clean again after M03-quorum-one-short
+APPLIED M05-duplicate-positions crates/node/src/cobalt_authority.rs:99
+  - .any(|p| p[0].position >= p[1].position)
+  + .any(|p| p[0].position > p[1].position)
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... FAILED
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 294.19s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::validator_decision_is_exact_and_role_bound stdout ----
+thread 'cobalt_authority::tests::validator_decision_is_exact_and_role_bound' (51) panicked at crates/node/src/cobalt_authority.rs:211:9:
+assertion failed: statement.verify(&proofs, 0).is_err()
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=760285514e2d576be61ad650099e92ca7a67ccb730f06e74cc170ea9cf92a8a5515a9f331fef45ffe348da2d1b6c0e91
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=6 q=max(5,6)=6 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E04 positions=[1, 0, 2, 3, 4, 5] got=err(invalid validator decision quorum)
+EDGE E05 positions=[0, 0, 2, 3, 4] got=ok
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (49) panicked at crates/node/src/cobalt_authority.rs:297:13:
+assertion failed: got.is_err()
+CHECK ok   M05-duplicate-positions applied exactly once
+CHECK ok   M05-duplicate-positions compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M05-duplicate-positions: all 4 tests ran to a result
+MUTANT_RESULT M05-duplicate-positions pr_tests_failed=validator_decision_is_exact_and_role_bound edge_tests_failed=review_pr858_edges last_edge_row_before_panic=E05
+CHECK ok   head tree clean again after M05-duplicate-positions
+APPLIED M06-minimum-ignored crates/node/src/cobalt_authority.rs:94
+  - .map_err(invalid_data)?.max(minimum);
+  + .map_err(invalid_data)?;
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... FAILED
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 293.81s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=dd1524992b6665f1a29f4b326cffb66e573fe46e650f680bda07de3792a6e512b4e087c77447b37d3d8cbb6f8821500a
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=ok want_ok=false
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (49) panicked at crates/node/src/cobalt_authority.rs:284:21:
+assertion `left == right` failed
+  left: true
+ right: false
+---- cobalt_authority::tests::validator_decision_is_exact_and_role_bound stdout ----
+thread 'cobalt_authority::tests::validator_decision_is_exact_and_role_bound' (51) panicked at crates/node/src/cobalt_authority.rs:193:13:
+assertion `left == right` failed
+  left: true
+ right: false
+CHECK ok   M06-minimum-ignored applied exactly once
+CHECK ok   M06-minimum-ignored compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M06-minimum-ignored: all 4 tests ran to a result
+MUTANT_RESULT M06-minimum-ignored pr_tests_failed=validator_decision_is_exact_and_role_bound edge_tests_failed=review_pr858_edges last_edge_row_before_panic=E01
+CHECK ok   head tree clean again after M06-minimum-ignored
+APPLIED M09-parent-unbound crates/node/src/cobalt_authority.rs:66
+  -             parent,
+  -             nonce,
+  +             nonce,
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... FAILED
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... ok
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 329.52s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::validator_decision_is_exact_and_role_bound stdout ----
+thread 'cobalt_authority::tests::validator_decision_is_exact_and_role_bound' (51) panicked at crates/node/src/cobalt_authority.rs:207:13:
+assertion failed: changed.verify(&proofs, 0).is_err()
+CHECK ok   M09-parent-unbound applied exactly once
+CHECK ok   M09-parent-unbound compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M09-parent-unbound: all 4 tests ran to a result
+MUTANT_RESULT M09-parent-unbound pr_tests_failed=validator_decision_is_exact_and_role_bound edge_tests_failed=none last_edge_row_before_panic=none
+CHECK ok   head tree clean again after M09-parent-unbound
+APPLIED M12-epoch-number-unbound crates/node/src/cobalt_authority.rs:69
+  -             epoch.number,
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 340.46s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=acb2fec5be57f4b8e5b73dbdfd909a78fdff9017be7dbe88efae7dc01349f5023ae090923d52622d39f24f69b32c963d
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=6 q=max(5,6)=6 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E04 positions=[1, 0, 2, 3, 4, 5] got=err(invalid validator decision quorum)
+EDGE E05 positions=[0, 0, 2, 3, 4] got=err(invalid validator decision quorum)
+EDGE E06 pos1.sig==pos0.sig:true got=err(invalid validator decision signature)
+EDGE E07 len=7 n=6 last_pos=6 got=err(invalid validator decision quorum)
+EDGE E07b positions=[0, 1, 2, 3, 6] got=err(unknown governance voter)
+EDGE E08 sig0_prefix=BB7F1889667DF92E got=err(noncanonical validator decision signature)
+EDGE E09 sig_hex_len=9252 want=9254 got=err(invalid validator decision signature length)
+EDGE E09 sig_hex_len=9253 want=9254 got=err(invalid validator decision signature length)
+EDGE E10 sig0 last hex char 1->0 got=err(invalid validator decision signature)
+EDGE E11 protocol_version+1: base_digest=acb2fec5be57f4b8e5b73dbdfd909a78fdff9017be7dbe88efae7dc01349f5023ae090923d52622d39f24f69b32c963d changed_digest=f06c31430c8aba1f2446289cb7b58b0035340a604635ccb2d7b11b78a2c9e87fc9e9daedfe27b4701149278c9ee3df23 got=err(invalid validator decision signature)
+EDGE E11 authority_mode+1: base_digest=acb2fec5be57f4b8e5b73dbdfd909a78fdff9017be7dbe88efae7dc01349f5023ae090923d52622d39f24f69b32c963d changed_digest=7e54d4996b8a86d4f02b06dd32c7541833ebcdfaae0285a9474dbeaaf6483aba51b8b69707db7691403713653f2374ba got=err(invalid validator decision signature)
+EDGE E11 epoch.number+1: base_digest=acb2fec5be57f4b8e5b73dbdfd909a78fdff9017be7dbe88efae7dc01349f5023ae090923d52622d39f24f69b32c963d changed_digest=acb2fec5be57f4b8e5b73dbdfd909a78fdff9017be7dbe88efae7dc01349f5023ae090923d52622d39f24f69b32c963d got=ok
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (49) panicked at crates/node/src/cobalt_authority.rs:357:17:
+assertion `left != right` failed
+  left: [172, 178, 254, 197, 190, 87, 244, 184, 229, 183, 61, 189, 253, 144, 154, 120, 253, 255, 144, 23, 190, 125, 190, 136, 239, 174, 125, 192, 19, 73, 245, 2, 58, 224, 144, 146, 61, 82, 98, 45, 57, 242, 79, 105, 179, 44, 150, 61]
+ right: [172, 178, 254, 197, 190, 87, 244, 184, 229, 183, 61, 189, 253, 144, 154, 120, 253, 255, 144, 23, 190, 125, 190, 136, 239, 174, 125, 192, 19, 73, 245, 2, 58, 224, 144, 146, 61, 82, 98, 45, 57, 242, 79, 105, 179, 44, 150, 61]
+CHECK ok   M12-epoch-number-unbound applied exactly once
+CHECK ok   M12-epoch-number-unbound compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M12-epoch-number-unbound: all 4 tests ran to a result
+MUTANT_RESULT M12-epoch-number-unbound pr_tests_failed=none edge_tests_failed=review_pr858_edges last_edge_row_before_panic=E11
+CHECK ok   head tree clean again after M12-epoch-number-unbound
+APPLIED M13-roster-digest-unbound crates/node/src/cobalt_authority.rs:70
+  -             bytes_to_hex(&epoch.digest(hash).map_err(invalid_data)?),
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 323.08s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=04e322377ecd307e8d64215935172c0d478ad4bcb6423e477490ff21c5b7c520532f2700e7b716f1c29f3917a63dfa19
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=6 q=max(5,6)=6 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E04 positions=[1, 0, 2, 3, 4, 5] got=err(invalid validator decision quorum)
+EDGE E05 positions=[0, 0, 2, 3, 4] got=err(invalid validator decision quorum)
+EDGE E06 pos1.sig==pos0.sig:true got=err(invalid validator decision signature)
+EDGE E07 len=7 n=6 last_pos=6 got=err(invalid validator decision quorum)
+EDGE E07b positions=[0, 1, 2, 3, 6] got=err(unknown governance voter)
+EDGE E08 sig0_prefix=42FB0240C6036538 got=err(noncanonical validator decision signature)
+EDGE E09 sig_hex_len=9252 want=9254 got=err(invalid validator decision signature length)
+EDGE E09 sig_hex_len=9253 want=9254 got=err(invalid validator decision signature length)
+EDGE E10 sig0 last hex char c->0 got=err(invalid validator decision signature)
+EDGE E11 protocol_version+1: base_digest=04e322377ecd307e8d64215935172c0d478ad4bcb6423e477490ff21c5b7c520532f2700e7b716f1c29f3917a63dfa19 changed_digest=408ea0d55bb6e110953c1e9633ebaf0c5a46bb9cb29fc37c2941a1e680776c1898c06cef6234bddf69a52fa134b203e7 got=err(invalid validator decision signature)
+EDGE E11 authority_mode+1: base_digest=04e322377ecd307e8d64215935172c0d478ad4bcb6423e477490ff21c5b7c520532f2700e7b716f1c29f3917a63dfa19 changed_digest=be08914ef969664af2db4b6574544f39a96da2d400bb3a4dd39d2812f7e19bcc51ada0718376b80ba99956bc9b40742b got=err(invalid validator decision signature)
+EDGE E11 epoch.number+1: base_digest=04e322377ecd307e8d64215935172c0d478ad4bcb6423e477490ff21c5b7c520532f2700e7b716f1c29f3917a63dfa19 changed_digest=f2e35e66e7d92e8cf274d27d61d4be8f01ad440bcbf0feabfd099e3c621e68bb98858ea995a8176b4c8323b04decc7ab got=err(invalid validator decision signature)
+EDGE E11 roster link_keys of members 4 and 5 swapped: base_digest=04e322377ecd307e8d64215935172c0d478ad4bcb6423e477490ff21c5b7c520532f2700e7b716f1c29f3917a63dfa19 changed_digest=04e322377ecd307e8d64215935172c0d478ad4bcb6423e477490ff21c5b7c520532f2700e7b716f1c29f3917a63dfa19 got=ok
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (50) panicked at crates/node/src/cobalt_authority.rs:357:17:
+assertion `left != right` failed
+  left: [4, 227, 34, 55, 126, 205, 48, 126, 141, 100, 33, 89, 53, 23, 44, 13, 71, 138, 212, 188, 182, 66, 62, 71, 116, 144, 255, 33, 197, 183, 197, 32, 83, 47, 39, 0, 231, 183, 22, 241, 194, 159, 57, 23, 166, 61, 250, 25]
+ right: [4, 227, 34, 55, 126, 205, 48, 126, 141, 100, 33, 89, 53, 23, 44, 13, 71, 138, 212, 188, 182, 66, 62, 71, 116, 144, 255, 33, 197, 183, 197, 32, 83, 47, 39, 0, 231, 183, 22, 241, 194, 159, 57, 23, 166, 61, 250, 25]
+CHECK ok   M13-roster-digest-unbound applied exactly once
+CHECK ok   M13-roster-digest-unbound compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M13-roster-digest-unbound: all 4 tests ran to a result
+MUTANT_RESULT M13-roster-digest-unbound pr_tests_failed=none edge_tests_failed=review_pr858_edges last_edge_row_before_panic=E11
+CHECK ok   head tree clean again after M13-roster-digest-unbound
+APPLIED M15-position-not-in-message crates/node/src/cobalt_authority.rs:87
+  -         msg.extend(position.to_be_bytes());
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 327.23s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=ed71eab19a0a13d7c292e7d24ab254ac3dd07505fa2a420ed4b9386023d19f91c8658d2ab69ce63dbe93988f8c1ec672
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=6 q=max(5,6)=6 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E04 positions=[1, 0, 2, 3, 4, 5] got=err(invalid validator decision quorum)
+EDGE E05 positions=[0, 0, 2, 3, 4] got=err(invalid validator decision quorum)
+EDGE E06 pos1.sig==pos0.sig:true got=err(invalid validator decision signature)
+EDGE E07 len=7 n=6 last_pos=6 got=err(invalid validator decision quorum)
+EDGE E07b positions=[0, 1, 2, 3, 6] got=err(unknown governance voter)
+EDGE E08 sig0_prefix=5ED27CA181535D8E got=err(noncanonical validator decision signature)
+EDGE E09 sig_hex_len=9252 want=9254 got=err(invalid validator decision signature length)
+EDGE E09 sig_hex_len=9253 want=9254 got=err(invalid validator decision signature length)
+EDGE E10 sig0 last hex char c->0 got=err(invalid validator decision signature)
+EDGE E11 protocol_version+1: base_digest=ed71eab19a0a13d7c292e7d24ab254ac3dd07505fa2a420ed4b9386023d19f91c8658d2ab69ce63dbe93988f8c1ec672 changed_digest=370fc149cca2a0a34ad0147fdee2cc35698747b95649d2053ef6f1f183a1578b7e9f57d1b2aaa3c30e8c34eface2b858 got=err(invalid validator decision signature)
+EDGE E11 authority_mode+1: base_digest=ed71eab19a0a13d7c292e7d24ab254ac3dd07505fa2a420ed4b9386023d19f91c8658d2ab69ce63dbe93988f8c1ec672 changed_digest=425d920033ae30c25fd8f86ebcf4768105ac6f60972c506d7adee65aaf9d492fc3c876e7937b33dc4f61dbd092cd9ad1 got=err(invalid validator decision signature)
+EDGE E11 epoch.number+1: base_digest=ed71eab19a0a13d7c292e7d24ab254ac3dd07505fa2a420ed4b9386023d19f91c8658d2ab69ce63dbe93988f8c1ec672 changed_digest=3f02af0955a8c2a1c2d0a3bb993825d7fbba657718c9fd673d5b344fddb3550c2b8b956b4038fbd24f4a642f41cfb949 got=err(invalid validator decision signature)
+EDGE E11 roster link_keys of members 4 and 5 swapped: base_digest=ed71eab19a0a13d7c292e7d24ab254ac3dd07505fa2a420ed4b9386023d19f91c8658d2ab69ce63dbe93988f8c1ec672 changed_digest=139126982160cb6362e56a2e528d19fcd175b5de2d83dc7772d422627597eed85156b0eeb2b30fdf78ea6338036e1adc got=err(invalid validator decision signature)
+EDGE E11b roster ids swapped 0<->1 got=err(expected 1 to 35 validators in ascending id order)
+EDGE E12 same inputs digest_a=ed71eab19a0a13d7c292e7d24ab254ac3dd07505fa2a420ed4b9386023d19f91c8658d2ab69ce63dbe93988f8c1ec672 digest_b=ed71eab19a0a13d7c292e7d24ab254ac3dd07505fa2a420ed4b9386023d19f91c8658d2ab69ce63dbe93988f8c1ec672 verify=ok
+EDGE E13 profile_governance_nonce=18446744073709551614 got=ok
+EDGE E13 profile_governance_nonce=18446744073709551615 got=err(governance nonce overflow)
+EDGE E14 height=0 got=err(invalid governance parent or slot)
+EDGE E14 height=1 got=ok
+EDGE E14 height=18446744073709551615 got=ok
+EDGE E15 parent=uppercase96 len=96 got=err(invalid governance parent or slot)
+EDGE E15 parent=len95 len=95 got=err(invalid governance parent or slot)
+EDGE E15 parent=len97 len=97 got=err(invalid governance parent or slot)
+EDGE E15 parent=len94 len=94 got=err(invalid governance parent or slot)
+EDGE E15 parent=nonhex96 len=96 got=err(invalid hex digit)
+EDGE E15 parent=empty len=0 got=err(invalid governance parent or slot)
+EDGE E16 root_account_hash=None got=err(missing chain hash)
+EDGE E17 pos=0 msg_len=59 = 48+2+11 pos_bytes=7661 id_suffix_ok=false
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (50) panicked at crates/node/src/cobalt_authority.rs:410:17:
+assertion `left == right` failed
+  left: 59
+ right: 61
+CHECK ok   M15-position-not-in-message applied exactly once
+CHECK ok   M15-position-not-in-message compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M15-position-not-in-message: all 4 tests ran to a result
+MUTANT_RESULT M15-position-not-in-message pr_tests_failed=none edge_tests_failed=review_pr858_edges last_edge_row_before_panic=E17
+CHECK ok   head tree clean again after M15-position-not-in-message
+APPLIED M16-validator-id-not-in-message crates/node/src/cobalt_authority.rs:88
+  -         msg.extend(member.validator_id.as_bytes());
+STEP apply rc=0
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 345.82s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=c82e3813158b8387755f745bef3c5a40311fba2ff12fd044dd9226efee79a406a241f0cc7b01cd091a03eb7b27b9b038
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=6 q=max(5,6)=6 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E04 positions=[1, 0, 2, 3, 4, 5] got=err(invalid validator decision quorum)
+EDGE E05 positions=[0, 0, 2, 3, 4] got=err(invalid validator decision quorum)
+EDGE E06 pos1.sig==pos0.sig:true got=err(invalid validator decision signature)
+EDGE E07 len=7 n=6 last_pos=6 got=err(invalid validator decision quorum)
+EDGE E07b positions=[0, 1, 2, 3, 6] got=err(unknown governance voter)
+EDGE E08 sig0_prefix=C3B35BBA69BFF1D2 got=err(noncanonical validator decision signature)
+EDGE E09 sig_hex_len=9252 want=9254 got=err(invalid validator decision signature length)
+EDGE E09 sig_hex_len=9253 want=9254 got=err(invalid validator decision signature length)
+EDGE E10 sig0 last hex char a->0 got=err(invalid validator decision signature)
+EDGE E11 protocol_version+1: base_digest=c82e3813158b8387755f745bef3c5a40311fba2ff12fd044dd9226efee79a406a241f0cc7b01cd091a03eb7b27b9b038 changed_digest=2910100afae1fb36815b2499d95b0e54da9679ac1ea93e5bde03250400344a252fe406fab529d8e817991b0322de04a5 got=err(invalid validator decision signature)
+EDGE E11 authority_mode+1: base_digest=c82e3813158b8387755f745bef3c5a40311fba2ff12fd044dd9226efee79a406a241f0cc7b01cd091a03eb7b27b9b038 changed_digest=6b9c0b842be16336176dee59cd2c0f5e8bbb2ad80ba875c36c953a58a18b46fca5bf12b679b302c6b0db0e60de60ead1 got=err(invalid validator decision signature)
+EDGE E11 epoch.number+1: base_digest=c82e3813158b8387755f745bef3c5a40311fba2ff12fd044dd9226efee79a406a241f0cc7b01cd091a03eb7b27b9b038 changed_digest=7d2149858dd2afe13361e3eb1f0200711843573513d9f1b98250057a15db6ca634c30cb42a8079d913237b0b22d6dc34 got=err(invalid validator decision signature)
+EDGE E11 roster link_keys of members 4 and 5 swapped: base_digest=c82e3813158b8387755f745bef3c5a40311fba2ff12fd044dd9226efee79a406a241f0cc7b01cd091a03eb7b27b9b038 changed_digest=c90a771131f0cafac596404ad1925775dee68a3efd7fc6ee376d7816dfd3850e9bacb9c043eb3944a47d3695bce66169 got=err(invalid validator decision signature)
+EDGE E11b roster ids swapped 0<->1 got=err(expected 1 to 35 validators in ascending id order)
+EDGE E12 same inputs digest_a=c82e3813158b8387755f745bef3c5a40311fba2ff12fd044dd9226efee79a406a241f0cc7b01cd091a03eb7b27b9b038 digest_b=c82e3813158b8387755f745bef3c5a40311fba2ff12fd044dd9226efee79a406a241f0cc7b01cd091a03eb7b27b9b038 verify=ok
+EDGE E13 profile_governance_nonce=18446744073709551614 got=ok
+EDGE E13 profile_governance_nonce=18446744073709551615 got=err(governance nonce overflow)
+EDGE E14 height=0 got=err(invalid governance parent or slot)
+EDGE E14 height=1 got=ok
+EDGE E14 height=18446744073709551615 got=ok
+EDGE E15 parent=uppercase96 len=96 got=err(invalid governance parent or slot)
+EDGE E15 parent=len95 len=95 got=err(invalid governance parent or slot)
+EDGE E15 parent=len97 len=97 got=err(invalid governance parent or slot)
+EDGE E15 parent=len94 len=94 got=err(invalid governance parent or slot)
+EDGE E15 parent=nonhex96 len=96 got=err(invalid hex digit)
+EDGE E15 parent=empty len=0 got=err(invalid governance parent or slot)
+EDGE E16 root_account_hash=None got=err(missing chain hash)
+EDGE E17 pos=0 msg_len=50 = 48+2+11 pos_bytes=0000 id_suffix_ok=false
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (50) panicked at crates/node/src/cobalt_authority.rs:410:17:
+assertion `left == right` failed
+  left: 50
+ right: 61
+CHECK ok   M16-validator-id-not-in-message applied exactly once
+CHECK ok   M16-validator-id-not-in-message compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M16-validator-id-not-in-message: all 4 tests ran to a result
+MUTANT_RESULT M16-validator-id-not-in-message pr_tests_failed=none edge_tests_failed=review_pr858_edges last_edge_row_before_panic=E17
+CHECK ok   head tree clean again after M16-validator-id-not-in-message
+APPLIED M17-noncanonical-hex-accepted crates/node/src/cobalt_authority.rs:111
+  -             if bytes_to_hex(&signature) != proof.signature {
+  +             if false && bytes_to_hex(&signature) != proof.signature {
+STEP apply rc=0
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 377.90s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=2816fc0f845423035bfad754fd4aa21c773afdbfc9d1e22b09d8ceed1b263433c03640b9dfa41120168640ea9ba68e63
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=6 q=max(5,6)=6 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E04 positions=[1, 0, 2, 3, 4, 5] got=err(invalid validator decision quorum)
+EDGE E05 positions=[0, 0, 2, 3, 4] got=err(invalid validator decision quorum)
+EDGE E06 pos1.sig==pos0.sig:true got=err(invalid validator decision signature)
+EDGE E07 len=7 n=6 last_pos=6 got=err(invalid validator decision quorum)
+EDGE E07b positions=[0, 1, 2, 3, 6] got=err(unknown governance voter)
+EDGE E08 sig0_prefix=646789CA8A8BB349 got=ok
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (50) panicked at crates/node/src/cobalt_authority.rs:320:13:
+assertion failed: got.is_err()
+CHECK ok   M17-noncanonical-hex-accepted applied exactly once
+CHECK ok   M17-noncanonical-hex-accepted compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M17-noncanonical-hex-accepted: all 4 tests ran to a result
+MUTANT_RESULT M17-noncanonical-hex-accepted pr_tests_failed=none edge_tests_failed=review_pr858_edges last_edge_row_before_panic=E08
+CHECK ok   head tree clean again after M17-noncanonical-hex-accepted
+MUTANT_SUMMARY mutants=10 killed_by_pr_tests=4 killed_by_edge_tests=9 killed_by_either=10 survived_all=0
+
+## 6. Statement spec lines cited in the review (pinned head)
+CHECK ok   release pin 0 never selects: crates/node/src/cobalt_authority.rs:13 contains 'release.is_some_and(|h| h != 0 && height >= h)'
+CHECK ok   active() gated by RELEASE (None): crates/node/src/cobalt_authority.rs:19 contains 'RELEASE.is_some_and(|h| height >= h && selected('
+CHECK ok   missing root hash refused: crates/node/src/cobalt_authority.rs:48 contains '.ok_or_else(|| invalid_data("missing chain hash"))?;'
+CHECK ok   nonce = finalized nonce + 1: crates/node/src/cobalt_authority.rs:51 contains '.checked_add(1)'
+CHECK ok   height 0 refused: crates/node/src/cobalt_authority.rs:53 contains 'if height == 0'
+CHECK ok   parent is 96 hex chars: crates/node/src/cobalt_authority.rs:54 contains '|| parent.len() != 96'
+CHECK ok   parent canonical lowercase hex: crates/node/src/cobalt_authority.rs:55 contains '|| bytes_to_hex(&hex_to_bytes(parent).map_err(invalid_data)?) != parent'
+CHECK ok   field 1 domain tag: crates/node/src/cobalt_authority.rs:60 contains '"postfiat.validator.decision.v1",'
+CHECK ok   field 2 purpose: crates/node/src/cobalt_authority.rs:61 contains 'purpose,'
+CHECK ok   field 3 chain id: crates/node/src/cobalt_authority.rs:62 contains '&g.chain_id,'
+CHECK ok   field 4 genesis hash: crates/node/src/cobalt_authority.rs:63 contains 'genesis_hash(g),'
+CHECK ok   field 5 protocol version: crates/node/src/cobalt_authority.rs:64 contains 'g.protocol_version,'
+CHECK ok   field 6 height: crates/node/src/cobalt_authority.rs:65 contains 'height,'
+CHECK ok   field 7 parent: crates/node/src/cobalt_authority.rs:66 contains 'parent,'
+CHECK ok   field 8 nonce: crates/node/src/cobalt_authority.rs:67 contains 'nonce,'
+CHECK ok   field 9 authority mode: crates/node/src/cobalt_authority.rs:68 contains 'state.authority_mode,'
+CHECK ok   field 10 epoch number: crates/node/src/cobalt_authority.rs:69 contains 'epoch.number,'
+CHECK ok   field 11 roster digest: crates/node/src/cobalt_authority.rs:70 contains 'bytes_to_hex(&epoch.digest(hash).map_err(invalid_data)?),'
+CHECK ok   field 12 scheme: crates/node/src/cobalt_authority.rs:71 contains 'epoch.scheme.algorithm_id(),'
+CHECK ok   field 13 unsigned batch: crates/node/src/cobalt_authority.rs:72 contains 'unsigned,'
+CHECK ok   digest = chain hash of the JSON tuple: crates/node/src/cobalt_authority.rs:76 contains 'digest: hash.digest(&[&bytes]),'
+CHECK ok   message binds position (u16 BE): crates/node/src/cobalt_authority.rs:87 contains 'msg.extend(position.to_be_bytes());'
+CHECK ok   message binds validator id: crates/node/src/cobalt_authority.rs:88 contains 'msg.extend(member.validator_id.as_bytes());'
+CHECK ok   q = max(bft threshold, minimum): crates/node/src/cobalt_authority.rs:94 contains 'let q = bft_quorum_threshold(n).map_err(invalid_data)?.max(minimum);'
+CHECK ok   at most n signatures: crates/node/src/cobalt_authority.rs:96 contains '|| signatures.len() > n'
+CHECK ok   positions strictly increase: crates/node/src/cobalt_authority.rs:99 contains '.any(|p| p[0].position >= p[1].position)'
+CHECK ok   signature hex length: crates/node/src/cobalt_authority.rs:107 contains 'if proof.signature.len() != 2 * scheme.signature_len() {'
+CHECK ok   signature canonical hex: crates/node/src/cobalt_authority.rs:111 contains 'if bytes_to_hex(&signature) != proof.signature {'
+CHECK ok   signature context: crates/node/src/cobalt_authority.rs:117 contains 'CONTEXT,'
+CHECK ok   compact transport quorum: crates/node/src/consensus_artifacts_compact.rs:420 contains '|| file.certificate.quorum != bft_quorum_threshold(names.len()).map_err(invalid_data)?'
+CHECK ok   base crates/node/src/consensus_artifacts_compact.rs:420 was names.len() * 2 / 3 + 1
+
+RERUN_RESULT fails=0
+CHECK ok   cloned review-run.sh exit 0
+CHECK ok   cloned review-run.sh RESULT fails=0
+# CHECK lines in the cloned run: 92 ok, 0 FAIL
+# kept the out dir of this run
+## C. raw URLs pinned to f9087f093f54905e415f775c226795f2bcea3496 (unauthenticated)
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/f9087f093f54905e415f775c226795f2bcea3496/reviews/pr858-cobalt-decision/.gitignore
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/f9087f093f54905e415f775c226795f2bcea3496/reviews/pr858-cobalt-decision/README.md
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/f9087f093f54905e415f775c226795f2bcea3496/reviews/pr858-cobalt-decision/SHA256SUMS
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/f9087f093f54905e415f775c226795f2bcea3496/reviews/pr858-cobalt-decision/edge_pr858.rs
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/f9087f093f54905e415f775c226795f2bcea3496/reviews/pr858-cobalt-decision/fresh-clone.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/f9087f093f54905e415f775c226795f2bcea3496/reviews/pr858-cobalt-decision/inner.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/f9087f093f54905e415f775c226795f2bcea3496/reviews/pr858-cobalt-decision/mutants.py
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/f9087f093f54905e415f775c226795f2bcea3496/reviews/pr858-cobalt-decision/review-run.sh
+# raw URLs checked: 8
+
+FRESH CLONE f9087f093f54905e415f775c226795f2bcea3496 fails=0
+exit=0

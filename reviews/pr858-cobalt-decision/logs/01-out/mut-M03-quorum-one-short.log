@@ -1,0 +1,48 @@
+APPLIED M03-quorum-one-short crates/node/src/cobalt_authority.rs:95
+  - if signatures.len() < q
+  + if signatures.len() < q - 1
+STEP apply rc=0
+edge module appended after line 212
+== cargo test --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: --test-threads 3
+    Finished `test` profile [unoptimized] target(s) in 5m 25s
+     Running unittests src/lib.rs (<tmp>/scratch/target-head/debug/deps/postfiat_node-f4ffc06fed7c0ebb)
+
+running 4 tests
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... FAILED
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+
+failures:
+
+---- cobalt_authority::tests::validator_decision_is_exact_and_role_bound stdout ----
+
+thread 'cobalt_authority::tests::validator_decision_is_exact_and_role_bound' (52) panicked at crates/node/src/cobalt_authority.rs:192:13:
+assertion `left == right` failed
+  left: true
+ right: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=e16010e75fca4b25dd0d2679c986a4cc60224b3bfa52d62f531f8532ac3c9c6652b1cbae587264eb435b8f8ae70bad36
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=ok want_ok=false
+
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (50) panicked at crates/node/src/cobalt_authority.rs:284:21:
+assertion `left == right` failed
+  left: true
+ right: false
+
+
+failures:
+    cobalt_authority::tests::review_pr858_edges::review_pr858_edges
+    cobalt_authority::tests::validator_decision_is_exact_and_role_bound
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 287.72s
+
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0

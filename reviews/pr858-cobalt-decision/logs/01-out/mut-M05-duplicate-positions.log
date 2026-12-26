@@ -1,0 +1,64 @@
+APPLIED M05-duplicate-positions crates/node/src/cobalt_authority.rs:99
+  - .any(|p| p[0].position >= p[1].position)
+  + .any(|p| p[0].position > p[1].position)
+STEP apply rc=0
+edge module appended after line 212
+== cargo test --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: --test-threads 3
+    Finished `test` profile [unoptimized] target(s) in 5m 11s
+     Running unittests src/lib.rs (<tmp>/scratch/target-head/debug/deps/postfiat_node-f4ffc06fed7c0ebb)
+
+running 4 tests
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_release_and_compact_threshold ... ok
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... FAILED
+test cobalt_authority::tests::review_pr858_edges::review_pr858_edges ... FAILED
+
+failures:
+
+---- cobalt_authority::tests::validator_decision_is_exact_and_role_bound stdout ----
+
+thread 'cobalt_authority::tests::validator_decision_is_exact_and_role_bound' (51) panicked at crates/node/src/cobalt_authority.rs:211:9:
+assertion failed: statement.verify(&proofs, 0).is_err()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- cobalt_authority::tests::review_pr858_edges::review_pr858_edges stdout ----
+
+EDGE E00 n=6 bft_quorum_threshold(n)=Ok(5) scheme="ML-DSA-87" digest=760285514e2d576be61ad650099e92ca7a67ccb730f06e74cc170ea9cf92a8a5515a9f331fef45ffe348da2d1b6c0e91
+EDGE E01 sigs=0 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=0 q=max(5,0)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=0 q=max(5,0)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=4 q=max(5,4)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=4 q=max(5,4)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=5 q=max(5,5)=5 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=6 minimum=5 q=max(5,5)=5 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=6 q=max(5,6)=6 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=6 q=max(5,6)=6 got=ok want_ok=true
+EDGE E01 sigs=0 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=4 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=5 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E01 sigs=6 minimum=7 q=max(5,7)=7 got=err(invalid validator decision quorum) want_ok=false
+EDGE E04 positions=[1, 0, 2, 3, 4, 5] got=err(invalid validator decision quorum)
+EDGE E05 positions=[0, 0, 2, 3, 4] got=ok
+
+thread 'cobalt_authority::tests::review_pr858_edges::review_pr858_edges' (49) panicked at crates/node/src/cobalt_authority.rs:297:13:
+assertion failed: got.is_err()
+
+
+failures:
+    cobalt_authority::tests::review_pr858_edges::review_pr858_edges
+    cobalt_authority::tests::validator_decision_is_exact_and_role_bound
+
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 294.19s
+
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
