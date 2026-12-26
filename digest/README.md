@@ -54,6 +54,20 @@ Settings (environment): `PROM_URL` (http://127.0.0.1:9090), `NTFY_ENV` (/etc/pos
 The unit runs as root in the same sandbox as `pft-authwatch-digest.service`, `TimeoutStartSec=300`,
 `Persistent=false` (a boot or an install never sends).
 
+## Uninstall
+
+```
+sudo ./install.sh --uninstall   # disable pft-digest.timer (no daily message from now on)
+```
+
+The default uninstall only disables the timer. Kept: `/usr/local/bin/pft-digest`, the unit files
+`/etc/systemd/system/pft-digest.service` and `/etc/systemd/system/pft-digest.timer`, and `/var/lib/pft-digest/`
+(the day stamp `digest-last`). The three old per-add-on digest timers stay disabled; bring them back with
+`sudo LEGACY_DIGEST=1 ./install.sh --digest` in `../authwatch`, `../valwatch` and `../upstreamwatch`.
+For a full removal also `sudo rm -r /usr/local/bin/pft-digest /var/lib/pft-digest` and the two unit files, then
+`sudo systemctl daemon-reload`, `pft-jobwatch forget pft-digest.timer`, `pft-schedaudit accept` and
+`pft-integrity accept`.
+
 ## Tests
 
 ```

@@ -97,6 +97,21 @@ The collect unit runs as root with no capabilities, `ProtectSystem=strict`, only
 only the textfile dir writable. It never removes anything: retirement is always a manual command.
 Afterwards run `pft-integrity accept`, `pft-schedaudit accept` and `pft-jobwatch inventory` (new timers).
 
+## Uninstall
+
+```
+sudo ./install.sh --uninstall                # each host: disable the collect timer, remove the textfile and its
+                                             # rulecheck require line, pft-jobwatch forget
+sudo ./install.sh --pull sentry --uninstall  # validator: the same for the pull timer
+```
+
+Kept by the default uninstall: `/usr/local/bin/pft-rollbackgc`, `/usr/local/lib/pft-rollbackgc/`, the conf
+`/etc/pft-rollbackgc.env` (HOST, CONTAINERS, PULL_SSH) and the unit files (disabled). Rollback containers are never
+touched by an uninstall. For a full removal also `sudo rm -r /usr/local/bin/pft-rollbackgc /usr/local/lib/pft-rollbackgc
+/etc/pft-rollbackgc.env` and the four `pft-rollbackgc-*` unit files, `sudo systemctl daemon-reload`, remove the
+`rollbackgc` rows from `../fleet/manifest.tsv` and the rules line from `../alerts/prometheus.yml` (HUP Prometheus),
+then `pft-schedaudit accept` and `pft-integrity accept`.
+
 ## Metrics
 
 `pft_rollbackgc_{up, live_present, copies, eligible_copies, unsafe_copies, referenced_copies,

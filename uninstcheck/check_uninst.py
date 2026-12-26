@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
-import itertools
 import os
 import re
 import shlex
@@ -60,7 +59,17 @@ SHARED = {
 }
 UNIT_DIR = "/etc/systemd/system/"
 UNIT_SUFFIXES = (".service", ".timer", ".path", ".socket", ".target", ".mount")
-CLASSES = ("REMOVED", "DISABLED_ONLY", "KEPT_DOCUMENTED", "LEFT_UNDOCUMENTED", "UNRESOLVED", "U0")
+CLASSES = (
+    "REMOVED",
+    "DISABLED_ONLY",
+    "RESTORED",
+    "KEPT_DOCUMENTED",
+    "LEFT_UNDOCUMENTED",
+    "UNRESOLVED",
+    "U0",
+    "EXCLUDED",
+    "NA",
+)
 NO_MODE_PHRASE = "no uninstall mode"
 MAX_EXPANSIONS = 16
 
@@ -70,6 +79,10 @@ HEREDOC_RE = re.compile(r"<<-?\s*['\"]?([A-Za-z_]\w*)['\"]?")
 FUNC_RE = re.compile(r"^\s*(?:function\s+)?([A-Za-z_][\w-]*)\s*\(\)\s*\{?")
 UNINST_IF_RE = re.compile(r"^\s*(?:el)?if\b.*uninstall")
 UNINST_ARM_RE = re.compile(r"^\s*(?:\(\s*)?[\"']?(?:--)?uninstall[\"']?\s*\)(.*)$")
+APPLY_ARM_RE = re.compile(r"^\s*(?:\(\s*)?[\"']?(?:--)?(?:apply|install)[\"']?\s*\)(.*)$")
+UNDO_ARM_RE = re.compile(r"^\s*(?:\(\s*)?[\"']?(?:--)?(?:uninstall|rollback|revert)[\"']?\s*\)(.*)$")
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*([\w-]*)")
+SHELL_FENCES = {"", "bash", "sh", "shell", "console"}
 PATH_TOKEN_RE = re.compile(r"/[\w.*{},@+-]+(?:/[\w.*{},@+-]*)*")
 ARRAY_RE = re.compile(r"\$\{[A-Za-z_]\w*\[[@*]\]\}")
 REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
@@ -84,6 +97,14 @@ class Artefact:
     cls: str = ""
     by: str = ""  # uninstall line(s)
     note: str = ""
+    src: str = "install.sh"  # installer the row comes from, relative to the add-on dir
+
+
+@dataclass
+class Installer:
+    addon: str
+    rel: str  # path relative to the add-on dir (README.md for the readme kind)
+    kind: str  # script | apply | readme
 
 
 @dataclass
@@ -108,6 +129,25 @@ def brace_expand(s: str) -> list[str]:
     for alt in m.group(1).split(","):
         out.extend(brace_expand(s[: m.start()] + alt + s[m.end() :]))
     return out
+
+
+def strip_cmdsubst(s: str) -> str:
+    """s with every $(...) (nesting-aware) replaced by "*"."""
+    out, i = [], 0
+    while i < len(s):
+        if s.startswith("$(", i):
+            depth, j = 0, i + 1
+            while j < len(s):
+                depth += {"(": 1, ")": -1}.get(s[j], 0)
+                if depth == 0:
+                    break
+                j += 1
+            out.append("*")
+            i = j + 1
+            continue
+        out.append(s[i])
+        i += 1
+    return "".join(out)
 
 
 def strip_comment(line: str) -> str:
@@ -138,10 +178,15 @@ def unquoted(line: str) -> str:
 def read_script(path: str) -> Script:
     with open(path, encoding="utf-8", errors="replace") as fh:
         raw = fh.read().split("\n")
+    return parse_lines(raw, list(range(1, len(raw) + 1)))
+
+
+def parse_lines(raw: list[str], lnos: list[int]) -> Script:
+    """Script from shell lines raw[i] whose physical line numbers are lnos[i]."""
     lines: list[tuple[int, str]] = []
     i, heredoc = 0, None
     while i < len(raw):
-        text, start = raw[i], i + 1
+        text, start = raw[i], lnos[i]
         if heredoc:
             if text.strip() == heredoc:
                 heredoc = None
@@ -202,6 +247,8 @@ def region_arm(lines: list[tuple[int, str]], idx: int) -> tuple[int, int]:
     for j in range(idx, len(lines)):
         t = unquoted(lines[j][1])
         depth += kw_count(t, "case") - kw_count(t, "esac")
+        # a one-line `case ... ;; esac` inside the arm does not end it
+        t = re.sub(r"(?:^|[\s;&|(])case\b.*?(?:^|[\s;&|)])esac(?=$|[\s;&|)])", " ", t)
         if depth <= 0 and ";;" in t:
             return idx, j
         if depth < 0:
@@ -209,13 +256,15 @@ def region_arm(lines: list[tuple[int, str]], idx: int) -> tuple[int, int]:
     return idx, len(lines) - 1
 
 
-def uninstall_regions(sc: Script) -> list[tuple[int, int]]:
+def arm_regions(sc: Script, arm_re: re.Pattern[str], use_if: bool, transitive: bool) -> list[tuple[int, int]]:
+    """Line-index ranges of the branches selected by arm_re (and `if ...uninstall` when use_if), plus the bodies
+    of functions called there (one level, or all levels when transitive)."""
     regions = []
     for idx, (_, text) in enumerate(sc.lines):
-        if UNINST_IF_RE.match(text):
+        if use_if and UNINST_IF_RE.match(text):
             regions.append(region_if(sc.lines, idx))
             continue
-        m = UNINST_ARM_RE.match(text)
+        m = arm_re.match(text)
         if m:
             rest = m.group(1).strip()
             body = rest[:-2].strip() if rest.endswith(";;") else rest
@@ -223,15 +272,25 @@ def uninstall_regions(sc: Script) -> list[tuple[int, int]]:
                 continue  # argument parsing: `--uninstall) uninstall=true ;;`
             regions.append(region_arm(sc.lines, idx))
     # functions called from a region are part of it
-    names = set()
-    for a, b in regions:
+    seen: set[str] = set()
+    todo = list(regions)
+    while todo:
+        a, b = todo.pop()
         for j in range(a, b + 1):
             for name in sc.funcs:
+                if name in seen:
+                    continue
                 if re.search(rf"(?:^|[\s;&|{{]){re.escape(name)}(?=$|[\s;&|}}])", sc.lines[j][1]):
-                    names.add(name)
-    for name in sorted(names):
+                    seen.add(name)
+                    if transitive:
+                        todo.append(sc.funcs[name])
+    for name in sorted(seen):
         regions.append(sc.funcs[name])
     return regions
+
+
+def uninstall_regions(sc: Script) -> list[tuple[int, int]]:
+    return arm_regions(sc, UNINST_ARM_RE, use_if=True, transitive=False)
 
 
 def split_commands(text: str) -> list[list[str]]:
@@ -287,6 +346,7 @@ class Env:
     def __init__(self) -> None:
         self.vals: dict[str, set[str]] = {}
         self.dynamic: dict[str, str] = {}
+        self.globs: dict[str, set[str]] = {}  # dynamic vars with a literal managed prefix -> "prefix*"
         self.repo: set[str] = set()
         self.arrays: dict[str, set[str]] = {}
 
@@ -300,6 +360,10 @@ class Env:
         vals = self.subst(raw, self_name=name)
         if vals is None:
             self.dynamic.setdefault(name, "assigned from a command substitution or argument")
+            # "$DIR/$(date +%s)" under a literal managed prefix: every value matches DIR/*
+            g = self.subst(strip_cmdsubst(raw), self_name=name) if "$(" in raw else None
+            if g and all(v.startswith(PREFIXES) and v.split("*", 1)[0].count("/") > 2 for v in g):
+                self.globs.setdefault(name, set()).update(v.split("*", 1)[0] + "*" for v in g)
             return
         self.vals.setdefault(name, set()).update(vals)
 
@@ -315,7 +379,9 @@ class Env:
             op, default = m.group(2), m.group(3)
             if name in self.repo:
                 return None
-            if name == self_name or name not in self.vals or name in self.dynamic:
+            if name in self.globs and name != self_name and not op:
+                options = self.globs[name]
+            elif name == self_name or name not in self.vals or name in self.dynamic:
                 if op in (":-", "-", ":=", "=") and default is not None and "$" not in default:
                     options = {default}
                 else:
@@ -436,6 +502,16 @@ def write_targets(cmd: list[str], helpers: dict[str, int]) -> list[tuple[str, st
     return out
 
 
+def find_passthru(sc: Script) -> set[str]:
+    """Wrapper functions that execute their arguments as a command (a body line running "$@")."""
+    out = set()
+    for name, (a, b) in sc.funcs.items():
+        for j in range(a, b + 1):  # line a too: one-line `run() { echo "+ $*"; "$@"; }`
+            if any(cmd[:1] == ["$@"] for cmd in split_commands(sc.lines[j][1])):
+                out.add(name)
+    return out
+
+
 def find_helpers(sc: Script) -> dict[str, int]:
     """Functions whose body installs/copies to a positional argument: name -> index of that argument."""
     helpers = {}
@@ -518,14 +594,67 @@ def load_reasons(path: str | None) -> list[tuple[str, str, str]]:
     return rows
 
 
-def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> list[Artefact]:
-    sc = read_script(os.path.join(root, addon, "install.sh"))
+def readme_script(path: str) -> tuple[Script, set[int]]:
+    """Shell lines of the README's fenced code blocks (leading `$ ` and `sudo` dropped), and the indexes of those
+    inside the Uninstall section (the undo region of a README-installed add-on)."""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        md = fh.read().split("\n")
+    _, head = parse_readme(path)
+    level, end = 0, len(md)
+    if head:
+        level = len(re.match(r"^(#+)", md[head - 1]).group(1))  # type: ignore[union-attr]
+        for k in range(head, len(md)):
+            h = re.match(r"^(#{1,6})\s", md[k])
+            if h and len(h.group(1)) <= level:
+                end = k
+                break
+    raw, lnos, fence = [], [], None
+    for k, line in enumerate(md):
+        m = FENCE_RE.match(line)
+        if fence is None:
+            if m and m.group(2).lower() in SHELL_FENCES:
+                fence = m.group(1)[0]
+            elif m:
+                fence = "x"  # a non-shell block: skip to its end
+            continue
+        if m and line.strip().startswith(fence * 3 if fence != "x" else ("```", "~~~")):
+            fence = None
+            continue
+        if fence == "x":
+            continue
+        text = re.sub(r"^\s*\$\s+", "", line)
+        text = re.sub(r"(^|[|;&]\s*)sudo\s+(?:-\w+\s+)*", r"\1", text)
+        raw.append(text)
+        lnos.append(k + 1)
+    sc = parse_lines(raw, lnos)
+    undo = {i for i, (ln, _) in enumerate(sc.lines) if head and head < ln <= end}
+    return sc, undo
+
+
+def check_addon(
+    root: str, addon: str, reasons: list[tuple[str, str, str]], inst: Installer | None = None
+) -> list[Artefact]:
+    inst = inst or Installer(addon, "install.sh", "script")
+    if inst.kind == "readme":
+        sc, in_region = readme_script(os.path.join(root, addon, inst.rel))
+        regions = [(i, i) for i in sorted(in_region)]
+    else:
+        sc = read_script(os.path.join(root, addon, inst.rel))
+        if inst.kind == "apply":
+            regions = arm_regions(sc, UNDO_ARM_RE, use_if=False, transitive=True)
+        else:
+            regions = uninstall_regions(sc)
+        in_region = set()
+        for a, b in regions:
+            in_region.update(range(a, b + 1))
     env = collect_env(sc)
     helpers = find_helpers(sc)
-    regions = uninstall_regions(sc)
-    in_region = set()
-    for a, b in regions:
-        in_region.update(range(a, b + 1))
+    in_install: set[int] | None = None  # apply kind: only the apply branch installs
+    if inst.kind == "apply":
+        in_install = set()
+        for a, b in arm_regions(sc, APPLY_ARM_RE, use_if=False, transitive=True):
+            in_install.update(range(a, b + 1))
+        in_install -= in_region
     helper_bodies = set()
     for name in helpers:
         a, b = sc.funcs[name]
@@ -533,12 +662,16 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
     section, _ = parse_readme(os.path.join(root, addon, "README.md"))
 
     removals: list[Removal] = []
+    restored: dict[str, int] = {}
     disabled: dict[str, int] = {}
     moved: set[str] = set()
     arts: dict[str, Artefact] = {}
+    passthru = find_passthru(sc)
     for idx, (lno, text) in enumerate(sc.lines):
         purge_line = re.search(r"\bpurge\b", text) is not None
         for cmd in split_commands(text):
+            while len(cmd) > 1 and cmd[0] in passthru:
+                cmd = cmd[1:]  # `run install ...` with run() { ...; "$@"; }
             if idx in in_region:
                 words = [w for w in cmd if not re.fullmatch(r"[0-9]", w)]
                 if not words:
@@ -555,6 +688,10 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
                         for v in vals:
                             tgt = "user:" + v if words[0] == "userdel" else v
                             removals.append(Removal(tgt, rec, purge_line, lno))
+                elif words[0] in ("cp", "mv", "install") and inst.kind == "apply":
+                    for tgt, _ in install_targets(words):  # rollback puts the saved original back
+                        for v in env.subst(tgt) or []:
+                            restored.setdefault(os.path.normpath(v), lno)
                 elif words[0] == "systemctl" and "disable" in words:
                     for w in words[words.index("disable") + 1 :]:
                         vals = env.subst(w)
@@ -565,7 +702,7 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
                             if v.endswith(UNIT_SUFFIXES):
                                 disabled[v] = lno
                 continue
-            if idx in helper_bodies:
+            if idx in helper_bodies or (in_install is not None and idx not in in_install):
                 continue
             if cmd[0] == "mv":
                 ops = [w for w in cmd[1:] if not w.startswith("-")]
@@ -602,9 +739,16 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
                     k = "unit" if v.startswith(UNIT_DIR) and v.endswith(UNIT_SUFFIXES) else kind
                     arts.setdefault(v, Artefact(addon, v, k, lno))
 
+    if inst.kind == "readme":  # unit files the add-on ships but no README code block installs
+        names = {os.path.basename(a.path) for a in arts.values()}
+        for f in sorted(os.listdir(os.path.join(root, addon))):
+            if f.endswith(UNIT_SUFFIXES) and f not in names:
+                arts[UNIT_DIR + f] = Artefact(addon, UNIT_DIR + f, "unit", 0, note="shipped unit, no install line")
     out = []
     for p in moved:
         arts.pop(p, None)
+    for art in arts.values():
+        art.src = inst.rel
     for art in sorted(arts.values(), key=lambda a: (a.line, a.path)):
         if art.kind == "dynamic":
             art.cls = "UNRESOLVED"
@@ -626,6 +770,8 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
             dis = [ln for u, ln in disabled.items() if u == unit or u.rsplit(".", 1)[0] == stem]
             if art.kind == "unit" and dis:
                 art.cls, art.by = "DISABLED_ONLY", ",".join(str(x) for x in sorted(set(dis)))
+            elif art.path in restored:
+                art.cls, art.by = "RESTORED", str(restored[art.path])
             elif section is not None and documented(art.path, section):
                 art.cls = "KEPT_DOCUMENTED"
             else:
@@ -645,8 +791,9 @@ def check_addon(root: str, addon: str, reasons: list[tuple[str, str, str]]) -> l
                     "addon",
                     0,
                     "U0",
-                    note="no uninstall mode in install.sh; README "
+                    note=f"no uninstall mode in {inst.rel}; README "
                     "Uninstall section missing or does not say 'no uninstall mode'",
+                    src=inst.rel,
                 ),
             )
     return out
@@ -659,15 +806,74 @@ def is_open(a: Artefact) -> bool:
 
 
 def addons(root: str) -> list[str]:
-    return sorted(d for d in os.listdir(root) if os.path.isfile(os.path.join(root, d, "install.sh")))
+    """Every top-level directory of the checkout (hidden ones excluded)."""
+    return sorted(d for d in os.listdir(root) if not d.startswith(".") and os.path.isdir(os.path.join(root, d)))
+
+
+def load_exclusions(path: str | None) -> dict[tuple[str, str], str]:
+    return {(a, p): why for a, p, why in load_reasons(path)}
+
+
+def discover(root: str, addon: str) -> list[Installer]:
+    """Host installers of one add-on, in this order of rules:
+    1. install.sh;  2. install-*.sh;  3. only when 1-2 found nothing: every top-level *.sh with an `apply)` or
+    `install)` case arm (undo branch: its `rollback)`/`revert)`/`uninstall)` arm);  4. only when 1-3 found
+    nothing: the README, if its shell code blocks install something under the managed prefixes or the add-on
+    ships systemd unit files."""
+    d = os.path.join(root, addon)
+    shs = sorted(f for f in os.listdir(d) if f.endswith(".sh") and os.path.isfile(os.path.join(d, f)))
+    found = [Installer(addon, f, "script") for f in shs if f == "install.sh"]
+    found += [Installer(addon, f, "script") for f in shs if f.startswith("install-")]
+    for f in shs:
+        if found or f.startswith("install-"):
+            break  # with an installer, an apply mode is the installed tool changing the host at run time
+        sc = read_script(os.path.join(d, f))
+        if arm_regions(sc, APPLY_ARM_RE, use_if=False, transitive=False):  # not `--apply) apply=1 ;;` parsing
+            found.append(Installer(addon, f, "apply"))
+    if found or not os.path.isfile(os.path.join(d, "README.md")):
+        return found
+    inst = Installer(addon, "README.md", "readme")
+    if any(r.path != "-" for r in check_addon(root, addon, [], inst)):
+        return [inst]
+    return []
+
+
+def check_all(
+    root: str, names: list[str], reasons: list[tuple[str, str, str]], excl: dict[tuple[str, str], str]
+) -> tuple[list[Artefact], list[Installer]]:
+    """All rows of the named add-ons, and the installers checked (exclusions not counted)."""
+    rows: list[Artefact] = []
+    checked: list[Installer] = []
+    for addon in names:
+        found = discover(root, addon)
+        if not found:
+            rows.append(Artefact(addon, "-", "addon", 0, "NA", note="no-host-installer", src="-"))
+        for inst in found:
+            why = excl.get((addon, inst.rel))
+            if why:
+                rows.append(Artefact(addon, "-", "addon", 0, "EXCLUDED", note=f"reason: {why}", src=inst.rel))
+            else:
+                checked.append(inst)
+                rows.extend(check_addon(root, addon, reasons, inst))
+    return rows, checked
 
 
 def render_tsv(rows: list[Artefact]) -> str:
-    out = ["addon\tclass\topen\tkind\tartefact\tinstall_line\tuninstall_lines\tnote"]
+    out = ["addon\tinstaller\tclass\topen\tkind\tartefact\tinstall_line\tuninstall_lines\tnote"]
     for a in rows:
         out.append(
             "\t".join(
-                [a.addon, a.cls, "1" if is_open(a) else "0", a.kind, a.path, str(a.line), a.by or "-", a.note or "-"]
+                [
+                    a.addon,
+                    a.src,
+                    a.cls,
+                    "1" if is_open(a) else "0",
+                    a.kind,
+                    a.path,
+                    str(a.line),
+                    a.by or "-",
+                    a.note or "-",
+                ]
             )
         )
     return "\n".join(out) + "\n"
@@ -685,12 +891,14 @@ def render_md(rows: list[Artefact], counts: dict[str, int], n_addons: int) -> st
     out += [f"| {c} | {counts[c]} |" for c in CLASSES]
     out += [
         "",
-        "| add-on | class | artefact | install.sh line | uninstall line(s) | note |",
-        "|---|---|---|---|---|---|",
+        "| add-on | installer | class | artefact | install line | uninstall line(s) | note |",
+        "|---|---|---|---|---|---|---|",
     ]
     for a in rows:
         flag = " **(open)**" if is_open(a) else ""
-        out.append(f"| {a.addon} | {a.cls}{flag} | `{a.path}` | {a.line or '-'} | {a.by or '-'} | {a.note or '-'} |")
+        out.append(
+            f"| {a.addon} | {a.src} | {a.cls}{flag} | `{a.path}` | {a.line or '-'} | {a.by or '-'} | {a.note or '-'} |"
+        )
     return "\n".join(out) + "\n"
 
 
@@ -699,6 +907,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap.add_argument(
         "--reasons", default=None, help="TSV addon<TAB>pattern<TAB>reason (default <root>/uninstcheck/reasons.tsv)"
+    )
+    ap.add_argument(
+        "--exclusions",
+        default=None,
+        help="TSV addon<TAB>installer<TAB>reason (default <root>/uninstcheck/installers.tsv)",
     )
     ap.add_argument("--addon", action="append", default=[], help="only these add-ons")
     ap.add_argument("--tsv", help="write the TSV report here")
@@ -709,8 +922,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no such root: {ns.root}", file=sys.stderr)
         return 2
     reasons = load_reasons(ns.reasons or os.path.join(ns.root, "uninstcheck", "reasons.tsv"))
+    excl = load_exclusions(ns.exclusions or os.path.join(ns.root, "uninstcheck", "installers.tsv"))
     names = ns.addon or addons(ns.root)
-    rows = list(itertools.chain.from_iterable(check_addon(ns.root, a, reasons) for a in names))
+    missing = [a for a in names if not os.path.isdir(os.path.join(ns.root, a))]
+    if missing:
+        print(f"no such add-on: {', '.join(missing)}", file=sys.stderr)
+        return 2
+    rows, checked = check_all(ns.root, names, reasons, excl)
     counts = {c: sum(1 for r in rows if r.cls == c) for c in CLASSES}
     n_open = sum(map(is_open, rows))
     if ns.tsv:
@@ -721,11 +939,15 @@ def main(argv: list[str] | None = None) -> int:
             fh.write(render_md(rows, counts, len(names)))
     if not ns.quiet:
         for a in rows:
-            if is_open(a):
+            if a.cls == "NA":
+                print(f"NA no-host-installer {a.addon}")
+            elif a.cls == "EXCLUDED":
+                print(f"EXCLUDED {a.addon}/{a.src} ({a.note})")
+            elif is_open(a):
                 why = a.note or "not removed, not named in README Uninstall section"
-                print(f"OPEN {a.cls} {a.addon}/install.sh:{a.line} {a.path} ({why})")
+                print(f"OPEN {a.cls} {a.addon}/{a.src}:{a.line} {a.path} ({why})")
     per_class = " ".join(f"{c}={counts[c]}" for c in CLASSES)
-    print(f"SUMMARY addons={len(names)} rows={len(rows)} {per_class} open={n_open}")
+    print(f"SUMMARY addons={len(names)} installers={len(checked)} rows={len(rows)} {per_class} open={n_open}")
     return 1 if n_open else 0
 
 

@@ -63,9 +63,9 @@ def write(root, files):
 
 
 def run(root, *extra):
-    rows = []
-    for a in cu.addons(root):
-        rows += cu.check_addon(root, a, cu.load_reasons(os.path.join(root, "uninstcheck", "reasons.tsv")))
+    reasons = cu.load_reasons(os.path.join(root, "uninstcheck", "reasons.tsv"))
+    excl = cu.load_exclusions(os.path.join(root, "uninstcheck", "installers.tsv"))
+    rows = [r for r in cu.check_all(root, cu.addons(root), reasons, excl)[0] if r.cls != "NA"]
     return rows, cu.main(["--root", root, "--quiet", *extra])
 
 
@@ -235,7 +235,7 @@ def test_reports_and_cli_exit(tmp_path):
     last = p.stdout.strip().splitlines()[-1]
     assert last.startswith("SUMMARY addons=1 ") and last.endswith(" open=2")
     lines = tsv.read_text().splitlines()
-    assert lines[0].split("\t")[:3] == ["addon", "class", "open"]
+    assert lines[0].split("\t")[:4] == ["addon", "installer", "class", "open"]
     assert len(lines) == 1 + len(run(root)[0])
     assert "| LEFT_UNDOCUMENTED | 2 |" in md.read_text()
     assert (
@@ -278,3 +278,142 @@ install -m 644 pft-demo-pull@.service pft-demo-pull@.timer /etc/systemd/system/
         ("demo", "/etc/systemd/system/pft-demo-pull@.service"): "DISABLED_ONLY",
         ("demo", "/etc/systemd/system/pft-demo-pull@.timer"): "DISABLED_ONLY",
     }
+
+
+# --- installer discovery (task_ae41): install-*.sh, apply/rollback tools, README-installed add-ons, NA rows ---
+APPLY_SH = """#!/usr/bin/env bash
+STATE_DIR=/var/lib/pft-tool
+CONF=/etc/pft-tool.conf
+run() { echo "+ $*"; "$@"; }
+do_apply() {
+  local b; b="$STATE_DIR/backup/$(date -u +%s)"
+  mkdir -p "$b"
+  run install -m 644 /dev/null "$CONF"
+  case "$MODE" in strict) echo s ;; *) echo l ;; esac
+  run install -m 644 /dev/null /etc/pft-tool.d/extra.conf
+}
+case "${1:-}" in
+  plan) echo plan ;;
+  apply)
+    do_apply
+    ;;
+  rollback)
+    rm -f "$CONF"
+    cp "$STATE_DIR/orig.conf" /etc/pft-tool.d/extra.conf
+    ;;
+esac
+"""
+APPLY_MD = """# tool
+
+## Uninstall / rollback
+
+`pft-tool.sh rollback` removes the conf. Kept: `/var/lib/pft-tool/` (backups).
+"""
+README_MD = """# rdm
+
+```bash
+sudo install -m 755 rdm/pft-rdm.sh /usr/local/bin/pft-rdm
+sudo install -m 644 rdm/pft-rdm.service rdm/pft-rdm.timer /etc/systemd/system/
+```
+
+## Uninstall
+
+```bash
+sudo systemctl disable --now pft-rdm.timer
+sudo rm -f /usr/local/bin/pft-rdm
+```
+"""
+
+
+def test_discovery_rules(tmp_path):
+    root = write(
+        tmp_path,
+        {
+            "a/install.sh": GOOD_SH,
+            "a/pft-a.sh": APPLY_SH,  # the installed tool's apply mode: run time, not an installer
+            "b/install-b.sh": NOMODE_SH,
+            "b/helper.sh": "echo hi\n",
+            "c/pft-tool.sh": APPLY_SH,
+            "c/drill.sh": "cp /dev/null /etc/pft-drill.env\n",  # no apply arm: not an installer
+            "d/README.md": README_MD,
+            "d/pft-rdm.service": "",
+            "d/pft-rdm.timer": "",
+            "e/README.md": "# e\n\n```bash\npython3 -I e/report.py\n```\n",
+            "e/report.py": "",
+            "f/pft-f.sh": 'case "$1" in --apply) apply=1 ;; esac\ninstall -m 644 /dev/null /etc/pft-f.conf\n',
+        },
+    )
+    got = {a: [(i.rel, i.kind) for i in cu.discover(root, a)] for a in cu.addons(root)}
+    assert got == {
+        "a": [("install.sh", "script")],
+        "b": [("install-b.sh", "script")],
+        "c": [("pft-tool.sh", "apply")],
+        "d": [("README.md", "readme")],
+        "e": [],
+        "f": [],  # `--apply) apply=1 ;;` is argument parsing, not an apply branch
+    }
+
+
+def test_na_row_and_cli(tmp_path, capsys):
+    root = write(
+        tmp_path, {"e/README.md": "# e\n", "e/report.py": "", "demo/install.sh": GOOD_SH, "demo/README.md": GOOD_MD}
+    )
+    assert cu.main(["--root", root]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert "NA no-host-installer e" in out
+    assert out[-1].startswith("SUMMARY addons=2 installers=1 ") and " NA=1 " in out[-1] and out[-1].endswith(" open=0")
+
+
+def test_addon_without_install_sh_does_not_crash(tmp_path, capsys):
+    """logship shape at a200bc8: `--addon logship` raised FileNotFoundError on the missing install.sh."""
+    root = write(tmp_path, {"tool/pft-tool.sh": APPLY_SH, "tool/README.md": APPLY_MD, "docs/README.md": "# d\n"})
+    assert cu.main(["--root", root, "--addon", "tool", "--addon", "docs"]) == 0
+    out = capsys.readouterr().out
+    assert "NA no-host-installer docs" in out and "installers=1 " in out
+    assert cu.main(["--root", root, "--addon", "nosuch"]) == 2
+
+
+def test_apply_rollback_classes(tmp_path):
+    root = write(tmp_path, {"tool/pft-tool.sh": APPLY_SH, "tool/README.md": APPLY_MD})
+    rows, rc = run(root)
+    got = {r.path: (r.cls, r.src, r.line) for r in rows}
+    assert got["/etc/pft-tool.conf"] == ("REMOVED", "pft-tool.sh", 8)  # through the run() wrapper
+    assert got["/etc/pft-tool.d/extra.conf"][0] == "RESTORED"  # after the inline case on line 9
+    assert got["/var/lib/pft-tool/backup/*"][0] == "KEPT_DOCUMENTED"  # "$STATE_DIR/backup/$(date)" -> prefix glob
+    assert rc == 0
+    # the same tool without its rollback arm: nothing is undone
+    root2 = write(tmp_path / "x", {"tool/pft-tool.sh": APPLY_SH.split("  rollback)")[0] + "esac\n"})
+    rows2, rc2 = run(root2)
+    assert {r.cls for r in rows2} == {"U0", "LEFT_UNDOCUMENTED"} and rc2 == 1
+
+
+def test_readme_installed_addon(tmp_path):
+    root = write(tmp_path, {"rdm/README.md": README_MD, "rdm/pft-rdm.service": "", "rdm/pft-rdm.timer": ""})
+    rows, rc = run(root)
+    got = {r.path: (r.cls, r.line) for r in rows}
+    assert got == {
+        "/usr/local/bin/pft-rdm": ("REMOVED", 4),
+        "/etc/systemd/system/pft-rdm.service": ("DISABLED_ONLY", 5),
+        "/etc/systemd/system/pft-rdm.timer": ("DISABLED_ONLY", 5),
+    }
+    assert rc == 0
+    # no install line for the shipped units and no Uninstall section: shipped-unit rows + U0, all open
+    root2 = write(tmp_path / "x", {"rdm/README.md": "# rdm\n\nCopy the unit by hand.\n", "rdm/pft-rdm.service": ""})
+    rows2, rc2 = run(root2)
+    assert [(r.cls, r.path, r.note) for r in rows2] == [
+        (
+            "U0",
+            "-",
+            "no uninstall mode in README.md; README Uninstall section missing or does not say 'no uninstall mode'",
+        ),
+        ("LEFT_UNDOCUMENTED", "/etc/systemd/system/pft-rdm.service", "shipped unit, no install line"),
+    ]
+    assert rc2 == 1
+
+
+def test_excluded_installer(tmp_path, capsys):
+    files = {"c/pft-tool.sh": APPLY_SH, "uninstcheck/installers.tsv": "c\tpft-tool.sh\tlab-only demo tool\n"}
+    root = write(tmp_path, files)
+    assert cu.main(["--root", root]) == 0
+    out = capsys.readouterr().out
+    assert "EXCLUDED c/pft-tool.sh (reason: lab-only demo tool)" in out and " installers=0 " in out

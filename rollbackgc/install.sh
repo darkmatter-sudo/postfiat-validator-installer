@@ -4,7 +4,8 @@
 #       /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py, pft-rollbackgc-collect.service/.timer, conf
 #       /etc/pft-rollbackgc.env (0644, HOST + CONTAINERS set). Runs one collection through the sandboxed unit (must
 #       give up 1), then enables the timer. Removes nothing: retiring copies is the manual `pft-rollbackgc retire`.
-#   sudo ./install.sh --uninstall   disables the timer, removes the .prom file (keeps code, units and conf)
+#   sudo ./install.sh --uninstall   disables the timer, removes the .prom file and its rulecheck require line,
+#       pft-jobwatch forget (keeps code, units and conf; `sudo rm` them by hand for a full removal, see README)
 #   sudo ./install.sh --pull NAME   on the host that runs ../alerts: pft-rollbackgc-pull@.service/.timer; needs
 #       PULL_SSH in /etc/pft-rollbackgc.env. Runs one pull (must exit 0), then enables pft-rollbackgc-pull@NAME.timer.
 #   sudo ./install.sh --pull NAME --uninstall   disables that timer and removes the pulled textfile
@@ -39,6 +40,10 @@ rc_add() { # $1 = exact line; appended once to the pft-rulecheck conf if pft-rul
 }
 rc_del() { [ ! -f "$RC_CONF" ] || sed -i "/^require pft_rollbackgc_$1\.prom\$/d" "$RC_CONF"; }
 conf_host() { sed -n 's/^HOST=//p' "$CONF" | tail -n 1; }
+jw_forget() { # a disabled timer left in pft-jobwatch state raises PFTJobDisabled; drop it and re-collect
+  command -v pft-jobwatch >/dev/null || return 0
+  pft-jobwatch forget "$1" && pft-jobwatch collect && log "pft-jobwatch: forgot $1"
+}
 
 install_bin() {
   install -m 755 "$HERE/pft-rollbackgc.sh" /usr/local/bin/pft-rollbackgc
@@ -62,7 +67,7 @@ if [ -n "$pull" ]; then
   valid "$pull"
   if $uninstall; then
     systemctl disable --now "pft-rollbackgc-pull@$pull.timer" 2>/dev/null || true
-    rm -f "$TEXTDIR/pft_rollbackgc_$pull.prom"; rc_del "$pull"
+    rm -f "$TEXTDIR/pft_rollbackgc_$pull.prom"; rc_del "$pull"; jw_forget "pft-rollbackgc-pull@$pull.timer" || true
     log "disabled pft-rollbackgc-pull@$pull.timer, removed the pulled textfile"
     exit 0
   fi
@@ -86,6 +91,7 @@ if $uninstall; then
   systemctl disable --now pft-rollbackgc-collect.timer 2>/dev/null || true
   h=""; [ ! -f "$CONF" ] || h="$(conf_host)"
   if [ -n "$h" ]; then rm -f "$TEXTDIR/pft_rollbackgc_$h.prom"; rc_del "$h"; fi
+  jw_forget pft-rollbackgc-collect.timer || true
   log "disabled pft-rollbackgc-collect.timer, removed the textfile (kept code, units and $CONF)"
   exit 0
 fi

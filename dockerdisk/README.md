@@ -147,7 +147,7 @@ sudo ./install.sh --pull sentry --uninstall  # validator: the same for the pull 
 ```
 
 For a full removal also `sudo rm /usr/local/bin/pft-dockerdisk /etc/pft-dockerdisk.env` and
-`/usr/local/lib/pft-dockerdisk`, the four unit files, remove the `dockerdisk` rows from `../fleet/manifest.tsv` and
+`/usr/local/lib/pft-dockerdisk/`, the four unit files, remove the `dockerdisk` rows from `../fleet/manifest.tsv` and
 the rules line from `../alerts/prometheus.yml` (HUP Prometheus), then `pft-schedaudit accept` and
 `pft-integrity accept`. Nothing in Docker needs undoing: the tool never created or changed anything there.
 
