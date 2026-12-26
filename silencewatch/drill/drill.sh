@@ -45,15 +45,18 @@ syn_alert() { # $1 = endsAt: the synthetic drill alert (severity info -> digest 
     annotations: {summary: "silencewatch drill: synthetic alert for the HIDING case (not a real condition)"}, startsAt: $s, endsAt: $e}]' |
     curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -X POST "$AM/api/v2/alerts" -d @-
 }
-restore() {
-  for id in $DRILL_IDS; do echo "restore: expire drill silence ${id:0:8}: HTTP $(expire "$id")"; done; DRILL_IDS=""
-  if [ "$SYN" = 1 ]; then echo "restore: resolve the synthetic alert: HTTP $(syn_alert "$(date -u +%FT%TZ)")"; SYN=0; fi
+end_window() { # end the pft-maint window and put the real ntfy.env back (keyescrow sees the swap as drift)
   if [ "$MAINT" = 1 ]; then echo "\$ sudo -n pft-maint end"; sudo -n pft-maint end 2>&1 | red | sed 's/^/  /'; MAINT=0; fi
   if [ "$SWAPPED" = 1 ]; then
     if [ "$HAD" = 1 ]; then echo "\$ sudo -n mv -f \$BK \$NE   (restore the real target)"; sudo -n mv -f "$BK" "$NE"
     else echo "\$ sudo -n rm -f \$NE   (no ntfy.env before: pft-maint falls back to the real monitor target again)"; sudo -n rm -f "$NE"; fi
     SWAPPED=0
   fi
+}
+restore() {
+  for id in $DRILL_IDS; do echo "restore: expire drill silence ${id:0:8}: HTTP $(expire "$id")"; done; DRILL_IDS=""
+  if [ "$SYN" = 1 ]; then echo "restore: resolve the synthetic alert: HTTP $(syn_alert "$(date -u +%FT%TZ)")"; SYN=0; fi
+  end_window
   if [ -n "$SIL" ]; then echo "restore: expire rollout silence ${SIL:0:8}: HTTP $(expire "$SIL")"; SIL=""; fi
 }
 trap 'restore; rm -f "$OPS"' EXIT
@@ -166,13 +169,19 @@ x "sudo -n pft-schedaudit audit | grep -E '^SUMMARY'; R 'sudo -n pft-schedaudit 
 check "schedaudit on both hosts: 0 unexpected, 0 new/removed" "$([ "$(grep -c '^SUMMARY .* unexpected_findings=0 new=0 removed=0 ' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 gate
 
-echo; echo "== 6. settle, end the window, expire the rollout silence, then the unit's audit must be clean (exit 0)"
+echo; echo "== 6. end the window + restore the real target, keyescrow re-run, settle, expire the rollout silence, clean audit"
+end_window
+NOW_SHA=absent; if sudo -n test -e "$NE"; then NOW_SHA="$(sudo -n sha256sum "$NE" | cut -c1-64)"; fi
+check "pft-maint target back to its pre-run state ($NE: $([ "$HAD" = 1 ] && echo 'sha256 equal, not printed' || echo 'absent again'))" "$([ "$ORIG_SHA" = "$NOW_SHA" ] && echo 0 || echo 1)"
+x "sudo -n test ! -e \$BK && echo backup gone"
+x "sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node=\"validator\"}' $TF/pft_keyescrow.prom"
+check "pft-keyescrow re-run after the ntfy.env restore: validator drift_items 0" "$(grep -q '} 0$' <<<"$XOUT" && echo 0 || echo 1)"
 x "for i in \$(seq 0 15 300); do n=\$(curl -s $PROM/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test(\"RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity\"))] | length'); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; echo \$n"
 check "no rulecheck/fleet/aptrust/schedaudit/jobwatch/keyescrow/integrity alert pending or firing" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 gate
 x "sudo -n pft-silencewatch check"
 check "the installed check lists the rollout silence (1 active silence, as expected before expiry)" "$(grep -q '^RESULT: 1 active silence' <<<"$XOUT" && echo 0 || echo 1)"
-restore
+echo "expire rollout silence ${SIL:0:8}: HTTP $(expire "$SIL")"; SIL=""
 x "active_silences"
 check "0 active silences after the rollout silence expired" "$([ "$XOUT" = 0 ] && echo 0 || echo 1)"
 x "sudo -n systemctl start pft-silencewatch.service; systemctl show -p ExecMainStatus --value pft-silencewatch.service; grep -E '^pft_silencewatch_(up|active_silences|findings)\{' $TF/pft_silencewatch.prom"
@@ -248,11 +257,8 @@ check "PFTSilenceDangerous/PFTSilencewatchStale never fired (drill shorter than 
 
 echo; echo "== 10. restore + VERIFIED: integrity, nodes, aptrust, skew, rulecheck, timer, zero operator ntfy"
 restore
-NOW_SHA=absent; if sudo -n test -e "$NE"; then NOW_SHA="$(sudo -n sha256sum "$NE" | cut -c1-64)"; fi
-check "pft-maint target back to its pre-run state ($NE: $([ "$HAD" = 1 ] && echo 'sha256 equal, not printed' || echo 'absent again'))" "$([ "$ORIG_SHA" = "$NOW_SHA" ] && echo 0 || echo 1)"
-x "sudo -n test ! -e \$BK && echo backup gone"
 x "sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node=\"validator\"}' $TF/pft_keyescrow.prom"
-check "pft-keyescrow re-run after the ntfy.env restore: validator drift_items 0" "$(grep -q '} 0$' <<<"$XOUT" && echo 0 || echo 1)"
+check "pft-keyescrow at the end: validator drift_items 0" "$(grep -q '} 0$' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n pft-aptrust audit | grep -E '^(WARN|FAIL) |^RESULT'; R 'sudo -n pft-aptrust audit' | grep -E '^(WARN|FAIL) |^RESULT'"
 check "aptrust audit on both hosts: 0 warn, 0 fail (new files are in its allowlist copy)" "$([ "$(grep -c ' 0 warn, 0 fail -> exit 0' <<<"$XOUT")" = 2 ] && [ "$(grep -cE '^(WARN|FAIL) ' <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 x "sudo -n pft-fleet skew"
