@@ -80,6 +80,57 @@ bash uninstcheck/jobwatch/run-harness.sh TREE red     # base tree: J1, J2 must F
 bash uninstcheck/jobwatch/run-harness.sh TREE green   # fixed tree: J1, J2, J3 PASS
 ```
 
+## Live two-host cycle
+
+[`live/rollbackgc-cycle.sh`](live/rollbackgc-cycle.sh) proves the changed uninstall path on the real validator and
+sentry (rollbackgc is the only host installer whose code changed): preflight (integrity PASS, nodes full, installed
+files byte-identical to HEAD, the next `pft-integrity` run at least 25 min away), a scoped Alertmanager silence, the
+three uninstalls, path asserts (removed: timers, textfiles, rulecheck `require` lines, pft-jobwatch state; kept as the
+rollbackgc README says: script, helper, conf, unit files, every container), the reinstall in the README order (sentry
+first: the validator's first pull needs the sentry's textfile), health (postfiat-health, `server_state` full, node
+containers untouched), then `pft-schedaudit accept` and `pft-integrity accept` on both hosts. It ends
+`LIVE CYCLE <sha> fails=N`.
+
+```bash
+PREFLIGHT_ONLY=1 bash uninstcheck/live/rollbackgc-cycle.sh   # read-only
+bash uninstcheck/live/rollbackgc-cycle.sh 2>&1 | tee LOG     # HEAD must be pushed main
+```
+
+## CI gate (red/green)
+
+`ci/run-local.sh uninst` (job `uninstcheck` in `.github/workflows/ci.yml`) fails when any row is open.
+[`ci-redgreen.sh`](ci-redgreen.sh) runs it on the base tree (`git archive`, red), runs this checker on the base
+add-ons (the "before" SUMMARY with the extended discovery) and on HEAD (green); it ends `CI REDGREEN <sha> fails=N`.
+`fresh-clone.sh SHA LABEL` runs `record.sh LABEL --full` and `ci-redgreen.sh` from an anonymous clone and ends
+`FRESH CLONE <sha> record exit N fails=N`.
+
+## task_ae41 results
+
+Base `a200bc8`: the old checker saw 53 add-ons with `install.sh` and 7 open rows. With the extended discovery the
+same base has 111 add-ons, 73 host installers and 52 open rows; HEAD has 0.
+
+| Original open row (base, LEFT_UNDOCUMENTED) | Now | How |
+|---|---|---|
+| digest `/usr/local/bin/pft-digest` | KEPT_DOCUMENTED | `../digest/README.md` Uninstall section |
+| digest `/var/lib/pft-digest` | KEPT_DOCUMENTED | same |
+| dockerdisk `/usr/local/lib/pft-dockerdisk/pft_dockerdisk.py` | KEPT_DOCUMENTED | `../dockerdisk/README.md` Uninstall now names the directory as `/usr/local/lib/pft-dockerdisk/` (a kept directory covers its files) |
+| rollbackgc `/usr/local/bin/pft-rollbackgc` | KEPT_DOCUMENTED | `../rollbackgc/README.md` Uninstall section |
+| rollbackgc `/usr/local/lib/pft-rollbackgc` | KEPT_DOCUMENTED | same |
+| rollbackgc `/usr/local/lib/pft-rollbackgc/pft_rollbackgc.py` | KEPT_DOCUMENTED | same |
+| rollbackgc `/etc/pft-rollbackgc.env` | KEPT_DOCUMENTED | same |
+
+| Card step | Where |
+|---|---|
+| 1 discovery, reasoned exclusions, NA, logship crash | "Installer discovery" above, `installers.tsv`, `tests/test_uninst.py` |
+| 2 open rows fixed or documented, operator data kept | add-on README Uninstall sections, `reasons.tsv`, rollbackgc `--uninstall` forget fix (`jobwatch/`) |
+| 3 live cycles on both hosts + integrity accept | `../logs/uninstcheck/06-live-two-host.log` |
+| 4 CI gate red/green | `../ci/run-local.sh` `uninst`, `.github/workflows/ci.yml` job `uninstcheck`, `../logs/uninstcheck/06-ci-redgreen.log` |
+| 5 recorded run, SUMS, fresh clone | `../logs/uninstcheck/06-extended.*`, `../logs/uninstcheck/06-fresh-clone.log`, `../logs/uninstcheck/SHA256SUMS-06` |
+
+Found on the way and fixed in the same task: the silencewatch add-on was missing from the alertstats digest list,
+the rebuild stack and its runbook entries (three CI jobs red since it landed), and the digest README/installer named a
+`--digest` flag that authwatch does not have.
+
 ## Limits
 
 Static and heuristic by design: it follows one level of helper functions and only literal values. Changes made by
