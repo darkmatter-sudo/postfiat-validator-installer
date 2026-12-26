@@ -1,0 +1,36 @@
+uninstcheck CI red/green - 2026-12-26T21:03:24Z - HEAD 6f1dffe50a09d22f3633a396a612abedade96990 (clean: yes) - BASE a200bc88405bc55bc50b228478b5c0110a1e614b
+  791b35dd27d0b82dd3b5fed73bfd75af12c7031ef73e4b6429e478b1aa8d2f14  ci/run-local.sh
+  910f13013110dd7d66f6755b2d7f0ac68a79e03322c20fcc5780d5cea537a4de  uninstcheck/check_uninst.py
+  0a493718b813a17ac99c0405aba85e8bcb9c0b4e237972f8a5487eff13903bb5  uninstcheck/reasons.tsv
+  dd7522f05007a326ad37c527613c3c8eaa267d99cfed739da4ab03f53474d37d  uninstcheck/installers.tsv
+  ccc5efd8a4c5ef8773df4e9ef42e0b1261e5c5048bfcda8c3175ab7cac5f7d7a  .github/workflows/ci.yml
+  workflow job: 35: - run: ci/run-local.sh uninst
+
+== red: BASE tree + HEAD's ci/run-local.sh
+$ git archive BASE | tar -x -C <base>; cp ci/run-local.sh <base>/ci/; cd <base> && ci/run-local.sh uninst
+  BASE checker sha256 47891d34a9590754e440847c92f803b7274fc14146a812c1d702b46b23acb190
+  == uninstcheck (python3 -I uninstcheck/check_uninst.py --quiet)
+  SUMMARY addons=53 rows=427 REMOVED=90 DISABLED_ONLY=145 KEPT_DOCUMENTED=185 LEFT_UNDOCUMENTED=7 UNRESOLVED=0 U0=0 open=7
+  CHECK FAIL uninstcheck open=0 (rc=1)
+  RESULT: fails=1 checks=1
+  (exit 1)
+CHECK ok   red: BASE fails the gate (exit 1, CHECK FAIL uninstcheck open=0, RESULT fails=1)
+CHECK ok   red: the reason is the seven original open rows (open=7)
+
+== before: HEAD's checker (extended discovery) on BASE's add-ons
+$ python3 -I uninstcheck/check_uninst.py --root <base> --reasons uninstcheck/reasons.tsv --exclusions uninstcheck/installers.tsv --quiet
+  SUMMARY addons=111 installers=73 rows=539 REMOVED=108 DISABLED_ONLY=147 RESTORED=0 KEPT_DOCUMENTED=185 LEFT_UNDOCUMENTED=47 UNRESOLVED=9 U0=5 EXCLUDED=0 NA=38 open=52
+  (exit 1)
+CHECK ok   before: extended discovery finds open rows in BASE (exit 1, open>0)
+
+== green: HEAD
+$ ci/run-local.sh uninst
+  == uninstcheck (python3 -I uninstcheck/check_uninst.py --quiet)
+  SUMMARY addons=111 installers=73 rows=535 REMOVED=116 DISABLED_ONLY=147 RESTORED=0 KEPT_DOCUMENTED=225 LEFT_UNDOCUMENTED=0 UNRESOLVED=9 U0=0 EXCLUDED=0 NA=38 open=0
+  CHECK ok   uninstcheck open=0
+  RESULT: fails=0 checks=1
+  (exit 0)
+CHECK ok   green: HEAD passes the gate (exit 0, CHECK ok uninstcheck open=0, RESULT fails=0)
+CHECK ok   green: SUMMARY open=0
+
+CI REDGREEN 6f1dffe fails=0
