@@ -234,9 +234,9 @@ def textfile(mounts, filesystems, errors, host, now, up):
         def lab(fs):
             return f'{h},device="{esc(fs["device"])}",fstype="{esc(fs["fstype"])}",mountpoint="{esc(fs["mountpoint"])}"'
 
-        lines += ["# HELP pft_fswatch_inodes_total Inodes of the filesystem (0 = not reported)"]
-        lines += ["# TYPE pft_fswatch_inodes_total gauge"]
-        lines += [f"pft_fswatch_inodes_total{{{lab(fs)}}} {fs['inodes_total']}" for fs in filesystems]
+        lines += ["# HELP pft_fswatch_inodes Inodes of the filesystem (0 = not reported)"]
+        lines += ["# TYPE pft_fswatch_inodes gauge"]
+        lines += [f"pft_fswatch_inodes{{{lab(fs)}}} {fs['inodes_total']}" for fs in filesystems]
         lines += ["# HELP pft_fswatch_inodes_free Free inodes of the filesystem"]
         lines += ["# TYPE pft_fswatch_inodes_free gauge"]
         lines += [f"pft_fswatch_inodes_free{{{lab(fs)}}} {fs['inodes_free']}" for fs in filesystems]
@@ -345,11 +345,19 @@ def main(argv=None):
     except (InputError, OSError, ValueError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         if a.textfile:
-            write_atomic(a.textfile, textfile([], [], [str(e)], a.host, now, False))
+            try:
+                write_atomic(a.textfile, textfile([], [], [str(e)], a.host, now, False))
+            except OSError as w:
+                print(f"ERROR: textfile {a.textfile}: {w}", file=sys.stderr)
         return 2
     up = not errors
     if a.textfile:
-        write_atomic(a.textfile, textfile(mounts, filesystems, errors, a.host, now, up))
+        try:
+            write_atomic(a.textfile, textfile(mounts, filesystems, errors, a.host, now, up))
+        except OSError as e:
+            # an unwritable textfile is a collector failure (exit 2), never a finding (exit 1)
+            print(f"ERROR: textfile {a.textfile}: {e}", file=sys.stderr)
+            return 2
     rc = 2 if errors else (1 if any(fs["findings"] for fs in filesystems) else 0)
     if a.format == "json":
         print(json.dumps({"mounts": mounts, "filesystems": filesystems, "errors": errors, "exit": rc}, indent=1))

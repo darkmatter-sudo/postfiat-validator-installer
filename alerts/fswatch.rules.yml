@@ -1,0 +1,56 @@
+# Alert rules for pft-fswatch (../fswatch). pft-fswatch.timer writes pft_fswatch_<host>.prom every 2 minutes
+# (validator: local; sentry: copied by pft-fswatch-pull@sentry.timer on the validator); the pft exporter serves it as
+# pft_fswatch_*{host=...}. The sentry runs no Prometheus: every host="sentry" series is evaluated here.
+# Routing (quiet-alerts policy item 3, disk unusable): a read-only filesystem (mount/superblock ro, or an ext4 error
+# that shut it down with errors=remount-ro) and inode exhaustion page; ext4 error counters and a stale/failing
+# collector are digest-only. Mounts listed in EXPECTED_RO carry expected="yes" and never alert.
+# Tests: fswatch.tests.yml (promtool test rules fswatch.tests.yml), 1m sample interval.
+groups:
+  - name: pft-fswatch
+    rules:
+      - alert: PFTFsReadOnly
+        # two reports (collected every 2 min) before paging; the ro bit never flaps on a healthy host
+        expr: >-
+          max by (host, device, fstype) (pft_fswatch_readonly{expected="no"}) == 1
+          or max by (host, device, fstype) (pft_fswatch_error_readonly) == 1
+        for: 5m
+        labels:
+          severity: critical
+          page: "yes"
+        annotations:
+          summary: "{{ $labels.host }}: filesystem {{ $labels.device }} ({{ $labels.fstype }}) is read-only"
+          description: "For 5 min a mount of {{ $labels.device }} on {{ $labels.host }} has been read-only (mount or superblock ro flag), or an ext4 error since boot has shut the filesystem down under errors=remount-ro (writes fail with EROFS even where mountinfo still says rw). postfiatd cannot write its database or logs there. Run `sudo pft-fswatch check` and `sudo dmesg -T | grep -i ext4` on the host; the fix is a maintenance window with e2fsck on the unmounted device, not a remount."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/fswatch/README.md#alerts"
+      - alert: PFTInodesLow
+        # inodes run out with free blocks left (df -h looks fine): page policy item 3 counts it as disk full
+        expr: max by (host, device, mountpoint) (pft_fswatch_inodes_used_ratio) >= 0.90
+        for: 15m
+        labels:
+          severity: critical
+          page: "yes"
+        annotations:
+          summary: "{{ $labels.host }}: {{ $labels.device }} ({{ $labels.mountpoint }}) inodes {{ $value | humanizePercentage }} used"
+          description: "For 15 min at least 90 % of the inodes of {{ $labels.device }} on {{ $labels.host }} have been in use: file creation fails with ENOSPC while df -h still shows free space. Run `df -i` and `sudo find {{ $labels.mountpoint }} -xdev -type d -size +1M` (directories with many entries) on the host."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/fswatch/README.md#alerts"
+      - alert: PFTFsErrorsIncreased
+        # s_error_count only grows until e2fsck clears it (drop to 0 = repaired, no alert); fires for 30 min per step
+        expr: max by (host, device, mountpoint) (delta(pft_fswatch_ext4_errors[30m])) > 0
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: ext4 error count of {{ $labels.device }} increased"
+          description: "The ext4 superblock error counter of {{ $labels.device }} ({{ $labels.mountpoint }}) on {{ $labels.host }} grew in the last 30 min. If the filesystem uses errors=remount-ro it is now read-only and PFTFsReadOnly pages; otherwise check `sudo dmesg -T | grep -i ext4` and plan an e2fsck (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/fswatch/README.md#alerts"
+      - alert: PFTFswatchStale
+        expr: |
+          time() - max by (host) (pft_fswatch_collect_timestamp_seconds) > 600
+          or max by (host) (pft_fswatch_up) == 0
+        for: 10m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "pft-fswatch on {{ $labels.host }} is stale or failing"
+          description: "For 10 min either the newest pft-fswatch report of {{ $labels.host }} is older than 10 min (pft-fswatch.timer, or for the sentry pft-fswatch-pull@sentry.timer on the validator, is not running) or the collector could not read mountinfo, a statvfs() or an ext4 sysfs folder (pft_fswatch_up 0). The read-only and inode alerts for this host are blind. Run `sudo pft-fswatch check` on the host (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/fswatch/README.md#alerts"
