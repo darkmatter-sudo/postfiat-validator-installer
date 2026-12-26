@@ -4,7 +4,8 @@
 # (task_93131c1290f4ca5cfcbacafcdd85f5fc). Install part built from ../../alertstats/drill/install-run.sh (PASS).
 #   0. preflight: integrity PASS both hosts, nodes full (+ container start times), not installed, HEAD carries the
 #      manifest/prometheus/rulecheck lines, no active silence, only the watchdog (+ KNOWN_PENDING) in Prometheus.
-#   1. rollout silence (not the watchdog, not PFTSilence*).  2. pft-maint window, [MAINT] to a throwaway topic.
+#   1. rollout silence (not the watchdog, not PFTSilence*).  2. pft-maint window (notes spooled for the digest; any
+#      push would go to a throwaway topic).
 #   3. pft-fleet: fleet (manifest copy), silencewatch, aptrust.  4. install.sh (first audit through the unit).
 #   5. pft-schedaudit/jobwatch/integrity accept on both hosts.  6. settle, expire the rollout silence, unit -> exit 0.
 #   7. load the alert rules (after the textfile is clean, so nothing can fire from the rollout silence).
@@ -36,7 +37,7 @@ FAILS=0
 check() { if [ "$2" = 0 ]; then echo "CHECK ok   $1${3:+ ($3)}"; else echo "CHECK FAIL $1${3:+ ($3)}"; FAILS=$((FAILS + 1)); fi; }
 gate() { [ "$FAILS" = 0 ] || { echo "a step failed - stopping before the next host change (restore runs)"; exit 1; }; }
 NE=/etc/pft-maint/ntfy.env; BK=/etc/pft-maint/ntfy.env.pre-silencewatch
-SWAPPED=0; MAINT=0; HAD=0; SIL=""; DRILL_IDS=""; SYN=0
+SWAPPED=0; MAINT=0; HAD=0; SIL=""; DRILL_IDS=""; SYN=0; MSTART=""; MEND=""
 since="$(date -u +%s)"
 OPS="$(mktemp -p "$HOME/.cache")"; chmod 600 "$OPS"
 expire() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X DELETE "$AM/api/v2/silence/$1"; }
@@ -46,7 +47,7 @@ syn_alert() { # $1 = endsAt: the synthetic drill alert (severity info -> digest 
     curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Content-Type: application/json' -X POST "$AM/api/v2/alerts" -d @-
 }
 end_window() { # end the pft-maint window and put the real ntfy.env back (keyescrow sees the swap as drift)
-  if [ "$MAINT" = 1 ]; then echo "\$ sudo -n pft-maint end"; sudo -n pft-maint end 2>&1 | red | sed 's/^/  /'; MAINT=0; fi
+  if [ "$MAINT" = 1 ]; then echo "\$ sudo -n pft-maint end"; MEND="$(sudo -n pft-maint end 2>&1)"; printf '%s\n' "$MEND" | red | sed 's/^/  /'; MAINT=0; fi
   if [ "$SWAPPED" = 1 ]; then
     if [ "$HAD" = 1 ]; then echo "\$ sudo -n mv -f \$BK \$NE   (restore the real target)"; sudo -n mv -f "$BK" "$NE"
     else echo "\$ sudo -n rm -f \$NE   (no ntfy.env before: pft-maint falls back to the real monitor target again)"; sudo -n rm -f "$NE"; fi
@@ -83,7 +84,7 @@ check "not installed yet" "$([ "$(grep -c 'No such file' <<<"$XOUT")" = 3 ] && e
 x "grep -c '^silencewatch ' fleet/manifest.tsv; grep -c silencewatch.rules.yml alerts/prometheus.yml; grep -c pft_silencewatch rulecheck/pft-rulecheck.conf.example"
 check "HEAD lists 3 silencewatch manifest lines, the rule file and 2 rulecheck lines" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "3 1 2 " ] && echo 0 || echo 1)"
 x "curl -s $PROM/api/v1/rules | jq -r '[.data.groups[] | select(.name == \"pft-silencewatch\")] | length'"
-check "silencewatch rules not loaded yet (loaded in step 7)" "$([ "$XOUT" = 0 ] && echo 0 || echo 1)"
+echo "silencewatch rule groups loaded before the run: $XOUT (0 on a first install; step 7 reloads and checks either way)"
 x "for c in python3 docker jq; do command -v \$c; done | wc -l; sudo -n test -f /etc/pft-rulecheck.conf && echo rc-conf"
 check "python3 docker jq and a pft-rulecheck conf on the validator" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "3 rc-conf " ] && echo 0 || echo 1)"
 x "sudo -n env TEXT_BUDGET=999999 pft-jobwatch collect --stdout 2>/dev/null | wc -c; sudo -n sed -n 's/^TEXT_BUDGET=//p' /etc/pft-jobwatch.env"
@@ -114,7 +115,7 @@ SIL="$(curl -s --max-time 10 -H 'Content-Type: application/json' -X POST "$AM/ap
 check "rollout silence ${SIL:0:8} created until $ends (expired in step 6, before the drill)" "$([ -n "$SIL" ] && echo 0 || echo 1)"
 gate
 
-echo; echo "== 2. pft-maint window, [MAINT] messages to a throwaway topic (real file kept as \$BK)"
+echo; echo "== 2. pft-maint window; its ntfy target is a throwaway topic for the run (real file kept as \$BK)"
 ORIG_SHA=absent
 if sudo -n test -e "$NE"; then HAD=1; ORIG_SHA="$(sudo -n sha256sum "$NE" | cut -c1-64)"; fi
 echo "real $NE present before: $HAD"
@@ -123,7 +124,7 @@ x "{ [ \$HAD = 0 ] || sudo -n cp -p \$NE \$BK; } && sudo -n install -o root -g r
 check "throwaway target installed (600 root)" "$([ "$XRC" = 0 ] && grep -qx '600 root' <<<"$XOUT" && echo 0 || echo 1)"
 gate
 x "sudo -n pft-maint start --ttl 35m --reason '$TASK silencewatch install'"
-[ "$XRC" = 0 ] && MAINT=1
+[ "$XRC" = 0 ] && MAINT=1; MSTART="$XOUT"
 check "pft-maint window open" "$XRC"
 w=0; until R "sudo -n pft-maint active" >/dev/null 2>&1; do w=$((w + 10)); [ "$w" -le 420 ] || break; sleep 10; done
 R "sudo -n pft-maint active" >/dev/null 2>&1; check "sentry has the window (via the watchdog channel) after ${w}s" "$?"
@@ -203,6 +204,16 @@ gate
 x "syn_alert $(date -u -d '+15 min' +%FT%TZ)"
 [ "$XOUT" = 200 ] && SYN=1
 check "synthetic alert PFTSilencewatchDrill{drill=\"silencewatch\"} posted (ends in 15 min)" "$([ "$XOUT" = 200 ] && echo 0 || echo 1)"
+tf_grade() { # FILE -> 0 if every expected drill value is present exactly (keys: name, or name_FINDING)
+  local t e
+  t="$(grep -v '^#' "$1" | sed -E 's/\{host="validator",finding="([A-Z_]+)"\}/_\1/; s/\{host="validator"\}//' | awk '{print $1 "=" $2}')"
+  for e in pft_silencewatch_up=1 pft_silencewatch_active_silences=4 pft_silencewatch_findings_LONG=1 pft_silencewatch_findings_NO_REASON=1 \
+    pft_silencewatch_findings_BROAD=1 pft_silencewatch_findings_PAGE=1 pft_silencewatch_findings_WATCHDOG=0 pft_silencewatch_findings_HIDING=1 \
+    pft_silencewatch_hidden_alerts=1 pft_silencewatch_matcher_disagreements=0; do
+    grep -qxF -- "$e" <<<"$t" || { echo 1; return; }
+  done
+  echo 0
+}
 mk() { # NAME MINUTES COMMENT MATCHERS_JSON -> silence id
   jq -nc --arg s "$(date -u +%FT%TZ)" --arg e "$(date -u -d "+$2 min" +%FT%TZ)" --arg c "$3" --argjson m "$4" \
     '{matchers: $m, startsAt: $s, endsAt: $e, createdBy: "silencewatch-drill", comment: $c}' |
@@ -236,7 +247,7 @@ check "0 matcher disagreements with Alertmanager's silencedBy" "$([ "$XOUT" = 0 
 x "curl -s '$AM/api/v2/alerts?silenced=true&active=false&inhibited=false' | jq -r '.[] | [.labels.alertname, (.status.silencedBy | map(.[0:8]) | join(\",\"))] | @tsv'"
 check "Alertmanager: exactly one silenced alert, PFTSilencewatchDrill, silenced by D4 only (no real alert hidden)" "$([ "$XOUT" = "PFTSilencewatchDrill	${D4:0:8}" ] && echo 0 || echo 1)"
 x "cat $OUT/drill-textfile.prom | grep -v '^#'"
-check "drill textfile: up 1, active 4, LONG 1, NO_REASON 1, BROAD 1, PAGE 1, WATCHDOG 0, HIDING 1, hidden 1" "$(t=$(grep -v '^#' "$OUT/drill-textfile.prom" | sed -E 's/\{host="validator"(,finding="([A-Z_]+)")?\}/ \2/' | awk '{print $1 $2 "=" $NF}' | tr '\n' ' '); for e in pft_silencewatch_up=1 pft_silencewatch_active_silences=4 pft_silencewatch_findingsLONG=1 pft_silencewatch_findingsNO_REASON=1 pft_silencewatch_findingsBROAD=1 pft_silencewatch_findingsPAGE=1 pft_silencewatch_findingsWATCHDOG=0 pft_silencewatch_findingsHIDING=1 pft_silencewatch_hidden_alerts=1 pft_silencewatch_matcher_disagreements=0; do grep -qw -- "$e" <<<"$t" || { echo 1; exit; }; done; echo 0)"
+check "drill textfile: up 1, active 4, LONG 1, NO_REASON 1, BROAD 1, PAGE 1, WATCHDOG 0, HIDING 1, hidden 1" "$(tf_grade "$OUT/drill-textfile.prom")"
 x "sudo -n systemctl start pft-silencewatch.service; systemctl show -p ExecMainStatus,Result pft-silencewatch.service; grep -E '^pft_silencewatch_findings\{' $TF/pft_silencewatch.prom"
 check "live unit (24h default limit): exit 1 = findings, Result=success, NO_REASON/BROAD/PAGE/HIDING 1, LONG 0" "$(grep -qx 'ExecMainStatus=1' <<<"$XOUT" && grep -qx 'Result=success' <<<"$XOUT" && [ "$(grep -cE 'finding="(NO_REASON|BROAD|PAGE|HIDING)"\} 1$' <<<"$XOUT")" = 4 ] && grep -q 'finding="LONG"} 0$' <<<"$XOUT" && echo 0 || echo 1)"
 
@@ -266,7 +277,7 @@ check "pft-fleet skew exit 0, silencewatch CURRENT, nothing BEHIND/MODIFIED/MISS
 x "s=\$(date +%s); sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since @\$s --no-pager -o cat | grep -E '^RESULT |silencewatch'"
 check "validator pft-rulecheck RESULT OK" "$(grep -q '^RESULT OK ' <<<"$XOUT" && echo 0 || echo 1)"
 x "systemctl is-active pft-silencewatch.timer; systemctl is-failed pft-silencewatch.service; TZ=UTC systemctl show -p TimersCalendar pft-silencewatch.timer; systemd-analyze verify /etc/systemd/system/pft-silencewatch.service /etc/systemd/system/pft-silencewatch.timer 2>&1 | grep pft-silencewatch"
-check "timer active (every 5 min), service not failed, installed units verify clean" "$(grep -qx active <<<"$XOUT" && ! grep -qx failed <<<"$XOUT" && grep -q 'OnCalendar=\*-\*-\* \*:00/5:40 UTC' <<<"$XOUT" && [ "$(grep -c 'pft-silencewatch\.' <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
+check "timer active (every 5 min), service not failed, installed units verify clean" "$(grep -qx active <<<"$XOUT" && ! grep -qx failed <<<"$XOUT" && grep -qF 'OnCalendar=*-*-* *:00/5:40 ;' <<<"$XOUT" && [ "$(grep -c 'pft-silencewatch\.' <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 x "sudo -n systemctl start pft-jobwatch.service; grep -E '^pft_jobwatch_job_(failed|missed|disabled)\{.*silencewatch' $TF/pft_jobwatch_validator.prom"
 check "jobwatch sees pft-silencewatch.timer: not failed, missed or disabled" "$([ "$(grep -cE 'silencewatch.* 0$' <<<"$XOUT")" = 3 ] && echo 0 || echo 1)"
 x "for i in \$(seq 0 15 150); do n=\$(curl -s $PROM/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test(\"Silence|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity\"))] | length'); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; echo \$n"
@@ -278,7 +289,7 @@ check "both nodes full or proposing at the end" "$([ "$(grep -cE '^(full|proposi
 x "started"
 check "postfiatd not restarted on either host (container StartedAt unchanged)" "$([ "$XOUT" = "$STARTED0" ] && echo 0 || echo 1)"
 x "sleep 5; curl -s --max-time 15 \"https://ntfy.sh/\$TT/json?poll=1&since=$since\" | jq -r '.title'"
-check "the [MAINT] start and end messages reached the throwaway topic" "$([ "$(grep -c '^\[MAINT\]' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+check "pft-maint pushed nothing (start + end notes spooled for the daily digest; throwaway topic 0 messages)" "$([ -z "$(tr -d '[:space:]' <<<"$XOUT")" ] && grep -q 'spooled for the next daily digest, nothing sent' <<<"$MSTART" && grep -q 'spooled for the next daily digest, nothing sent' <<<"$MEND" && echo 0 || echo 1)"
 echo "operator topic read-back waits 90 s (>= group_interval + 30 s after the last change)"; sleep 90
 i=0; OPN=0
 while read -r t; do
