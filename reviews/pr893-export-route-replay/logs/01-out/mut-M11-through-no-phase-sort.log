@@ -1,0 +1,43 @@
+APPLIED M11-through-no-phase-sort crates/node/src/execution_actions.rs:521
+  - inputs.sort_by_key(|(_, input)| input.phase(ledger));
+  + let _ = ledger;
+STEP apply rc=0
+edge rows included after line 1011 of crates/node/src/pfusdc_tier4.rs
+== cargo test --locked -p postfiat-node --lib -- --include-ignored --test-threads=1 transparent_batch_through_tests:: review_pr893_edges::
+warning: variable does not need to be mutable
+   --> crates/node/src/execution_actions.rs:519:9
+    |
+519 |     let mut inputs = transparent_inputs(batch);
+    |         ----^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `postfiat-node` (lib test) generated 1 warning (run `cargo fix --lib -p postfiat-node --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 4m 25s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-3d7ebdf30d041275)
+
+running 2 tests
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... FAILED
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... ok
+
+failures:
+
+---- execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction stdout ----
+
+thread 'execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction' (52) panicked at crates/node/src/execution_actions.rs:1531:9:
+assertion `left == right` failed
+  left: ["first", "named"]
+ right: ["root", "first", "named"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 98.82s
+
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0

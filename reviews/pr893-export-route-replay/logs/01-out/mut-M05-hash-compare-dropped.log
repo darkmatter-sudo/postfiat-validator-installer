@@ -1,0 +1,44 @@
+APPLIED M05-hash-compare-dropped crates/node/src/pfusdc_tier4.rs:453
+  - pftl_uniswap_route_state_hash(route) == receipt.state_after_hash
+  + true
+STEP apply rc=0
+edge rows included after line 1011 of crates/node/src/pfusdc_tier4.rs
+== cargo test --locked -p postfiat-node --lib -- --include-ignored --test-threads=1 transparent_batch_through_tests:: review_pr893_edges::
+warning: unused variable: `route`
+   --> crates/node/src/pfusdc_tier4.rs:452:30
+    |
+452 |                     .filter(|route| {
+    |                              ^^^^^ help: if this is intentional, prefix it with an underscore: `_route`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `postfiat-node` (lib test) generated 1 warning (run `cargo fix --lib -p postfiat-node --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 4m 15s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-3d7ebdf30d041275)
+
+running 2 tests
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+
+failures:
+
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+EDGE fixture tip=13 export heights=[11, 12]
+EDGE E0 export0 receipt.state_after_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b route_id=export-receipt-route height=11
+EDGE E0 export0 -> ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)
+EDGE E0 export1 receipt.state_after_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 route_id=export-receipt-route height=12
+EDGE E0 export1 -> err(export packet is unavailable)
+
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:107:5:
+E0 export1: want prefix "ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 guest=ok(", got "err(export packet is unavailable)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 14.99s
+
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0

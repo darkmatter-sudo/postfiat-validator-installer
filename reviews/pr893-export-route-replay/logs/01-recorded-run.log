@@ -1,0 +1,461 @@
+pr893 fresh clone - 2026-12-26T16:18:06Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ a78254310b0c2b11bca92d7d7c88aba1d879a5ee
+## A. anonymous clone of the review repo, checksums
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/pvi && git -C <tmp>/pvi checkout -q a78254310b0c2b11bca92d7d7c88aba1d879a5ee
+CHECK ok   HEAD = a78254310b0c2b11bca92d7d7c88aba1d879a5ee
+$ (cd reviews/pr893-export-route-replay && sha256sum -c SHA256SUMS)
+.gitignore: OK
+README.md: OK
+edge_pr893.rs: OK
+fresh-clone.sh: OK
+inner.sh: OK
+mutants.py: OK
+review-run.sh: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+## B. anonymous postfiatl1v2 clone, cloned review-run.sh (fresh scratch)
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git <tmp>/l1v2
+$ reviews/pr893-export-route-replay/review-run.sh <tmp>/l1v2 <tmp>/scratch <tmp>/out
+pr893 export route replay review run - 2026-12-26T16:18:42Z
+head b3a75913b5d400e30c7643b7aa563b0b709dfcd6
+base 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35
+bundle files: review-run.sh=49195840fc0dd30e inner.sh=b5f091f4864a1330 mutants.py=5365f503aefca570 edge_pr893.rs=d1551c138b5a2903 
+mutants: M01-stored-fast-path-inverted M02-height-filter-lt M03-route-id-clause-dropped M04-packet-clause-dropped M05-hash-compare-dropped M06-stop-on-non-match M07-minted-not-refused M08-receipt-route-unchecked M09-missing-archive-tolerated M10-through-one-past M11-through-no-phase-sort 
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69, container memory 5500m
+
+## 1. pins and diff scope
+CHECK ok   commit b3a75913b5d400e30c7643b7aa563b0b709dfcd6 present
+CHECK ok   commit 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 present
+ls-remote b3a75913b5d400e30c7643b7aa563b0b709dfcd6	refs/pull/893/head
+PR #893 head is still b3a75913b5d400e30c7643b7aa563b0b709dfcd6
+api state=open merged=False head=b3a75913b5d400e30c7643b7aa563b0b709dfcd6 base_ref=main author=kwandoletcher changed_files=13 additions=1355 deletions=74
+CHECK ok   merge-base(head, base) = base 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35
+diffstat  .github/workflows/rust-ci.yml                      |  13 +-
+diffstat  crates/node/src/block_replay_wallet.rs             |  38 +
+diffstat  crates/node/src/execution_actions.rs               | 103 +++
+diffstat  crates/node/src/main_parts/cli_dispatch.rs         |  18 +-
+diffstat  .../src/main_parts/cli_dispatch_parts/group_04.rs  |  35 +
+diffstat  crates/node/src/main_parts/runtime_helpers.rs      |   1 +
+diffstat  crates/node/src/main_parts/tests.rs                |   1 +
+diffstat  .../tests/pftl_uniswap_export_receipt_tests.rs     | 903 +++++++++++++++++++++
+diffstat  .../tests/pftl_uniswap_export_rotation_tests.rs    |  58 +-
+diffstat  crates/node/src/pfusdc_tier4.rs                    | 228 +++++-
+diffstat  docs/navcoins/pftl-tools.md                        |  25 +
+diffstat  .../active/MILESTONE-navcoin-metamask-roundtrip.md |   4 +-
+diffstat  docs/rpc/method-coverage.md                        |   2 +-
+diffstat  13 files changed, 1355 insertions(+), 74 deletions(-)
+CHECK ok   13 files changed base..head
+CHECK ok   scratch trees checked out at head and base
+base: definitions of transparent_batch_through = 0
+base: cli_dispatch.rs mentions of pftl_uniswap_export_proof_input = 0
+
+## 2. the PR's tests at head (debug, CARGO_BUILD_JOBS=1)
+info: syncing channel updates for 1.95.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-04-16 for version 1.95.0 (59807616e 2026-04-14)
+info: downloading component clippy
+inner: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+== cargo test --locked -p postfiat-node --lib -- --exact execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction
+    Finished `test` profile [unoptimized] target(s) in 13m 54s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-3d7ebdf30d041275)
+
+running 1 test
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 0.00s
+
+STEP head-lib rc=0
+CHECK ok   head lib: keeps_what_the_block_runs_up_to_the_named_transaction ok (test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1341 filtered out )
+== PFTL_EXPORT_V2_FIXTURE_DIR=<scratch>/fixture cargo test --locked -p postfiat-node --bin postfiat-node -- --ignored --exact --nocapture --test-threads=1 pftl_uniswap_export_receipt_tests::queued_exports_verify_in_the_export_guests_after_the_route_moves_on
+    Finished `test` profile [unoptimized] target(s) in 4m 18s
+     Running unittests src/main.rs (<scratch>/target-head/debug/deps/postfiat_node-846f34c4731738f4)
+
+running 1 test
+test pftl_uniswap_export_receipt_tests::queued_exports_verify_in_the_export_guests_after_the_route_moves_on ... warning: genesis `/tmp/postfiat-pftl-export-rotation-70-1798303035784941221/.validator-1.snapshot-import-70-1798303037978598533-0/genesis.json` has no integrity tag (legacy format); upgrading it to the keyed format
+INFO pftl export rotation test shielded verifier prewarm start requested=false include_pre_cutover=true
+INFO pftl export rotation test shielded verifier prewarm complete requested=false total_ms=0.077
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.036
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=2.319
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.045
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.756
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.138
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.045
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.054
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.093
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.047
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=1.295
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.058
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.077
+rejected at 12 | pftl_uniswap_export_entitlement_mismatch v2 export owner, recipient, amount, or expiry does not match its reservation
+INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=0.075
+export receipts | 13 blocks; exports at 11 and 12
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 542 filtered out; finished in 382.10s
+
+STEP head-receipt rc=0
+fixture files: chain exports.json receipt.json 
+# elapsed 642 s
+CHECK ok   head bin: the PR's ignored export-receipt command ran and passed (test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 542 filtered out ); --nocapture as documented, so its output follows the test name line
+CHECK ok   the receipt test left chain, exports.json and receipt.json in <scratch>/fixture
+== cargo test --locked -p postfiat-node --bin postfiat-node -- --ignored --test-threads=1 pftl_uniswap_export_rotation_tests::
+    Finished `test` profile [unoptimized] target(s) in 0.71s
+     Running unittests src/main.rs (<scratch>/target-head/debug/deps/postfiat_node-846f34c4731738f4)
+
+running 1 test
+test pftl_uniswap_export_rotation_tests::chain_signed_rotations_verify_in_the_export_guest ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 542 filtered out; finished in 854.44s
+
+STEP head-rotation rc=0
+# elapsed 856 s
+CHECK ok   head bin: pftl_uniswap_export_rotation_tests:: rc=0, 0 failed (test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 542 filtered out )
+rotation test pftl_uniswap_export_rotation_tests::chain_signed_rotations_verify_in_the_export_guest ... ok
+
+## 3. the PR's tests applied onto base (red)
+base <- head crates/node/src/main_parts/tests/pftl_uniswap_export_receipt_tests.rs
+base <- head crates/node/src/main_parts/tests/pftl_uniswap_export_rotation_tests.rs
+base <- head crates/node/src/main_parts/tests.rs
+base <- head execution_actions.rs test module (70 lines, sha256 6515e47ccc2c62a0), appended after line 8451
+base tree  M crates/node/src/execution_actions.rs
+base tree  M crates/node/src/main_parts/tests.rs
+base tree  M crates/node/src/main_parts/tests/pftl_uniswap_export_rotation_tests.rs
+base tree ?? crates/node/src/main_parts/tests/pftl_uniswap_export_receipt_tests.rs
+== [base+PR tests] cargo test --locked -p postfiat-node --lib -- --exact execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction
+error[E0425]: cannot find function `transparent_batch_through` in this scope
+error: could not compile `postfiat-node` (lib test) due to 1 previous error
+STEP base-lib rc=101
+== [base+PR tests] cargo test --locked -p postfiat-node --bin postfiat-node -- --ignored --exact --test-threads=1 pftl_uniswap_export_receipt_tests::queued_exports_verify_in_the_export_guests_after_the_route_moves_on
+error[E0432]: unresolved imports `postfiat_node::pftl_uniswap_export_proof_input`, `postfiat_node::PftlUniswapExportProofInputOptions`
+  --> crates/node/src/main_parts/tests/pftl_uniswap_export_receipt_tests.rs:27:9
+error: could not compile `postfiat-node` (bin "postfiat-node" test) due to 1 previous error
+STEP base-bin rc=101
+CHECK ok   base + PR lib test: red, the lib test build fails (E0425: no transparent_batch_through at base)
+CHECK ok   base + PR bin tests: red, the receipt test does not build (base has no pftl_uniswap_export_proof_input)
+
+## 4. review-only edge rows at head (every row prints the compared raw values)
+edge rows included after line 1011 of crates/node/src/pfusdc_tier4.rs
+== cargo test --locked -p postfiat-node --lib -- --ignored --show-output --test-threads=1 review_pr893_edges::
+    Finished `test` profile [unoptimized] target(s) in 4m 26s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-3d7ebdf30d041275)
+
+running 1 test
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... ok
+
+successes:
+
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+EDGE fixture tip=13 export heights=[11, 12]
+EDGE E0 export0 receipt.state_after_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b route_id=export-receipt-route height=11
+EDGE E0 export0 -> ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)
+EDGE E0 export1 receipt.state_after_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 route_id=export-receipt-route height=12
+EDGE E0 export1 -> ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 guest=ok(1312 bytes)
+EDGE E1 export0 height=11 transfers=0 payments_v2=0 asset_txs=1 [0:ExportDebit(route=export-receipt-route,packet_match=true)]
+EDGE E1 export1 height=12 transfers=0 payments_v2=0 asset_txs=3 [0:ExportDebit(route=export-receipt-route,packet_match=true) 1:ExportDebit(route=export-receipt-route,packet_match=true) 2:PftlUniswapRoutePause]
+EDGE   drop archive entry height=10 batch_id=05a6c35a59f14f7c71fdd281f6e349916b58fc09abd07217929e37bb95325c5e422edbd068494a07ea4b50ffcd579613 entries 13->12 (read back)
+EDGE E2 export0 height=11 dropped=10 -> err(the route has changed since the export and the archive replay failed (block 10 batch payload is not archived); run this command on a data directory that keeps the batch archive from genesis, or from a history checkpoint below the export's height)
+EDGE   drop archive entry height=11 batch_id=a01b884530acc8a7ff400228423fa16e4149dcefc47b1a13f6b95e4746731f7d0f82998066691dde68813ca457b1dc92 entries 13->12 (read back)
+EDGE E2 export0 height=11 dropped=11 -> err(the route has changed since the export and the archive replay failed (block 11 batch payload is not archived); run this command on a data directory that keeps the batch archive from genesis, or from a history checkpoint below the export's height)
+EDGE   drop archive entry height=12 batch_id=3c02cc18bf8e05e27ed9392e6b3397526d4b22f0ca253e8d033bcf78852028e264b2cab202d29d01baf4bfe4d54c51b5 entries 13->12 (read back)
+EDGE E2 export0 height=11 dropped=12 -> ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)
+EDGE   drop archive entry height=11 batch_id=a01b884530acc8a7ff400228423fa16e4149dcefc47b1a13f6b95e4746731f7d0f82998066691dde68813ca457b1dc92 entries 13->12 (read back)
+EDGE E2 export1 height=12 dropped=11 -> err(the route has changed since the export and the archive replay failed (block 11 batch payload is not archived); run this command on a data directory that keeps the batch archive from genesis, or from a history checkpoint below the export's height)
+EDGE   drop archive entry height=12 batch_id=3c02cc18bf8e05e27ed9392e6b3397526d4b22f0ca253e8d033bcf78852028e264b2cab202d29d01baf4bfe4d54c51b5 entries 13->12 (read back)
+EDGE E2 export1 height=12 dropped=12 -> err(the route has changed since the export and the archive replay failed (block 12 batch payload is not archived); run this command on a data directory that keeps the batch archive from genesis, or from a history checkpoint below the export's height)
+EDGE   drop archive entry height=13 batch_id=b0746531711f20901428af2cc1fffea2ffe1980ce197657c04b06ee22a6eb8fee939b72a704d380caa2797030486c034 entries 13->12 (read back)
+EDGE E2 export1 height=12 dropped=13 -> ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 guest=ok(1312 bytes)
+EDGE E3 export0 state_after_hash 837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b -> 837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba2720
+EDGE E3 export0 read-back state_after_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba2720
+EDGE E3 export0 -> err(the archive replay does not reproduce the route state of the export receipt)
+EDGE E3 export1 state_after_hash 63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 -> 63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b40
+EDGE E3 export1 read-back state_after_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b40
+EDGE E3 export1 -> err(the archive replay does not reproduce the route state of the export receipt)
+EDGE E4 export0 status source_debited -> destination_consumed
+EDGE E4 export0 -> err(the export is already settled: destination_consumed)
+EDGE E4 export1 status source_debited -> destination_consumed
+EDGE E4 export1 -> err(the export is already settled: destination_consumed)
+EDGE E5 export0 status source_debited -> source_refunded
+EDGE E5 export0 -> err(the export is already settled: source_refunded)
+EDGE E5 export1 status source_debited -> source_refunded
+EDGE E5 export1 -> err(the export is already settled: source_refunded)
+EDGE E6 clone_first=true routes(read back)=["review-clone-route", "export-receipt-route"]
+EDGE E6 clone_first=true export0 -> err(finalized export-debit receipt is unavailable)
+EDGE E6 clone_first=false routes(read back)=["export-receipt-route", "review-clone-route"]
+EDGE E6 clone_first=false export0 -> ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)
+EDGE E7 export1 receipt.state_after_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 route_id=export-receipt-route
+EDGE E7 export1 attempt index=0 execute=ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b equal_to_receipt=false
+EDGE E7 export1 attempt index=1 execute=ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 equal_to_receipt=true
+EDGE E7 export1 attempts=2 equal_at=[1]
+EDGE E7 export1 -> ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 guest=ok(1312 bytes)
+EDGE E8 last=0 of asset_txs=3 root_account_hash=false -> through transfers=0 payments_v2=0 asset_txs=1
+EDGE E8 last=1 of asset_txs=3 root_account_hash=false -> through transfers=0 payments_v2=0 asset_txs=2
+EDGE E8 last=2 of asset_txs=3 root_account_hash=false -> through transfers=0 payments_v2=0 asset_txs=3
+EDGE E8 last=3 of asset_txs=3 root_account_hash=false -> through transfers=0 payments_v2=0 asset_txs=3
+EDGE E8 last=8 of asset_txs=3 root_account_hash=false -> through transfers=0 payments_v2=0 asset_txs=3
+EDGE DONE
+
+
+successes:
+    pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1342 filtered out; finished in 99.07s
+
+STEP edge rc=0
+STEP restored rc=0
+# elapsed 368 s
+CHECK ok   edge rows: 1 passed, 0 failed, EDGE DONE (their asserts are the claims in the README)
+EDGE lines: 48; rows: E0 E1 E2 E3 E4 E5 E6 E7 E8 
+CHECK ok   head tree clean again after the edge rows
+
+## 5. mutants (each: apply, add the edge rows, run the PR's lib test + the edge rows, restore)
+mutant M01-stored-fast-path-inverted: crates/node/src/pfusdc_tier4.rs	route_at_export: returns the stored route only when it does NOT hash to the receipt
+mutant M02-height-filter-lt: crates/node/src/pfusdc_tier4.rs	route_at_export: the replay callback also acts on blocks after the export's height
+mutant M03-route-id-clause-dropped: crates/node/src/pfusdc_tier4.rs	route_at_export: an attempt on another route with the same packet counts as a candidate
+mutant M04-packet-clause-dropped: crates/node/src/pfusdc_tier4.rs	route_at_export: any export debit on the route counts as a candidate
+mutant M05-hash-compare-dropped: crates/node/src/pfusdc_tier4.rs	route_at_export: the first candidate's route is taken without comparing it to the receipt
+mutant M06-stop-on-non-match: crates/node/src/pfusdc_tier4.rs	route_at_export: stops at the first candidate that does NOT match
+mutant M07-minted-not-refused: crates/node/src/pfusdc_tier4.rs	receipt witness: only refunded exports are refused as settled (minted passes)
+mutant M08-receipt-route-unchecked: crates/node/src/pfusdc_tier4.rs	receipt witness: the export receipt is looked up by packet only, not by the stored route's id
+mutant M09-missing-archive-tolerated: crates/node/src/pfusdc_tier4.rs	fill_archived_payloads: a missing interior payload becomes an empty string
+mutant M10-through-one-past: crates/node/src/execution_actions.rs	transparent_batch_through: keeps one input past the named transaction
+mutant M11-through-no-phase-sort: crates/node/src/execution_actions.rs	transparent_batch_through: list order instead of phase order on a root-account chain
+APPLIED M01-stored-fast-path-inverted crates/node/src/pfusdc_tier4.rs:407
+  - if pftl_uniswap_route_state_hash(&stored) == receipt.state_after_hash {
+  + if pftl_uniswap_route_state_hash(&stored) != receipt.state_after_hash {
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 3.76s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:107:5:
+E0 export0: want prefix "ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(", got "err(mint packet digest does not match the finalized export packet)"
+CHECK ok   M01-stored-fast-path-inverted applied exactly once
+CHECK ok   M01-stored-fast-path-inverted compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M01-stored-fast-path-inverted: both tests ran to a result
+MUTANT_RESULT M01-stored-fast-path-inverted pr_test_failed=none edge_test_failed=review_pr893_edge_rows last_edge_row_before_panic=E0
+CHECK ok   head tree clean again after M01-stored-fast-path-inverted
+APPLIED M02-height-filter-lt crates/node/src/pfusdc_tier4.rs:420
+  - if block.header.height != receipt.block_height {
+  + if block.header.height < receipt.block_height {
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 92.03s
+STEP test rc=0
+STEP restored rc=0
+CHECK ok   M02-height-filter-lt applied exactly once
+CHECK ok   M02-height-filter-lt compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M02-height-filter-lt: both tests ran to a result
+MUTANT_RESULT M02-height-filter-lt pr_test_failed=none edge_test_failed=none last_edge_row_before_panic=none
+CHECK ok   head tree clean again after M02-height-filter-lt
+APPLIED M03-route-id-clause-dropped crates/node/src/pfusdc_tier4.rs:431
+  - if operation.route_id == receipt.route_id
+  + if true
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 96.68s
+STEP test rc=0
+STEP restored rc=0
+CHECK ok   M03-route-id-clause-dropped applied exactly once
+CHECK ok   M03-route-id-clause-dropped compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M03-route-id-clause-dropped: both tests ran to a result
+MUTANT_RESULT M03-route-id-clause-dropped pr_test_failed=none edge_test_failed=none last_edge_row_before_panic=none
+CHECK ok   head tree clean again after M03-route-id-clause-dropped
+APPLIED M04-packet-clause-dropped crates/node/src/pfusdc_tier4.rs:432
+  - && Some(&operation.packet_hash) == receipt.packet_hash.as_ref()
+  + && true
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 96.92s
+STEP test rc=0
+STEP restored rc=0
+CHECK ok   M04-packet-clause-dropped applied exactly once
+CHECK ok   M04-packet-clause-dropped compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M04-packet-clause-dropped: both tests ran to a result
+MUTANT_RESULT M04-packet-clause-dropped pr_test_failed=none edge_test_failed=none last_edge_row_before_panic=none
+CHECK ok   head tree clean again after M04-packet-clause-dropped
+APPLIED M05-hash-compare-dropped crates/node/src/pfusdc_tier4.rs:453
+  - pftl_uniswap_route_state_hash(route) == receipt.state_after_hash
+  + true
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 14.99s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:107:5:
+E0 export1: want prefix "ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 guest=ok(", got "err(export packet is unavailable)"
+CHECK ok   M05-hash-compare-dropped applied exactly once
+CHECK ok   M05-hash-compare-dropped compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M05-hash-compare-dropped: both tests ran to a result
+MUTANT_RESULT M05-hash-compare-dropped pr_test_failed=none edge_test_failed=review_pr893_edge_rows last_edge_row_before_panic=E0
+CHECK ok   head tree clean again after M05-hash-compare-dropped
+APPLIED M06-stop-on-non-match crates/node/src/pfusdc_tier4.rs:456
+  - if matching.is_some() {
+  + if matching.is_none() {
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 14.64s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:107:5:
+E0 export1: want prefix "ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 guest=ok(", got "err(the archive replay does not reproduce the route state of the export receipt)"
+CHECK ok   M06-stop-on-non-match applied exactly once
+CHECK ok   M06-stop-on-non-match compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M06-stop-on-non-match: both tests ran to a result
+MUTANT_RESULT M06-stop-on-non-match pr_test_failed=none edge_test_failed=review_pr893_edge_rows last_edge_row_before_panic=E0
+CHECK ok   head tree clean again after M06-stop-on-non-match
+APPLIED M07-minted-not-refused crates/node/src/pfusdc_tier4.rs:522
+  - if status != PFTL_UNISWAP_EXPORT_STATUS_SOURCE_DEBITED {
+  + if status == PFTL_UNISWAP_EXPORT_STATUS_SOURCE_REFUNDED {
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 79.49s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:111:5:
+E4 export0: want err containing "the export is already settled: destination_consumed", got "ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)"
+CHECK ok   M07-minted-not-refused applied exactly once
+CHECK ok   M07-minted-not-refused compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M07-minted-not-refused: both tests ran to a result
+MUTANT_RESULT M07-minted-not-refused pr_test_failed=none edge_test_failed=review_pr893_edge_rows last_edge_row_before_panic=E4
+CHECK ok   head tree clean again after M07-minted-not-refused
+APPLIED M08-receipt-route-unchecked crates/node/src/pfusdc_tier4.rs:533
+  - && receipt.route_id == stored_route.route_id
+  + && true
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 96.47s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:111:5:
+E6 clone first: want err containing "finalized export-debit receipt is unavailable", got "ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)"
+CHECK ok   M08-receipt-route-unchecked applied exactly once
+CHECK ok   M08-receipt-route-unchecked compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M08-receipt-route-unchecked: both tests ran to a result
+MUTANT_RESULT M08-receipt-route-unchecked pr_test_failed=none edge_test_failed=review_pr893_edge_rows last_edge_row_before_panic=E6
+CHECK ok   head tree clean again after M08-receipt-route-unchecked
+APPLIED M09-missing-archive-tolerated crates/node/src/pfusdc_tier4.rs:391
+  - step.governance_payload_json = archived(&step.block)?;
+  + step.governance_payload_json = archived(&step.block).unwrap_or_default();
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 101.65s
+STEP test rc=0
+STEP restored rc=0
+CHECK ok   M09-missing-archive-tolerated applied exactly once
+CHECK ok   M09-missing-archive-tolerated compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M09-missing-archive-tolerated: both tests ran to a result
+MUTANT_RESULT M09-missing-archive-tolerated pr_test_failed=none edge_test_failed=none last_edge_row_before_panic=none
+CHECK ok   head tree clean again after M09-missing-archive-tolerated
+APPLIED M10-through-one-past crates/node/src/execution_actions.rs:535
+  - if index == last {
+  + if index > last {
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... FAILED
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 96.78s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction stdout ----
+thread 'execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction' (53) panicked at crates/node/src/execution_actions.rs:1528:9:
+  left: ["first", "named", "later"]
+ right: ["first", "named"]
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:379:5:
+  left: [0]
+ right: [1]
+CHECK ok   M10-through-one-past applied exactly once
+CHECK ok   M10-through-one-past compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M10-through-one-past: both tests ran to a result
+MUTANT_RESULT M10-through-one-past pr_test_failed=keeps_what_the_block_runs_up_to_the_named_transaction edge_test_failed=review_pr893_edge_rows last_edge_row_before_panic=E7
+CHECK ok   head tree clean again after M10-through-one-past
+APPLIED M11-through-no-phase-sort crates/node/src/execution_actions.rs:521
+  - inputs.sort_by_key(|(_, input)| input.phase(ledger));
+  + let _ = ledger;
+STEP apply rc=0
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... FAILED
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... ok
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 98.82s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+---- execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction stdout ----
+thread 'execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction' (52) panicked at crates/node/src/execution_actions.rs:1531:9:
+  left: ["first", "named"]
+ right: ["root", "first", "named"]
+CHECK ok   M11-through-no-phase-sort applied exactly once
+CHECK ok   M11-through-no-phase-sort compiles (a build failure is not a kill; cargo's 'error: test failed' line is not one)
+CHECK ok   M11-through-no-phase-sort: both tests ran to a result
+MUTANT_RESULT M11-through-no-phase-sort pr_test_failed=keeps_what_the_block_runs_up_to_the_named_transaction edge_test_failed=none last_edge_row_before_panic=none
+CHECK ok   head tree clean again after M11-through-no-phase-sort
+MUTANT_SUMMARY mutants=11 killed_by_pr_lib_test=2 killed_by_edge_rows=6 killed_by_either=7 survived_all=4
+
+## 6. clause table lines cited in the review (pinned head)
+CHECK ok   missing archive message: crates/node/src/pfusdc_tier4.rs:384 contains '"block {} batch payload is not archived",'
+CHECK ok   every interior step needs its archived payload: crates/node/src/pfusdc_tier4.rs:391 contains 'step.governance_payload_json = archived(&step.block)?;'
+CHECK ok   stored route fast path (receipt hash): crates/node/src/pfusdc_tier4.rs:407 contains 'if pftl_uniswap_route_state_hash(&stored) == receipt.state_after_hash {'
+CHECK ok   replay acts only on the export's block: crates/node/src/pfusdc_tier4.rs:420 contains 'if block.header.height != receipt.block_height {'
+CHECK ok   candidate: same route: crates/node/src/pfusdc_tier4.rs:431 contains 'if operation.route_id == receipt.route_id'
+CHECK ok   candidate: same packet: crates/node/src/pfusdc_tier4.rs:432 contains '&& Some(&operation.packet_hash) == receipt.packet_hash.as_ref()'
+CHECK ok   replayed route must hash to the receipt: crates/node/src/pfusdc_tier4.rs:453 contains 'pftl_uniswap_route_state_hash(route) == receipt.state_after_hash'
+CHECK ok   first matching candidate wins: crates/node/src/pfusdc_tier4.rs:456 contains 'if matching.is_some() {'
+CHECK ok   replay stops at the export's block: crates/node/src/pfusdc_tier4.rs:462 contains 'Err(io::Error::other("the replay reached the export"))'
+CHECK ok   no candidate matched: crates/node/src/pfusdc_tier4.rs:469 contains '"the archive replay does not reproduce the route state of the export receipt",'
+CHECK ok   replay failed message: crates/node/src/pfusdc_tier4.rs:479 contains '"the route has changed since the export and the archive replay failed ({error}); '
+CHECK ok   stored route = first route holding the packet: crates/node/src/pfusdc_tier4.rs:511 contains '.find(|route| route.export_packets.contains_key(&options.packet_hash))'
+CHECK ok   settled refusal: crates/node/src/pfusdc_tier4.rs:522 contains 'if status != PFTL_UNISWAP_EXPORT_STATUS_SOURCE_DEBITED {'
+CHECK ok   settled message: crates/node/src/pfusdc_tier4.rs:525 contains 'format!("the export is already settled: {status}"),'
+CHECK ok   receipt must be on the stored route: crates/node/src/pfusdc_tier4.rs:533 contains '&& receipt.route_id == stored_route.route_id'
+CHECK ok   receipt unavailable message: crates/node/src/pfusdc_tier4.rs:540 contains '"finalized export-debit receipt is unavailable",'
+CHECK ok   transparent_batch_through: crates/node/src/execution_actions.rs:512 contains 'pub(super) fn transparent_batch_through('
+CHECK ok   phase order on root-account chains: crates/node/src/execution_actions.rs:521 contains 'inputs.sort_by_key(|(_, input)| input.phase(ledger));'
+CHECK ok   cut after the named transaction: crates/node/src/execution_actions.rs:535 contains 'if index == last {'
+CHECK ok   the PR's lib test: crates/node/src/execution_actions.rs:1506 contains 'fn keeps_what_the_block_runs_up_to_the_named_transaction() {'
+
+RERUN_RESULT fails=0
+CHECK ok   cloned review-run.sh exit 0
+CHECK ok   cloned review-run.sh RESULT fails=0
+# CHECK lines in the cloned run: 77 ok, 0 FAIL
+# kept the out dir of this run
+## C. raw URLs pinned to a78254310b0c2b11bca92d7d7c88aba1d879a5ee (unauthenticated)
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/a78254310b0c2b11bca92d7d7c88aba1d879a5ee/reviews/pr893-export-route-replay/.gitignore
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/a78254310b0c2b11bca92d7d7c88aba1d879a5ee/reviews/pr893-export-route-replay/README.md
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/a78254310b0c2b11bca92d7d7c88aba1d879a5ee/reviews/pr893-export-route-replay/SHA256SUMS
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/a78254310b0c2b11bca92d7d7c88aba1d879a5ee/reviews/pr893-export-route-replay/edge_pr893.rs
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/a78254310b0c2b11bca92d7d7c88aba1d879a5ee/reviews/pr893-export-route-replay/fresh-clone.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/a78254310b0c2b11bca92d7d7c88aba1d879a5ee/reviews/pr893-export-route-replay/inner.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/a78254310b0c2b11bca92d7d7c88aba1d879a5ee/reviews/pr893-export-route-replay/mutants.py
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/a78254310b0c2b11bca92d7d7c88aba1d879a5ee/reviews/pr893-export-route-replay/review-run.sh
+# raw URLs checked: 8
+
+FRESH CLONE a78254310b0c2b11bca92d7d7c88aba1d879a5ee fails=0

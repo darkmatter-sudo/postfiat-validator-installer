@@ -93,3 +93,49 @@ shares its block with a rejected attempt at the same packet, as in the PR test).
 
 The receipt test makes new keys and a new genesis on every run, so the hashes differ between runs. Rows compare
 values within one run.
+
+## Results (recorded run 01, 2026-12-26T16:18:06Z to 18:19:34Z UTC)
+
+`logs/01-recorded-run.log` is `fresh-clone.sh a78254310b0c2b11bca92d7d7c88aba1d879a5ee` with `KEEP_OUT`: an anonymous
+clone of this folder at the freeze commit, a fresh anonymous postfiatl1v2 clone and the cloned `review-run.sh`, run on
+Ubuntu 22.04 (4 CPUs, 7.8 GiB). It ends `FRESH CLONE a78254310b0c2b11bca92d7d7c88aba1d879a5ee fails=0` (cloned run:
+77 CHECK ok, 0 FAIL). `logs/01-out/` holds the per-step logs it kept. Their `Running unittests` lines printed the
+absolute scratch path; it is replaced by `<scratch>` (the same substitution `review-run.sh` applies to its stdout),
+nothing else is changed.
+
+| Step | Result |
+| --- | --- |
+| PR lib test at head | 1 passed; 0 failed; 0 ignored |
+| PR ignored export-receipt command at head | 1 passed; 0 failed; 0 ignored (382.10 s; 13 blocks, exports at 11 and 12) |
+| `pftl_uniswap_export_rotation_tests::` at head | 1 passed; 0 failed; 0 ignored (854.44 s) |
+| PR tests on base | lib test does not build (E0425 `transparent_batch_through`); receipt test does not build (E0432 `pftl_uniswap_export_proof_input`) |
+| Edge rows | 1 passed, 48 EDGE lines, rows E0-E8 |
+| Mutants | 11 run: 2 killed by the PR lib test, 6 by the edge rows, 7 by either, 4 survived |
+
+| Mutant | Killed by |
+| --- | --- |
+| M01 stored fast path inverted | edge E0 |
+| M02 height filter `<` | survived |
+| M03 route id clause dropped | survived |
+| M04 packet clause dropped | survived |
+| M05 hash compare dropped | edge E0 |
+| M06 stop on non-match | edge E0 |
+| M07 minted not refused | edge E4 |
+| M08 receipt route unchecked | edge E6 |
+| M09 missing interior archive tolerated | survived |
+| M10 through one past | PR lib test, edge E7 |
+| M11 no phase sort | PR lib test |
+
+Survivors (reasoning from the code at head; the proposed tests were not run here):
+
+- M02, M03, M04 should not change the result while the kept blocks include the export's height: the callback
+  returns `Err` at the export's block, so later blocks never reach it (M02; it differs only if the export's block
+  is missing and a later one is replayed), and a candidate is accepted only if the
+  receipt's route hashes to the receipt after executing through it (`T4:450-455`), which an attempt on another route
+  or with another packet cannot produce before the export itself (M03, M04). The two clauses at `T4:431-432` only
+  save executions. A test can pin them if the filter moves into a small helper that returns the candidate indices of
+  a batch (block with: another route + same packet, same route + other packet, the rejected attempt, the export).
+- M09: no test reaches `fill_archived_payloads` with a missing interior payload. In the PR's fixture the route has
+  moved past both exports, so every edge row with a dropped archive entry fails earlier in the replay (E2). Proposed
+  test: a chain where the stored route still hashes to the receipt (fast path, `T4:407`), with at least one interior
+  finality step, drop that step's archive entry and expect `block N batch payload is not archived`.

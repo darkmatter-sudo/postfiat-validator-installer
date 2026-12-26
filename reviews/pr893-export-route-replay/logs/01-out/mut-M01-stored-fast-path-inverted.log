@@ -1,0 +1,33 @@
+APPLIED M01-stored-fast-path-inverted crates/node/src/pfusdc_tier4.rs:407
+  - if pftl_uniswap_route_state_hash(&stored) == receipt.state_after_hash {
+  + if pftl_uniswap_route_state_hash(&stored) != receipt.state_after_hash {
+STEP apply rc=0
+edge rows included after line 1011 of crates/node/src/pfusdc_tier4.rs
+== cargo test --locked -p postfiat-node --lib -- --include-ignored --test-threads=1 transparent_batch_through_tests:: review_pr893_edges::
+    Finished `test` profile [unoptimized] target(s) in 4m 18s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-3d7ebdf30d041275)
+
+running 2 tests
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+
+failures:
+
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+EDGE fixture tip=13 export heights=[11, 12]
+EDGE E0 export0 receipt.state_after_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b route_id=export-receipt-route height=11
+EDGE E0 export0 -> err(mint packet digest does not match the finalized export packet)
+
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:107:5:
+E0 export0: want prefix "ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(", got "err(mint packet digest does not match the finalized export packet)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 3.76s
+
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0

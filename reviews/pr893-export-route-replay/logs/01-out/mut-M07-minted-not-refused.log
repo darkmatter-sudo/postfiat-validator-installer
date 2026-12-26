@@ -1,0 +1,57 @@
+APPLIED M07-minted-not-refused crates/node/src/pfusdc_tier4.rs:522
+  - if status != PFTL_UNISWAP_EXPORT_STATUS_SOURCE_DEBITED {
+  + if status == PFTL_UNISWAP_EXPORT_STATUS_SOURCE_REFUNDED {
+STEP apply rc=0
+edge rows included after line 1011 of crates/node/src/pfusdc_tier4.rs
+== cargo test --locked -p postfiat-node --lib -- --include-ignored --test-threads=1 transparent_batch_through_tests:: review_pr893_edges::
+    Finished `test` profile [unoptimized] target(s) in 4m 09s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-3d7ebdf30d041275)
+
+running 2 tests
+test execution_actions::transparent_batch_through_tests::keeps_what_the_block_runs_up_to_the_named_transaction ... ok
+test pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows ... FAILED
+
+failures:
+
+---- pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows stdout ----
+EDGE fixture tip=13 export heights=[11, 12]
+EDGE E0 export0 receipt.state_after_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b route_id=export-receipt-route height=11
+EDGE E0 export0 -> ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)
+EDGE E0 export1 receipt.state_after_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 route_id=export-receipt-route height=12
+EDGE E0 export1 -> ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 guest=ok(1312 bytes)
+EDGE E1 export0 height=11 transfers=0 payments_v2=0 asset_txs=1 [0:ExportDebit(route=export-receipt-route,packet_match=true)]
+EDGE E1 export1 height=12 transfers=0 payments_v2=0 asset_txs=3 [0:ExportDebit(route=export-receipt-route,packet_match=true) 1:ExportDebit(route=export-receipt-route,packet_match=true) 2:PftlUniswapRoutePause]
+EDGE   drop archive entry height=10 batch_id=05a6c35a59f14f7c71fdd281f6e349916b58fc09abd07217929e37bb95325c5e422edbd068494a07ea4b50ffcd579613 entries 13->12 (read back)
+EDGE E2 export0 height=11 dropped=10 -> err(the route has changed since the export and the archive replay failed (block 10 batch payload is not archived); run this command on a data directory that keeps the batch archive from genesis, or from a history checkpoint below the export's height)
+EDGE   drop archive entry height=11 batch_id=a01b884530acc8a7ff400228423fa16e4149dcefc47b1a13f6b95e4746731f7d0f82998066691dde68813ca457b1dc92 entries 13->12 (read back)
+EDGE E2 export0 height=11 dropped=11 -> err(the route has changed since the export and the archive replay failed (block 11 batch payload is not archived); run this command on a data directory that keeps the batch archive from genesis, or from a history checkpoint below the export's height)
+EDGE   drop archive entry height=12 batch_id=3c02cc18bf8e05e27ed9392e6b3397526d4b22f0ca253e8d033bcf78852028e264b2cab202d29d01baf4bfe4d54c51b5 entries 13->12 (read back)
+EDGE E2 export0 height=11 dropped=12 -> ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)
+EDGE   drop archive entry height=11 batch_id=a01b884530acc8a7ff400228423fa16e4149dcefc47b1a13f6b95e4746731f7d0f82998066691dde68813ca457b1dc92 entries 13->12 (read back)
+EDGE E2 export1 height=12 dropped=11 -> err(the route has changed since the export and the archive replay failed (block 11 batch payload is not archived); run this command on a data directory that keeps the batch archive from genesis, or from a history checkpoint below the export's height)
+EDGE   drop archive entry height=12 batch_id=3c02cc18bf8e05e27ed9392e6b3397526d4b22f0ca253e8d033bcf78852028e264b2cab202d29d01baf4bfe4d54c51b5 entries 13->12 (read back)
+EDGE E2 export1 height=12 dropped=12 -> err(the route has changed since the export and the archive replay failed (block 12 batch payload is not archived); run this command on a data directory that keeps the batch archive from genesis, or from a history checkpoint below the export's height)
+EDGE   drop archive entry height=13 batch_id=b0746531711f20901428af2cc1fffea2ffe1980ce197657c04b06ee22a6eb8fee939b72a704d380caa2797030486c034 entries 13->12 (read back)
+EDGE E2 export1 height=12 dropped=13 -> ok route_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 guest=ok(1312 bytes)
+EDGE E3 export0 state_after_hash 837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b -> 837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba2720
+EDGE E3 export0 read-back state_after_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba2720
+EDGE E3 export0 -> err(the archive replay does not reproduce the route state of the export receipt)
+EDGE E3 export1 state_after_hash 63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b42 -> 63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b40
+EDGE E3 export1 read-back state_after_hash=63066f0091ccfe221528613ca7ff70df2f6c50998a732d3a05c23d27575a2b32dea6a2c6ab09269b2f1e046cf8563b40
+EDGE E3 export1 -> err(the archive replay does not reproduce the route state of the export receipt)
+EDGE E4 export0 status source_debited -> destination_consumed
+EDGE E4 export0 -> ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)
+
+thread 'pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows' (54) panicked at crates/node/src/review_pr893_edges.rs:111:5:
+E4 export0: want err containing "the export is already settled: destination_consumed", got "ok route_hash=837c99c4b3ce393d4e6d9077d7e3dc61c3d65eca3d8cc53811f33ddd62ccb922adeb188f8027a03f459cb628b5ba272b guest=ok(1312 bytes)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    pfusdc_tier4::review_pr893_edges::review_pr893_edge_rows
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1341 filtered out; finished in 79.49s
+
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
