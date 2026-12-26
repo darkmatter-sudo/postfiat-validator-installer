@@ -1,8 +1,8 @@
 # uninstcheck — what does each add-on's uninstall leave behind?
 
-Offline, read-only, Python 3 stdlib only. `check_uninst.py` reads every `<addon>/install.sh` and `<addon>/README.md`
-in this checkout and reports, per installed artefact, whether the add-on's uninstall mode removes it, only disables
-it, or leaves it — and whether the README's **Uninstall** section says so. Nothing is executed: no uninstall is run,
+Offline, read-only, Python 3 stdlib only. `check_uninst.py` finds every host installer in this checkout (see
+[Installer discovery](#installer-discovery)) and reports, per installed artefact, whether the add-on's uninstall (or
+rollback) removes it, only disables it, or leaves it — and whether the README's **Uninstall** section says so. Nothing is executed: no uninstall is run,
 no host, unit, container or postfiatd is touched. Use it before decommissioning or migrating a node, and in review
 whenever an `install.sh` or a README changes.
 
@@ -15,14 +15,36 @@ bash uninstcheck/fresh-clone.sh SHA                           # anonymous clone 
 python3 -m pytest -q uninstcheck/tests
 ```
 
+## Installer discovery
+
+Every top-level directory of the checkout is an add-on candidate. Its installers are found by these rules, in order:
+
+| Rule | Installer | Install branch | Undo branch |
+|---|---|---|---|
+| 1 | `install.sh` | everything outside the undo branch | `--uninstall` (as below) |
+| 2 | `install-*.sh` (e.g. `monitor/install-monitor.sh`) | same | same |
+| 3 | only if 1-2 found nothing: each top-level `*.sh` with an `apply)` or `install)` case arm (argument parsing such as `--apply) apply=1 ;;` does not count) | that arm and every function it calls | the `rollback)`, `revert)` or `uninstall)` arm and every function it calls |
+| 4 | only if 1-3 found nothing: `README.md`, when its shell code blocks install something under the managed prefixes or the add-on ships `*.service`/`*.timer` files | code blocks outside the Uninstall section (`sudo` and `$ ` dropped) | code blocks inside the Uninstall section |
+
+In an add-on with an installer, an `apply` mode of the installed tool changes the host at run time and is out of
+scope (see [Limits](#limits)). An add-on with no installer gets one `NA no-host-installer` row (not open). A
+discovered installer that is not a host installer is listed in `installers.tsv` (`addon<TAB>installer<TAB>reason`)
+and reported as `EXCLUDED` with its reason (not open, not counted in `installers=`). For README-installed add-ons, a
+shipped unit file that no code block installs is reported as `/etc/systemd/system/<unit>` with the note
+`shipped unit, no install line`.
+
 ## What it extracts
 
 | Step | Source | Recognised |
 |---|---|---|
 | Installed artefacts | `install.sh` outside the uninstall branch | `install` (files, `-d` dirs, `-t DIR`, several sources into a dir), `cp`, `ln`, `mkdir`, `touch`, `tee`, `> FILE`, `ssh-keygen -f KEY` (+ `.pub`), `useradd NAME`, and calls of helper functions whose body installs to a positional argument (`put SRC DST MODE`) |
-| Paths | | absolute targets under `/usr/local/`, `/etc/`, `/var/lib/`, `/opt/`; `VAR=literal`, `${VAR:-default}`, `${TEST:+prefix}` (empty outside tests), brace lists, `for x in a b c` and `for x in "${array[@]}"` over literal arrays |
+| Paths | | absolute targets under `/usr/local/`, `/etc/`, `/var/lib/`, `/opt/`; `VAR=literal`, `${VAR:-default}`, `${TEST:+prefix}` (empty outside tests), brace lists, `for x in a b c` and `for x in "${array[@]}"` over literal arrays; `${VAR:-$R/default}` (default resolved too); `$(fn)` where `fn() { echo "PATH"; }`; a dynamic part (`$(date)`, a variable set from an argument) after a literal managed prefix becomes the glob `PREFIX*`; paths built from `mktemp`, `$HOME`/`$XDG_*` or a non-managed literal prefix (e.g. `/var/backups`) are not artefacts |
 | Uninstall actions | `if $uninstall`, `if [ ... = --uninstall ]`, `uninstall)` / `--uninstall)` case arms (not the argument-parsing `--uninstall) uninstall=true ;;`), plus bodies of functions called there | `rm` (with `-r`), `rmdir`, `userdel`, `systemctl disable` |
 | Documentation | README heading `##`..`####` containing "Uninstall", up to the next heading of the same level | path tokens: exact, glob, brace list, or a directory written with a trailing `/` (covers everything below it); user names |
+
+Commands run through a wrapper that executes its arguments (`run() { ...; "$@"; }`) are read as the wrapped
+command. A word that still contains a quote after parsing is a fragment of a quoted script (`docker exec ... sh -c
+"..."` across lines) and is ignored: it runs inside a container, not on the host.
 
 Not artefacts: shared directories owned by the base install or another add-on (`/etc/systemd/system`,
 `/usr/local/bin`, `/var/lib/pft-exporter/textfile`, …, see `SHARED`), appends to existing files (`>>`, `tee -a`,
@@ -34,10 +56,13 @@ e.g. lines added to `/etc/pft-rulecheck.conf`), `mktemp` scratch files and paths
 |---|---|---|
 | `REMOVED` | an `rm`/`userdel` in the default uninstall covers it (exact, glob, or `rm -r` of a parent) | no |
 | `DISABLED_ONLY` | a systemd unit file the uninstall disables (directly or through its `.timer`/`.path`) but keeps | no |
+| `RESTORED` | apply tools: the rollback branch copies a saved original back to the same path (`cp`/`mv`/`install`) | no |
 | `KEPT_DOCUMENTED` | not removed by the default uninstall, named in the README Uninstall section | no |
 | `LEFT_UNDOCUMENTED` | not removed and not named | **yes** |
 | `UNRESOLVED` | write target with a dynamic part (command substitution, argument); open until `reasons.tsv` has `addon<TAB>pattern<TAB>reason` for it | **yes** without reason |
-| `U0` | `install.sh` has no uninstall mode and the README Uninstall section does not say "no uninstall mode" | **yes** |
+| `U0` | the installer has no uninstall/rollback branch and the README Uninstall section does not say "no uninstall mode" | **yes** |
+| `EXCLUDED` | a discovered installer listed in `installers.tsv`, with the reason | no |
+| `NA` | an add-on without a host installer (`NA no-host-installer`) | no |
 
 `rm` lines guarded by `--purge` are not part of the default uninstall: such artefacts are classified as kept and
 carry the note `purge removes (line N)`. Exit status: 0 when nothing is open, 1 otherwise, 2 on usage errors.

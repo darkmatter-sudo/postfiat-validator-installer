@@ -18,8 +18,8 @@ step() { echo; echo "\$ $*"; "$@"; local rc=$?; echo "(exit $rc)"; return "$rc";
 echo "uninstcheck run $label - $(date -u +%FT%TZ)"
 echo "checkout HEAD $(git rev-parse HEAD) | working tree: $(git status --porcelain -- . ":!$out" | wc -l) changed/untracked path(s) outside $out"
 echo "python $(python3 -c 'import platform; print(platform.python_version())') | $(ruff --version) | pytest $(python3 -m pytest --version 2>&1 | awk '{print $2}') | $(shellcheck --version | sed -n 's/^version: /shellcheck /p')"
-sha256sum uninstcheck/check_uninst.py uninstcheck/reasons.tsv | sed 's/^/  /'
-echo "add-ons with install.sh: $(find . -mindepth 2 -maxdepth 2 -name install.sh | wc -l)"
+sha256sum uninstcheck/check_uninst.py uninstcheck/reasons.tsv uninstcheck/installers.tsv | sed 's/^/  /'
+echo "add-ons with install.sh: $(find . -mindepth 2 -maxdepth 2 -name install.sh | wc -l) | top-level directories: $(find . -mindepth 1 -maxdepth 1 -type d ! -name '.*' | wc -l)"
 
 echo; echo "== checker (open rows, then summary)"
 step python3 -I uninstcheck/check_uninst.py --tsv "$out/$label.tsv" --md "$out/$label.md"

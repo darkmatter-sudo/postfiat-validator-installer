@@ -24,7 +24,8 @@ git checkout -q "$sha" || { echo "checkout failed"; exit 1; }
 echo "HEAD $(git rev-parse HEAD) | $(git log -1 --format='%an <%ae> %cI %s')"
 echo
 echo "\$ sha256sum <key files>"
-sha256sum uninstcheck/check_uninst.py uninstcheck/reasons.tsv uninstcheck/record.sh uninstcheck/tests/test_uninst.py
+sha256sum uninstcheck/check_uninst.py uninstcheck/reasons.tsv uninstcheck/installers.tsv uninstcheck/record.sh \
+  uninstcheck/tests/test_uninst.py
 echo
 bash uninstcheck/record.sh "$label" --full
 rc=$?
