@@ -4,7 +4,8 @@
 #   ci/run-local.sh rules              promtool check rules / test rules, promtool check config, amtool check-config
 #   ci/run-local.sh pytest [DIR...]    offline tests per folder (default: every folder from list-suites.sh pytest):
 #                                      pytest, plus script-style suites from ci/script-suites.tsv as python3 -u FILE
-#   ci/run-local.sh all                all three
+#   ci/run-local.sh uninst             uninstcheck default run: fails when any add-on uninstall row is open
+#   ci/run-local.sh all                all four
 # Needs docker for shell/rules (images pinned by digest below). pytest runs each folder in a private network
 # namespace that holds only an up loopback (sudo unshare -n, then back to the calling user), so a test that
 # reaches for the network fails here as it would offline; CI_OFFLINE=0 skips the namespace (no sudo needed).
@@ -95,12 +96,19 @@ run_pytest() {   # per folder: script-style files (ci/script-suites.tsv) as pyth
   rm -rf "$bt"
 }
 
+run_uninst() {   # offline, stdlib only: every host installer's uninstall/rollback leaves nothing unexplained
+  echo "== uninstcheck (python3 -I uninstcheck/check_uninst.py --quiet)"
+  python3 -I uninstcheck/check_uninst.py --quiet
+  grade "uninstcheck open=0" "$?"
+}
+
 case "${1:-}" in
   shell) run_shell ;;
+  uninst) run_uninst ;;
   rules) run_rules ;;
   pytest) shift; run_pytest "$@" ;;
-  all) run_shell; run_rules; run_pytest ;;
-  *) echo "usage: ci/run-local.sh shell|rules|pytest [DIR...]|all" >&2; exit 2 ;;
+  all) run_shell; run_rules; run_uninst; run_pytest ;;
+  *) echo "usage: ci/run-local.sh shell|rules|uninst|pytest [DIR...]|all" >&2; exit 2 ;;
 esac
 echo "RESULT: fails=$fails checks=$checks"
 [ "$fails" -eq 0 ]

@@ -1,4 +1,4 @@
-# CI gate: shellcheck, Prometheus/Alertmanager rule checks and offline pytest per folder, on every push and pull
+# CI gate: shellcheck, Prometheus/Alertmanager rule checks, uninstcheck and offline pytest per folder, on every push and pull
 # request. Each job calls ci/run-local.sh, so `ci/run-local.sh all` on a workstation runs the same checks.
 # Actions are pinned by commit SHA and tool images by digest (in ci/run-local.sh). See ci/README.md.
 name: ci
@@ -25,6 +25,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: ci/run-local.sh rules
+
+  uninstcheck:
+    # every host installer: its uninstall/rollback removes, disables or documents each artefact (open=0)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: ci/run-local.sh uninst
 
   list:
     runs-on: ubuntu-24.04

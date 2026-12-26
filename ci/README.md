@@ -8,6 +8,7 @@ calls `ci/run-local.sh`, so a workstation runs exactly what CI runs.
 |---|---|---|
 | `shellcheck` | ubuntu-24.04 | shellcheck 0.8.0 (pinned image) `-S warning -x -P SCRIPTDIR` on every tracked shell script |
 | `rules` | ubuntu-24.04 | `promtool check rules` on every `*.rules.yml`, `promtool test rules` on every tests file (from its own folder), `promtool check config --syntax-only alerts/prometheus.yml`, `amtool check-config alerts/alertmanager.yml` |
+| `uninstcheck` | ubuntu-22.04 | `python3 -I uninstcheck/check_uninst.py --quiet`: fails when any host installer's uninstall/rollback leaves an artefact neither removed, disabled nor documented (`open` > 0), see [`../uninstcheck`](../uninstcheck/README.md) |
 | `list` | ubuntu-24.04 | builds the pytest matrix from `ci/list-suites.sh pytest-json` and prints the exclusions |
 | `pytest (DIR)` | ubuntu-22.04 | one job per folder: pytest, plus the folder's script-style suites (`python3 -u FILE`), offline |
 
@@ -15,7 +16,7 @@ calls `ci/run-local.sh`, so a workstation runs exactly what CI runs.
 
 | File | Purpose |
 |---|---|
-| `run-local.sh` | the one entry point: `shell`, `rules`, `pytest [DIR...]`, `all`; prints `CHECK ok/FAIL` lines and `RESULT: fails=N checks=M`, exit 0 only if fails=0 |
+| `run-local.sh` | the one entry point: `shell`, `rules`, `uninst`, `pytest [DIR...]`, `all`; prints `CHECK ok/FAIL` lines and `RESULT: fails=N checks=M`, exit 0 only if fails=0 |
 | `list-suites.sh` | inventory from `git ls-files` (tracked files only): `shell`, `rules`, `rulefiles`, `pytest`, `pytest-json`, `scripts`, `excluded`; refuses an exclusion without a reason or with an untracked path (exit 2) |
 | `exclude.tsv` | `KIND<TAB>PATH<TAB>REASON`: suites that cannot run offline as an unprivileged user (root, Docker, a live node, an external checkout) |
 | `script-suites.tsv` | test files that run their own suite (`python3 -u FILE`, as their README says) and are not pytest-collectable |
@@ -28,7 +29,7 @@ calls `ci/run-local.sh`, so a workstation runs exactly what CI runs.
 
 ```bash
 python3 -m pip install --user -r ci/requirements.txt     # once; plus: sudo apt-get install age
-ci/run-local.sh all                                     # all three jobs; RESULT: fails=0 ... and exit 0 = green
+ci/run-local.sh all                                     # all four jobs; RESULT: fails=0 ... and exit 0 = green
 ci/run-local.sh pytest peertls                          # one folder (any folder, also an excluded one)
 ```
 
