@@ -35,7 +35,8 @@ if [ "$full" = 1 ]; then
   rm -rf "$bt"
   step ruff check --no-cache uninstcheck || rc=1
   step ruff format --check --no-cache uninstcheck || rc=1
-  step shellcheck uninstcheck/record.sh uninstcheck/fresh-clone.sh || rc=1
+  step shellcheck uninstcheck/record.sh uninstcheck/fresh-clone.sh uninstcheck/ci-redgreen.sh uninstcheck/live/rollbackgc-cycle.sh \
+    uninstcheck/jobwatch/case.sh uninstcheck/jobwatch/run-harness.sh || rc=1
   step "${PUBSCAN:-pubscan/pft-pubscan}" --summary tree --repo . --rev HEAD || rc=1
 fi
 echo; echo "RECORD $label exit $rc"
