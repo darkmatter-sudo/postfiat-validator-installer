@@ -442,3 +442,33 @@ esac
         ("/var/lib/pft-t/postfiatd.json", "REMOVED"),  # $(state_file) -> its echo
     ]  # no journald.conf.d (system drop-in dir), nothing from the quoted container script
     assert rc == 0
+
+
+def test_scratch_home_dynamic_glob_and_out_of_tree(tmp_path):
+    sh = """#!/usr/bin/env bash
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/pft-g}"
+SNAPS=/var/lib/pft-g/snaps
+STATE_DIR="${STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/pft-g}"
+case "$1" in
+  --container) CONTAINER="$2" ;;
+esac
+do_apply() {
+  local work old ts bk sf
+  work="$(mktemp -d)"; old="$work/old.cfg"
+  cp /dev/null "$old"
+  ts="$(date -u +%s)"; bk="$BACKUP_DIR/g-$ts.tsv"; : > "$bk"
+  sf="$SNAPS/$CONTAINER.json"; : > "$sf"
+  mkdir -p "$STATE_DIR"
+}
+case "${1:-}" in
+  apply) do_apply ;;
+  rollback) echo none ;;
+esac
+"""
+    md = "# g\n\n## Uninstall\n\nRollback keeps `/var/lib/pft-g/` (snapshots).\n"
+    root = write(tmp_path, {"g/pft-g.sh": sh, "g/README.md": md})
+    rows, rc = run(root)
+    # scratch ($work from mktemp), /var/backups and the user's state dir are not host artefacts;
+    # "$SNAPS/$CONTAINER.json" with CONTAINER from an argument is the glob /var/lib/pft-g/snaps/*
+    assert [(r.path, r.cls) for r in rows] == [("/var/lib/pft-g/snaps/*", "KEPT_DOCUMENTED")]
+    assert rc == 0

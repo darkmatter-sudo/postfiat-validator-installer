@@ -77,6 +77,7 @@ CLASSES = (
 )
 NO_MODE_PHRASE = "no uninstall mode"
 MAX_EXPANSIONS = 16
+USER_VARS = {"HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "TMPDIR"}
 
 VAR_RE = re.compile(r"\$\{([A-Za-z_]\w*|[0-9])(?:(:?[-?=+])([^}]*))?\}|\$([A-Za-z_]\w*|[0-9])")
 ASSIGN_RE = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.S)
@@ -357,8 +358,9 @@ class Env:
         self.arrays: dict[str, set[str]] = {}
 
     def assign(self, name: str, raw: str) -> None:
-        if ("dirname" in raw and "pwd" in raw) or "mktemp" in raw:
-            self.repo.add(name)  # repo checkout or scratch file: never a host artefact
+        used = set(re.findall(r"\$\{?([A-Za-z_]\w*)", raw))
+        if ("dirname" in raw and "pwd" in raw) or "mktemp" in raw or used & (self.repo | USER_VARS):
+            self.repo.add(name)  # repo checkout, scratch file or a user's home: never a host artefact
             return
         if re.fullmatch(r"\$\{[A-Za-z_]\w*:?\+.*\}", raw):
             self.vals.setdefault(name, set()).add("")  # ${TEST:+prefix}: empty outside the test suite
@@ -366,12 +368,25 @@ class Env:
         vals = self.subst(raw, self_name=name)
         if vals is None:
             self.dynamic.setdefault(name, "assigned from a command substitution or argument")
-            # "$DIR/$(date +%s)" under a literal managed prefix: every value matches DIR/*
-            g = self.subst(strip_cmdsubst(raw), self_name=name) if "$(" in raw else None
+            # "$DIR/$(date +%s)" or "$DIR/x-$ts" under a literal managed prefix: every value matches DIR/*
+            g = self.subst(self.dynamic_as_glob(strip_cmdsubst(raw), name), self_name=name)
             if g and all(v.startswith(PREFIXES) and v.split("*", 1)[0].count("/") > 2 for v in g):
                 self.globs.setdefault(name, set()).update(v.split("*", 1)[0] + "*" for v in g)
+            elif g and all(v.startswith("/") and not v.startswith(PREFIXES) for v in g):
+                self.repo.add(name)  # e.g. "$BACKUP_DIR/x-$ts" under /var/backups: outside the managed tree
             return
         self.vals.setdefault(name, set()).update(vals)
+
+    def dynamic_as_glob(self, s: str, self_name: str) -> str:
+        """s with every plain reference to a dynamic, non-glob variable replaced by "*"."""
+
+        def one(m: re.Match[str]) -> str:
+            name = m.group(1) or m.group(4)
+            if name != self_name and name in self.dynamic and name not in self.globs and not m.group(2):
+                return "*"
+            return m.group(0)
+
+        return VAR_RE.sub(one, s)
 
     def subst(self, s: str, self_name: str = "") -> list[str] | None:
         """All literal expansions of s, or None when a part is dynamic."""
