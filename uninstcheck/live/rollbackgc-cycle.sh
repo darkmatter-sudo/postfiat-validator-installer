@@ -32,7 +32,7 @@ RCOPY="/var/tmp/pft-rollbackgc-$SHORT"
 R() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@"; }
 RHN="$(R hostname 2>/dev/null)"; RHN="${RHN:-$HN}"
 RHOME="$(R 'echo $HOME' 2>/dev/null)"; RHOME="${RHOME:-/nonexistent-remote-home}"
-red() { sed -E "s#$HOME/#~/#g; s#$RHOME/#<sentry-home>/#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g"; }
+red() { sed -E "s#\b127\.0\.0\.1\b#@@LO#g; s#$HOME/#~/#g; s#$RHOME/#<sentry-home>/#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g; s#@@LO#127.0.0.1#g"; }
 XRC=0; XOUT=""
 x() { echo "\$ $*" | red; XOUT="$(eval "$*" 2>&1)"; XRC=$?; printf '%s\n' "$XOUT" | red | sed 's/^/  /'; echo "  (exit $XRC)" | red; }
 FAILS=0
@@ -100,7 +100,7 @@ x "echo validator \$(next_integrity validator); echo sentry \$(next_integrity se
 check "next pft-integrity run >= 1500 s away on both hosts (a run mid-cycle would grade the disabled timers)" "$(awk '$2 < 1500 { bad = 1 } END { print bad + 0 }' <<<"$XOUT")"
 x "srv_state"
 check "both nodes full (validator host RPC + Prometheus for both containers)" "$([ "$(grep -cE "$STATE_OK" <<<"$XOUT")" = 3 ] && echo 0 || echo 1)"
-x "grep -n 'pft-jobwatch forget' rollbackgc/install.sh"
+x "grep -n 'jw_forget' rollbackgc/install.sh"
 check "HEAD's rollbackgc/install.sh runs pft-jobwatch forget on both uninstall paths" "$([ "$(grep -c 'jw_forget ' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "cd rollbackgc && sha256sum pft-rollbackgc.sh pft_rollbackgc.py systemd/* | cut -c1-16"
 HEAD_SUMS="$(tr '\n' ' ' <<<"$XOUT")"
