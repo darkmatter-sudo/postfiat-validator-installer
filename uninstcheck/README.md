@@ -67,6 +67,19 @@ e.g. lines added to `/etc/pft-rulecheck.conf`), `mktemp` scratch files and paths
 `rm` lines guarded by `--purge` are not part of the default uninstall: such artefacts are classified as kept and
 carry the note `purge removes (line N)`. Exit status: 0 when nothing is open, 1 otherwise, 2 on usage errors.
 
+## rollbackgc uninstall fix (red/green)
+
+The extended run's rollbackgc rows led to one code fix: its `--uninstall` and `--pull NAME --uninstall` did not
+`pft-jobwatch forget` the disabled timer (dockerdisk does), so a disabled timer stayed in pft-jobwatch's state and
+raised `PFTJobDisabled`. Both paths now forget it and re-collect. [`jobwatch/run-harness.sh`](jobwatch/run-harness.sh)
+runs three cases in fresh throwaway containers (digest-pinned `ubuntu:22.04` from `../uninstfix`, `--network none`,
+tree read-only, call-recording `systemctl` and `pft-jobwatch` stubs; nothing on the host is touched):
+
+```bash
+bash uninstcheck/jobwatch/run-harness.sh TREE red     # base tree: J1, J2 must FAIL (no forget), control J3 PASS
+bash uninstcheck/jobwatch/run-harness.sh TREE green   # fixed tree: J1, J2, J3 PASS
+```
+
 ## Limits
 
 Static and heuristic by design: it follows one level of helper functions and only literal values. Changes made by
