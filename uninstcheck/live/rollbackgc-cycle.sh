@@ -17,7 +17,7 @@
 #      byte-identical to HEAD, jobwatch watches the 3 timers again.
 #   6. schedaudit accept + audit, pft-integrity accept + verify PASS on both hosts; silence expired; no alert of the
 #      silenced add-ons pending or firing.
-# No node restart, no firewall/SSH change, nothing is pushed to any ntfy topic.
+# The sentry copy runs as `bash FILE` (/var/tmp is noexec there, ../mounts). No node restart, no firewall/SSH change, nothing is pushed to any ntfy topic.
 # shellcheck disable=SC2016 # remote command lines are single-quoted on purpose (they expand on the target)
 set -uo pipefail
 REPO="$(git rev-parse --show-toplevel)"; cd "$REPO" || exit 3
@@ -141,7 +141,7 @@ check "validator --pull sentry --uninstall exit 0" "$XRC"
 x "sudo -n rollbackgc/install.sh --uninstall"
 UOUT+="$XOUT"$'\n'
 check "validator --uninstall exit 0" "$XRC"
-x "R 'sudo -n $RCOPY/install.sh --uninstall'"
+x "R 'sudo -n bash $RCOPY/install.sh --uninstall'"
 UOUT+="$XOUT"$'\n'
 check "sentry --uninstall exit 0" "$XRC"
 check "every uninstall logged 'pft-jobwatch: forgot' (3 lines in total)" "$([ "$(grep -c 'pft-jobwatch: forgot pft-rollbackgc' <<<"$UOUT")" = 3 ] && echo 0 || echo 1)"
@@ -165,7 +165,7 @@ x "sudo -n rollbackgc/install.sh --host validator"
 check "validator --host validator exit 0 (first collection up 1)" "$XRC"
 x "sudo -n rollbackgc/install.sh --pull sentry"
 check "validator --pull sentry exit 0 (first pull ok)" "$XRC"
-x "R 'sudo -n $RCOPY/install.sh --host sentry'"
+x "R 'sudo -n bash $RCOPY/install.sh --host sentry'"
 check "sentry --host sentry exit 0 (first collection up 1)" "$XRC"
 
 echo; echo "== 5. health after the reinstall"
