@@ -472,3 +472,23 @@ esac
     # "$SNAPS/$CONTAINER.json" with CONTAINER from an argument is the glob /var/lib/pft-g/snaps/*
     assert [(r.path, r.cls) for r in rows] == [("/var/lib/pft-g/snaps/*", "KEPT_DOCUMENTED")]
     assert rc == 0
+
+
+def test_direct_target_with_dynamic_part_is_a_prefix_glob(tmp_path):
+    sh = """#!/usr/bin/env bash
+STATE_DIR=/var/lib/pft-d
+CONTAINER="${CONTAINER:-postfiatd}"
+case "$1" in --container) CONTAINER="$2" ;; esac
+state_file() { echo "$STATE_DIR/$CONTAINER.json"; }
+case "${2:-}" in
+  apply) echo '{}' > "$(state_file)"; echo x > "$(pick_target)" ;;
+  rollback) echo none ;;
+esac
+"""
+    root = write(tmp_path, {"d/pft-d.sh": sh, "d/README.md": "# d\n\n## Uninstall\n\nKept: `/var/lib/pft-d/`.\n"})
+    rows, rc = run(root)
+    assert sorted((r.path, r.cls) for r in rows) == [
+        ("$(pick_target)", "UNRESOLVED"),  # no literal prefix: still needs a reason
+        ("/var/lib/pft-d/*", "KEPT_DOCUMENTED"),  # $(state_file) -> "$STATE_DIR/$CONTAINER.json", CONTAINER dynamic
+    ]
+    assert rc == 1

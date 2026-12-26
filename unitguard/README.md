@@ -139,6 +139,13 @@ Before applying a profile to a unit that sends alerts (monitor, watchdog, integr
 target at a test topic or add an `NTFY_OUTBOX` drop-in for the apply, and silence the related Alertmanager alerts
 for units with Prometheus rules (exporter, divergence, logship). The live runs here did both.
 
+### Uninstall (rollback)
+
+There is no uninstall mode; `sudo bash /opt/pft-unitguard/pft-unitguard.sh rollback --all` removes every drop-in it
+wrote (restoring an earlier one where it saved it) and runs `daemon-reload`. Kept: `/var/lib/pft-unitguard/`
+(`*.orig`, `*.prev` and `*.before` records per drop-in) and the drop-in directories under `/etc/systemd/system/`
+(`<unit>.d/`; an earlier drop-in restored by the rollback stays in it). Then remove `/opt/pft-unitguard` and run `pft-integrity accept`.
+
 ## Tests
 
 ```

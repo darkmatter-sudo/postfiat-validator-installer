@@ -87,6 +87,15 @@ running each tool's `run_args`).
 Exit (apply/rollback): 0 PASS or nothing to do, 1 failed and rolled back, 4 refused, 5 rollback failed, 6 interrupted
 (rolled back), 64 error.
 
+### Uninstall (rollback)
+
+There is no uninstall mode; `sudo pft-coredump rollback --yes` puts the last snapshot back: the two drop-ins
+`/etc/sysctl.d/60-pft-coredump.conf` and `/etc/systemd/coredump.conf.d/60-pft-coredump.conf` are restored
+byte-for-byte, or removed when they did not exist before apply, the live `core_pattern` and every process's limits
+go back, and a re-created container is re-created with its previous Ulimits. Kept: the snapshots under
+`/var/lib/pft-coredump/` (`snap-<id>/`: files, inspect.json, core_pattern, limits, ...); a later rollback needs the
+newest one. Remove the directory by hand when the host no longer uses the add-on.
+
 ## crash drill (throwaway containers only)
 
 ```

@@ -98,6 +98,15 @@ Recreating the container changes what [`pft-integrity`](../integrity/) records f
 readonly_rootfs`), so accept the new baseline right after a successful apply:
 `sudo pft-integrity accept --reason "pft-confine: least-privilege profile applied"`.
 
+### Uninstall (rollback)
+
+There is no uninstall mode; `sudo pft-confine rollback --yes [--container NAME]` undoes a successful apply. Compose
+mode: `.env` in the compose working directory is restored byte-for-byte from `.env.pre-confine-<id>` and
+`docker-compose.confine.yml` is deleted, then `up -d`; run mode: the previous container comes back. Kept on purpose:
+the `.env.pre-confine-<id>` backups next to the compose files and the state in `/var/lib/pft-confine/`
+(`<container>.json`, the record a later rollback reads). Delete them by hand once the node runs without confinement
+and you no longer need the history.
+
 ## verify
 
 Re-reads HostConfig and checks each profile item (cap_drop ALL, cap_add exactly as planned, read-only rootfs,

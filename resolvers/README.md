@@ -33,6 +33,14 @@ paths are recorded as absent). Rollback restores in place, removes what apply cr
 resolved, re-runs `pft-egress reapply`, then `verify --expect old` requires every path byte-identical and the
 pre-apply resolver set back. The backup is then archived as `rolled-back-<time>`.
 
+### Uninstall (rollback)
+
+There is no uninstall mode; `rollback` (above) restores every touched path from the backup and removes the drop-ins
+apply created. Kept: `/var/lib/pft-resolvers/` (the backup set `backup/` with `files`, `manifest.tsv`,
+`resolvers.pre`, `container.pre` while applied, archived as `rolled-back-<time>` afterwards). Delete it by hand once
+you no longer need the history. `/var/lib/pft-egress/` belongs to `../egress`: apply and rollback only move its DNS
+allowlist through `pft-egress reapply`.
+
 ## Checks (`verify`)
 
 | Check | PASS when |

@@ -369,13 +369,18 @@ class Env:
         if vals is None:
             self.dynamic.setdefault(name, "assigned from a command substitution or argument")
             # "$DIR/$(date +%s)" or "$DIR/x-$ts" under a literal managed prefix: every value matches DIR/*
-            g = self.subst(self.dynamic_as_glob(strip_cmdsubst(raw), name), self_name=name)
+            g = self.subst(self.dynamic_as_glob(strip_cmdsubst(self.expand_echo(raw)), name), self_name=name)
             if g and all(v.startswith(PREFIXES) and v.split("*", 1)[0].count("/") > 2 for v in g):
                 self.globs.setdefault(name, set()).update(v.split("*", 1)[0] + "*" for v in g)
             elif g and all(v.startswith("/") and not v.startswith(PREFIXES) for v in g):
                 self.repo.add(name)  # e.g. "$BACKUP_DIR/x-$ts" under /var/backups: outside the managed tree
             return
         self.vals.setdefault(name, set()).update(vals)
+
+    def expand_echo(self, s: str) -> str:
+        for name, body in self.echo.items():  # $(state_file) with state_file() { echo "$DIR/x.json"; }
+            s = s.replace(f"$({name})", body)
+        return s
 
     def dynamic_as_glob(self, s: str, self_name: str) -> str:
         """s with every plain reference to a dynamic, non-glob variable replaced by "*"."""
@@ -390,8 +395,7 @@ class Env:
 
     def subst(self, s: str, self_name: str = "") -> list[str] | None:
         """All literal expansions of s, or None when a part is dynamic."""
-        for name, body in self.echo.items():  # $(state_file) with state_file() { echo "$DIR/x.json"; }
-            s = s.replace(f"$({name})", body)
+        s = self.expand_echo(s)
         if "$(" in s or "`" in s:
             return None
         results = [""]
@@ -758,6 +762,10 @@ def check_addon(
                 ):
                     continue  # a quote left in a word: a fragment of a quoted script (`docker exec ... sh -c "..."`)
                 vals = env.subst(tgt)
+                if vals is None:  # "$(state_file)" with a dynamic $CONTAINER: a glob under a managed prefix
+                    g = env.subst(env.dynamic_as_glob(strip_cmdsubst(env.expand_echo(tgt)), ""))
+                    if g and all(v.startswith(PREFIXES) and v.split("*", 1)[0].count("/") > 2 for v in g):
+                        vals = [v.split("*", 1)[0] + "*" for v in g]
                 if vals is None:
                     head = tgt.split("$", 1)[0]
                     first = VAR_RE.search(tgt)

@@ -26,6 +26,15 @@ sudo pft-dockerd rollback --yes      # restore the last backup byte-for-byte, re
 Exit codes: 0 PASS / applied, 1 findings / rolled back, 2 error, 3 usage, 4 refused (failed validation, no
 `--yes`, not root), 5 rollback failed.
 
+### Uninstall (rollback)
+
+There is no uninstall mode; `sudo pft-dockerd rollback --yes` restores the backed-up `daemon.json` byte-for-byte
+(or removes it when there was none) and restarts dockerd through the same health gate. Kept: the backups in
+`/var/lib/pft-dockerd/` (`daemon.json.<time>`, `last-backup`) and the auditd watches in
+`/etc/audit/rules.d/pft-dockerd.rules`: they only add audit records and survive a rollback on purpose. To drop them,
+`sudo rm /etc/audit/rules.d/pft-dockerd.rules && sudo augenrules --load` (a reboot when auditd is immutable), then
+`pft-integrity accept`.
+
 ## Checks
 
 | CIS v1.6.0 | Check | Fixed by apply |

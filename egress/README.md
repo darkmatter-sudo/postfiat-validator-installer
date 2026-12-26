@@ -79,6 +79,16 @@ it does nothing and prints nothing. Otherwise it reloads the chain and fixes the
 It also prints the DROP counter and the drop-log lines from the last hour, grouped by destination port. Use those
 lines to spot a legitimate destination you forgot (see below).
 
+### Uninstall (rollback)
+
+There is no uninstall mode; `sudo pft-egress rollback --yes [--container NAME]` removes the `DOCKER-USER` jump(s)
+and the `PFT-EGRESS` chain, disables `pft-egress-reapply@NAME.timer`, stops the dead-man and renames the state file
+to `<name>.json.rolled-back`. Kept: `/usr/local/sbin/pft-egress` (apply copies itself there), the unit templates
+`/etc/systemd/system/pft-egress-reapply@.service` and `/etc/systemd/system/pft-egress-reapply@.timer`, and
+`/var/lib/pft-egress/` (the dead-man is a transient `systemd-run` unit and leaves no file). For a full removal delete those by hand,
+`sudo systemctl daemon-reload`, then `pft-jobwatch forget pft-egress-reapply@NAME.timer`, `pft-schedaudit accept`
+and `pft-integrity accept`.
+
 ## Before you apply
 
 - **Peers on non-standard ports.** The plan includes every port in `[ips]` / `[ips_fixed]` and every remote port
