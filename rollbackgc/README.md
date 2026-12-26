@@ -112,6 +112,9 @@ touched by an uninstall. For a full removal also `sudo rm -r /usr/local/bin/pft-
 `rollbackgc` rows from `../fleet/manifest.tsv` and the rules line from `../alerts/prometheus.yml` (HUP Prometheus),
 then `pft-schedaudit accept` and `pft-integrity accept`.
 
+Reinstall in the Install order above: sentry first, because the validator's first `--pull sentry` must fetch the
+sentry's textfile and fails (timer left disabled) while the sentry is still uninstalled.
+
 ## Metrics
 
 `pft_rollbackgc_{up, live_present, copies, eligible_copies, unsafe_copies, referenced_copies,

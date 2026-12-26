@@ -12,7 +12,8 @@
 #   2. uninstall: validator --pull sentry --uninstall, validator --uninstall, sentry --uninstall.
 #   3. path asserts: removed = timers disabled + inactive, textfiles, rulecheck require lines, jobwatch state entries;
 #      kept (README "Uninstall") = script, helper, conf (same sha256), unit files, every container (operator data).
-#   4. reinstall: validator --host validator, validator --pull sentry, sentry --host sentry (exit 0, up 1).
+#   4. reinstall in the README order: sentry --host sentry, validator --host validator, validator --pull sentry
+#      (exit 0, up 1; the first pull needs the sentry textfile back).
 #   5. health: postfiat-health, server_state full both, node containers untouched (AFTER == BEFORE), installed files
 #      byte-identical to HEAD, jobwatch watches the 3 timers again.
 #   6. schedaudit accept + audit, pft-integrity accept + verify PASS on both hosts; silence expired; no alert of the
@@ -160,13 +161,13 @@ check "kept: script, helper, conf, unit files and every container unchanged (sha
 x "sudo -n pft-jobwatch inventory 2>&1 | grep -c rollbackgc; R 'sudo -n pft-jobwatch inventory 2>&1 | grep -c rollbackgc'"
 check "jobwatch inventory lists no rollbackgc job on either host" "$([ "$(tr '\n' ' ' <<<"$XOUT")" = "0 0 " ] && echo 0 || echo 1)"
 
-echo; echo "== 4. reinstall (validator collect, validator pull, sentry collect)"
+echo; echo "== 4. reinstall in the README Install order (sentry collect, validator collect, validator pull: the first pull needs the sentry textfile)"
+x "R 'sudo -n bash $RCOPY/install.sh --host sentry'"
+check "sentry --host sentry exit 0 (first collection up 1)" "$XRC"
 x "sudo -n rollbackgc/install.sh --host validator"
 check "validator --host validator exit 0 (first collection up 1)" "$XRC"
 x "sudo -n rollbackgc/install.sh --pull sentry"
 check "validator --pull sentry exit 0 (first pull ok)" "$XRC"
-x "R 'sudo -n bash $RCOPY/install.sh --host sentry'"
-check "sentry --host sentry exit 0 (first collection up 1)" "$XRC"
 
 echo; echo "== 5. health after the reinstall"
 x "timers"
