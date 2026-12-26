@@ -1,0 +1,611 @@
+silencewatch install + drill - 2026-12-26T09:32:49Z - Ubuntu 22.04.5 LTS - repo HEAD 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum silencewatch/silencewatch.py silencewatch/install.sh silencewatch/drill/drill.sh silencewatch/systemd/* alerts/silencewatch.rules.yml fleet/manifest.tsv
+  718059d7dc5af0754146e24a727feb3b32b712d382313bba73dd2a9ddbf3c118  silencewatch/silencewatch.py
+  7cd97124e05ce7be9c00f4c700c87d7195d191ed359df7214edd8d9ae7a1b10a  silencewatch/install.sh
+  7c69471bcd06d50997ec6e21ce0536838e287cee2433a7c26c17830d730627ae  silencewatch/drill/drill.sh
+  5b7f1cca20b2b49ce630c1a226857095c737a7a6eb49edf9b0d2c80bb41fcf96  silencewatch/systemd/pft-silencewatch.service
+  c03a10946c97f85343eb97b3eea2597e06f9a747a160f38f57f57fdd26ec9504  silencewatch/systemd/pft-silencewatch.timer
+  13ee0b08f3e6b94f740b6fe8ea1a1ab97b7780790b533a01754232e86766298e  alerts/silencewatch.rules.yml
+  bea210527fd1042c543cb6ba05f632526381a6c0c982916ba5ace156bfa408c2  fleet/manifest.tsv
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 355 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts before install
+$ srv_state
+  full
+  full
+  (exit 0)
+CHECK ok   both nodes full or proposing
+$ started
+  2026-12-25T00:29:29.539047757Z
+  2026-12-25T00:15:39.527179972Z
+  (exit 0)
+$ ls /usr/local/bin/pft-silencewatch /etc/systemd/system/pft-silencewatch.service /etc/systemd/system/pft-silencewatch.timer 2>&1
+  ls: cannot access '/usr/local/bin/pft-silencewatch': No such file or directory
+  ls: cannot access '/etc/systemd/system/pft-silencewatch.service': No such file or directory
+  ls: cannot access '/etc/systemd/system/pft-silencewatch.timer': No such file or directory
+  (exit 2)
+CHECK ok   not installed yet
+$ grep -c '^silencewatch ' fleet/manifest.tsv; grep -c silencewatch.rules.yml alerts/prometheus.yml; grep -c pft_silencewatch rulecheck/pft-rulecheck.conf.example
+  3
+  1
+  2
+  (exit 0)
+CHECK ok   HEAD lists 3 silencewatch manifest lines, the rule file and 2 rulecheck lines
+$ curl -s http://127.0.0.1:9090/api/v1/rules | jq -r '[.data.groups[] | select(.name == "pft-silencewatch")] | length'
+  1
+  (exit 0)
+silencewatch rule groups loaded before the run: 1 (0 on a first install; step 7 reloads and checks either way)
+$ for c in python3 docker jq; do command -v $c; done | wc -l; sudo -n test -f /etc/pft-rulecheck.conf && echo rc-conf
+  3
+  rc-conf
+  (exit 0)
+CHECK ok   python3 docker jq and a pft-rulecheck conf on the validator
+$ sudo -n env TEXT_BUDGET=999999 pft-jobwatch collect --stdout 2>/dev/null | wc -c; sudo -n sed -n 's/^TEXT_BUDGET=//p' /etc/pft-jobwatch.env
+  55082
+  65000
+  (exit 0)
+CHECK ok   jobwatch textfile has room for the new timer (validator 55082 + 1200 <= budget 65000)
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ active_silences; curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.state)"' | sort | uniq -c
+  0
+        1 PFTAlertPipelineWatchdog firing
+        2 PFTImagescanFixableHighCritical firing
+        2 PFTUpstreamFeedQuiet firing
+  (exit 0)
+known pending/firing before the run (accepted by the preflight): PFTImagescanFixableHighCritical PFTUpstreamFeedQuiet
+CHECK ok   no active silence; only the pipeline watchdog (+ KNOWN_PENDING) pending/firing in Prometheus
+$ curl -s http://127.0.0.1:9093/api/v2/alerts | jq -r '.[] | .labels | [.alertname, (.page // "-")] | @tsv' | sort | uniq -c
+        1 PFTAlertPipelineWatchdog	-
+        2 PFTImagescanFixableHighCritical	-
+        2 PFTUpstreamFeedQuiet	-
+  (exit 0)
+CHECK ok   no page="yes" alert active in Alertmanager
+
+== 1. rollout silence (rulecheck/fleet/aptrust/schedaudit/jobwatch/keyescrow see new files and timers; not the watchdog)
+CHECK ok   rollout silence de7a4b46 created until 2026-12-26T10:13:46Z (expired in step 6, before the drill)
+
+== 2. pft-maint window; its ntfy target is a throwaway topic for the run (real file kept as $BK)
+real /etc/pft-maint/ntfy.env present before: 0
+$ { [ $HAD = 0 ] || sudo -n cp -p $NE $BK; } && sudo -n install -o root -g root -m 600 /dev/null $NE && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' "$TT" | sudo -n tee $NE >/dev/null && sudo -n stat -c '%a %U' $NE
+  600 root
+  (exit 0)
+CHECK ok   throwaway target installed (600 root)
+$ sudo -n pft-maint start --ttl 35m --reason 'task_93131c12 silencewatch install'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1798277626-2998548 until 2026-12-26T10:08:46Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+CHECK ok   sentry has the window (via the watchdog channel) after 10s
+
+== 3. pft-fleet: manifest (fleet add-on), silencewatch, then aptrust's allowlist copy
+$ sudo -n pft-fleet sync --addon fleet --to 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac --apply --reason 'task_93131c12 silencewatch manifest lines'
+  [2026-12-26T09:35:02Z] sync fleet to 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac (2026-12-26T09:30:41+00:00) REF main=5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/sbin/pft-fleet 0755 CURRENT 61cafcfcdaa9 61cafcfcdaa9 keep
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 CURRENT bea210527fd1 bea210527fd1 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2026-12-26T09:35:02Z] order: sentry validator
+  [2026-12-26T09:35:02Z] sentry: every fleet file already at 5f09cb1bd15b - nothing to do
+  [2026-12-26T09:35:02Z] validator: every fleet file already at 5f09cb1bd15b - nothing to do
+  [2026-12-26T09:35:02Z] sync complete
+  (exit 0)
+CHECK ok   fleet manifest sync exit 0
+$ sudo -n pft-fleet sync --addon silencewatch --to 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac --apply --reason 'task_93131c12 silencewatch 5f09cb1 first install'
+  [2026-12-26T09:36:10Z] sync silencewatch to 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac (2026-12-26T09:30:41+00:00) REF main=5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/bin/pft-silencewatch 0755 MISSING - 718059d7dc5a write
+  PLAN validator validator /etc/systemd/system/pft-silencewatch.service 0644 MISSING - 5b7f1cca20b2 write
+  PLAN validator validator /etc/systemd/system/pft-silencewatch.timer 0644 MISSING - c03a10946c97 write
+  [2026-12-26T09:36:10Z] order: sentry validator
+  [2026-12-26T09:36:10Z] sentry: every silencewatch file already at 5f09cb1bd15b - nothing to do
+  [2026-12-26T09:36:10Z] validator: 3 file(s) to write
+  PRE validator pft-maint window active PASS
+  PRE validator node server_state=full PASS
+  PRE validator pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP validator /usr/local/bin/pft-silencewatch absent before sync (rollback removes it)
+  BACKUP validator /etc/systemd/system/pft-silencewatch.service absent before sync (rollback removes it)
+  BACKUP validator /etc/systemd/system/pft-silencewatch.timer absent before sync (rollback removes it)
+  WRITE validator /usr/local/bin/pft-silencewatch - -> 718059d7dc5a mode 0755
+  WRITE validator /etc/systemd/system/pft-silencewatch.service - -> 5b7f1cca20b2 mode 0644
+  WRITE validator /etc/systemd/system/pft-silencewatch.timer - -> c03a10946c97 mode 0644
+  RELOAD validator systemctl daemon-reload
+  GATE validator sha256 /usr/local/bin/pft-silencewatch = target 718059d7dc5a PASS
+  GATE validator sha256 /etc/systemd/system/pft-silencewatch.service = target 5b7f1cca20b2 PASS
+  GATE validator unit pft-silencewatch.service LoadState=loaded PASS
+  GATE validator sha256 /etc/systemd/system/pft-silencewatch.timer = target c03a10946c97 PASS
+  GATE validator unit pft-silencewatch.timer LoadState=loaded PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync silencewatch@5f09cb1bd15b (pft-silencewatch,pft-silencewatch.service,pft-silencewatch.timer)
+  [2026-12-26T09:36:57Z] SYNCED validator silencewatch -> 5f09cb1bd15b
+  [2026-12-26T09:36:57Z] sync complete
+  (exit 0)
+CHECK ok   silencewatch sync exit 0 (files written + integrity accepted by pft-fleet)
+$ sudo -n pft-fleet sync --addon aptrust --to 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac --apply --reason 'task_93131c12 aptrust allowlist copy += silencewatch rows'
+  [2026-12-26T09:37:48Z] sync aptrust to 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac (2026-12-26T09:30:41+00:00) REF main=5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-aptrust 0755 CURRENT 03984f8d084e 03984f8d084e keep
+  PLAN sentry sentry /usr/local/lib/pft-aptrust/manifest.tsv 0644 CURRENT bea210527fd1 bea210527fd1 keep
+  PLAN sentry sentry /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN sentry sentry /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /usr/local/bin/pft-aptrust 0755 CURRENT 03984f8d084e 03984f8d084e keep
+  PLAN validator validator /usr/local/lib/pft-aptrust/manifest.tsv 0644 CURRENT bea210527fd1 bea210527fd1 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.service 0644 CURRENT 25f018e00e72 25f018e00e72 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.timer 0644 CURRENT edf767945c09 edf767945c09 keep
+  [2026-12-26T09:37:48Z] order: sentry validator
+  [2026-12-26T09:37:48Z] sentry: every aptrust file already at 5f09cb1bd15b - nothing to do
+  [2026-12-26T09:37:48Z] validator: every aptrust file already at 5f09cb1bd15b - nothing to do
+  [2026-12-26T09:37:48Z] sync complete
+  (exit 0)
+CHECK ok   aptrust sync exit 0 (its manifest copy follows the new rows, both hosts)
+$ sha256sum silencewatch/silencewatch.py | cut -c1-64; sudo -n sha256sum /usr/local/bin/pft-silencewatch | cut -c1-64
+  718059d7dc5af0754146e24a727feb3b32b712d382313bba73dd2a9ddbf3c118
+  718059d7dc5af0754146e24a727feb3b32b712d382313bba73dd2a9ddbf3c118
+  (exit 0)
+CHECK ok   installed script = repo bytes
+
+== 4. install.sh (first audit through the sandboxed unit, then the timer)
+$ sudo -n bash silencewatch/install.sh
+  2026-12-26T09:37:49Z unchanged /usr/local/bin/pft-silencewatch
+  2026-12-26T09:37:49Z unchanged /etc/systemd/system/pft-silencewatch.service
+  2026-12-26T09:37:49Z unchanged /etc/systemd/system/pft-silencewatch.timer
+  2026-12-26T09:37:49Z added to /etc/pft-rulecheck.conf: textfile pft_silencewatch.prom    15m  pft_silencewatch_collect_timestamp_seconds
+  2026-12-26T09:37:49Z added to /etc/pft-rulecheck.conf: require pft_silencewatch.prom
+  2026-12-26T09:37:49Z audit through the sandboxed unit:
+  Starting pft-silencewatch: audit the active Alertmanager silences (read-only) into textfile metrics...
+  silence   duration      left  rules  hides  findings / matchers / comment
+  de7a4b46     0h40m     0h35m     17      0  BROAD,PAGE  {alertname=~"PFTRuleDead|PFTTextfileStale|PFTRulecheck.*|PFTFleet.*|PFTAptrust.*|PFTSchedEntryUnexpected|PFTSchedFinding.*|PFTJob.*|PFTKeyEscrow.*"}  "task_93131c12 silencewatch rollout 5f09cb1"
+  RESULT: 1 active silence(s), 1 with findings -> exit 1
+  pft-silencewatch.service: Deactivated successfully.
+  Finished pft-silencewatch: audit the active Alertmanager silences (read-only) into textfile metrics.
+  pft_silencewatch_up{host="validator"} 1
+  pft_silencewatch_active_silences{host="validator"} 1
+  pft_silencewatch_findings{host="validator",finding="LONG"} 0
+  pft_silencewatch_findings{host="validator",finding="NO_REASON"} 0
+  pft_silencewatch_findings{host="validator",finding="BROAD"} 1
+  pft_silencewatch_findings{host="validator",finding="PAGE"} 1
+  pft_silencewatch_findings{host="validator",finding="WATCHDOG"} 0
+  pft_silencewatch_findings{host="validator",finding="HIDING"} 0
+    Created symlink /etc/systemd/system/timers.target.wants/pft-silencewatch.timer → /etc/systemd/system/pft-silencewatch.timer.
+  2026-12-26T09:37:51Z enabled pft-silencewatch.timer
+  2026-12-26T09:37:51Z done (changed: false)
+  (exit 0)
+CHECK ok   install exit 0, up 1, timer enabled, 2 rulecheck lines added
+$ sudo -n bash silencewatch/install.sh 2>&1 | grep -E 'installed |added to|ERROR|changed: '
+  2026-12-26T09:37:52Z done (changed: false)
+  (exit 0)
+CHECK ok   second install run changes nothing (idempotent)
+$ sudo -n grep -n pft_silencewatch /etc/pft-rulecheck.conf
+  153:textfile pft_silencewatch.prom    15m  pft_silencewatch_collect_timestamp_seconds
+  154:require pft_silencewatch.prom
+  (exit 0)
+CHECK ok   2 pft_silencewatch rulecheck lines
+$ systemctl show -p SuccessExitStatus,IPAddressAllow,IPAddressDeny,RestrictAddressFamilies,ProtectSystem,CapabilityBoundingSet,NoNewPrivileges pft-silencewatch.service
+  SuccessExitStatus=1
+  IPAddressAllow=<redacted-ip>/8 ::1/128
+  IPAddressDeny=<redacted-ip>/0 ::/0
+  CapabilityBoundingSet=
+  ProtectSystem=strict
+  NoNewPrivileges=yes
+  RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+  (exit 0)
+$ sudo -n systemd-analyze security pft-silencewatch.service --no-pager | tail -1
+  → Overall exposure level for pft-silencewatch.service: 1.7 OK 🙂
+  (exit 0)
+
+== 5. new unit/timer: pft-schedaudit accept + collect, jobwatch inventory, then pft-integrity accept, both hosts
+$ sudo -n pft-schedaudit audit | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160
+  NEW	-	timer/pft-silencewatch.timer@6272b68fe1	-	not in the accepted entry set
+  SUMMARY entries=136 enabled=120 findings=1 allowed=1 unexpected_findings=0 new=1 removed=0 baseline=yes unused_allow=0
+  (exit 1)
+$ sudo -n pft-schedaudit accept --reason 'task_93131c12: pft-silencewatch timer installed' | tail -2; sudo -n pft-schedaudit collect | tail -1
+  accepted 136 entries (+1 -0): task_93131c12: pft-silencewatch timer installed
+  (exit 0)
+$ sudo -n pft-jobwatch inventory 2>&1 | grep -E 'silencewatch|SUMMARY' | cut -c1-200
+  pft-silencewatch.timer	calendar	300	0	0	0	0	1	OnCalendar=*-*-* *:00/5:40
+  (exit 0)
+CHECK ok   jobwatch learns a 300 s interval for pft-silencewatch.timer
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -40
+  RESULT: PASS - 358 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_93131c12: silencewatch 5f09cb1 installed (bin, units, timer, rulecheck.conf, sched items)' | tail -2
+  pft-integrity accept - 2026-12-26T09:39:00Z: re-baselined 358 items by <user>
+  manifest sha256: 33c989b88fe52dcde4004279a25812e8a21c5bac6c0e37773bcfe8c749554dba -> 425b7194bfb35ad0d7cad7162eb6ff463a0af7417a4ea2a57ca2c745d647dc7e (logged to accept.log)
+  (exit 0)
+$ R 'sudo -n pft-integrity verify' | grep -E '^(WARN|FAIL|RESULT)' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -40
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ R "sudo -n pft-integrity accept --reason 'task_93131c12: aptrust allowlist copy += silencewatch rows (5f09cb1)'" | tail -2
+  pft-integrity accept - 2026-12-26T09:39:31Z: re-baselined 209 items by root
+  manifest sha256: 5f5e5dc5cc501fc8d46c83f347ffab4622d16ea856ba723537702340dd8e01bd -> f3f0e16871cddd936475ee67c88cdf1a4b4344328a5b6922a7d9c90917eae205 (logged to accept.log)
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 358 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts (baseline updated)
+$ sudo -n pft-schedaudit audit | grep -E '^SUMMARY'; R 'sudo -n pft-schedaudit audit' | grep -E '^SUMMARY'
+  SUMMARY entries=136 enabled=120 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=86 enabled=73 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+CHECK ok   schedaudit on both hosts: 0 unexpected, 0 new/removed
+
+== 6. end the window + restore the real target, keyescrow re-run, settle, expire the rollout silence, clean audit
+$ sudo -n pft-maint end
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before: pft-maint falls back to the real monitor target again)
+CHECK ok   pft-maint target back to its pre-run state (/etc/pft-maint/ntfy.env: absent again)
+$ sudo -n test ! -e $BK && echo backup gone
+  backup gone
+  (exit 0)
+$ sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node="validator"}' /var/lib/pft-exporter/textfile/pft_keyescrow.prom
+  pft_keyescrow_drift_items{node="validator"} 0
+  (exit 0)
+CHECK ok   pft-keyescrow re-run after the ntfy.env restore: validator drift_items 0
+$ for i in $(seq 0 15 300); do n=$(curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test("RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity"))] | length'); echo "+${i}s: $n"; [ "$n" = 0 ] && break; sleep 15; done; echo $n
+  +0s: 0
+  0
+  (exit 0)
+CHECK ok   no rulecheck/fleet/aptrust/schedaudit/jobwatch/keyescrow/integrity alert pending or firing
+$ sudo -n pft-silencewatch check
+  silence   duration      left  rules  hides  findings / matchers / comment
+  de7a4b46     0h40m     0h33m     17      0  BROAD,PAGE  {alertname=~"PFTRuleDead|PFTTextfileStale|PFTRulecheck.*|PFTFleet.*|PFTAptrust.*|PFTSchedEntryUnexpected|PFTSchedFinding.*|PFTJob.*|PFTKeyEscrow.*"}  "task_93131c12 silencewatch rollout 5f09cb1"
+  RESULT: 1 active silence(s), 1 with findings -> exit 1
+  (exit 1)
+CHECK ok   the installed check lists the rollout silence (1 active silence, as expected before expiry)
+expire rollout silence de7a4b46: HTTP 200
+$ active_silences
+  0
+  (exit 0)
+CHECK ok   0 active silences after the rollout silence expired
+$ sudo -n systemctl start pft-silencewatch.service; systemctl show -p ExecMainStatus --value pft-silencewatch.service; grep -E '^pft_silencewatch_(up|active_silences|findings)\{' /var/lib/pft-exporter/textfile/pft_silencewatch.prom
+  0
+  pft_silencewatch_up{host="validator"} 1
+  pft_silencewatch_active_silences{host="validator"} 0
+  pft_silencewatch_findings{host="validator",finding="LONG"} 0
+  pft_silencewatch_findings{host="validator",finding="NO_REASON"} 0
+  pft_silencewatch_findings{host="validator",finding="BROAD"} 0
+  pft_silencewatch_findings{host="validator",finding="PAGE"} 0
+  pft_silencewatch_findings{host="validator",finding="WATCHDOG"} 0
+  pft_silencewatch_findings{host="validator",finding="HIDING"} 0
+  (exit 0)
+CHECK ok   unit exit 0, textfile up 1, 0 active, all 6 findings 0
+
+== 7. load the alert rules (alerts/ is mounted at /etc/pft-alerts) and check them
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 40 && curl -s http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess && curl -s http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-silencewatch") | .rules[] | [.name, .health, .state] | @tsv'
+  true
+  PFTSilenceDangerous	ok	inactive
+  PFTSilencewatchStale	ok	inactive
+  (exit 0)
+CHECK ok   config reload ok, 2 silencewatch rules loaded, health ok, inactive
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query={__name__=~"pft_silencewatch_.*"}' | jq -r '.data.result[] | "\(.metric.__name__)\(if .metric.finding then "{" + .metric.finding + "}" else "" end) \(.value[1])"' | grep -v collect_timestamp | sort
+  pft_silencewatch_active_silences 0
+  pft_silencewatch_findings{BROAD} 0
+  pft_silencewatch_findings{HIDING} 0
+  pft_silencewatch_findings{LONG} 0
+  pft_silencewatch_findings{NO_REASON} 0
+  pft_silencewatch_findings{PAGE} 0
+  pft_silencewatch_findings{WATCHDOG} 0
+  pft_silencewatch_hidden_alerts 0
+  pft_silencewatch_matcher_disagreements 0
+  pft_silencewatch_max_remaining_seconds 0
+  pft_silencewatch_up 1
+  (exit 0)
+CHECK ok   Prometheus scrapes the textfile: up 1, 6 finding series all 0
+
+== 8. DRILL: synthetic info alert + four silences (each <= 15 min), check output, Alertmanager cross-check
+$ sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTSilencewatchDrill severity=info host=validator drill=silencewatch
+  digest
+  (exit 0)
+CHECK ok   the synthetic alert routes to the digest receiver (no integration: never pushed)
+$ syn_alert 2026-12-26T09:56:16Z
+  200
+  (exit 0)
+CHECK ok   synthetic alert PFTSilencewatchDrill{drill="silencewatch"} posted (ends in 15 min)
+drill silences: D1 bf927294 D2 c0ec8b5c D3 58dc1da6 D4 f5eb676c
+CHECK ok   4 drill silences created
+$ curl -s http://127.0.0.1:9093/api/v2/silences | jq -r '.[] | select(.status.state == "active") | [.id[0:8], .startsAt, .endsAt, ([.matchers[] | .name + (if .isRegex then (if .isEqual then "=~" else "!~" end) else (if .isEqual then "=" else "!=" end) end) + .value] | join(",")), .comment] | @tsv'
+  f5eb676c	2026-12-26T09:41:16.286Z	2026-12-26T09:50:16.000Z	alertname=PFTSilencewatchDrill,drill=~silence.*	task_93131c12 silencewatch drill D4: HIDING case (synthetic drill alert only)
+  58dc1da6	2026-12-26T09:41:16.236Z	2026-12-26T09:50:16.000Z	host=silencewatch-drill.invalid	task_93131c12 silencewatch drill D3: BROAD + PAGE case (host label no alert carries)
+  c0ec8b5c	2026-12-26T09:41:16.172Z	2026-12-26T09:50:16.000Z	alertname=PFTSilencewatchDrillNoReason	drill
+  bf927294	2026-12-26T09:41:16.105Z	2026-12-26T09:56:16.000Z	alertname=PFTSilencewatchDrillLong	task_93131c12 silencewatch drill D1: LONG case (15 min > the drill's 10m limit)
+  (exit 0)
+$ pft-silencewatch check --max-duration 10m
+  silence   duration      left  rules  hides  findings / matchers / comment
+  f5eb676c     0h09m     0h08m      0      1  HIDING  {alertname="PFTSilencewatchDrill", drill=~"silence.*"}  "task_93131c12 silencewatch drill D4: HIDING case (synthetic drill alert only)"
+  58dc1da6     0h09m     0h08m    180      0  BROAD,PAGE  {host="silencewatch-drill.invalid"}  "task_93131c12 silencewatch drill D3: BROAD + PAGE case (host label no alert carries)"
+  c0ec8b5c     0h09m     0h08m      0      0  NO_REASON  {alertname="PFTSilencewatchDrillNoReason"}  "drill"
+  bf927294     0h15m     0h14m      0      0  LONG  {alertname="PFTSilencewatchDrillLong"}  "task_93131c12 silencewatch drill D1: LONG case (15 min > the drill's 10m limit)"
+  RESULT: 4 active silence(s), 4 with findings -> exit 1
+  (exit 1)
+CHECK ok   table: 4 active silences, 4 with findings, exit 1
+$ pft-silencewatch check --max-duration 10m --format json --textfile ~/work/postfiat-validator-installer/silencewatch/logs/01-drill-out/drill-textfile.prom > ~/work/postfiat-validator-installer/silencewatch/logs/01-drill-out/drill-check.json; echo rc=$?; jq -c '.silences[] | {id: .id[0:8], findings, rules_covered, page_rules_covered, watchdog, hidden_alerts, matcher_disagreements}' ~/work/postfiat-validator-installer/silencewatch/logs/01-drill-out/drill-check.json
+  rc=1
+  {"id":"f5eb676c","findings":["HIDING"],"rules_covered":0,"page_rules_covered":[],"watchdog":[],"hidden_alerts":["{\"alertname\": \"PFTSilencewatchDrill\", \"drill\": \"silencewatch\", \"host\": \"validator\", \"severity\": \"info\"}"],"matcher_disagreements":0}
+  {"id":"58dc1da6","findings":["BROAD","PAGE"],"rules_covered":180,"page_rules_covered":["PFTAptrustUntrusted","PFTAuthUnknownKeyLogin","PFTDiskSpaceCritical","PFTExporterDown","PFTHostDiskAbove90","PFTMetamonAlertmanagerNotifyFailingPersistent","PFTNodeNotFull","PFTNodeNotFullAny","PFTNodeRPCDown","PFTValidatedLedgerStalled"],"watchdog":[],"hidden_alerts":[],"matcher_disagreements":0}
+  {"id":"c0ec8b5c","findings":["NO_REASON"],"rules_covered":0,"page_rules_covered":[],"watchdog":[],"hidden_alerts":[],"matcher_disagreements":0}
+  {"id":"bf927294","findings":["LONG"],"rules_covered":0,"page_rules_covered":[],"watchdog":[],"hidden_alerts":[],"matcher_disagreements":0}
+  (exit 0)
+drill finding table: D1 LONG | D2 NO_REASON | D3 BROAD,PAGE | D4 HIDING
+CHECK ok   D1 = LONG only
+CHECK ok   D2 = NO_REASON only
+CHECK ok   D3 = BROAD,PAGE (not WATCHDOG: the live watchdog has no host label)
+CHECK ok   D4 = HIDING only
+$ jq -r '.silences[] | select(.findings | index("HIDING")) | .hidden_alerts[]' ~/work/postfiat-validator-installer/silencewatch/logs/01-drill-out/drill-check.json
+  {"alertname": "PFTSilencewatchDrill", "drill": "silencewatch", "host": "validator", "severity": "info"}
+  (exit 0)
+CHECK ok   the only hidden alert is the synthetic drill alert
+$ jq '[.silences[].matcher_disagreements] | add' ~/work/postfiat-validator-installer/silencewatch/logs/01-drill-out/drill-check.json
+  0
+  (exit 0)
+CHECK ok   0 matcher disagreements with Alertmanager's silencedBy
+$ curl -s 'http://127.0.0.1:9093/api/v2/alerts?silenced=true&active=false&inhibited=false' | jq -r '.[] | [.labels.alertname, (.status.silencedBy | map(.[0:8]) | join(","))] | @tsv'
+  PFTSilencewatchDrill	f5eb676c
+  (exit 0)
+CHECK ok   Alertmanager: exactly one silenced alert, PFTSilencewatchDrill, silenced by D4 only (no real alert hidden)
+$ cat ~/work/postfiat-validator-installer/silencewatch/logs/01-drill-out/drill-textfile.prom | grep -v '^#'
+  pft_silencewatch_up{host="validator"} 1
+  pft_silencewatch_collect_timestamp_seconds{host="validator"} 1798278081
+  pft_silencewatch_active_silences{host="validator"} 4
+  pft_silencewatch_findings{host="validator",finding="LONG"} 1
+  pft_silencewatch_findings{host="validator",finding="NO_REASON"} 1
+  pft_silencewatch_findings{host="validator",finding="BROAD"} 1
+  pft_silencewatch_findings{host="validator",finding="PAGE"} 1
+  pft_silencewatch_findings{host="validator",finding="WATCHDOG"} 0
+  pft_silencewatch_findings{host="validator",finding="HIDING"} 1
+  pft_silencewatch_hidden_alerts{host="validator"} 1
+  pft_silencewatch_matcher_disagreements{host="validator"} 0
+  pft_silencewatch_max_remaining_seconds{host="validator"} 894
+  (exit 0)
+CHECK ok   drill textfile: up 1, active 4, LONG 1, NO_REASON 1, BROAD 1, PAGE 1, WATCHDOG 0, HIDING 1, hidden 1
+$ sudo -n systemctl start pft-silencewatch.service; systemctl show -p ExecMainStatus,Result pft-silencewatch.service; grep -E '^pft_silencewatch_findings\{' /var/lib/pft-exporter/textfile/pft_silencewatch.prom
+  Result=success
+  ExecMainStatus=1
+  pft_silencewatch_findings{host="validator",finding="LONG"} 0
+  pft_silencewatch_findings{host="validator",finding="NO_REASON"} 1
+  pft_silencewatch_findings{host="validator",finding="BROAD"} 1
+  pft_silencewatch_findings{host="validator",finding="PAGE"} 1
+  pft_silencewatch_findings{host="validator",finding="WATCHDOG"} 0
+  pft_silencewatch_findings{host="validator",finding="HIDING"} 1
+  (exit 0)
+CHECK ok   live unit (24h default limit): exit 1 = findings, Result=success, NO_REASON/BROAD/PAGE/HIDING 1, LONG 0
+
+== 9. expire the four silences, resolve the synthetic alert, back to clean
+expire bf927294: HTTP 200
+expire c0ec8b5c: HTTP 200
+expire 58dc1da6: HTTP 200
+expire f5eb676c: HTTP 200
+resolve the synthetic alert: HTTP 200
+$ active_silences; curl -s 'http://127.0.0.1:9093/api/v2/alerts?silenced=true&active=false&inhibited=false' | jq length
+  0
+  0
+  (exit 0)
+CHECK ok   0 active silences, 0 silenced alerts
+$ pft-silencewatch check --max-duration 10m
+  silence   duration      left  rules  hides  findings / matchers / comment
+  RESULT: 0 active silence(s), 0 with findings -> exit 0
+  (exit 0)
+CHECK ok   check after cleanup: exit 0
+$ sudo -n systemctl start pft-silencewatch.service; systemctl show -p ExecMainStatus --value pft-silencewatch.service; grep -E '^pft_silencewatch_(up|active_silences|findings|hidden_alerts)\{' /var/lib/pft-exporter/textfile/pft_silencewatch.prom
+  0
+  pft_silencewatch_up{host="validator"} 1
+  pft_silencewatch_active_silences{host="validator"} 0
+  pft_silencewatch_findings{host="validator",finding="LONG"} 0
+  pft_silencewatch_findings{host="validator",finding="NO_REASON"} 0
+  pft_silencewatch_findings{host="validator",finding="BROAD"} 0
+  pft_silencewatch_findings{host="validator",finding="PAGE"} 0
+  pft_silencewatch_findings{host="validator",finding="WATCHDOG"} 0
+  pft_silencewatch_findings{host="validator",finding="HIDING"} 0
+  pft_silencewatch_hidden_alerts{host="validator"} 0
+  (exit 0)
+CHECK ok   live unit after cleanup: exit 0, all findings 0, hidden 0
+$ sleep 75; curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=max by (finding) (pft_silencewatch_findings)' | jq -r '.data.result[] | "\(.metric.finding) \(.value[1])"' | sort
+  BROAD 0
+  HIDING 0
+  LONG 0
+  NO_REASON 0
+  PAGE 0
+  WATCHDOG 0
+  (exit 0)
+CHECK ok   Prometheus sees all findings back at 0
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count_over_time(ALERTS{alertname=~"PFTSilence.*",alertstate="firing"}[1h])' | jq '.data.result | length'
+  0
+  (exit 0)
+CHECK ok   PFTSilenceDangerous/PFTSilencewatchStale never fired (drill shorter than for: 10m)
+
+== 10. restore + VERIFIED: integrity, nodes, aptrust, skew, rulecheck, timer, zero operator ntfy
+$ sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node="validator"}' /var/lib/pft-exporter/textfile/pft_keyescrow.prom
+  pft_keyescrow_drift_items{node="validator"} 0
+  (exit 0)
+CHECK ok   pft-keyescrow at the end: validator drift_items 0
+$ sudo -n pft-aptrust audit | grep -E '^(WARN|FAIL) |^RESULT'; R 'sudo -n pft-aptrust audit' | grep -E '^(WARN|FAIL) |^RESULT'
+  RESULT: PASS - 11 sources, 4 keys, 4 containers; 8 pass, 18 info, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 10 sources, 2 keys, 1 containers; 4 pass, 16 info, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   aptrust audit on both hosts: 0 warn, 0 fail (new files are in its allowlist copy)
+$ sudo -n pft-fleet skew
+  ref main = 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac
+  host sentry     role sentry    ok
+  host validator  role validator ok
+  HOST       ADDON       STATE      DETAIL
+  sentry     acctpolicy  CURRENT    
+  sentry     alertpath   CURRENT    
+  sentry     apparmor    CURRENT    
+  sentry     aptrust     CURRENT    
+  sentry     audittrail  CURRENT    
+  sentry     authwatch   CURRENT    
+  sentry     backfill    CURRENT    
+  sentry     backupwatch CURRENT    
+  sentry     budget      CURRENT    
+  sentry     cluster     CURRENT    
+  sentry     coredump    CURRENT    
+  sentry     divergence  CURRENT    
+  sentry     dnsaudit    CURRENT    
+  sentry     dockerdisk  CURRENT    
+  sentry     egress      CURRENT    
+  sentry     feewatch    CURRENT    
+  sentry     fwaudit     CURRENT    
+  sentry     histarchive CURRENT    
+  sentry     imagescan   CURRENT    
+  sentry     integrity   CURRENT    
+  sentry     internals   CURRENT    
+  sentry     jobwatch    CURRENT    
+  sentry     journalcap  CURRENT    
+  sentry     kernwatch   CURRENT    
+  sentry     keyescrow   CURRENT    
+  sentry     kmod        CURRENT    
+  sentry     limitwatch  CURRENT    
+  sentry     logship     CURRENT    
+  sentry     maint       CURRENT    
+  sentry     mounts      CURRENT    
+  sentry     ntfyaudit   CURRENT    
+  sentry     patch       CURRENT    
+  sentry     peertls     CURRENT    
+  sentry     peerwatch   CURRENT    
+  sentry     privesc     CURRENT    
+  sentry     quiet-alerts CURRENT    
+  sentry     resolvers   CURRENT    
+  sentry     resources   CURRENT    
+  sentry     rollbackgc  CURRENT    
+  sentry     roundwatch  CURRENT    
+  sentry     rulecheck   CURRENT    
+  sentry     schedaudit  CURRENT    
+  sentry     seccomp     CURRENT    
+  sentry     selfheal    CURRENT    
+  sentry     sockwatch   CURRENT    
+  sentry     sshcrypto   CURRENT    
+  sentry     statewatch  CURRENT    
+  sentry     sysctl      CURRENT    
+  sentry     timesync    CURRENT    
+  sentry     upgradewatch CURRENT    
+  sentry     upstreamwatch CURRENT    
+  sentry     valwatch    CURRENT    
+  sentry     vulnscan    CURRENT    
+  sentry     watchdog    CURRENT    
+  validator  acctpolicy  CURRENT    
+  validator  alertpath   CURRENT    
+  validator  alertstats  CURRENT    
+  validator  apparmor    CURRENT    
+  validator  aptrust     CURRENT    
+  validator  audittrail  CURRENT    
+  validator  authwatch   CURRENT    
+  validator  backfill    CURRENT    
+  validator  backup      CURRENT    
+  validator  backupwatch CURRENT    
+  validator  budget      CURRENT    
+  validator  cluster     CURRENT    
+  validator  coredump    CURRENT    
+  validator  digest      CURRENT    
+  validator  divergence  CURRENT    
+  validator  dnsaudit    CURRENT    
+  validator  dockerdisk  CURRENT    
+  validator  egress      CURRENT    
+  validator  exporter    CURRENT    
+  validator  feewatch    CURRENT    
+  validator  fleet       CURRENT    
+  validator  fwaudit     CURRENT    
+  validator  histarchive CURRENT    
+  validator  imagescan   CURRENT    
+  validator  integrity   CURRENT    
+  validator  internals   CURRENT    
+  validator  jobwatch    CURRENT    
+  validator  journalcap  CURRENT    
+  validator  kernwatch   CURRENT    
+  validator  keyescrow   CURRENT    
+  validator  kmod        CURRENT    
+  validator  limitwatch  CURRENT    
+  validator  logship     CURRENT    
+  validator  maint       CURRENT    
+  validator  memtrend    CURRENT    
+  validator  metamon     CURRENT    
+  validator  monitor     CURRENT    
+  validator  mounts      CURRENT    
+  validator  ntfyaudit   CURRENT    
+  validator  patch       CURRENT    
+  validator  peertls     CURRENT    
+  validator  peerwatch   CURRENT    
+  validator  privesc     CURRENT    
+  validator  quiet-alerts CURRENT    
+  validator  resolvers   CURRENT    
+  validator  resources   CURRENT    
+  validator  retention   CURRENT    
+  validator  rollbackgc  CURRENT    
+  validator  roundwatch  CURRENT    
+  validator  rulecheck   CURRENT    
+  validator  schedaudit  CURRENT    
+  validator  seccomp     CURRENT    
+  validator  selfheal    CURRENT    
+  validator  silencewatch CURRENT    
+  validator  sockwatch   CURRENT    
+  validator  sshcrypto   CURRENT    
+  validator  statewatch  CURRENT    
+  validator  sysctl      CURRENT    
+  validator  timesync    CURRENT    
+  validator  upgradewatch CURRENT    
+  validator  upstreamwatch CURRENT    
+  validator  valwatch    CURRENT    
+  validator  vulnscan    CURRENT    
+  validator  watchdog    CURRENT    
+  SUMMARY CURRENT=118 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  (exit 0)
+CHECK ok   pft-fleet skew exit 0, silencewatch CURRENT, nothing BEHIND/MODIFIED/MISSING/UNEXPECTED/DIVERGED
+$ s=$(date +%s); sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since @$s --no-pager -o cat | grep -E '^RESULT |silencewatch'
+  LIVE     pft-silencewatch/PFTSilenceDangerous                           1/1
+  LIVE     pft-silencewatch/PFTSilencewatchStale                          3/3
+  FRESH         pft_silencewatch.prom                           2m30s   15m00s  pft_silencewatch_collect_timestamp_seconds
+  RESULT OK - rules: LIVE 196 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 88 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   validator pft-rulecheck RESULT OK
+$ systemctl is-active pft-silencewatch.timer; systemctl is-failed pft-silencewatch.service; TZ=UTC systemctl show -p TimersCalendar pft-silencewatch.timer; systemd-analyze verify /etc/systemd/system/pft-silencewatch.service /etc/systemd/system/pft-silencewatch.timer 2>&1 | grep pft-silencewatch
+  active
+  inactive
+  TimersCalendar={ OnCalendar=*-*-* *:00/5:40 ; next_elapse=Sat 2026-12-26 09:45:40 UTC }
+  (exit 1)
+CHECK ok   timer active (every 5 min), service not failed, installed units verify clean
+$ sudo -n systemctl start pft-jobwatch.service; grep -E '^pft_jobwatch_job_(failed|missed|disabled)\{.*silencewatch' /var/lib/pft-exporter/textfile/pft_jobwatch_validator.prom
+  pft_jobwatch_job_disabled{host="validator",timer="pft-silencewatch.timer"} 0
+  pft_jobwatch_job_failed{host="validator",timer="pft-silencewatch.timer"} 0
+  pft_jobwatch_job_missed{host="validator",timer="pft-silencewatch.timer"} 0
+  (exit 0)
+CHECK ok   jobwatch sees pft-silencewatch.timer: not failed, missed or disabled
+$ for i in $(seq 0 15 150); do n=$(curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test("Silence|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity"))] | length'); echo "+${i}s: $n"; [ "$n" = 0 ] && break; sleep 15; done; echo $n
+  +0s: 0
+  0
+  (exit 0)
+CHECK ok   no silencewatch/rulecheck/fleet/aptrust/schedaudit/jobwatch/keyescrow/integrity alert pending or firing
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 358 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts at the end
+$ srv_state
+  full
+  full
+  (exit 0)
+CHECK ok   both nodes full or proposing at the end
+$ started
+  2026-12-25T00:29:29.539047757Z
+  2026-12-25T00:15:39.527179972Z
+  (exit 0)
+CHECK ok   postfiatd not restarted on either host (container StartedAt unchanged)
+$ sleep 5; curl -s --max-time 15 "https://ntfy.sh/$TT/json?poll=1&since=1798277569" | jq -r '.title'
+  
+  (exit 0)
+CHECK ok   pft-maint pushed nothing (start + end notes spooled for the daily digest; throwaway topic 0 messages)
+operator topic read-back waits 90 s (>= group_interval + 30 s after the last change)
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the run (2 topic(s), 0 with messages)
+
+drill done 2026-12-26T09:46:21Z: 0 check(s) failed -> PASS

@@ -1,0 +1,65 @@
+silencewatch fresh clone - 2026-12-26T09:46:47Z - pin 5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac - Python 3.10.12 - version: 0.8.0 - ruff 0.17.1
+$ git -c credential.helper= clone -q 'https://github.com/darkmatter-sudo/postfiat-validator-installer.git' '<clone>/repo' && git -C '<clone>/repo' -c advice.detachedHead=false checkout -q '5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac' && git -C '<clone>/repo' rev-parse HEAD
+  5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac
+  (exit 0)
+CHECK ok   anonymous clone + checkout of the pin
+$ git log -1 --format='%H %ad %an' --date=iso-strict
+  5f09cb1bd15bbc6ed41ed8a4f191e67b86bf6fac 2026-12-26T09:30:41+00:00 darkmatter-sudo
+  (exit 0)
+$ sha256sum silencewatch/silencewatch.py silencewatch/install.sh silencewatch/systemd/* silencewatch/tests/*.py silencewatch/drill/*.sh alerts/silencewatch.rules.yml alerts/silencewatch.tests.yml
+  718059d7dc5af0754146e24a727feb3b32b712d382313bba73dd2a9ddbf3c118  silencewatch/silencewatch.py
+  7cd97124e05ce7be9c00f4c700c87d7195d191ed359df7214edd8d9ae7a1b10a  silencewatch/install.sh
+  5b7f1cca20b2b49ce630c1a226857095c737a7a6eb49edf9b0d2c80bb41fcf96  silencewatch/systemd/pft-silencewatch.service
+  c03a10946c97f85343eb97b3eea2597e06f9a747a160f38f57f57fdd26ec9504  silencewatch/systemd/pft-silencewatch.timer
+  2d94fadf8f494d831615b7a802249e16ab161f971e5789d1a07a550e240a75ff  silencewatch/tests/mutants.py
+  938f9e15767b97fd956b0076108ed6df2cc08ba5617c344b3f4c3e43bc057955  silencewatch/tests/test_silencewatch.py
+  7c69471bcd06d50997ec6e21ce0536838e287cee2433a7c26c17830d730627ae  silencewatch/drill/drill.sh
+  da6463b160709914b855e93718cfbc82197c01048f26746007c865ebbb1aee7b  silencewatch/drill/fresh-clone.sh
+  13ee0b08f3e6b94f740b6fe8ea1a1ab97b7780790b533a01754232e86766298e  alerts/silencewatch.rules.yml
+  02c76a9088f026ea7e09b7f6fe788dd94c485df0bd50b2ad3ee51a00fc6a1401  alerts/silencewatch.tests.yml
+  (exit 0)
+$ python3 -m pytest -q -p no:cacheprovider silencewatch/tests
+  ............................                                             [100%]
+  28 passed in 0.96s
+  (exit 0)
+CHECK ok   pytest known-answer suite (rc 0, 0 failed)
+$ python3 -I silencewatch/tests/mutants.py
+  BASELINE unmutated suite rc=0 (28 passed in 1.22s)
+  MUTANT_RESULT M01 KILLED by test_regex_anchored_both_ends (named test rc=1: 1 failed in 0.11s; suite rc=1: 1 failed, 1 passed in 0.11s) - regex no longer anchored at the end
+  MUTANT_RESULT M02 KILLED by test_isequal_absent_means_true (named test rc=1: 1 failed in 0.11s; suite rc=1: 1 failed, 4 passed in 0.11s) - absent isEqual read as false
+  MUTANT_RESULT M03 KILLED by test_absent_label_is_empty_string (named test rc=1: 1 failed in 0.11s; suite rc=1: 1 failed, 3 passed in 0.19s) - absent label is not the empty string
+  MUTANT_RESULT M04 KILLED by test_not_regex (named test rc=1: 1 failed in 0.14s; suite rc=1: 1 failed in 0.11s) - negative matchers (!=, !~) not negated
+  MUTANT_RESULT M05 KILLED by test_host_only_silence_is_broad_and_page_but_not_watchdog (named test rc=1: 1 failed in 0.25s; suite rc=1: 1 failed, 6 passed in 0.17s) - unknown rule label treated as a non-match
+  MUTANT_RESULT M06 KILLED by test_long_boundary (named test rc=1: 1 failed in 0.21s; suite rc=1: 1 failed, 9 passed in 0.11s) - LONG at exactly the limit
+  MUTANT_RESULT M07 KILLED by test_no_reason_boundary (named test rc=1: 1 failed in 0.10s; suite rc=1: 1 failed, 10 passed in 0.12s) - NO_REASON boundary off by one
+  MUTANT_RESULT M08 KILLED by test_broad_boundary (named test rc=1: 1 failed in 0.13s; suite rc=1: 1 failed, 11 passed in 0.20s) - BROAD needs one rule more
+  MUTANT_RESULT M09 KILLED by test_page_finding_names_the_page_rules (named test rc=1: 1 failed in 0.34s; suite rc=1: 1 failed, 8 passed in 0.12s) - PAGE ignores the page label
+  MUTANT_RESULT M10 KILLED by test_watchdog_live_labels_decide (named test rc=1: 1 failed in 0.11s; suite rc=1: 1 failed, 12 passed in 0.16s) - WATCHDOG from the rule even when the live alert exists
+  MUTANT_RESULT M11 KILLED by test_disagreement_when_alertmanager_differs (named test rc=1: 1 failed in 0.11s; suite rc=1: 1 failed, 18 passed in 0.15s) - HIDING from our own match instead of Alertmanager's silencedBy
+  MUTANT_RESULT M12 KILLED by test_only_active_silences (named test rc=1: 1 failed in 0.11s; suite rc=1: 1 failed, 19 passed in 0.17s) - pending/expired silences audited too
+  MUTANT_RESULT M13 KILLED by test_exit_2_unreadable_writes_up_0 (named test rc=1: 1 failed in 0.25s; suite rc=1: 1 failed, 26 passed in 0.69s) - read error still reports up 1
+  MUTANT_RESULT M14 KILLED by test_exit_1_findings_json_and_textfile (named test rc=1: 1 failed in 0.22s; suite rc=1: 1 failed, 25 passed in 0.39s) - findings exit 0
+  MUTANTS: 14/14 killed by their named test
+  (exit 0)
+CHECK ok   every mutant killed by its named test (rc 0, 0 SURVIVED/STALE)
+$ docker run --rm -v '<clone>/repo/alerts:/w:ro' -w /w --entrypoint promtool 'prom/prometheus:v3.16.0' check rules silencewatch.rules.yml
+  Checking silencewatch.rules.yml
+    SUCCESS: 2 rules found
+  (exit 0)
+CHECK ok   promtool check rules
+$ docker run --rm -v '<clone>/repo/alerts:/w:ro' -w /w --entrypoint promtool 'prom/prometheus:v3.16.0' test rules silencewatch.tests.yml
+  Processing test file: silencewatch.tests.yml
+    SUCCESS
+  (exit 0)
+CHECK ok   promtool test rules (SUCCESS)
+$ shellcheck silencewatch/install.sh silencewatch/drill/*.sh
+  
+  (exit 0)
+CHECK ok   shellcheck clean
+$ cd silencewatch && ruff check . && ruff format --check .
+  All checks passed!
+  4 files already formatted
+  (exit 0)
+CHECK ok   ruff check + format clean
+
+fresh clone done 2026-12-26T09:47:23Z: fails=0 -> PASS
