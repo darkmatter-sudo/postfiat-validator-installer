@@ -1,0 +1,158 @@
+# promtool unit tests for silencewatch.rules.yml. Run: promtool test rules silencewatch.tests.yml
+rule_files:
+- silencewatch.rules.yml
+evaluation_interval: 1m
+tests:
+- name: no active silence for 2h fires nothing
+  interval: 1m
+  input_series:
+  - series: pft_silencewatch_up{host="validator"}
+    values: 1x120
+  - series: pft_silencewatch_collect_timestamp_seconds{host="validator"}
+    values: 0+60x120
+  - series: pft_silencewatch_matcher_disagreements{host="validator"}
+    values: 0x120
+  - series: pft_silencewatch_findings{host="validator",finding="LONG"}
+    values: 0x120
+  - series: pft_silencewatch_findings{host="validator",finding="NO_REASON"}
+    values: 0x120
+  - series: pft_silencewatch_findings{host="validator",finding="BROAD"}
+    values: 0x120
+  - series: pft_silencewatch_findings{host="validator",finding="PAGE"}
+    values: 0x120
+  - series: pft_silencewatch_findings{host="validator",finding="WATCHDOG"}
+    values: 0x120
+  - series: pft_silencewatch_findings{host="validator",finding="HIDING"}
+    values: 0x120
+  alert_rule_test:
+  - {eval_time: 119m, alertname: PFTSilenceDangerous, exp_alerts: []}
+  - {eval_time: 119m, alertname: PFTSilencewatchStale, exp_alerts: []}
+- name: a finding fires 10 min after the first sample with it (minute 11 -> 21, not at 20), one alert per finding, resolves when the silence ends
+  interval: 1m
+  input_series:
+  - series: pft_silencewatch_up{host="validator"}
+    values: 1x60
+  - series: pft_silencewatch_collect_timestamp_seconds{host="validator"}
+    values: 0+60x60
+  - series: pft_silencewatch_matcher_disagreements{host="validator"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="LONG"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="NO_REASON"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="BROAD"}
+    values: 0x10 1x30 0x20
+  - series: pft_silencewatch_findings{host="validator",finding="PAGE"}
+    values: 0x10 2x30 0x20
+  - series: pft_silencewatch_findings{host="validator",finding="WATCHDOG"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="HIDING"}
+    values: 0x60
+  alert_rule_test:
+  - {eval_time: 20m, alertname: PFTSilenceDangerous, exp_alerts: []}
+  - eval_time: 21m
+    alertname: PFTSilenceDangerous
+    exp_alerts:
+    - exp_labels: {severity: warning, notify: digest, host: validator, finding: BROAD}
+      exp_annotations:
+        summary: "validator: 1 active Alertmanager silence(s) with finding BROAD"
+        description: "An active Alertmanager silence is dangerous (BROAD): LONG = lasts longer than MAX_DURATION, NO_REASON = no real comment, BROAD = may cover >= BROAD_RULES alerting rules, PAGE = may cover a page=\"yes\" rule, WATCHDOG = mutes the pipeline watchdog, HIDING = hides >= 1 active alert now. Run `sudo pft-silencewatch check` on the host for the silence ids, matchers and comments; expire or narrow the silence with amtool if it is no longer needed."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/silencewatch/README.md#alerts"
+    - exp_labels: {severity: warning, notify: digest, host: validator, finding: PAGE}
+      exp_annotations:
+        summary: "validator: 2 active Alertmanager silence(s) with finding PAGE"
+        description: "An active Alertmanager silence is dangerous (PAGE): LONG = lasts longer than MAX_DURATION, NO_REASON = no real comment, BROAD = may cover >= BROAD_RULES alerting rules, PAGE = may cover a page=\"yes\" rule, WATCHDOG = mutes the pipeline watchdog, HIDING = hides >= 1 active alert now. Run `sudo pft-silencewatch check` on the host for the silence ids, matchers and comments; expire or narrow the silence with amtool if it is no longer needed."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/silencewatch/README.md#alerts"
+  - {eval_time: 45m, alertname: PFTSilenceDangerous, exp_alerts: []}
+  - {eval_time: 45m, alertname: PFTSilencewatchStale, exp_alerts: []}
+- name: a one-run blip (5 min) never fires
+  interval: 1m
+  input_series:
+  - series: pft_silencewatch_up{host="validator"}
+    values: 1x60
+  - series: pft_silencewatch_collect_timestamp_seconds{host="validator"}
+    values: 0+60x60
+  - series: pft_silencewatch_matcher_disagreements{host="validator"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="LONG"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="NO_REASON"}
+    values: 0x10 1x5 0x45
+  - series: pft_silencewatch_findings{host="validator",finding="BROAD"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="PAGE"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="WATCHDOG"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="HIDING"}
+    values: 0x60
+  alert_rule_test:
+  - {eval_time: 16m, alertname: PFTSilenceDangerous, exp_alerts: []}
+  - {eval_time: 30m, alertname: PFTSilenceDangerous, exp_alerts: []}
+- name: stale timestamp fires after 15 + 10 min, not before
+  interval: 1m
+  input_series:
+  - series: pft_silencewatch_up{host="validator"}
+    values: 1x60
+  - series: pft_silencewatch_collect_timestamp_seconds{host="validator"}
+    values: 0+60x10 600x60
+  - series: pft_silencewatch_matcher_disagreements{host="validator"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="LONG"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="NO_REASON"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="BROAD"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="PAGE"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="WATCHDOG"}
+    values: 0x60
+  - series: pft_silencewatch_findings{host="validator",finding="HIDING"}
+    values: 0x60
+  alert_rule_test:
+  - {eval_time: 34m, alertname: PFTSilencewatchStale, exp_alerts: []}
+  - eval_time: 36m
+    alertname: PFTSilencewatchStale
+    exp_alerts:
+    - exp_labels: {severity: warning, notify: digest, host: validator}
+      exp_annotations:
+        summary: "pft-silencewatch on validator is stale, failing or disagrees with Alertmanager"
+        description: "For 10 min either the last audit is older than 15 min (pft-silencewatch.timer is not running), an API could not be read or parsed (pft_silencewatch_up 0), or Alertmanager's silencedBy differs from silencewatch's own matcher evaluation (pft_silencewatch_matcher_disagreements > 0). Dangerous silences are not being reported. Run `sudo pft-silencewatch check --format json` on the host."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/silencewatch/README.md#alerts"
+- name: failing read (up 0) and a matcher disagreement each fire PFTSilencewatchStale after 10 min
+  interval: 1m
+  input_series:
+  - series: pft_silencewatch_up{host="validator"}
+    values: 1x5 0x40
+  - series: pft_silencewatch_collect_timestamp_seconds{host="validator"}
+    values: 0+60x45
+  - series: pft_silencewatch_collect_timestamp_seconds{host="sentry"}
+    values: 0+60x45
+  - series: pft_silencewatch_up{host="sentry"}
+    values: 1x45
+  - series: pft_silencewatch_matcher_disagreements{host="sentry"}
+    values: 0x20 1x25
+  alert_rule_test:
+  - {eval_time: 14m, alertname: PFTSilencewatchStale, exp_alerts: []}
+  - eval_time: 16m
+    alertname: PFTSilencewatchStale
+    exp_alerts:
+    - exp_labels: {severity: warning, notify: digest, host: validator}
+      exp_annotations:
+        summary: "pft-silencewatch on validator is stale, failing or disagrees with Alertmanager"
+        description: "For 10 min either the last audit is older than 15 min (pft-silencewatch.timer is not running), an API could not be read or parsed (pft_silencewatch_up 0), or Alertmanager's silencedBy differs from silencewatch's own matcher evaluation (pft_silencewatch_matcher_disagreements > 0). Dangerous silences are not being reported. Run `sudo pft-silencewatch check --format json` on the host."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/silencewatch/README.md#alerts"
+  - eval_time: 31m
+    alertname: PFTSilencewatchStale
+    exp_alerts:
+    - exp_labels: {severity: warning, notify: digest, host: validator}
+      exp_annotations:
+        summary: "pft-silencewatch on validator is stale, failing or disagrees with Alertmanager"
+        description: "For 10 min either the last audit is older than 15 min (pft-silencewatch.timer is not running), an API could not be read or parsed (pft_silencewatch_up 0), or Alertmanager's silencedBy differs from silencewatch's own matcher evaluation (pft_silencewatch_matcher_disagreements > 0). Dangerous silences are not being reported. Run `sudo pft-silencewatch check --format json` on the host."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/silencewatch/README.md#alerts"
+    - exp_labels: {severity: warning, notify: digest, host: sentry}
+      exp_annotations:
+        summary: "pft-silencewatch on sentry is stale, failing or disagrees with Alertmanager"
+        description: "For 10 min either the last audit is older than 15 min (pft-silencewatch.timer is not running), an API could not be read or parsed (pft_silencewatch_up 0), or Alertmanager's silencedBy differs from silencewatch's own matcher evaluation (pft_silencewatch_matcher_disagreements > 0). Dangerous silences are not being reported. Run `sudo pft-silencewatch check --format json` on the host."
+        runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/silencewatch/README.md#alerts"

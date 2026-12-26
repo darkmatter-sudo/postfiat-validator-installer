@@ -1,0 +1,40 @@
+[Unit]
+Description=pft-silencewatch: audit the active Alertmanager silences (read-only) into textfile metrics
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/silencewatch
+After=network-online.target
+
+[Service]
+Type=oneshot
+# root without capabilities: GETs three loopback APIs, writes only its textfile.
+# exit 1 = findings (a normal result, the alert rules report them), exit 2 = read/parse failure (unit fails, up 0).
+EnvironmentFile=-/etc/pft-silencewatch.env
+ExecStart=/usr/local/bin/pft-silencewatch check --textfile /var/lib/pft-exporter/textfile/pft_silencewatch.prom
+SuccessExitStatus=1
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pft-exporter/textfile
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# loopback only: Alertmanager 127.0.0.1:9093 and Prometheus 127.0.0.1:9090
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressAllow=localhost
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+UMask=0022
+Nice=10
+TimeoutStartSec=60

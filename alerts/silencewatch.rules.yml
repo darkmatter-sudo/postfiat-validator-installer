@@ -1,0 +1,32 @@
+# Alert rules for pft-silencewatch (../silencewatch). pft-silencewatch.timer audits the ACTIVE Alertmanager silences every
+# 5 min and writes pft_silencewatch.prom; every finding is exported on every successful run (0 = none), so ../rulecheck
+# never grades these rules DEAD on a quiet host. Both alerts are digest-only (no page label, quiet-alerts policy).
+# A broad silence can hide these alerts in Alertmanager too; pft-digest reads Prometheus ALERTS, which silences do not touch.
+# Tests: silencewatch.tests.yml (promtool test rules silencewatch.tests.yml), 1m sample interval.
+groups:
+  - name: pft-silencewatch
+    rules:
+      - alert: PFTSilenceDangerous
+        # one alert per (host, finding) while >= 1 active silence has it, for two consecutive runs
+        expr: max by (host, finding) (pft_silencewatch_findings) > 0
+        for: 10m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: {{ $value | printf \"%.0f\" }} active Alertmanager silence(s) with finding {{ $labels.finding }}"
+          description: "An active Alertmanager silence is dangerous ({{ $labels.finding }}): LONG = lasts longer than MAX_DURATION, NO_REASON = no real comment, BROAD = may cover >= BROAD_RULES alerting rules, PAGE = may cover a page=\"yes\" rule, WATCHDOG = mutes the pipeline watchdog, HIDING = hides >= 1 active alert now. Run `sudo pft-silencewatch check` on the host for the silence ids, matchers and comments; expire or narrow the silence with amtool if it is no longer needed."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/silencewatch/README.md#alerts"
+      - alert: PFTSilencewatchStale
+        expr: |
+          time() - pft_silencewatch_collect_timestamp_seconds > 900
+          or pft_silencewatch_up == 0
+          or pft_silencewatch_matcher_disagreements > 0
+        for: 10m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "pft-silencewatch on {{ $labels.host }} is stale, failing or disagrees with Alertmanager"
+          description: "For 10 min either the last audit is older than 15 min (pft-silencewatch.timer is not running), an API could not be read or parsed (pft_silencewatch_up 0), or Alertmanager's silencedBy differs from silencewatch's own matcher evaluation (pft_silencewatch_matcher_disagreements > 0). Dangerous silences are not being reported. Run `sudo pft-silencewatch check --format json` on the host."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/silencewatch/README.md#alerts"
