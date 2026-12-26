@@ -1,0 +1,331 @@
+rollbackgc two-host uninstall/reinstall cycle - 2026-12-26T20:27:30Z - repo HEAD bda69131de082c01317f80b470e1ca899527d06b (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum rollbackgc/install.sh rollbackgc/pft-rollbackgc.sh rollbackgc/pft_rollbackgc.py rollbackgc/systemd/* uninstcheck/live/rollbackgc-cycle.sh
+  1b950c5c610a55179e7223b02fc5c4a09444003b3506f2365f86a4f568f34b79  rollbackgc/install.sh
+  8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a  rollbackgc/pft-rollbackgc.sh
+  85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3  rollbackgc/pft_rollbackgc.py
+  11867f27fa60efbaf3417ee018eecd8c24e6c79e18ffb1e9671b349efe92ce2c  rollbackgc/systemd/pft-rollbackgc-collect.service
+  28bd024b3fd8fd33bcf729a15566ab4292fc537defa9027c995000276caed079  rollbackgc/systemd/pft-rollbackgc-collect.timer
+  8ab941e23f6db457d9e77a0733d4c1a13a9e476e9f37c826309ec410e1119823  rollbackgc/systemd/pft-rollbackgc-pull@.service
+  118f8d31f10e5c8ae6b4224ab225735cf5858af3206df88d7a107daa7f03b730  rollbackgc/systemd/pft-rollbackgc-pull@.timer
+  440081f12a479651bc0331b406264a9600a4b870827d655c60d45255deac2403  uninstcheck/live/rollbackgc-cycle.sh
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 358 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts before the cycle
+$ echo validator $(next_integrity validator); echo sentry $(next_integrity sentry)
+  validator 2051
+  sentry 2003
+  (exit 0)
+CHECK ok   next pft-integrity run >= 1500 s away on both hosts (a run mid-cycle would grade the disabled timers)
+$ srv_state
+  validator-rpc full
+  prometheus postfiatd full
+  prometheus postfiatd-sentry full
+  (exit 0)
+CHECK ok   both nodes full (validator host RPC + Prometheus for both containers)
+$ grep -n 'jw_forget' rollbackgc/install.sh
+  43:jw_forget() { # a disabled timer left in pft-jobwatch state raises PFTJobDisabled; drop it and re-collect
+  70:    rm -f "$TEXTDIR/pft_rollbackgc_$pull.prom"; rc_del "$pull"; jw_forget "pft-rollbackgc-pull@$pull.timer" || true
+  94:  jw_forget pft-rollbackgc-collect.timer || true
+  (exit 0)
+CHECK ok   HEAD's rollbackgc/install.sh runs pft-jobwatch forget on both uninstall paths
+$ cd rollbackgc && sha256sum pft-rollbackgc.sh pft_rollbackgc.py systemd/* | cut -c1-16
+  8c44b2bf17fcf030
+  85ee0a0fb03ccae6
+  11867f27fa60efba
+  28bd024b3fd8fd33
+  8ab941e23f6db457
+  118f8d31f10e5c8a
+  (exit 0)
+$ kept
+  validator 8c44b2bf17fcf030  /usr/local/bin/pft-rollbackgc
+  validator 85ee0a0fb03ccae6  /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py
+  validator 95f92c26e6835dfc  /etc/pft-rollbackgc.env
+  validator 11867f27fa60efba  /etc/systemd/system/pft-rollbackgc-collect.service
+  validator 28bd024b3fd8fd33  /etc/systemd/system/pft-rollbackgc-collect.timer
+  validator 8ab941e23f6db457  /etc/systemd/system/pft-rollbackgc-pull@.service
+  validator 118f8d31f10e5c8a  /etc/systemd/system/pft-rollbackgc-pull@.timer
+  sentry 8c44b2bf17fcf030  /usr/local/bin/pft-rollbackgc
+  sentry 85ee0a0fb03ccae6  /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py
+  sentry 9d4288d6de41846c  /etc/pft-rollbackgc.env
+  sentry 11867f27fa60efba  /etc/systemd/system/pft-rollbackgc-collect.service
+  sentry 28bd024b3fd8fd33  /etc/systemd/system/pft-rollbackgc-collect.timer
+  validator container pft-alert-bridge fd387c5aaff9974cd1b942e39b5d8395374791ed1c6
+  validator container pft-alertmanager db6601c4df40b79ddc466f145d9d584d6e78217a918
+  validator container pft-prometheus f794da42912132185f1db4bbf90754b95d1ebd12ba0ef
+  validator container postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2
+  sentry container postfiatd-sentry 46f57e367e582eca3bc37e0feed2d31fdb6fe731afc
+  sentry container postfiatd-sentry-preaa-20261103T121134Z 885926643ead6f6f85fb
+  sentry container postfiatd-sentry-preconfine-20261024T222524Z 016646cc88f65a6
+  sentry container postfiatd-sentry-presc-20261202T235448Z 7c1f0df1bebad69838fc
+  (exit 0)
+CHECK ok   installed script, helper and units byte-identical to HEAD (validator 6, sentry 4)
+$ timers
+  validator collect enabled active
+  validator pull@sentry enabled active
+  sentry collect enabled active 
+  (exit 0)
+CHECK ok   3 rollbackgc timers enabled + active before
+$ removable
+  validator /var/lib/pft-exporter/textfile/pft_rollbackgc_sentry.prom
+  validator /var/lib/pft-exporter/textfile/pft_rollbackgc_validator.prom
+  sentry /var/lib/pft-exporter/textfile/pft_rollbackgc_sentry.prom
+  validator rulecheck require lines: 2
+  sentry rulecheck require lines: 1
+  validator jobwatch state entries: pft-rollbackgc-collect.timer pft-rollbackgc-pull@sentry.timer 
+  sentry jobwatch state entries: pft-rollbackgc-collect.timer 
+  (exit 0)
+CHECK ok   before: 3 textfiles, require lines 2 + 1, jobwatch entries 2 + 1
+$ curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.state == "firing" and .labels.alertname != "PFTAlertPipelineWatchdog" and (.labels.page // "") == "yes")] | length'
+  0
+  (exit 0)
+CHECK ok   no paging alert firing (besides the pipeline watchdog)
+$ node_snap
+  validator node: c28f9e6ae717 started=2026-12-25T00:29:29.539047757Z restarts=0 status=running
+  sentry node: 46f57e367e58 started=2026-12-25T00:15:39.527179972Z restarts=0 status=running
+  (exit 0)
+CHECK ok   BEFORE snapshot: both nodes running
+
+== 1. silence (rollbackgc, rulecheck, schedaudit, jobwatch, integrity; not the watchdog), 40 min
+CHECK ok   Alertmanager silence created until 2026-12-26T21:08:09Z
+$ R 'rm -rf /var/tmp/pft-rollbackgc-bda6913 && mkdir -p /var/tmp/pft-rollbackgc-bda6913' && tar -C rollbackgc -cf - install.sh pft-rollbackgc.sh pft_rollbackgc.py pft-rollbackgc.env.example systemd | R 'tar -C /var/tmp/pft-rollbackgc-bda6913 -xf - && cd /var/tmp/pft-rollbackgc-bda6913 && sha256sum install.sh | cut -c1-16'
+  1b950c5c610a5517
+  (exit 0)
+CHECK ok   sentry copy of HEAD's rollbackgc/ (install.sh sha256 matches)
+
+== 2. uninstall (validator pull, validator collect, sentry collect)
+$ sudo -n rollbackgc/install.sh --pull sentry --uninstall
+  forgot pft-rollbackgc-pull@sentry.timer
+  2026-12-26T20:28:12Z pft-jobwatch: forgot pft-rollbackgc-pull@sentry.timer
+  2026-12-26T20:28:12Z disabled pft-rollbackgc-pull@sentry.timer, removed the pulled textfile
+  (exit 0)
+CHECK ok   validator --pull sentry --uninstall exit 0
+$ sudo -n rollbackgc/install.sh --uninstall
+  forgot pft-rollbackgc-collect.timer
+  2026-12-26T20:28:16Z pft-jobwatch: forgot pft-rollbackgc-collect.timer
+  2026-12-26T20:28:16Z disabled pft-rollbackgc-collect.timer, removed the textfile (kept code, units and /etc/pft-rollbackgc.env)
+  (exit 0)
+CHECK ok   validator --uninstall exit 0
+$ R 'sudo -n bash /var/tmp/pft-rollbackgc-bda6913/install.sh --uninstall'
+  forgot pft-rollbackgc-collect.timer
+  2026-12-26T20:28:17Z pft-jobwatch: forgot pft-rollbackgc-collect.timer
+  2026-12-26T20:28:17Z disabled pft-rollbackgc-collect.timer, removed the textfile (kept code, units and /etc/pft-rollbackgc.env)
+  (exit 0)
+CHECK ok   sentry --uninstall exit 0
+CHECK ok   every uninstall logged 'pft-jobwatch: forgot' (3 lines in total)
+
+== 3. path asserts after the uninstall
+$ timers
+  validator collect disabled inactive
+  validator pull@sentry disabled inactive
+  sentry collect disabled inactive 
+  (exit 0)
+CHECK ok   3 rollbackgc timers disabled + inactive
+$ removable
+  validator ls: cannot access '/var/lib/pft-exporter/textfile/pft_rollbackgc_validator.prom': No such file or directory
+  validator ls: cannot access '/var/lib/pft-exporter/textfile/pft_rollbackgc_sentry.prom': No such file or directory
+  sentry ls: cannot access '/var/lib/pft-exporter/textfile/pft_rollbackgc_sentry.prom': No such file or directory
+  validator rulecheck require lines: 0
+  sentry rulecheck require lines: 0
+  validator jobwatch state entries: 
+  sentry jobwatch state entries: 
+  (exit 0)
+CHECK ok   removed: 3 textfiles absent
+CHECK ok   removed: rulecheck require lines 0 + 0
+CHECK ok   removed: jobwatch state entries 0 + 0
+$ sudo -n grep -c '^textfile pft_rollbackgc_' /etc/pft-rulecheck.conf; R 'sudo -n grep -c "^textfile pft_rollbackgc_" /etc/pft-rulecheck.conf'
+  1
+  1
+  (exit 0)
+CHECK ok   kept: the rulecheck max-age line on both hosts (README: only the require line is removed)
+$ kept
+  validator 8c44b2bf17fcf030  /usr/local/bin/pft-rollbackgc
+  validator 85ee0a0fb03ccae6  /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py
+  validator 95f92c26e6835dfc  /etc/pft-rollbackgc.env
+  validator 11867f27fa60efba  /etc/systemd/system/pft-rollbackgc-collect.service
+  validator 28bd024b3fd8fd33  /etc/systemd/system/pft-rollbackgc-collect.timer
+  validator 8ab941e23f6db457  /etc/systemd/system/pft-rollbackgc-pull@.service
+  validator 118f8d31f10e5c8a  /etc/systemd/system/pft-rollbackgc-pull@.timer
+  sentry 8c44b2bf17fcf030  /usr/local/bin/pft-rollbackgc
+  sentry 85ee0a0fb03ccae6  /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py
+  sentry 9d4288d6de41846c  /etc/pft-rollbackgc.env
+  sentry 11867f27fa60efba  /etc/systemd/system/pft-rollbackgc-collect.service
+  sentry 28bd024b3fd8fd33  /etc/systemd/system/pft-rollbackgc-collect.timer
+  validator container pft-alert-bridge fd387c5aaff9974cd1b942e39b5d8395374791ed1c6
+  validator container pft-alertmanager db6601c4df40b79ddc466f145d9d584d6e78217a918
+  validator container pft-prometheus f794da42912132185f1db4bbf90754b95d1ebd12ba0ef
+  validator container postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2
+  sentry container postfiatd-sentry 46f57e367e582eca3bc37e0feed2d31fdb6fe731afc
+  sentry container postfiatd-sentry-preaa-20261103T121134Z 885926643ead6f6f85fb
+  sentry container postfiatd-sentry-preconfine-20261024T222524Z 016646cc88f65a6
+  sentry container postfiatd-sentry-presc-20261202T235448Z 7c1f0df1bebad69838fc
+  (exit 0)
+CHECK ok   kept: script, helper, conf, unit files and every container unchanged (sha256 + container list == BEFORE)
+$ sudo -n pft-jobwatch inventory 2>&1 | grep -c rollbackgc; R 'sudo -n pft-jobwatch inventory 2>&1 | grep -c rollbackgc'
+  0
+  0
+  (exit 1)
+CHECK ok   jobwatch inventory lists no rollbackgc job on either host
+
+== 4. reinstall in the README Install order (sentry collect, validator collect, validator pull: the first pull needs the sentry textfile)
+$ R 'sudo -n bash /var/tmp/pft-rollbackgc-bda6913/install.sh --host sentry'
+  2026-12-26T20:28:22Z installed /usr/local/bin/pft-rollbackgc (sha256 8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a)
+  2026-12-26T20:28:22Z installed /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py (sha256 85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3)
+  2026-12-26T20:28:23Z first collection (through the sandboxed unit):
+  pft_rollbackgc_up{host="sentry"} 1
+  pft_rollbackgc_copies{host="sentry",container="postfiatd-sentry"} 3
+  pft_rollbackgc_eligible_copies{host="sentry",container="postfiatd-sentry"} 0
+  pft_rollbackgc_unsafe_copies{host="sentry",container="postfiatd-sentry"} 0
+  Created symlink /etc/systemd/system/timers.target.wants/pft-rollbackgc-collect.timer → /etc/systemd/system/pft-rollbackgc-collect.timer.
+  2026-12-26T20:28:24Z enabled pft-rollbackgc-collect.timer (every 15 minutes at :07:30)
+  2026-12-26T20:28:24Z added to /etc/pft-rulecheck.conf: require pft_rollbackgc_sentry.prom
+  (exit 0)
+CHECK ok   sentry --host sentry exit 0 (first collection up 1)
+$ sudo -n rollbackgc/install.sh --host validator
+  2026-12-26T20:28:24Z installed /usr/local/bin/pft-rollbackgc (sha256 8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a)
+  2026-12-26T20:28:24Z installed /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py (sha256 85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3)
+  2026-12-26T20:28:25Z first collection (through the sandboxed unit):
+  pft_rollbackgc_up{host="validator"} 1
+  pft_rollbackgc_copies{host="validator",container="postfiatd"} 0
+  pft_rollbackgc_eligible_copies{host="validator",container="postfiatd"} 0
+  pft_rollbackgc_unsafe_copies{host="validator",container="postfiatd"} 0
+  Created symlink /etc/systemd/system/timers.target.wants/pft-rollbackgc-collect.timer → /etc/systemd/system/pft-rollbackgc-collect.timer.
+  2026-12-26T20:28:26Z enabled pft-rollbackgc-collect.timer (every 15 minutes at :07:30)
+  2026-12-26T20:28:26Z added to /etc/pft-rulecheck.conf: require pft_rollbackgc_validator.prom
+  (exit 0)
+CHECK ok   validator --host validator exit 0 (first collection up 1)
+$ sudo -n rollbackgc/install.sh --pull sentry
+  2026-12-26T20:28:26Z installed /usr/local/bin/pft-rollbackgc (sha256 8c44b2bf17fcf030b6ab1bed2eaf6608dbc443ad13a1d4771d896a713fd2f21a)
+  2026-12-26T20:28:26Z installed /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py (sha256 85ee0a0fb03ccae614655dda7396151b28926875c1090330d785b3a71c3d9af3)
+  2026-12-26T20:28:27Z first pull (through the sandboxed unit):
+  pft_rollbackgc_up{host="sentry"} 1
+  pft_rollbackgc_report_timestamp_seconds{host="sentry"} 1798316903
+  Created symlink /etc/systemd/system/timers.target.wants/pft-rollbackgc-pull@sentry.timer → /etc/systemd/system/pft-rollbackgc-pull@.timer.
+  2026-12-26T20:28:28Z added to /etc/pft-rulecheck.conf: require pft_rollbackgc_sentry.prom
+  2026-12-26T20:28:28Z enabled pft-rollbackgc-pull@sentry.timer (every 15 minutes at :08:30)
+  (exit 0)
+CHECK ok   validator --pull sentry exit 0 (first pull ok)
+
+== 5. health after the reinstall
+$ timers
+  validator collect enabled active
+  validator pull@sentry enabled active
+  sentry collect enabled active 
+  (exit 0)
+CHECK ok   3 rollbackgc timers enabled + active again
+$ on validator "grep -h '^pft_rollbackgc_up' /var/lib/pft-exporter/textfile/pft_rollbackgc_validator.prom /var/lib/pft-exporter/textfile/pft_rollbackgc_sentry.prom"; on sentry "grep -h '^pft_rollbackgc_up' /var/lib/pft-exporter/textfile/pft_rollbackgc_sentry.prom"
+  pft_rollbackgc_up{host="validator"} 1
+  pft_rollbackgc_up{host="sentry"} 1
+  pft_rollbackgc_up{host="sentry"} 1
+  (exit 0)
+CHECK ok   3 textfiles back with pft_rollbackgc_up 1
+$ sudo -n pft-jobwatch collect | tail -1; R 'sudo -n pft-jobwatch collect | tail -1'; sudo -n pft-jobwatch inventory 2>&1 | grep rollbackgc | cut -f1-3; R 'sudo -n pft-jobwatch inventory 2>&1' | grep rollbackgc | cut -f1-3
+  pft-rollbackgc-collect.timer	calendar	900
+  pft-rollbackgc-pull@sentry.timer	calendar	900
+  pft-rollbackgc-collect.timer	calendar	900
+  (exit 0)
+CHECK ok   jobwatch watches the 3 timers again at 900 s
+$ removable
+  validator /var/lib/pft-exporter/textfile/pft_rollbackgc_sentry.prom
+  validator /var/lib/pft-exporter/textfile/pft_rollbackgc_validator.prom
+  sentry /var/lib/pft-exporter/textfile/pft_rollbackgc_sentry.prom
+  validator rulecheck require lines: 2
+  sentry rulecheck require lines: 1
+  validator jobwatch state entries: pft-rollbackgc-collect.timer pft-rollbackgc-pull@sentry.timer 
+  sentry jobwatch state entries: pft-rollbackgc-collect.timer 
+  (exit 0)
+CHECK ok   require lines 2 + 1 back
+$ kept
+  validator 8c44b2bf17fcf030  /usr/local/bin/pft-rollbackgc
+  validator 85ee0a0fb03ccae6  /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py
+  validator 95f92c26e6835dfc  /etc/pft-rollbackgc.env
+  validator 11867f27fa60efba  /etc/systemd/system/pft-rollbackgc-collect.service
+  validator 28bd024b3fd8fd33  /etc/systemd/system/pft-rollbackgc-collect.timer
+  validator 8ab941e23f6db457  /etc/systemd/system/pft-rollbackgc-pull@.service
+  validator 118f8d31f10e5c8a  /etc/systemd/system/pft-rollbackgc-pull@.timer
+  sentry 8c44b2bf17fcf030  /usr/local/bin/pft-rollbackgc
+  sentry 85ee0a0fb03ccae6  /usr/local/lib/pft-rollbackgc/pft_rollbackgc.py
+  sentry 9d4288d6de41846c  /etc/pft-rollbackgc.env
+  sentry 11867f27fa60efba  /etc/systemd/system/pft-rollbackgc-collect.service
+  sentry 28bd024b3fd8fd33  /etc/systemd/system/pft-rollbackgc-collect.timer
+  validator container pft-alert-bridge fd387c5aaff9974cd1b942e39b5d8395374791ed1c6
+  validator container pft-alertmanager db6601c4df40b79ddc466f145d9d584d6e78217a918
+  validator container pft-prometheus f794da42912132185f1db4bbf90754b95d1ebd12ba0ef
+  validator container postfiatd c28f9e6ae7176a1281614251c30b74d0c0f5ed292bd0a361e2
+  sentry container postfiatd-sentry 46f57e367e582eca3bc37e0feed2d31fdb6fe731afc
+  sentry container postfiatd-sentry-preaa-20261103T121134Z 885926643ead6f6f85fb
+  sentry container postfiatd-sentry-preconfine-20261024T222524Z 016646cc88f65a6
+  sentry container postfiatd-sentry-presc-20261202T235448Z 7c1f0df1bebad69838fc
+  (exit 0)
+CHECK ok   installed files and containers identical to BEFORE (reinstall wrote the same bytes, touched no container)
+$ sudo -n postfiat-health | tail -1
+  RESULT: HEALTHY
+  (exit 0)
+CHECK ok   postfiat-health HEALTHY on the validator
+$ srv_state
+  validator-rpc full
+  prometheus postfiatd full
+  prometheus postfiatd-sentry full
+  (exit 0)
+CHECK ok   both nodes full
+$ node_snap
+  validator node: c28f9e6ae717 started=2026-12-25T00:29:29.539047757Z restarts=0 status=running
+  sentry node: 46f57e367e58 started=2026-12-25T00:15:39.527179972Z restarts=0 status=running
+  (exit 0)
+CHECK ok   node containers untouched (AFTER == BEFORE: id, StartedAt, RestartCount)
+$ sudo -n pft-rulecheck check | grep '^RESULT'; R 'sudo -n pft-rulecheck check' | grep '^RESULT'
+  RESULT OK - rules: LIVE 196 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 0 | textfiles: FRESH 88 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  RESULT OK - rules: skipped | textfiles: FRESH 41 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   pft-rulecheck clean on both hosts
+
+== 6. schedaudit + integrity accept, silence expired, alert state
+$ sudo -n pft-schedaudit accept --reason 'task_ae41adfd: rollbackgc timers re-enabled by the uninstall/reinstall cycle' | tail -1; sudo -n pft-schedaudit collect | tail -1
+  accepted 136 entries (+0 -0): task_ae41adfd: rollbackgc timers re-enabled by the uninstall/reinstall cycle
+  (exit 0)
+$ R "sudo -n pft-schedaudit accept --reason 'task_ae41adfd: rollbackgc timer re-enabled by the uninstall/reinstall cycle' | tail -1; sudo -n pft-schedaudit collect | tail -1"
+  accepted 86 entries (+0 -0): task_ae41adfd: rollbackgc timer re-enabled by the uninstall/reinstall cycle
+  (exit 0)
+$ sudo -n pft-schedaudit audit | grep -E '^SUMMARY'; R 'sudo -n pft-schedaudit audit' | grep -E '^SUMMARY'
+  SUMMARY entries=136 enabled=120 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=86 enabled=73 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+CHECK ok   schedaudit on both hosts: 0 unexpected, 0 new/removed
+$ sudo -n pft-integrity verify | grep -E 'WARN|FAIL|RESULT' | cut -c1-160; R 'sudo -n pft-integrity verify' | grep -E 'WARN|FAIL|RESULT' | cut -c1-160
+    [WARN] bin:pft-rollbackgc                           changed  mtime
+    [WARN] unit:pft-rollbackgc-collect.service          changed  mtime
+    [WARN] unit:pft-rollbackgc-collect.timer            changed  mtime
+    [WARN] unit:pft-rollbackgc-pull@.service            changed  mtime
+    [WARN] unit:pft-rollbackgc-pull@.timer              changed  mtime
+  RESULT: WARN - 353 unchanged, 5 warn, 0 fail -> exit 1
+    [WARN] bin:pft-rollbackgc                           changed  mtime
+    [WARN] unit:pft-rollbackgc-collect.service          changed  mtime
+    [WARN] unit:pft-rollbackgc-collect.timer            changed  mtime
+  RESULT: WARN - 206 unchanged, 3 warn, 0 fail -> exit 1
+  (exit 1)
+CHECK ok   integrity before accept: no FAIL item on either host
+$ sudo -n pft-integrity accept --reason 'task_ae41adfd: rollbackgc uninstall/reinstall cycle bda6913 (rulecheck.conf require lines re-appended, units rewritten)' | tail -1
+  manifest sha256: c81f237030dd9ff33b3212d871ea1e3ec38ce36ce8bc394e81a64d47361ba972 -> 515aa852e344253bb3ba3e001cb45713fecaf3a756b6e8a6a7234cfd9e8c389b (logged to accept.log)
+  (exit 0)
+$ R "sudo -n pft-integrity accept --reason 'task_ae41adfd: rollbackgc uninstall/reinstall cycle bda6913 (rulecheck.conf require line re-appended, units rewritten)'" | tail -1
+  manifest sha256: 544d71260f7a0173dccd59c302cb3218a37fe1fad85c5f50d1a3cf769b5bd442 -> 0ecf8a66de41b942ef3493c757d51b4b94e9599babd95f2b336e3a4a4877892f (logged to accept.log)
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 358 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 209 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts after accept
+$ curl -s --max-time 10 -X DELETE http://127.0.0.1:9093/api/v2/silence/1c38eb0c-4219-4f69-8c94-46c39f2d5192 -o /dev/null -w '%{http_code}\n'
+  200
+  (exit 0)
+CHECK ok   silence expired
+$ curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test("^(PFTRollback.*|PFTRuleDead|PFTTextfileStale|PFTRulecheck.*|PFTSched.*|PFTJob.*|PFTIntegrity.*)$"))] | length'
+  0
+  (exit 0)
+CHECK ok   no rollbackgc/rulecheck/schedaudit/jobwatch/integrity alert pending or firing
+
+LIVE CYCLE bda6913 fails=0
