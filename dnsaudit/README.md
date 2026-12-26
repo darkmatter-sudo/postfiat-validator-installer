@@ -129,8 +129,10 @@ printf '[Service]\nEnvironment=PFT_DA_PULL=1\n' | sudo install -D -m 644 /dev/st
 sudo pft-schedaudit accept --reason "..." && sudo pft-schedaudit collect   # new timer; then pft-integrity accept for env/drop-in
 ```
 
-Rollback, per host: `sudo systemctl disable --now pft-dnsaudit.timer`, then `sudo pft-jobwatch forget
-pft-dnsaudit.timer`. Remove the drop-in, `/etc/pft-dnsaudit.env`, `/etc/pft-dnsaudit.accept` (if any), the textfile(s)
+### Uninstall (rollback)
+
+There is no uninstall mode. Rollback, per host: `sudo systemctl disable --now pft-dnsaudit.timer`, then `sudo pft-jobwatch forget
+pft-dnsaudit.timer`. Remove the validator's pull drop-in `/etc/systemd/system/pft-dnsaudit.service.d/pull.conf`, `/etc/pft-dnsaudit.env`, `/etc/pft-dnsaudit.accept` (if any), the textfile(s)
 and `/var/lib/systemd/timers/stamp-pft-dnsaudit.timer`. Then `pft-fleet sync` to a commit without the `dnsaudit` rows
 (or delete the three installed files), remove the `prometheus.yml` and rulecheck lines, reload Prometheus, and run
 `pft-schedaudit accept` + `collect` and `pft-integrity accept`. Nothing else on the host depends on it.

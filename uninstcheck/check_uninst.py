@@ -47,6 +47,11 @@ SHARED = {
     "/etc/fail2ban/jail.d",
     "/etc/sysctl.d",
     "/etc/modprobe.d",
+    "/etc/audit",
+    "/etc/audit/rules.d",
+    "/etc/systemd",
+    "/etc/systemd/journald.conf.d",
+    "/etc/systemd/coredump.conf.d",
     "/usr/local",
     "/usr/local/bin",
     "/usr/local/sbin",
@@ -347,6 +352,7 @@ class Env:
         self.vals: dict[str, set[str]] = {}
         self.dynamic: dict[str, str] = {}
         self.globs: dict[str, set[str]] = {}  # dynamic vars with a literal managed prefix -> "prefix*"
+        self.echo: dict[str, str] = {}  # one-line functions that only echo one word: name -> that word
         self.repo: set[str] = set()
         self.arrays: dict[str, set[str]] = {}
 
@@ -369,6 +375,8 @@ class Env:
 
     def subst(self, s: str, self_name: str = "") -> list[str] | None:
         """All literal expansions of s, or None when a part is dynamic."""
+        for name, body in self.echo.items():  # $(state_file) with state_file() { echo "$DIR/x.json"; }
+            s = s.replace(f"$({name})", body)
         if "$(" in s or "`" in s:
             return None
         results = [""]
@@ -382,8 +390,11 @@ class Env:
             if name in self.globs and name != self_name and not op:
                 options = self.globs[name]
             elif name == self_name or name not in self.vals or name in self.dynamic:
-                if op in (":-", "-", ":=", "=") and default is not None and "$" not in default:
-                    options = {default}
+                if op in (":-", "-", ":=", "=") and default is not None:
+                    sub = self.subst(default, self_name) if "$" in default else [default]  # ${X:-$R/var/lib/x}
+                    if sub is None:
+                        return None
+                    options = set(sub)
                 else:
                     return None
             else:
@@ -396,8 +407,17 @@ class Env:
         return [r + tail for r in results]
 
 
+ECHO_FUNC_RE = re.compile(
+    r"^\s*(?:function\s+)?([A-Za-z_][\w-]*)\s*\(\)\s*\{\s*echo\s+(\"[^\"`]*\"|[^\s;\"'`]+)\s*;\s*\}\s*$"
+)
+
+
 def collect_env(sc: Script) -> Env:
     env = Env()
+    for _, text in sc.lines:
+        m = ECHO_FUNC_RE.match(text)
+        if m and "$(" not in m.group(2):
+            env.echo[m.group(1)] = m.group(2).strip('"')
     for _ in range(3):  # fixpoint over a few passes: later lines may define what earlier defaults use
         for _, text in sc.lines:
             m = re.match(r"^\s*for\s+([A-Za-z_]\w*)\s+in\s+(.*?)\s*;\s*do\b", text)
@@ -716,8 +736,12 @@ def check_addon(
                         for v in vals:
                             arts.setdefault("user:" + v, Artefact(addon, "user:" + v, "user", lno))
                     continue
-                if tgt in ("/dev/null", "/dev/stderr", "/dev/stdout") or tgt.startswith("&"):
-                    continue
+                if (
+                    tgt in ("/dev/null", "/dev/stderr", "/dev/stdout")
+                    or tgt.startswith("&")
+                    or re.search(r"[\"']", tgt)
+                ):
+                    continue  # a quote left in a word: a fragment of a quoted script (`docker exec ... sh -c "..."`)
                 vals = env.subst(tgt)
                 if vals is None:
                     head = tgt.split("$", 1)[0]

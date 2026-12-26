@@ -75,6 +75,20 @@ ntfy settings are read from `/etc/pft-integrity.env`, or from `/etc/postfiat-mon
 It is ignored unless it is root-owned and not writable by group or others. Keep it at mode 0600. Use a generic
 `NODE_LABEL` (e.g. `validator-host`) so the alerts don't reveal the hostname.
 
+## Uninstall
+
+There is no uninstall mode: the script and the timer are installed by hand (above) and removed by hand.
+
+```bash
+sudo systemctl disable --now pft-integrity.timer
+sudo rm -f /usr/local/bin/pft-integrity /etc/systemd/system/pft-integrity.service /etc/systemd/system/pft-integrity.timer
+sudo systemctl daemon-reload
+```
+
+Kept: `/var/lib/pft-integrity/` (the baseline manifest and notify state). Remove it with `sudo rm -r` only if the
+monitor is gone for good: a reinstall then needs a new `baseline` taken from a known-good host. Afterwards
+`pft-jobwatch forget pft-integrity.timer` and `pft-schedaudit accept` if those add-ons are installed.
+
 ## Handling findings
 
 | Finding | What to do |

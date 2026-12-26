@@ -56,6 +56,12 @@ Several `post` lines for one host run in order, joined with `&&`. A failing post
 (restore + re-gate, stop) or, after a restore, as a failed rollback (exit 5). Its output is printed with a `post:`
 prefix, and each run is a `post_hook` audit event with its exit code. `plan` shows the post command per host.
 
+## Uninstall
+
+There is no uninstall mode: `pft-rollout.sh` runs from the checkout and installs nothing but its host list.
+Remove `/etc/pft-rollout/hosts.conf` (and the directory) by hand when you stop using it. Its run state and audit
+log (below) are kept; they are history, not configuration.
+
 ## Health gate and thresholds
 
 A poll is `server_info` from inside the container (`docker exec NAME curl 127.0.0.1:5005`). It passes only if ALL hold:

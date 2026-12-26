@@ -417,3 +417,28 @@ def test_excluded_installer(tmp_path, capsys):
     assert cu.main(["--root", root]) == 0
     out = capsys.readouterr().out
     assert "EXCLUDED c/pft-tool.sh (reason: lab-only demo tool)" in out and " installers=0 " in out
+
+
+def test_echo_functions_nested_defaults_and_quoted_fragments(tmp_path):
+    sh = """#!/usr/bin/env bash
+R="${PFT_T_ROOT:-}"
+STATE_DIR="${STATE_DIR:-$R/var/lib/pft-t}"
+CONTAINER=postfiatd
+state_file() { echo "$STATE_DIR/$CONTAINER.json"; }
+case "${1:-}" in
+  apply)
+    mkdir -p "$STATE_DIR" /etc/systemd/journald.conf.d
+    echo '{}' > "$(state_file)"
+    docker exec "$CONTAINER" sh -c "awk '
+      {print}' $C > /etc/pfd/x.new && mv /etc/pfd/x.new /etc/pfd/x"
+    ;;
+  rollback) rm -rf "$STATE_DIR" ;;
+esac
+"""
+    root = write(tmp_path, {"t/pft-t.sh": sh})
+    rows, rc = run(root)
+    assert sorted((r.path, r.cls) for r in rows) == [
+        ("/var/lib/pft-t", "REMOVED"),  # ${STATE_DIR:-$R/var/lib/pft-t} with R empty
+        ("/var/lib/pft-t/postfiatd.json", "REMOVED"),  # $(state_file) -> its echo
+    ]  # no journald.conf.d (system drop-in dir), nothing from the quoted container script
+    assert rc == 0

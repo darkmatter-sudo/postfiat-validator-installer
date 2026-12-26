@@ -53,6 +53,20 @@ Retention: after each run, the newest `KEEP` archives (plain and `.gpg` together
 rest are deleted along with their `.sha256`. Change it with `Environment=KEEP=` in the service. Copy archives off the host
 (e.g. `rsync` to another machine); a backup that lives only on the node does not survive losing the node.
 
+## Uninstall
+
+There is no uninstall mode: the daily timer is installed by hand (above) and removed by hand.
+
+```bash
+sudo systemctl disable --now pft-backup.timer
+sudo rm -f /usr/local/sbin/pft-backup.sh /etc/systemd/system/pft-backup.service /etc/systemd/system/pft-backup.timer
+sudo systemctl daemon-reload
+```
+
+Kept on purpose: the archives in `/var/backups/postfiat/` (or your `--dest`) and any passphrase file. Delete them
+only once you have a copy elsewhere. Afterwards `pft-jobwatch forget pft-backup.timer`, `pft-schedaudit accept`
+and `pft-integrity accept` if those add-ons are installed.
+
 ## Restore procedure (fresh Ubuntu 22.04 host)
 
 1. Install Docker and the compose plugin (`apt-get install docker.io docker-compose-v2`), or run this repo's `install.sh`. `pft-restore.sh` stops before changing anything if the plugin is missing.
