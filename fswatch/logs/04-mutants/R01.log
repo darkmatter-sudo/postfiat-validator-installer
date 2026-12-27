@@ -1,0 +1,18 @@
+mutant R01 on fswatch.rules.yml
+- '(pft_fswatch_inodes_used_ratio) >= 0.90'
++ '(pft_fswatch_inodes_used_ratio) > 0.90'
+
+Processing test file: fswatch.tests.yml
+
+
+  FAILED:
+    name: inodes exactly at 90% page (threshold is inclusive),
+    alertname: PFTInodesLow, time: 15m, 
+        exp:[
+            0:
+              Labels:{alertname="PFTInodesLow", device="loop6", host="sentry", mountpoint="/var/tmp/pft-fswatch-drill", page="yes", severity="critical"}
+              Annotations:{description="For 15 min at least 90 % of the inodes of loop6 on sentry have been in use: file creation fails with ENOSPC while df -h still shows free space. Run `df -i` and `sudo find /var/tmp/pft-fswatch-drill -xdev -type d -size +1M` (directories with many entries) on the host.", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/fswatch/README.md#alerts", summary="sentry: loop6 (/var/tmp/pft-fswatch-drill) inodes 90% used"}
+            ], 
+        got:[]
+
+MUTANT_RESULT R01 fswatch.rules.yml: PFTInodesLow not inclusive at 90% -> killed (rc=1; failing: inodes exactly at 90% page (threshold is inclusive))

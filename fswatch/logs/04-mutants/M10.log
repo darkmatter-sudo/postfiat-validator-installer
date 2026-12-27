@@ -1,0 +1,31 @@
+mutant M10 on fswatch.py
+- '    return str(v).replace("\\\\", "\\\\\\\\").replace(\'"\', \'\\\\"\')'
++ '    return str(v).replace(\'"\', \'\\\\"\')'
+
+..........................F.......................                       [100%]
+=================================== FAILURES ===================================
+________________________ test_label_values_are_escaped _________________________
+
+fx = PosixPath('<pytest-tmp>/pytest-192/test_label_values_are_escaped0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-192/test_label_values_are_escaped0')
+
+    def test_label_values_are_escaped(fx, tmp_path):
+        edit_mountinfo(fx, r"/mnt/pft\040data", r'/mnt/a"b\134c')
+        edit_json(fx, "statvfs", lambda d: d.update({'/mnt/a"b\\c': d.pop("/mnt/pft data")}))
+        rc, tf = run(fx, tmp_path)
+        assert rc == 0
+>       assert 'mountpoint="/mnt/a\\"b\\\\c"' in tf
+E       assert 'mountpoint="/mnt/a\\"b\\\\c"' in '# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...point="/"} 0\npft_fswatch_error_readonly{host="validator",device="loop6",fstype="ext4",mountpoint="/mnt/a\\"b\\c"} 0\n'
+
+tests/test_fswatch.py:314: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            0  ok        /mnt/a"b\c(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_label_values_are_escaped - assert 'mountpo...
+1 failed, 49 passed in 1.80s
+
+MUTANT_RESULT M10 fswatch.py: backslash in a label value not escaped -> killed (rc=1; failing: test_label_values_are_escaped)

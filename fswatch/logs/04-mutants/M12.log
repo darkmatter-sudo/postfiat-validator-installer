@@ -1,0 +1,65 @@
+mutant M12 on fswatch.py
+- '        os.chmod(tmp, 0o644)\n'
++ ''
+
+.........................F...F....................                       [100%]
+=================================== FAILURES ===================================
+__________________ test_textfile_is_atomic_and_world_readable __________________
+
+fx = PosixPath('<pytest-tmp>/pytest-194/test_textfile_is_atomic_and_wo0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-194/test_textfile_is_atomic_and_wo0')
+
+    def test_textfile_is_atomic_and_world_readable(fx, tmp_path):
+        out = tmp_path / "out"
+        out.mkdir()
+        (out / "pft_fswatch_validator.prom").write_text("old\n")
+        rc, tf = run(fx, tmp_path)
+        assert rc == 0 and tf.startswith("# HELP pft_fswatch_up")
+        assert sorted(os.listdir(out)) == ["pft_fswatch_validator.prom"]  # no .fswatch.* temp file left
+>       assert stat.S_IMODE(os.stat(out / "pft_fswatch_validator.prom").st_mode) == 0o644
+E       AssertionError: assert 384 == 420
+E        +  where 384 = <built-in function S_IMODE>(33152)
+E        +    where <built-in function S_IMODE> = stat.S_IMODE
+E        +    and   33152 = os.stat_result(st_mode=33152, st_ino=1610104, st_dev=2049, st_nlink=1, st_uid=1001, st_gid=1001, st_size=3668, st_atime=1798341392, st_mtime=1798341392, st_ctime=1798341392).st_mode
+E        +      where os.stat_result(st_mode=33152, st_ino=1610104, st_dev=2049, st_nlink=1, st_uid=1001, st_gid=1001, st_size=3668, st_atime=1798341392, st_mtime=1798341392, st_ctime=1798341392) = <built-in function stat>((PosixPath('<pytest-tmp>/pytest-194/test_textfile_is_atomic_and_wo0/out') / 'pft_fswatch_validator.prom'))
+E        +        where <built-in function stat> = os.stat
+
+tests/test_fswatch.py:306: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            0  ok        /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+______________________ test_pull_copies_a_valid_textfile _______________________
+
+peer = (PosixPath('<pytest-tmp>/pytest-194/test_pull_copies_a_valid_textf0/remote'), PosixPath('/tmp/pytest-of-pft...'TEXTFILE_DIR': '<pytest-tmp>/pytest-194/test_pull_copies_a_valid_textf0/local', 'HOST_LABEL': 'validator'})
+capsys = <_pytest.capture.CaptureFixture object at 0x7f8a6b96f100>
+
+    def test_pull_copies_a_valid_textfile(peer, capsys):
+        remote, local, env = peer
+        assert fswatch.pull("sentry", env) == 0
+        assert (local / "pft_fswatch_sentry.prom").read_bytes() == (remote / "pft_fswatch_sentry.prom").read_bytes()
+>       assert stat.S_IMODE(os.stat(local / "pft_fswatch_sentry.prom").st_mode) == 0o644
+E       AssertionError: assert 384 == 420
+E        +  where 384 = <built-in function S_IMODE>(33152)
+E        +    where <built-in function S_IMODE> = stat.S_IMODE
+E        +    and   33152 = os.stat_result(st_mode=33152, st_ino=1621353, st_dev=2049, st_nlink=1, st_uid=1001, st_gid=1001, st_size=3599, st_atime=1798341392, st_mtime=1798341392, st_ctime=1798341392).st_mode
+E        +      where os.stat_result(st_mode=33152, st_ino=1621353, st_dev=2049, st_nlink=1, st_uid=1001, st_gid=1001, st_size=3599, st_atime=1798341392, st_mtime=1798341392, st_ctime=1798341392) = <built-in function stat>((PosixPath('<pytest-tmp>/pytest-194/test_pull_copies_a_valid_textf0/local') / 'pft_fswatch_sentry.prom'))
+E        +        where <built-in function stat> = os.stat
+
+tests/test_fswatch.py:353: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            0  ok        /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+----------------------------- Captured stdout call -----------------------------
+pulled pft_fswatch_sentry.prom (3599 bytes, valid)
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_textfile_is_atomic_and_world_readable - As...
+FAILED tests/test_fswatch.py::test_pull_copies_a_valid_textfile - AssertionEr...
+2 failed, 48 passed in 1.82s
+
+MUTANT_RESULT M12 fswatch.py: textfile left 0600 (exporter cannot read it) -> killed (rc=1; failing: test_textfile_is_atomic_and_world_readable, test_pull_copies_a_valid_textfile)

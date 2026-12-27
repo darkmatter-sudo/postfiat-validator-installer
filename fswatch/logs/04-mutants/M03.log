@@ -1,0 +1,65 @@
+mutant M03 on fswatch.py
+- 'ro = "ro" in r["mount_opts"] or "ro" in r["super_opts"]'
++ 'ro = "ro" in r["mount_opts"]'
+
+.....F.FF.........................................                       [100%]
+=================================== FAILURES ===================================
+____________________ test_superblock_readonly_is_a_finding _____________________
+
+fx = PosixPath('<pytest-tmp>/pytest-185/test_superblock_readonly_is_a_0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-185/test_superblock_readonly_is_a_0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7f074ec04fa0>
+
+    def test_superblock_readonly_is_a_finding(fx, tmp_path, capsys):
+        edit_mountinfo(fx, "- ext4 /dev/loop6 rw,errors=remount-ro", "- ext4 /dev/loop6 ro,errors=remount-ro")
+        rc, tf = run(fx, tmp_path)
+        out = capsys.readouterr().out
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_fswatch.py:138: AssertionError
+_______________ test_expected_readonly_is_labelled_not_a_finding _______________
+
+fx = PosixPath('<pytest-tmp>/pytest-185/test_expected_readonly_is_labe0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-185/test_expected_readonly_is_labe0')
+
+    def test_expected_readonly_is_labelled_not_a_finding(fx, tmp_path):
+        edit_mountinfo(fx, "- ext4 /dev/loop6 rw,errors=remount-ro", "- ext4 /dev/loop6 ro,errors=remount-ro")
+        rc, tf = run(fx, tmp_path, "--expected-ro", "/mnt/pft data")
+        assert rc == 0
+>       assert metric(tf, "pft_fswatch_readonly", mountpoint="/mnt/pft data", expected="yes") == 1
+E       assert 0.0 == 1
+E        +  where 0.0 = metric('# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...point="/"} 0\npft_fswatch_error_readonly{host="validator",device="loop6",fstype="ext4",mountpoint="/mnt/pft data"} 0\n', 'pft_fswatch_readonly', mountpoint='/mnt/pft data', expected='yes')
+
+tests/test_fswatch.py:158: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            0  ok        /mnt/pft data(rw, expected)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+____________________ test_expected_readonly_is_a_full_match ____________________
+
+fx = PosixPath('<pytest-tmp>/pytest-185/test_expected_readonly_is_a_fu0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-185/test_expected_readonly_is_a_fu0')
+
+    def test_expected_readonly_is_a_full_match(fx, tmp_path):
+        edit_mountinfo(fx, "- ext4 /dev/loop6 rw,errors=remount-ro", "- ext4 /dev/loop6 ro,errors=remount-ro")
+        rc, tf = run(fx, tmp_path, "--expected-ro", "/mnt")
+>       assert rc == 1
+E       assert 0 == 1
+
+tests/test_fswatch.py:164: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            0  ok        /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_superblock_readonly_is_a_finding - assert ...
+FAILED tests/test_fswatch.py::test_expected_readonly_is_labelled_not_a_finding
+FAILED tests/test_fswatch.py::test_expected_readonly_is_a_full_match - assert...
+3 failed, 47 passed in 1.78s
+
+MUTANT_RESULT M03 fswatch.py: superblock ro (errors=remount-ro after an error) ignored -> killed (rc=1; failing: test_superblock_readonly_is_a_finding, test_expected_readonly_is_labelled_not_a_finding, test_expected_readonly_is_a_full_match)

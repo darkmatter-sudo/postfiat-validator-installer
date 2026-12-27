@@ -1,0 +1,141 @@
+mutant M05 on fswatch.py
+- '    up = not errors\n'
++ '    up = True\n'
+
+................FFFF..............................                       [100%]
+=================================== FAILURES ===================================
+_____________ test_statvfs_error_fails_closed_but_reports_the_rest _____________
+
+fx = PosixPath('<pytest-tmp>/pytest-187/test_statvfs_error_fails_close0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-187/test_statvfs_error_fails_close0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7fe613ddda80>
+
+    def test_statvfs_error_fails_closed_but_reports_the_rest(fx, tmp_path, capsys):
+        edit_json(fx, "statvfs", lambda d: d.update({"/mnt/pft data": "error"}))
+        rc, tf = run(fx, tmp_path)
+>       assert_down(rc, tf, 1)
+
+tests/test_fswatch.py:238: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rc = 2
+tf = '# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...atch_error_readonly gauge\npft_fswatch_error_readonly{host="validator",device="sda1",fstype="ext4",mountpoint="/"} 0\n'
+errors = 1
+
+    def assert_down(rc, tf, errors):
+        assert rc == 2
+>       assert metric(tf, "pft_fswatch_up") == 0
+E       assert 1.0 == 0
+E        +  where 1.0 = metric('# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...atch_error_readonly gauge\npft_fswatch_error_readonly{host="validator",device="sda1",fstype="ext4",mountpoint="/"} 0\n', 'pft_fswatch_up')
+
+tests/test_fswatch.py:231: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+READ ERROR: /mnt/pft data: statvfs: statvfs /mnt/pft data: error
+RESULT: 2 filesystem(s), 0 with findings, 1 read error(s) -> exit 2
+----------------------------- Captured stderr call -----------------------------
+ERROR: /mnt/pft data: statvfs: statvfs /mnt/pft data: error
+__________________ test_unreadable_ext4_counters_fail_closed ___________________
+
+fx = PosixPath('<pytest-tmp>/pytest-187/test_unreadable_ext4_counters_0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-187/test_unreadable_ext4_counters_0')
+
+    def test_unreadable_ext4_counters_fail_closed(fx, tmp_path):
+        edit_json(fx, "ext4", lambda d: d.update(loop6="error"))
+>       assert_down(*run(fx, tmp_path), 1)
+
+tests/test_fswatch.py:246: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rc = 2
+tf = '# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...atch_error_readonly gauge\npft_fswatch_error_readonly{host="validator",device="sda1",fstype="ext4",mountpoint="/"} 0\n'
+errors = 1
+
+    def assert_down(rc, tf, errors):
+        assert rc == 2
+>       assert metric(tf, "pft_fswatch_up") == 0
+E       assert 1.0 == 0
+E        +  where 1.0 = metric('# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...atch_error_readonly gauge\npft_fswatch_error_readonly{host="validator",device="sda1",fstype="ext4",mountpoint="/"} 0\n', 'pft_fswatch_up')
+
+tests/test_fswatch.py:231: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+READ ERROR: loop6: ext4 sysfs: ext4 loop6: unreadable
+RESULT: 2 filesystem(s), 0 with findings, 1 read error(s) -> exit 2
+----------------------------- Captured stderr call -----------------------------
+ERROR: loop6: ext4 sysfs: ext4 loop6: unreadable
+____________________ test_missing_ext4_folder_fails_closed _____________________
+
+fx = PosixPath('<pytest-tmp>/pytest-187/test_missing_ext4_folder_fails0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-187/test_missing_ext4_folder_fails0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7fe613ddd990>
+
+    def test_missing_ext4_folder_fails_closed(fx, tmp_path, capsys):
+        edit_json(fx, "ext4", lambda d: d.pop("loop6"))
+>       assert_down(*run(fx, tmp_path), 1)
+
+tests/test_fswatch.py:251: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rc = 2
+tf = '# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...atch_error_readonly gauge\npft_fswatch_error_readonly{host="validator",device="sda1",fstype="ext4",mountpoint="/"} 0\n'
+errors = 1
+
+    def assert_down(rc, tf, errors):
+        assert rc == 2
+>       assert metric(tf, "pft_fswatch_up") == 0
+E       assert 1.0 == 0
+E        +  where 1.0 = metric('# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...atch_error_readonly gauge\npft_fswatch_error_readonly{host="validator",device="sda1",fstype="ext4",mountpoint="/"} 0\n', 'pft_fswatch_up')
+
+tests/test_fswatch.py:231: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+READ ERROR: loop6: ext4 sysfs folder missing
+RESULT: 2 filesystem(s), 0 with findings, 1 read error(s) -> exit 2
+----------------------------- Captured stderr call -----------------------------
+ERROR: loop6: ext4 sysfs folder missing
+_______________________ test_unknown_device_fails_closed _______________________
+
+fx = PosixPath('<pytest-tmp>/pytest-187/test_unknown_device_fails_clos0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-187/test_unknown_device_fails_clos0')
+
+    def test_unknown_device_fails_closed(fx, tmp_path):
+        edit_json(fx, "devices", lambda d: d.pop("7:6"))
+>       assert_down(*run(fx, tmp_path), 1)
+
+tests/test_fswatch.py:257: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rc = 2
+tf = '# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...atch_error_readonly gauge\npft_fswatch_error_readonly{host="validator",device="sda1",fstype="ext4",mountpoint="/"} 0\n'
+errors = 1
+
+    def assert_down(rc, tf, errors):
+        assert rc == 2
+>       assert metric(tf, "pft_fswatch_up") == 0
+E       assert 1.0 == 0
+E        +  where 1.0 = metric('# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...atch_error_readonly gauge\npft_fswatch_error_readonly{host="validator",device="sda1",fstype="ext4",mountpoint="/"} 0\n', 'pft_fswatch_up')
+
+tests/test_fswatch.py:231: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+READ ERROR: /mnt/pft data: device 7:6: no device 7:6
+RESULT: 2 filesystem(s), 0 with findings, 1 read error(s) -> exit 2
+----------------------------- Captured stderr call -----------------------------
+ERROR: /mnt/pft data: device 7:6: no device 7:6
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_statvfs_error_fails_closed_but_reports_the_rest
+FAILED tests/test_fswatch.py::test_unreadable_ext4_counters_fail_closed - ass...
+FAILED tests/test_fswatch.py::test_missing_ext4_folder_fails_closed - assert ...
+FAILED tests/test_fswatch.py::test_unknown_device_fails_closed - assert 1.0 == 0
+4 failed, 46 passed in 1.97s
+
+MUTANT_RESULT M05 fswatch.py: read errors still report up 1 -> killed (rc=1; failing: test_statvfs_error_fails_closed_but_reports_the_rest, test_unreadable_ext4_counters_fail_closed, test_missing_ext4_folder_fails_closed, test_unknown_device_fails_closed)

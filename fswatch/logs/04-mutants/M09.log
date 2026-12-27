@@ -1,0 +1,33 @@
+mutant M09 on fswatch.py
+- 'fs["error_readonly"] = "errors=remount-ro" in r["super_opts"] and fs["ext4"]'
++ 'fs["error_readonly"] = fs["ext4"]'
+
+...............F..................................                       [100%]
+=================================== FAILURES ===================================
+________ test_error_since_boot_without_remount_ro_is_not_error_readonly ________
+
+fx = PosixPath('<pytest-tmp>/pytest-191/test_error_since_boot_without_0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-191/test_error_since_boot_without_0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7fa51aba9f30>
+
+    def test_error_since_boot_without_remount_ro_is_not_error_readonly(fx, tmp_path, capsys):
+        edit_mountinfo(fx, "- ext4 /dev/loop6 rw,errors=remount-ro", "- ext4 /dev/loop6 rw,errors=continue")
+        edit_json(fx, "ext4", lambda d: d["loop6"].update(errors_count=1, first_error_time=NOW, last_error_time=NOW))
+        rc, tf = run(fx, tmp_path)
+        assert rc == 1
+>       assert metric(tf, "pft_fswatch_error_readonly", device="loop6") == 0
+E       assert 1.0 == 0
+E        +  where 1.0 = metric('# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...point="/"} 0\npft_fswatch_error_readonly{host="validator",device="loop6",fstype="ext4",mountpoint="/mnt/pft data"} 1\n', 'pft_fswatch_error_readonly', device='loop6')
+
+tests/test_fswatch.py:222: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            1  ERROR_READONLY,EXT4_ERRORS  /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 1 with findings, 0 read error(s) -> exit 1
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_error_since_boot_without_remount_ro_is_not_error_readonly
+1 failed, 49 passed in 1.86s
+
+MUTANT_RESULT M09 fswatch.py: error_readonly without errors=remount-ro -> killed (rc=1; failing: test_error_since_boot_without_remount_ro_is_not_error_readonly)

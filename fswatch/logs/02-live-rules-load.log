@@ -1,0 +1,90 @@
+fswatch live rules load - 2026-12-27T03:08:58Z
+$ git rev-parse HEAD; git status --porcelain alerts/
+159809826597ea2bbbed60e5a849100c738d3822
+(empty = clean)
+$ sha256sum alerts/fswatch.rules.yml alerts/prometheus.yml
+1dbf48d7719cd7cc6d2c6ad54e5a9fca337e5d97f0768fe264b85761301e8139  alerts/fswatch.rules.yml
+6a2ae2f7409163b7e5ed2e9cdbf1083283a0ef1ccd1c78a8b1538a49e9066af1  alerts/prometheus.yml
+$ docker exec pft-prometheus sha256sum /etc/pft-alerts/fswatch.rules.yml /etc/pft-alerts/prometheus.yml
+1dbf48d7719cd7cc6d2c6ad54e5a9fca337e5d97f0768fe264b85761301e8139  /etc/pft-alerts/fswatch.rules.yml
+6a2ae2f7409163b7e5ed2e9cdbf1083283a0ef1ccd1c78a8b1538a49e9066af1  /etc/pft-alerts/prometheus.yml
+$ docker exec pft-prometheus promtool check config /etc/pft-alerts/prometheus.yml
+  SUCCESS: 50 rule files found
+ SUCCESS: /etc/pft-alerts/prometheus.yml is valid prometheus config file syntax
+  SUCCESS: 16 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 10 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 5 rules found
+  SUCCESS: 8 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 6 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 5 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 6 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 4 rules found
+  SUCCESS: 4 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 5 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 4 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 4 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 5 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 4 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 2 rules found
+  SUCCESS: 8 rules found
+  SUCCESS: 6 rules found
+  SUCCESS: 7 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 1 rules found
+  SUCCESS: 6 rules found
+  SUCCESS: 10 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 3 rules found
+  SUCCESS: 1 rules found
+Checking /etc/pft-alerts/fswatch.rules.yml
+  SUCCESS: 4 rules found
+  SUCCESS: 17 rules found
+(exit 0)
+
+== before reload: fswatch rule groups loaded
+groups=0
+== before reload: each alert expression against live data (empty = would not fire)
+PFTFsReadOnly -> []
+PFTInodesLow -> []
+PFTFsErrorsIncreased -> []
+PFTFswatchStale -> []
+== live inputs: pft_fswatch_up, collect age, max inode ratio, ro mounts
+up: [{"m":{"__name__":"pft_fswatch_up","host":"validator","instance":"127.0.0.1:9877","job":"postfiat"},"v":"1"},{"m":{"__name__":"pft_fswatch_up","host":"sentry","instance":"127.0.0.1:9877","job":"postfiat"},"v":"1"}]
+age_s: [{"m":{"host":"validator","instance":"127.0.0.1:9877","job":"postfiat"},"v":"20.32699990272522"},{"m":{"host":"sentry","instance":"127.0.0.1:9877","job":"postfiat"},"v":"141.32699990272522"}]
+inodes_max: [{"m":{"host":"validator"},"v":"0.072589"},{"m":{"host":"sentry"},"v":"0.044407"}]
+ro_expected_no: []
+error_readonly: []
+
+$ docker kill -s HUP pft-prometheus   (2026-12-27T03:09:01Z)
+(exit 0)
+$ curl -s http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq .data.reloadConfigSuccess,.data.lastConfigTime
+[true,"2026-12-27T03:09:02Z"]
+== after reload: fswatch rules (name, state, health) - waiting 3 evaluation rounds
+{"file":"/etc/pft-alerts/fswatch.rules.yml","interval":15,"rules":[{"name":"PFTFsReadOnly","state":"inactive","health":"ok","lastError":null},{"name":"PFTInodesLow","state":"inactive","health":"ok","lastError":null},{"name":"PFTFsErrorsIncreased","state":"inactive","health":"ok","lastError":null},{"name":"PFTFswatchStale","state":"inactive","health":"ok","lastError":null}]}
+fswatch rules loaded=4 not_inactive_or_not_ok=0
+== active alerts named PFTFs*/PFTInodes*/PFTFswatch*: []
+
+LIVE RULES LOAD 1598098 fails=0

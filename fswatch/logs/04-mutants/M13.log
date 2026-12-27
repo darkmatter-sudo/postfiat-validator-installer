@@ -1,0 +1,55 @@
+mutant M13 on fswatch.py
+- '        except OSError as e:\n            # an unwritable textfile'
++ '        except ValueError as e:\n            # an unwritable textfile'
+
+........................F.........................                       [100%]
+=================================== FAILURES ===================================
+_______________ test_unwritable_textfile_is_exit_2_not_a_finding _______________
+
+fx = PosixPath('<pytest-tmp>/pytest-195/test_unwritable_textfile_is_ex0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-195/test_unwritable_textfile_is_ex0')
+
+    def test_unwritable_textfile_is_exit_2_not_a_finding(fx, tmp_path):
+        ro = tmp_path / "ro"
+        ro.mkdir()
+        ro.chmod(0o555)
+        try:
+            if os.access(ro, os.W_OK):
+                pytest.skip("running as root: directory permissions are not enforced")
+>           rc = fswatch.main(["check", "--fixture", str(fx), "--now", str(NOW), "--textfile", str(ro / "x.prom")])
+
+tests/test_fswatch.py:290: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+fswatch.py:500: in main
+    write_atomic(a.textfile, textfile(mounts, filesystems, errors, a.host, now, up))
+fswatch.py:291: in write_atomic
+    fd, tmp = tempfile.mkstemp(prefix=".fswatch.", dir=d)
+/usr/lib/python3.10/tempfile.py:496: in mkstemp
+    return _mkstemp_inner(dir, prefix, suffix, flags, output_type)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+dir = '<pytest-tmp>/pytest-195/test_unwritable_textfile_is_ex0/ro'
+pre = '.fswatch.', suf = '', flags = 131266, output_type = <class 'str'>
+
+    def _mkstemp_inner(dir, pre, suf, flags, output_type):
+        """Code common to mkstemp, TemporaryFile, and NamedTemporaryFile."""
+    
+        dir = _os.path.abspath(dir)
+        names = _get_candidate_names()
+        if output_type is bytes:
+            names = map(_os.fsencode, names)
+    
+        for seq in range(TMP_MAX):
+            name = next(names)
+            file = _os.path.join(dir, pre + name + suf)
+            _sys.audit("tempfile.mkstemp", file)
+            try:
+>               fd = _os.open(file, flags, 0o600)
+E               PermissionError: [Errno 13] Permission denied: '<pytest-tmp>/pytest-195/test_unwritable_textfile_is_ex0/ro/.fswatch.2og9uj7n'
+
+/usr/lib/python3.10/tempfile.py:395: PermissionError
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_unwritable_textfile_is_exit_2_not_a_finding
+1 failed, 49 passed in 1.95s
+
+MUTANT_RESULT M13 fswatch.py: an unwritable textfile crashes (exit 1 = finding) instead of exit 2 -> killed (rc=1; failing: test_unwritable_textfile_is_exit_2_not_a_finding)

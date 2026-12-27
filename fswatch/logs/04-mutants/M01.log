@@ -1,0 +1,51 @@
+mutant M01 on fswatch.py
+- 'fs["inodes_used_ratio"] >= inode_threshold'
++ 'fs["inodes_used_ratio"] > inode_threshold'
+
+.........F..F.....................................                       [100%]
+=================================== FAILURES ===================================
+_________________ test_inode_threshold_is_inclusive[100-True] __________________
+
+fx = PosixPath('<pytest-tmp>/pytest-183/test_inode_threshold_is_inclus0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-183/test_inode_threshold_is_inclus0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7f54be25c490>, ffree = 100
+finding = True
+
+    @pytest.mark.parametrize("ffree,finding", [(100, True), (101, False), (0, True)])
+    def test_inode_threshold_is_inclusive(fx, tmp_path, capsys, ffree, finding):
+        edit_json(fx, "statvfs", lambda d: d["/mnt/pft data"].update(ffree=ffree))
+        rc, tf = run(fx, tmp_path)
+        out = capsys.readouterr().out
+>       assert rc == (1 if finding else 0)
+E       assert 0 == 1
+
+tests/test_fswatch.py:176: AssertionError
+__________________________ test_inode_threshold_flag ___________________________
+
+fx = PosixPath('<pytest-tmp>/pytest-183/test_inode_threshold_flag0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-183/test_inode_threshold_flag0')
+
+    def test_inode_threshold_flag(fx, tmp_path):
+        edit_json(fx, "statvfs", lambda d: d["/mnt/pft data"].update(ffree=200))
+        assert run(fx, tmp_path)[0] == 0
+>       assert run(fx, tmp_path, "--inode-threshold", "0.8")[0] == 1
+E       assert 0 == 1
+
+tests/test_fswatch.py:184: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4         80.00%            0  ok        /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4         80.00%            0  ok        /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_inode_threshold_is_inclusive[100-True] - a...
+FAILED tests/test_fswatch.py::test_inode_threshold_flag - assert 0 == 1
+2 failed, 48 passed in 1.80s
+
+MUTANT_RESULT M01 fswatch.py: inode threshold no longer inclusive -> killed (rc=1; failing: test_inode_threshold_is_inclusive[100-True], test_inode_threshold_flag)

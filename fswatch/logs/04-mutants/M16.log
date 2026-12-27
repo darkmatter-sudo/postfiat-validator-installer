@@ -1,0 +1,33 @@
+mutant M16 on fswatch.py
+- '    if len(r.stdout) > int(max_bytes):'
++ '    if len(r.stdout) > 10 * int(max_bytes):'
+
+...................................F..............                       [100%]
+=================================== FAILURES ===================================
+_________________________ test_pull_size_cap_is_exact __________________________
+
+peer = (PosixPath('<pytest-tmp>/pytest-198/test_pull_size_cap_is_exact0/remote'), PosixPath('/tmp/pytest-of-pftage...', 'TEXTFILE_DIR': '<pytest-tmp>/pytest-198/test_pull_size_cap_is_exact0/local', 'HOST_LABEL': 'validator'})
+capsys = <_pytest.capture.CaptureFixture object at 0x7fa6c6fe1e40>
+
+    def test_pull_size_cap_is_exact(peer, capsys):
+        remote, local, env = peer
+        size = os.path.getsize(remote / "pft_fswatch_sentry.prom")
+>       assert fswatch.pull("sentry", {**env, "MAX_BYTES": str(size - 1)}) == 2
+E       AssertionError: assert 0 == 2
+E        +  where 0 = <function pull at 0x7fa6c6fc7d90>('sentry', {'PULL_SSH': 'env', 'REMOTE_DIR': '<pytest-tmp>/pytest-198/test_pull_size_cap_is_exact0/remote', 'TEXTFILE_DIR': '<pytest-tmp>/pytest-198/test_pull_size_cap_is_exact0/local', 'HOST_LABEL': 'validator', ...})
+E        +    where <function pull at 0x7fa6c6fc7d90> = fswatch.pull
+
+tests/test_fswatch.py:384: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            0  ok        /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+----------------------------- Captured stdout call -----------------------------
+pulled pft_fswatch_sentry.prom (3599 bytes, valid)
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_pull_size_cap_is_exact - AssertionError: a...
+1 failed, 49 passed in 1.76s
+
+MUTANT_RESULT M16 fswatch.py: pull size cap not enforced -> killed (rc=1; failing: test_pull_size_cap_is_exact)

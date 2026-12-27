@@ -1,0 +1,50 @@
+mutant M15 on fswatch.py
+- '    for need in ("pft_fswatch_up", "pft_fswatch_collect_timestamp_seconds"):'
++ '    for need in ("pft_fswatch_up",):'
+
+..................................F...............                       [100%]
+=================================== FAILURES ===================================
+_ test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-no pft_fswatch_collect_timestamp_seconds sample] _
+
+peer = (PosixPath('<pytest-tmp>/pytest-197/test_pull_refuses_an_invalid_t4/remote'), PosixPath('/tmp/pytest-of-pft...'TEXTFILE_DIR': '<pytest-tmp>/pytest-197/test_pull_refuses_an_invalid_t4/local', 'HOST_LABEL': 'validator'})
+capsys = <_pytest.capture.CaptureFixture object at 0x7f5f8b1b90c0>
+edit = <function <lambda> at 0x7f5f8b2115a0>
+reason = 'no pft_fswatch_collect_timestamp_seconds sample'
+
+    @pytest.mark.parametrize(
+        "edit,reason",
+        [
+            (lambda t: t.replace('host="sentry"', 'host="validator"'), 'first label is not host="sentry"'),
+            (lambda t: t + 'node_load1{host="sentry"} 1\n', "not a pft_fswatch_ sample"),
+            (lambda t: t + 'pft_fswatch_up{host="sentry"} one\n', "not a pft_fswatch_ sample"),
+            (lambda t: re.sub(r"(?m)^pft_fswatch_up\{.*\n", "", t), "no pft_fswatch_up sample"),
+            (
+                lambda t: re.sub(r"(?m)^pft_fswatch_collect_timestamp_seconds\{.*\n", "", t),
+                "no pft_fswatch_collect_timestamp_seconds sample",
+            ),
+        ],
+    )
+    def test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one(peer, capsys, edit, reason):
+        remote, local, env = peer
+        (local / "pft_fswatch_sentry.prom").write_text("old\n")
+        f = remote / "pft_fswatch_sentry.prom"
+        f.write_text(edit(f.read_text()))
+>       assert fswatch.pull("sentry", env) == 2
+E       AssertionError: assert 0 == 2
+E        +  where 0 = <function pull at 0x7f5f8b19fd90>('sentry', {'PULL_SSH': 'env', 'REMOTE_DIR': '<pytest-tmp>/pytest-197/test_pull_refuses_an_invalid_t4/remote', 'TEXTFILE_DIR': '<pytest-tmp>/pytest-197/test_pull_refuses_an_invalid_t4/local', 'HOST_LABEL': 'validator'})
+E        +    where <function pull at 0x7f5f8b19fd90> = fswatch.pull
+
+tests/test_fswatch.py:375: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            0  ok        /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+----------------------------- Captured stdout call -----------------------------
+pulled pft_fswatch_sentry.prom (3535 bytes, valid)
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-no pft_fswatch_collect_timestamp_seconds sample]
+1 failed, 49 passed in 2.15s
+
+MUTANT_RESULT M15 fswatch.py: pull accepts a textfile without a collect timestamp (PFTFswatchStale blind) -> killed (rc=1; failing: test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-no)

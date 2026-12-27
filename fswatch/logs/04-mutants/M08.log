@@ -1,0 +1,39 @@
+mutant M08 on fswatch.py
+- '            if fs["ext4"] is None:\n                errors.append(f"{dev}: ext4 sysfs folder missing")\n                continue\n'
++ '            if fs["ext4"] is None:\n                fs["ext4"] = {"errors_count": 0, "first_error_time": 0, "last_error_time": 0}\n'
+
+..................F...............................                       [100%]
+=================================== FAILURES ===================================
+____________________ test_missing_ext4_folder_fails_closed _____________________
+
+fx = PosixPath('<pytest-tmp>/pytest-190/test_missing_ext4_folder_fails0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-190/test_missing_ext4_folder_fails0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7f92aae09000>
+
+    def test_missing_ext4_folder_fails_closed(fx, tmp_path, capsys):
+        edit_json(fx, "ext4", lambda d: d.pop("loop6"))
+>       assert_down(*run(fx, tmp_path), 1)
+
+tests/test_fswatch.py:251: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rc = 0
+tf = '# HELP pft_fswatch_up 1 if mountinfo, every statvfs() and every ext4 sysfs folder were read\n# TYPE pft_fswatch_up ga...point="/"} 0\npft_fswatch_error_readonly{host="validator",device="loop6",fstype="ext4",mountpoint="/mnt/pft data"} 0\n'
+errors = 1
+
+    def assert_down(rc, tf, errors):
+>       assert rc == 2
+E       assert 0 == 2
+
+tests/test_fswatch.py:230: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)
+sda1          ext4          6.94%            0  ok        /(rw) /tmp(rw)
+sda15         vfat              -            -  ok        /boot/efi(rw)
+loop6         ext4          5.00%            0  ok        /mnt/pft data(rw)
+RESULT: 3 filesystem(s), 0 with findings, 0 read error(s) -> exit 0
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_missing_ext4_folder_fails_closed - assert ...
+1 failed, 49 passed in 2.00s
+
+MUTANT_RESULT M08 fswatch.py: a missing ext4 sysfs folder reads as 0 errors -> killed (rc=1; failing: test_missing_ext4_folder_fails_closed)

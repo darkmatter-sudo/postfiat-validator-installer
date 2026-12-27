@@ -1,0 +1,30 @@
+mutant M02 on fswatch.py
+- 'fs["ext4"]["last_error_time"] >= btime'
++ 'fs["ext4"]["last_error_time"] > btime'
+
+..............F...................................                       [100%]
+=================================== FAILURES ===================================
+___________ test_error_since_boot_with_remount_ro_is_error_readonly ____________
+
+fx = PosixPath('<pytest-tmp>/pytest-184/test_error_since_boot_with_rem0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-184/test_error_since_boot_with_rem0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7f7f45a545e0>
+
+    def test_error_since_boot_with_remount_ro_is_error_readonly(fx, tmp_path, capsys):
+        # mountinfo still says rw (kernels that no longer set SB_RDONLY after an error): the counters must catch it
+        edit_json(fx, "ext4", lambda d: d["loop6"].update(errors_count=1, first_error_time=BTIME, last_error_time=BTIME))
+        rc, tf = run(fx, tmp_path)
+        out = capsys.readouterr().out
+        assert rc == 1
+>       assert re.search(r"^loop6 .* ERROR_READONLY,EXT4_ERRORS ", out, re.MULTILINE)
+E       AssertionError: assert None
+E        +  where None = <function search at 0x7f7f465437f0>('^loop6 .* ERROR_READONLY,EXT4_ERRORS ', 'device        fstype  inodes used  ext4 errors  findings  mountpoints (ro flag)\nsda1          ext4          6.94%   ...0%            1  EXT4_ERRORS  /mnt/pft data(rw)\nRESULT: 3 filesystem(s), 1 with findings, 0 read error(s) -> exit 1\n', re.MULTILINE)
+E        +    where <function search at 0x7f7f465437f0> = re.search
+E        +    and   re.MULTILINE = re.MULTILINE
+
+tests/test_fswatch.py:211: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_fswatch.py::test_error_since_boot_with_remount_ro_is_error_readonly
+1 failed, 49 passed in 1.96s
+
+MUTANT_RESULT M02 fswatch.py: an error in the boot second is not error_readonly -> killed (rc=1; failing: test_error_since_boot_with_remount_ro_is_error_readonly)
