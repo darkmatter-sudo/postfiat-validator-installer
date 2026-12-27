@@ -145,6 +145,16 @@ loaded during the drill (preflight check), kernwatch's records of the injected e
 run ends with both nodes full and not restarted, `pft-integrity` PASS on both hosts and zero messages on the operator
 topics.
 
+## Verify a published commit
+
+```bash
+bash fswatch/fresh-clone.sh SHA [OUTDIR] 2>&1 | tee LOG   # anonymous clone of SHA; last line ends fails=N
+```
+
+It checks `SHA256SUMS` (and `logs/SHA256SUMS` when present), shellchecks every script, runs `tests/run-tests.sh`
+and `tests/mutants.py` (per-mutant logs to `OUTDIR/mutants/`), uninstcheck and runbookcheck, and confirms the
+recorded drill log ends `PASS fails=0`.
+
 ## Uninstall
 
 Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes).
