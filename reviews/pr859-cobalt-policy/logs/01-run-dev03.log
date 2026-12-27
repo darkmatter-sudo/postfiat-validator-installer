@@ -1,0 +1,246 @@
+pr859 cobalt policy review run - 2026-12-27T17:55:52Z - MODE=full MEM=4500m CPUS=3
+head 2292aef328319e68de97a1ff82153156208da020
+base 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+merge-base(head, main) 85c307b1784b60bd532f203ed9c4a4119484ce99
+bundle files: review-run.sh=5493095341739b12 inner.sh=b15610162840f600 mutants.py=f98aafede152dccf edge_pr859.rs=e7ce68b542712162 
+mutants: M01-scope-authority-mode-allowed M02-declared-support-ignored M03-approval-minimum-ignored M04-roster-check-off M05-permit-nonce-unmatched M08-release-off-by-one
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69
+
+## 1. pins and diff scope
+CHECK ok   commit 2292aef328319e68de97a1ff82153156208da020 present
+CHECK ok   commit 0f5db28499ab1714d770df77f49bdd8c6f51a13c present
+CHECK ok   commit 85c307b1784b60bd532f203ed9c4a4119484ce99 present
+ls-remote 2292aef328319e68de97a1ff82153156208da020	refs/pull/859/head
+CHECK ok   PR #859 head is still 2292aef328319e68de97a1ff82153156208da020
+api state=open merged=False draft=True head=2292aef328319e68de97a1ff82153156208da020 base_ref=feat/cobalt-authority-v1-1 base_sha=0f5db28499ab1714d770df77f49bdd8c6f51a13c author=goodalexander changed_files=14 additions=465 deletions=64
+CHECK ok   API: PR open, unmerged, draft, head 2292aef328319e68de97a1ff82153156208da020, base feat/cobalt-authority-v1-1 at 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+commit 2292aef328319e68de97a1ff82153156208da020 Format policy verification and refresh reviewed execution source hashes
+commit 79e7ac8f61c54541706ab88aa1b18992cf5d749b Require current validator signatures for policy decisions at the pinned height
+CHECK ok   head is 2 commits on top of base 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+CHECK ok   merge base with main 85c307b1784b60bd532f203ed9c4a4119484ce99 is an ancestor of head
+diffstat  crates/node/src/account_block_budget.rs            |   8 +-
+diffstat  crates/node/src/account_direct.rs                  |  24 +-
+diffstat  crates/node/src/block_replay_wallet.rs             |  18 +-
+diffstat  crates/node/src/cobalt_authority.rs                | 283 ++++++++++++++++++++-
+diffstat  crates/node/src/consensus_artifacts.rs             |  74 ++++--
+diffstat  crates/node/src/execution_actions.rs               |  50 +++-
+diffstat  crates/node/src/fastpay_committee_prepare.rs       |  26 +-
+diffstat  crates/node/src/governance.rs                      |  11 +-
+diffstat  crates/node/src/mempool_proposals.rs               |  10 +-
+diffstat  crates/types/src/root_accounts/governance.rs       |   2 +
+diffstat  crates/types/src/shielded_bridge_governance.rs     |  17 ++
+diffstat  docs/plans/active/cobalt-authority-v1.md           |   2 +-
+diffstat  ...URCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json |   2 +-
+diffstat  formal/lean/fastpay-v3/lean-check.toml             |   2 +-
+diffstat  14 files changed, 465 insertions(+), 64 deletions(-)
+CHECK ok   14 files changed vs base
+CHECK ok   Cargo.lock and rust-toolchain.toml unchanged vs base
+tests in focused files at 0f5db284: cobalt_authority=2 governance_bft_quorum=24 solana_exit_testnet=2
+tests in focused files at 2292aef3: cobalt_authority=3 governance_bft_quorum=24 solana_exit_testnet=2
+
+## 2. trees and cargo fetch (the only networked container phase)
+CHECK ok   head tree at 2292aef328319e68de97a1ff82153156208da020, clean
+CHECK ok   base tree at 0f5db28499ab1714d770df77f49bdd8c6f51a13c, clean
+PHASE fetch took 37s (run elapsed 53s)
+info: syncing channel updates for 1.95.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-04-16 for version 1.95.0 (59807616e 2026-04-14)
+info: downloading component clippy
+inner: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+STEP fetch-head rc=0
+STEP fetch-base rc=0
+PHASE fetch took 37s (run elapsed 53s)
+CHECK ok   cargo fetch --locked rc=0 in head and base
+
+## 3. the PR's focused filters at base and head (cobalt_authority::tests:: tests::governance_bft_quorum:: solana_exit_testnet)
+PHASE focus base took 1784s (run elapsed 1837s)
+[base] inner: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21), tree 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+[base] == [base] cargo test --offline --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: tests::governance_bft_quorum:: solana_exit_testnet --show-output
+[base] running 28 tests
+[base] test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 1359 filtered out; finished in 535.30s
+[base] STEP focus-base rc=0
+[base] results: ok=28 FAILED=0 ignored=0
+PHASE focus head took 1910s (run elapsed 3747s)
+[head] inner: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21), tree 2292aef328319e68de97a1ff82153156208da020
+[head] == [head] cargo test --offline --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: tests::governance_bft_quorum:: solana_exit_testnet --show-output
+[head] running 29 tests
+[head] test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 1359 filtered out; finished in 648.18s
+[head] STEP focus-head rc=0
+[head] results: ok=29 FAILED=0 ignored=0
+CHECK ok   base: 28 passed, 0 failed, 0 ignored (test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 1359 filtered out)
+CHECK ok   head: 29 passed, 0 failed, 0 ignored (test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 1359 filtered out) = the PR's '29 tests'
+new at head: test cobalt_authority::tests::policy_thresholds_and_execution
+CHECK ok   the only test added or removed is cobalt_authority::tests::policy_thresholds_and_execution (new at head)
+
+## 4. review-only edge tests at head = unmutated control of the mutant filter (EDGE rows: expect / got / verdict)
+PHASE edge took 953s (run elapsed 4700s)
+edge module appended after line 491
+== cargo test --offline --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: --test-threads 3 --show-output
+running 6 tests
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::policy_thresholds_and_execution has been running for over 60 seconds
+test cobalt_authority::tests::review_pr859::review_pr859_permit_reuse has been running for over 60 seconds
+test cobalt_authority::tests::review_pr859::review_pr859_release_scope_roster has been running for over 60 seconds
+test cobalt_authority::tests::review_pr859::review_pr859_permit_reuse ... ok
+test cobalt_authority::tests::review_pr859::review_pr859_release_scope_roster ... ok
+test cobalt_authority::tests::policy_thresholds_and_execution ... ok
+test cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound has been running for over 60 seconds
+test cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+EDGE E10 control same batch/nonce/height expect=accepted_all=true nonce=1 got=accepted_all=true receipts=1 first=accepted:governance amendment applied nonce=1 verdict=as-expected
+EDGE E11 re-verify after execution expect=Err got=Err(invalid validator decision signature) verdict=as-expected
+EDGE E12 permit(A) + clone of A expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E13 permit(A) + batch B expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E14 permit(nonce 0) at nonce 1 expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E15 permit(h 2999) at h 3000 expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E16 permit(A) + A without witness expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E07a release-1 with decision expect=Err(validator decisions require the finalized parent) got=Err(validator decisions require the finalized parent) verdict=as-expected
+EDGE E07b info release-1 without decision (legacy path) got=Err(missing hash-based governance approval)
+EDGE E07c release without decision expect=Err(missing validator decision) got=Err(missing validator decision) verdict=as-expected
+EDGE E07d release with decision expect=Ok(Some) got=Ok(Some) verdict=as-expected
+EDGE E07e decision signed for 2999 at 3000 expect=Err got=Err(invalid validator decision signature) verdict=as-expected
+EDGE E07f execute release-1, batch carries decision, no permit expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E07g execute at release, no decision, no permit expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E08 authority_mode in decision expect=Err(invalid policy decision scope) got=Err(invalid policy decision scope) verdict=as-expected
+EDGE E09 active set reordered vs epoch expect=Err got=Err(governance active validators must be sorted unique) verdict=as-expected
+EDGE E01a empty-batch 4of6 expect=Err got=Err(Custom { kind: InvalidData, error: "governance batch has no actions" }) verdict=as-expected
+EDGE E01b info empty-batch 5of6 got=Err(governance batch has no actions)
+EDGE E02 info: quorum-0 amendment not ratifiable: Cobalt quorum is invalid
+EDGE E03a dup-first [0,0,1,2,3,4] expect=Err(invalid validator decision quorum) got=Err(invalid validator decision quorum) verdict=as-expected
+EDGE E03b dup-last [0,1,2,3,4,4] expect=Err(invalid validator decision quorum) got=Err(invalid validator decision quorum) verdict=as-expected
+EDGE E03c unsorted [1,0,2,3,4] expect=Err(invalid validator decision quorum) got=Err(invalid validator decision quorum) verdict=as-expected
+EDGE E04a support0-4 signers0-4 expect=Ok(Some) got=Ok(Some) verdict=as-expected
+EDGE E04b support0-4 signers1-5 expect=Err(validator signature outside declared support) got=Err(validator signature outside declared support) verdict=as-expected
+EDGE E04c support0-4 signers0-5 expect=Err(validator signature outside declared support) got=Err(validator signature outside declared support) verdict=as-expected
+EDGE E05 position6-of-6 expect=Err(validator signature outside declared support) got=Err(validator signature outside declared support) verdict=as-expected
+EDGE E06a quorum6 5of6 expect=Err(invalid validator decision quorum) got=Err(invalid validator decision quorum) verdict=as-expected
+EDGE E06b quorum6 6of6 expect=Ok(Some) got=Ok(Some) verdict=as-expected
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 593.36s
+STEP edge rc=0
+STEP restored rc=0
+CHECK ok   edge: all 3 edge tests ran to a result
+EDGE_SUMMARY rows=28 as_expected=25 unexpected=0 info=3 (test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1385 filtered out)
+CHECK ok   edge: every asserted row as expected
+CHECK ok   control: all 6 tests of the mutant filter pass unmutated (3 PR cobalt tests + 3 edge tests)
+CHECK ok   head tree clean again after the edge tests
+
+## 5. mutants of crates/node/src/cobalt_authority.rs (each: apply, append edge tests, run cobalt_authority::tests:: = 3 PR + 3 edge tests, restore)
+mutant M01-scope-authority-mode-allowed: verify_at(): policy scope no longer refuses an authority-mode amendment
+mutant M02-declared-support-ignored: verify_at(): a signer outside the action's declared support is accepted (out-of-roster positions still refused)
+mutant M03-approval-minimum-ignored: verify_at(): a stronger amendment quorum is dropped, only the BFT floor applies
+mutant M04-roster-check-off: verify_at(): the governance active set is not compared with the effective epoch roster
+mutant M05-permit-nonce-unmatched: Verified::matches(): a permit minted at an older nonce still matches
+mutant M06-permit-pointer-unmatched: Verified::matches(): a permit for one batch matches any other batch
+mutant M07-permit-height-unmatched: Verified::matches(): a permit minted for one height matches any height
+mutant M08-release-off-by-one: verify_at(): the decision path already starts at release - 1
+mutant M09-policy-checks-skipped: verify_at(): verify_policy (fees, bridge, pq quota and per-action checks) is not run on the decision path
+PHASE mut M01-scope-authority-mode-allowed took 957s (run elapsed 5657s)
+APPLIED M01-scope-authority-mode-allowed crates/node/src/cobalt_authority.rs:180
+  - a.kind == GOVERNANCE_KIND_AUTHORITY_MODE || a.kind == GOVERNANCE_KIND_VALIDATOR_SET
+  + a.kind == GOVERNANCE_KIND_VALIDATOR_SET
+STEP apply rc=0
+test cobalt_authority::tests::review_pr859::review_pr859_release_scope_roster ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 601.10s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+CHECK ok   M01-scope-authority-mode-allowed applied exactly once
+CHECK ok   M01-scope-authority-mode-allowed compiles (a build failure is not a kill)
+CHECK ok   M01-scope-authority-mode-allowed: all 6 tests (3 PR cobalt + 3 edge) ran to a result (got 6)
+MUTANT_RESULT M01-scope-authority-mode-allowed verdict=KILLED pr_tests_failed=none edge_tests_failed=review_pr859_release_scope_roster unexpected_edge_rows=E08
+CHECK ok   head tree clean again after M01-scope-authority-mode-allowed
+PHASE mut M02-declared-support-ignored took 916s (run elapsed 6574s)
+APPLIED M02-declared-support-ignored crates/node/src/cobalt_authority.rs:221
+  - .is_none_or(|id| !action.support.contains(id))
+  + .is_none_or(|id| !action.support.contains(id) && false)
+STEP apply rc=0
+test cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 586.05s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+CHECK ok   M02-declared-support-ignored applied exactly once
+CHECK ok   M02-declared-support-ignored compiles (a build failure is not a kill)
+CHECK ok   M02-declared-support-ignored: all 6 tests (3 PR cobalt + 3 edge) ran to a result (got 6)
+MUTANT_RESULT M02-declared-support-ignored verdict=KILLED pr_tests_failed=none edge_tests_failed=review_pr859_thresholds_support_duplicates unexpected_edge_rows=E04b
+CHECK ok   head tree clean again after M02-declared-support-ignored
+PHASE mut M03-approval-minimum-ignored took 887s (run elapsed 7461s)
+APPLIED M03-approval-minimum-ignored crates/node/src/cobalt_authority.rs:218
+  - minimum = minimum.max(action.quorum);
+  + minimum = minimum.max(0);
+STEP apply rc=0
+test cobalt_authority::tests::policy_thresholds_and_execution ... FAILED
+test cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates ... FAILED
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 565.26s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+CHECK ok   M03-approval-minimum-ignored applied exactly once
+CHECK ok   M03-approval-minimum-ignored compiles (a build failure is not a kill)
+CHECK ok   M03-approval-minimum-ignored: all 6 tests (3 PR cobalt + 3 edge) ran to a result (got 6)
+MUTANT_RESULT M03-approval-minimum-ignored verdict=KILLED pr_tests_failed=policy_thresholds_and_execution edge_tests_failed=review_pr859_thresholds_support_duplicates unexpected_edge_rows=E06a
+CHECK ok   head tree clean again after M03-approval-minimum-ignored
+PHASE mut M04-roster-check-off took 971s (run elapsed 8433s)
+APPLIED M04-roster-check-off crates/node/src/cobalt_authority.rs:195
+  - if ids != active_validator_ids(state)? {
+  + if false && ids != active_validator_ids(state)? {
+STEP apply rc=0
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 619.24s
+STEP test rc=0
+STEP restored rc=0
+CHECK ok   M04-roster-check-off applied exactly once
+CHECK ok   M04-roster-check-off compiles (a build failure is not a kill)
+CHECK ok   M04-roster-check-off: all 6 tests (3 PR cobalt + 3 edge) ran to a result (got 6)
+MUTANT_RESULT M04-roster-check-off verdict=SURVIVED pr_tests_failed=none edge_tests_failed=none unexpected_edge_rows=none
+CHECK ok   head tree clean again after M04-roster-check-off
+PHASE mut M05-permit-nonce-unmatched took 983s (run elapsed 9416s)
+APPLIED M05-permit-nonce-unmatched crates/node/src/cobalt_authority.rs:153
+  - && self.nonce == state.profile_governance_nonce
+  + && true
+STEP apply rc=0
+test cobalt_authority::tests::review_pr859::review_pr859_permit_reuse ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 618.22s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+CHECK ok   M05-permit-nonce-unmatched applied exactly once
+CHECK ok   M05-permit-nonce-unmatched compiles (a build failure is not a kill)
+CHECK ok   M05-permit-nonce-unmatched: all 6 tests (3 PR cobalt + 3 edge) ran to a result (got 6)
+MUTANT_RESULT M05-permit-nonce-unmatched verdict=KILLED pr_tests_failed=none edge_tests_failed=review_pr859_permit_reuse unexpected_edge_rows=E14
+CHECK ok   head tree clean again after M05-permit-nonce-unmatched
+PHASE mut M08-release-off-by-one took 902s (run elapsed 10318s)
+APPLIED M08-release-off-by-one crates/node/src/cobalt_authority.rs:166
+  - if !active(g, height) {
+  + if !active(g, height + 1) {
+STEP apply rc=0
+test cobalt_authority::tests::review_pr859::review_pr859_release_scope_roster ... FAILED
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 571.71s
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+CHECK ok   M08-release-off-by-one applied exactly once
+CHECK ok   M08-release-off-by-one compiles (a build failure is not a kill)
+CHECK ok   M08-release-off-by-one: all 6 tests (3 PR cobalt + 3 edge) ran to a result (got 6)
+MUTANT_RESULT M08-release-off-by-one verdict=KILLED pr_tests_failed=none edge_tests_failed=review_pr859_release_scope_roster unexpected_edge_rows=E07a
+CHECK ok   head tree clean again after M08-release-off-by-one
+MUTANT_SUMMARY mutants=6 killed=5 survived=1
+
+## 6. claim lines in the review (pinned head)
+CHECK ok   no release height is selected: crates/node/src/cobalt_authority.rs:9 contains 'const RELEASE: Option<u64> = None;'
+CHECK ok   test-only release hook in active(): crates/node/src/cobalt_authority.rs:20 contains 'if let Some(h) = TEST_RELEASE.get() {'
+CHECK ok   permit matches height: crates/node/src/cobalt_authority.rs:152 contains 'self.height == height'
+CHECK ok   permit matches nonce: crates/node/src/cobalt_authority.rs:153 contains '&& self.nonce == state.profile_governance_nonce'
+CHECK ok   permit matches the exact batch (pointer): crates/node/src/cobalt_authority.rs:154 contains '&& std::ptr::eq(self.batch, batch)'
+CHECK ok   release gate in verify_at: crates/node/src/cobalt_authority.rs:166 contains 'if !active(g, height) {'
+CHECK ok   policy scope check starts: crates/node/src/cobalt_authority.rs:174 contains 'if batch.profile_approval.is_some()'
+CHECK ok   scope: authority mode / validator set kinds: crates/node/src/cobalt_authority.rs:180 contains 'a.kind == GOVERNANCE_KIND_AUTHORITY_MODE || a.kind == GOVERNANCE_KIND_VALIDATOR_SET'
+CHECK ok   roster equals effective epoch: crates/node/src/cobalt_authority.rs:195 contains 'if ids != active_validator_ids(state)? {'
+CHECK ok   stronger amendment quorum preserved: crates/node/src/cobalt_authority.rs:218 contains 'minimum = minimum.max(action.quorum);'
+CHECK ok   signers inside declared support: crates/node/src/cobalt_authority.rs:221 contains '.is_none_or(|id| !action.support.contains(id))'
+CHECK ok   statement verify with the minimum: crates/node/src/cobalt_authority.rs:237 contains '.verify(&witness.approvals, minimum)?;'
+CHECK ok   policy checks on the decision path: crates/node/src/cobalt_authority.rs:242 contains 'consensus_artifacts::verify_policy(g, state, &registry, batch, height, true)?;'
+CHECK ok   executor refuses a missing/stale permit: crates/node/src/execution_actions.rs:2165 contains 'if active != decision.is_some()'
+CHECK ok   legacy path refuses a batch carrying a decision: crates/node/src/consensus_artifacts.rs:4398 contains 'if batch.validator_decision_v1.is_some()'
+
+WALL total=10318s
+RESULT fails=0

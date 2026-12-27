@@ -1,0 +1,87 @@
+APPLIED M03-approval-minimum-ignored crates/node/src/cobalt_authority.rs:218
+  - minimum = minimum.max(action.quorum);
+  + minimum = minimum.max(0);
+STEP apply rc=0
+edge module appended after line 491
+== cargo test --offline --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: --test-threads 3 --show-output
+    Finished `test` profile [unoptimized] target(s) in 5m 18s
+     Running unittests src/lib.rs (<scratch>/target-head/debug/deps/postfiat_node-f4ffc06fed7c0ebb)
+
+running 6 tests
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::policy_thresholds_and_execution has been running for over 60 seconds
+test cobalt_authority::tests::review_pr859::review_pr859_permit_reuse has been running for over 60 seconds
+test cobalt_authority::tests::review_pr859::review_pr859_release_scope_roster has been running for over 60 seconds
+test cobalt_authority::tests::review_pr859::review_pr859_permit_reuse ... ok
+test cobalt_authority::tests::policy_thresholds_and_execution ... FAILED
+test cobalt_authority::tests::review_pr859::review_pr859_release_scope_roster ... ok
+test cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates has been running for over 60 seconds
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound has been running for over 60 seconds
+test cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates ... FAILED
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+
+successes:
+
+---- cobalt_authority::tests::review_pr859::review_pr859_permit_reuse stdout ----
+EDGE E10 control same batch/nonce/height expect=accepted_all=true nonce=1 got=accepted_all=true receipts=1 first=accepted:governance amendment applied nonce=1 verdict=as-expected
+EDGE E11 re-verify after execution expect=Err got=Err(invalid validator decision signature) verdict=as-expected
+EDGE E12 permit(A) + clone of A expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E13 permit(A) + batch B expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E14 permit(nonce 0) at nonce 1 expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E15 permit(h 2999) at h 3000 expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E16 permit(A) + A without witness expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+
+---- cobalt_authority::tests::review_pr859::review_pr859_release_scope_roster stdout ----
+EDGE E07a release-1 with decision expect=Err(validator decisions require the finalized parent) got=Err(validator decisions require the finalized parent) verdict=as-expected
+EDGE E07b info release-1 without decision (legacy path) got=Err(missing hash-based governance approval)
+EDGE E07c release without decision expect=Err(missing validator decision) got=Err(missing validator decision) verdict=as-expected
+EDGE E07d release with decision expect=Ok(Some) got=Ok(Some) verdict=as-expected
+EDGE E07e decision signed for 2999 at 3000 expect=Err got=Err(invalid validator decision signature) verdict=as-expected
+EDGE E07f execute release-1, batch carries decision, no permit expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E07g execute at release, no decision, no permit expect=accepted_all=false got=accepted_all=false receipts=1 first=governance_approval_refused:missing or stale validator approval verdict=as-expected
+EDGE E08 authority_mode in decision expect=Err(invalid policy decision scope) got=Err(invalid policy decision scope) verdict=as-expected
+EDGE E09 active set reordered vs epoch expect=Err got=Err(governance active validators must be sorted unique) verdict=as-expected
+
+
+successes:
+    cobalt_authority::tests::release_is_exact_and_disabled_by_default
+    cobalt_authority::tests::review_pr859::review_pr859_permit_reuse
+    cobalt_authority::tests::review_pr859::review_pr859_release_scope_roster
+    cobalt_authority::tests::validator_decision_is_exact_and_role_bound
+
+failures:
+
+---- cobalt_authority::tests::policy_thresholds_and_execution stdout ----
+
+thread 'cobalt_authority::tests::policy_thresholds_and_execution' (50) panicked at crates/node/src/cobalt_authority.rs:406:21:
+assertion failed: result.is_err()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates stdout ----
+EDGE E01a empty-batch 4of6 expect=Err got=Err(Custom { kind: InvalidData, error: "governance batch has no actions" }) verdict=as-expected
+EDGE E01b info empty-batch 5of6 got=Err(governance batch has no actions)
+EDGE E02 info: quorum-0 amendment not ratifiable: Cobalt quorum is invalid
+EDGE E03a dup-first [0,0,1,2,3,4] expect=Err(invalid validator decision quorum) got=Err(invalid validator decision quorum) verdict=as-expected
+EDGE E03b dup-last [0,1,2,3,4,4] expect=Err(invalid validator decision quorum) got=Err(invalid validator decision quorum) verdict=as-expected
+EDGE E03c unsorted [1,0,2,3,4] expect=Err(invalid validator decision quorum) got=Err(invalid validator decision quorum) verdict=as-expected
+EDGE E04a support0-4 signers0-4 expect=Ok(Some) got=Ok(Some) verdict=as-expected
+EDGE E04b support0-4 signers1-5 expect=Err(validator signature outside declared support) got=Err(validator signature outside declared support) verdict=as-expected
+EDGE E04c support0-4 signers0-5 expect=Err(validator signature outside declared support) got=Err(validator signature outside declared support) verdict=as-expected
+EDGE E05 position6-of-6 expect=Err(validator signature outside declared support) got=Err(validator signature outside declared support) verdict=as-expected
+EDGE E06a quorum6 5of6 expect=Err(invalid validator decision quorum) got=Ok(Some) verdict=UNEXPECTED
+
+thread 'cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates' (54) panicked at crates/node/src/cobalt_authority.rs:624:13:
+EDGE E06a quorum6 5of6: expected Err(invalid validator decision quorum), got Ok(Some)
+
+
+failures:
+    cobalt_authority::tests::policy_thresholds_and_execution
+    cobalt_authority::tests::review_pr859::review_pr859_thresholds_support_duplicates
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 1385 filtered out; finished in 565.26s
+
+error: test failed, to rerun pass `-p postfiat-node --lib`
+STEP test rc=101
+STEP restored rc=0
+PHASE mut M03-approval-minimum-ignored took 887s (run elapsed 7461s)
+MUTANT_RESULT M03-approval-minimum-ignored verdict=KILLED pr_tests_failed=policy_thresholds_and_execution edge_tests_failed=review_pr859_thresholds_support_duplicates unexpected_edge_rows=E06a
