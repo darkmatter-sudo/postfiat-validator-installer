@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # jq programs, PromQL and remote command lines are single-quoted on purpose
+# shellcheck disable=SC2016,SC1091  # jq programs, PromQL and remote command lines are single-quoted on purpose
 # Recorded two-host drill of pft-fswatch (task_3d6c40a3): inode exhaustion, a read-only remount and an injected ext4
 # error on THROWAWAY loop ext4 images on the validator and the sentry, seen by the INSTALLED collectors (validator
 # collect, sentry collect + the validator's pft-fswatch-pull@sentry), alerting through a throwaway stack. Nothing of
@@ -198,10 +198,10 @@ for h in validator sentry; do
   x "on $h \"\$INJECT\""
   check "$h: inodes ENOSPC, ro mount ro, err: errors_count 1, mountinfo still rw, write EROFS" "$(grep -q 'then: No space left on device' <<<"$XOUT" && grep -q '^ro: ro,' <<<"$XOUT" && grep -q '^err: errors_count=1 mountinfo=rw,.* rw,errors=remount-ro write=Read-only file system$' <<<"$XOUT" && echo 0 || echo 1)"
 done
-x "on validator 'dmesg | grep -E \"EXT4-fs.*loop\" | tail -4'; on sentry 'dmesg | grep -E \"EXT4-fs.*loop\" | tail -4'"
+x "on validator 'dmesg | grep -E \"EXT4-fs.*loop|journal on device loop\" | tail -7'; on sentry 'dmesg | grep -E \"EXT4-fs.*loop|journal on device loop\" | tail -7'"
 gate 4
 x "collect; sleep 20; drill_tf"
-check "collectors: inodes ratio 1 (2), ro readonly 1 expected=no (2), err error_readonly 1 (2) + ext4_errors 1 (2)" "$([ "$(grep -c "^pft_fswatch_inodes_used_ratio{.*mountpoint=\"$MNT/inodes\"} 1(\\.0+)?$" <<<"$XOUT")" = 2 ] && [ "$(grep -c "^pft_fswatch_readonly{.*mountpoint=\"$MNT/ro\".*expected=\"no\"} 1$" <<<"$XOUT")" = 2 ] && [ "$(grep -c "^pft_fswatch_error_readonly{.*mountpoint=\"$MNT/err\"} 1$" <<<"$XOUT")" = 2 ] && [ "$(grep -c "^pft_fswatch_ext4_errors{.*mountpoint=\"$MNT/err\"} 1$" <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+check "collectors: inodes ratio 1 (2), ro readonly 1 expected=no (2), err error_readonly 1 (2) + ext4_errors >= 1 (2; the EROFS write probe after the injection logs 2 more errors)" "$([ "$(grep -c "^pft_fswatch_inodes_used_ratio{.*mountpoint=\"$MNT/inodes\"} 1(\\.0+)?$" <<<"$XOUT")" = 2 ] && [ "$(grep -c "^pft_fswatch_readonly{.*mountpoint=\"$MNT/ro\".*expected=\"no\"} 1$" <<<"$XOUT")" = 2 ] && [ "$(grep -c "^pft_fswatch_error_readonly{.*mountpoint=\"$MNT/err\"} 1$" <<<"$XOUT")" = 2 ] && [ "$(grep -cE "^pft_fswatch_ext4_errors\{.*mountpoint=\"$MNT/err\"\} [1-9][0-9]*$" <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "sudo -n pft-fswatch check | grep -E 'pft-fswatch-drill|^RESULT'; R 'pft-fswatch check' | grep -E 'pft-fswatch-drill|^RESULT'"
 check "check table on both hosts: INODES, RO, ERROR_READONLY findings, exit 1 (findings) not 2" "$([ "$(grep -c '^RESULT: .* 3 with findings, 0 read error(s) -> exit 1$' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 gate 4
