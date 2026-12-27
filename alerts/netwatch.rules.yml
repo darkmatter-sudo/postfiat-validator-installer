@@ -1,0 +1,78 @@
+# Alert rules for pft-netwatch (../netwatch). pft-netwatch.timer writes pft_netwatch_<host>.prom every five minutes
+# (validator: local; sentry: copied by pft-netwatch-pull@sentry.timer on the validator); the pft exporter serves it as
+# pft_netwatch_*{host=...}. The sentry runs no Prometheus: every host="sentry" series is evaluated here.
+# Every series carries netns="host" or netns="container" (+ container="<docker name>"), so each alert names the
+# network namespace it fired for: the host's own stack (sshd, exporters, docker-proxy) or the postfiatd container's.
+# Counters are the kernel's raw monotonic values; everything below is increase()/rate() over >= 2 collector runs, so a
+# re-created container (counters restart at 0) starts a fresh series instead of a false spike.
+# Thresholds: README "Baseline and thresholds" (measured per namespace on both hosts, 24 h).
+# Routing: all four alerts are digest-only (notify: digest, never page). None of them means the node is down -
+# postfiatd's own health, peers and validation alerts cover that; these explain WHY a node is slow or loses peers.
+# Tests: netwatch.tests.yml (promtool test rules netwatch.tests.yml), 1m sample interval.
+groups:
+  - name: pft-netwatch
+    rules:
+      - alert: PFTNetListenOverflow
+        # a full accept queue drops new connections (SYN/ACK retried, peers back off); both hosts read 0 since boot
+        expr: >-
+          max by (host, netns, container) (
+            increase(pft_netwatch_tcpext_total{counter="ListenOverflows"}[10m])
+          ) > 0
+        for: 5m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.netns }}{{ if $labels.container }} {{ $labels.container }}{{ end }}: TCP listen queue overflowed ({{ $value | printf \"%.0f\" }} in 10 min)"
+          description: "TcpExt ListenOverflows rose in the {{ $labels.netns }} network namespace{{ if $labels.container }} of container {{ $labels.container }}{{ end }} on {{ $labels.host }}: a listener's accept queue was full and new connections were dropped. In the container namespace that is postfiatd's peer (2559) or RPC listener; on the host, sshd, docker-proxy or an exporter. Run `sudo pft-netwatch status` and `sudo ss -ltn` on the host and compare Recv-Q with Send-Q (the backlog) per listener (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/netwatch/README.md#pftnetlistenoverflow"
+      - alert: PFTNetRetransHigh
+        # minimum-traffic guard: >= 1 segment/s out (1800 in 30 min), so a handful of retries on an idle stack never alerts
+        expr: >-
+          max by (host, netns, container) (
+            rate(pft_netwatch_tcp_total{counter="RetransSegs"}[30m])
+            / ignoring (counter) rate(pft_netwatch_tcp_total{counter="OutSegs"}[30m]) > 0.02
+            and ignoring (counter) rate(pft_netwatch_tcp_total{counter="OutSegs"}[30m]) >= 1
+          )
+        for: 30m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.netns }}{{ if $labels.container }} {{ $labels.container }}{{ end }}: TCP retransmits {{ $value | humanizePercentage }} of segments sent"
+          description: "For 30 min more than 2 % of the TCP segments sent in the {{ $labels.netns }} network namespace{{ if $labels.container }} of container {{ $labels.container }}{{ end }} on {{ $labels.host }} were retransmissions (rate over 30 min, at >= 1 segment/s). Packet loss on the path or a congested uplink slows ledger and proposal propagation. Run `sudo pft-netwatch status` and check interface drops and the provider's network status (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/netwatch/README.md#pftnetretranshigh"
+      - alert: PFTNetOrphanOrMemPressure
+        # three signs of a socket-memory squeeze: orphaned sockets piling up, the kernel entering TCP memory pressure or
+        # aborting connections for lack of memory, and kernel-wide TCP memory above 80 % of tcp_mem's pressure level
+        expr: >-
+          max by (host, netns, container) (pft_netwatch_sockstat_tcp{state="orphan"}) > 64
+          or max by (host, netns, container) (
+            increase(pft_netwatch_tcpext_total{counter=~"TCPMemoryPressures|TCPAbortOnMemory"}[15m])
+          ) > 0
+          or max by (host, netns, container) (
+            pft_netwatch_tcp_mem_pages
+            / on (host, netns, container) pft_netwatch_tcp_mem_limit_pages{level="pressure"}
+          ) > 0.8
+        for: 10m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.netns }}{{ if $labels.container }} {{ $labels.container }}{{ end }}: TCP orphan sockets or memory pressure"
+          description: "For 10 min the {{ $labels.netns }} network namespace{{ if $labels.container }} of container {{ $labels.container }}{{ end }} on {{ $labels.host }} has had more than 64 orphaned TCP sockets, a TcpExt TCPMemoryPressures/TCPAbortOnMemory increase in 15 min, or (host only: tcp_mem is kernel-wide) TCP memory above 80 % of net.ipv4.tcp_mem's pressure level (value {{ $value }}). The kernel starts shrinking socket buffers and dropping connections. Run `sudo pft-netwatch status` and `ss -s` on the host (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/netwatch/README.md#pftnetorphanormempressure"
+      - alert: PFTNetwatchStale
+        # 900 s = three missed five-minute runs; a missing/stopped container shows as netns_up 0 with its reason
+        expr: >-
+          time() - max by (host) (pft_netwatch_collect_timestamp_seconds) > 900
+          or max by (host) (pft_netwatch_up) == 0
+          or min by (host, netns, container, reason) (pft_netwatch_netns_up) == 0
+        for: 15m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "pft-netwatch on {{ $labels.host }} is stale or cannot read a namespace{{ if $labels.container }} ({{ $labels.container }}: {{ $labels.reason }}){{ end }}"
+          description: "For 15 min either the newest pft-netwatch report of {{ $labels.host }} is older than 15 min (pft-netwatch.timer, or for the sentry pft-netwatch-pull@sentry.timer on the validator, is not running), the collector could not read the host namespace (pft_netwatch_up 0), or a configured container's namespace was not readable (pft_netwatch_netns_up 0, reason {{ $labels.reason }}). The network alerts for that namespace are blind. Run `sudo pft-netwatch status` on the host (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/netwatch/README.md#pftnetwatchstale"

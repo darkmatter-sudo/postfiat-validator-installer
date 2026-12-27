@@ -1,0 +1,39 @@
+[Unit]
+Description=pft-netwatch: per-namespace kernel TCP counters (host + postfiatd container) into textfile metrics
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/netwatch
+
+[Service]
+Type=oneshot
+# exit 1 = a configured container was not readable (pft_netwatch_netns_up 0 written, PFTNetwatchStale covers it);
+# exit 2 = the host namespace was unreadable (textfile written with up 0) or the textfile could not be written.
+ExecStart=/usr/local/bin/pft-netwatch collect --textfile
+SuccessExitStatus=1
+# reads /proc/<pid>/net/*, /proc/<pid>/ns/net, /proc/<pid>/cgroup and docker's config.v2.json; writes only the
+# textfile dir. CAP_SYS_PTRACE is needed only to readlink /proc/<pid>/ns/net of pid 1 and the container (the
+# host-namespace check); no process is traced or signalled. No PrivateNetwork=: net.ipv4.tcp_mem exists only in
+# the initial namespace's /proc/sys (kernel 5.15); the unit has no network access anyway (AF_UNIX only, IPAddressDeny).
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pft-exporter/textfile
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0022
+Nice=10
+TimeoutStartSec=30
