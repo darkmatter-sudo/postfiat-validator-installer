@@ -48,9 +48,12 @@ def render(text, labels, value):
     return re.sub(r"\{\{(.*?)\}\}", one, text)
 
 
-def alert(name, labels, value=None, branch=0):
-    """branch: index of the rule among the rules named NAME (PFTDiskWriteLatencyHigh: 0 = page, 1 = digest)."""
-    r = rules()[name][branch]
+def alert(name, labels, value=None):
+    """One expected alert of rule NAME. Every alert name has exactly one rule, so rule liveness and ignore-rule
+    (pft-rulecheck) address each route on its own."""
+    named = rules()[name]
+    assert len(named) == 1, f"{name}: {len(named)} rules share the name"
+    r = named[0]
     lab = dict(labels, **r["labels"])
     ann = {k: render(v, labels, value) for k, v in r["annotations"].items()}
     return {"exp_labels": lab, "exp_annotations": ann}
@@ -120,7 +123,13 @@ def at(t, name, *alerts):
     return [{"eval_time": t, "alertname": name, "exp_alerts": list(alerts)}]
 
 
-ALL = ("PFTDiskWriteLatencyHigh", "PFTDiskReadLatencyHigh", "PFTDiskSaturated", "PFTDiskioStale")
+ALL = (
+    "PFTDiskWriteLatencyHigh",
+    "PFTDiskWriteLatencyHighOther",
+    "PFTDiskReadLatencyHigh",
+    "PFTDiskSaturated",
+    "PFTDiskioStale",
+)
 V, S = "validator", "sentry"
 NS_V = {"host": V, "device": "sda", "role": "nodestore"}
 NS_S = {"host": S, "device": "sda", "role": "nodestore"}
@@ -149,7 +158,7 @@ TESTS = [
         + at("17m", "PFTDiskWriteLatencyHigh", alert("PFTDiskWriteLatencyHigh", NS_V, 0.2))
         + at("60m", "PFTDiskWriteLatencyHigh", alert("PFTDiskWriteLatencyHigh", NS_V, 0.2))
         + at("62m", "PFTDiskWriteLatencyHigh", alert("PFTDiskWriteLatencyHigh", NS_V, (2 * 1.8 + 2 * 60) / 1200))
-        + none("63m", "PFTDiskWriteLatencyHigh", "PFTDiskReadLatencyHigh", "PFTDiskSaturated", "PFTDiskioStale"),
+        + none("63m", *ALL),
     },
     {
         "name": "min-ops guard: 1 s writes at 20/min (0.33/s) never alert, at 36/min (0.6/s) they do",
@@ -179,11 +188,33 @@ TESTS = [
         ),
     },
     {
-        "name": "write latency on a non-nodestore disk (drill dm-0) is digest-only, same alert name",
+        "name": "write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther",
         "series": collector(S) + healthy(S) + disk(lab(S, "dm-0", "other", majmin="253:0"), *slow_writes(10)),
-        "checks": none("16m", "PFTDiskWriteLatencyHigh")
-        + at("17m", "PFTDiskWriteLatencyHigh", alert("PFTDiskWriteLatencyHigh", DM_S, 0.2, branch=1))
-        + none("17m", "PFTDiskReadLatencyHigh", "PFTDiskSaturated"),
+        "checks": none("16m", "PFTDiskWriteLatencyHighOther")
+        + at("17m", "PFTDiskWriteLatencyHighOther", alert("PFTDiskWriteLatencyHighOther", DM_S, 0.2))
+        + none("17m", "PFTDiskWriteLatencyHigh", "PFTDiskReadLatencyHigh", "PFTDiskSaturated"),
+    },
+    {
+        "name": "both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name",
+        # sda nodestore and sdb other at 200 ms from minute 11 (active 12m, firing 17m); sdc other at 1 s but only
+        # 20 writes/min (0.33/s) stays under the digest rule's min-ops guard
+        "series": collector(V)
+        + disk(lab(V, "sda", "nodestore"), *slow_writes(10))
+        + disk(lab(V, "sdb", "other", majmin="8:16"), *slow_writes(10))
+        + disk(lab(V, "sdc", "other", majmin="8:32"), *slow_writes(10, w=20, lat=1.0)),
+        "checks": none("16m", "PFTDiskWriteLatencyHigh", "PFTDiskWriteLatencyHighOther")
+        + at("17m", "PFTDiskWriteLatencyHigh", alert("PFTDiskWriteLatencyHigh", NS_V, 0.2))
+        + at(
+            "17m",
+            "PFTDiskWriteLatencyHighOther",
+            alert("PFTDiskWriteLatencyHighOther", {"host": V, "device": "sdb", "role": "other"}, 0.2),
+        )
+        + at("119m", "PFTDiskWriteLatencyHigh", alert("PFTDiskWriteLatencyHigh", NS_V, 0.2))
+        + at(
+            "119m",
+            "PFTDiskWriteLatencyHighOther",
+            alert("PFTDiskWriteLatencyHighOther", {"host": V, "device": "sdb", "role": "other"}, 0.2),
+        ),
     },
     {
         "name": "a slow partition alone never alerts (only kind=disk series do)",

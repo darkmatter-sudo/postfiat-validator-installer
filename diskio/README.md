@@ -104,7 +104,8 @@ operations per second over the 5 min window, so one slow request on an idle disk
 
 | Alert | Fires when | Route | First check (on the host in the `host` label) |
 |---|---|---|---|
-| PFTDiskWriteLatencyHigh | average write > 100 ms at >= 0.5 writes/s, for 5 min | page (nodestore disk) / digest (other disks) | `sudo pft-diskio check --interval 10` |
+| PFTDiskWriteLatencyHigh | average write > 100 ms at >= 0.5 writes/s on the nodestore disk, for 5 min | page | `sudo pft-diskio check --interval 10` |
+| PFTDiskWriteLatencyHighOther | the same on any other disk (`role!="nodestore"`) | digest | `sudo pft-diskio check --interval 10` |
 | PFTDiskReadLatencyHigh | average read > 100 ms at >= 0.5 reads/s, for 10 min | digest | `sudo pft-diskio check --interval 10` |
 | PFTDiskSaturated | busy >= 90 % with an average queue >= 1 and >= 0.5 ops/s, for 15 min | digest | `sudo pft-diskio check --interval 10`, `sudo iotop -o` |
 | PFTDiskioStale | newest report older than 5 min, or `up` 0, for 10 min | digest | `systemctl status pft-diskio.timer`, `journalctl -u pft-diskio.service -n 20` |
@@ -112,8 +113,9 @@ operations per second over the 5 min window, so one slow request on an idle disk
 ### PFTDiskWriteLatencyHigh
 
 The disk named in `device` has averaged more than 100 ms per completed write for 5 minutes (healthy here: 5-8 ms).
-On the nodestore disk (`role="nodestore"`) it pages: postfiatd cannot write ledgers as fast as they close and will
-drop out of `full`. On any other disk it is digest-only.
+Only the nodestore disk (`role="nodestore"`) is watched by this rule, and it pages: postfiatd cannot write ledgers as
+fast as they close and will drop out of `full`. Other disks have their own digest rule,
+[PFTDiskWriteLatencyHighOther](#pftdiskwritelatencyhighother).
 
 ```bash
 sudo pft-diskio check --interval 10                    # w_await, w/s, util and aqu-sz per device
@@ -125,6 +127,22 @@ sudo postfiat-health                                   # is the node still full?
 High `w_await` with low `w/s` and low util usually means the provider is throttling the volume (burst credits
 spent) or the disk is failing; high `w/s` with high util is load from this host (a backup, a resync, log
 shipping). Move heavy jobs off the node's busy hours or to the sentry; a failing disk is a maintenance window.
+
+### PFTDiskWriteLatencyHighOther
+
+The same condition as PFTDiskWriteLatencyHigh (expression, 100 ms threshold, 0.5 writes/s guard and 5 min hold
+unchanged) on a disk that does not hold the nodestore: a backup or log volume, a dm/md device. It is digest-only and
+has its own name so that rule liveness ([../rulecheck](../rulecheck)) and `ignore-rule` can address it apart from the
+paging rule. On a host whose only disk holds the nodestore it never has a series, so pft-rulecheck reports it DEAD;
+ignore it there (the validator does), and keep the paging rule checked:
+
+```
+ignore-rule pft-diskio/PFTDiskWriteLatencyHighOther single disk: the nodestore disk is the only kind="disk" device
+```
+
+The first checks are the same as for PFTDiskWriteLatencyHigh above (`sudo pft-diskio check --interval 10`,
+`sudo iotop -o -b -n 3`); the node is not affected unless the slow disk is shared with the nodestore through a
+dm/md layer (then the paging rule fires too).
 
 ### PFTDiskReadLatencyHigh
 
@@ -185,7 +203,7 @@ bash diskio/drill/two-host-drill.sh 2>&1 | tee LOG            # live checkout at
 | Phase | What runs | Expected |
 |---|---|---|
 | load | transient unit `pft-diskio-drill-load`: one 4 KiB `O_DIRECT` write, 0.1 s sleep, in a loop (~4 writes/s) | `check --interval 10`: w_await ~200 ms on the dm device, exit 1; the nodestore disk under 100 ms |
-| alert | installed collectors (validator, sentry + the validator's pull) every minute | PFTDiskWriteLatencyHigh `role="other"` (digest) pending, then firing after 5 min on both hosts |
+| alert | installed collectors (validator, sentry + the validator's pull) every minute | PFTDiskWriteLatencyHighOther `role="other"` (digest) pending, then firing after 5 min on both hosts |
 | recovery | `dmsetup reload` with a 0 ms write delay, writes keep running | w_await < 100 ms at >= 0.5 writes/s; the alert resolves while the device is still written |
 | cleanup | stop the unit, `dmsetup remove`, `losetup -d`, remove the image, `modprobe -r dm_delay` | nothing left on either host; no dm series in the textfiles |
 
@@ -206,7 +224,28 @@ bash diskio/fresh-clone.sh SHA [OUTDIR] 2>&1 | tee LOG   # anonymous clone of SH
 
 It checks `SHA256SUMS` (and `logs/SHA256SUMS` when present), shellchecks every script, runs `tests/run-tests.sh`
 and `tests/mutants.py` (per-mutant logs to `OUTDIR/mutants/`), uninstcheck and runbookcheck, and confirms the
-recorded drill log ends `PASS fails=0`.
+recorded drill log ends `PASS fails=0` (and the dead-rule fix log, when present, `RESULT: PASS fails=0`).
+
+## Dead digest rule on a single-disk host
+
+Until the split above, the digest rule for non-nodestore disks shared the name PFTDiskWriteLatencyHigh with the page
+rule. On a host with one disk (both of ours) it has no series, pft-rulecheck reported `pft-diskio/
+PFTDiskWriteLatencyHigh` idx 1 DEAD (PFTRuleDead, digest), and `ignore-rule` could not skip it without skipping the
+page rule too. [`drill/dead-rule-fix.sh`](drill/dead-rule-fix.sh) records the fix on the validator:
+
+```bash
+MODE=preflight bash diskio/drill/dead-rule-fix.sh             # read-only preflight + offline checks, no host change
+bash diskio/drill/dead-rule-fix.sh 2>&1 | tee LOG             # from a clean clone at pushed main
+```
+
+| Phase | What runs | Expected |
+|---|---|---|
+| 0 preflight | node state, live checkout and mounted rules, `pft-rulecheck check`, pft-integrity | full; live rules = base; pft-diskio DEAD 1 |
+| 1 offline | bash -n + shellcheck, `tests/run-tests.sh`, `ci/run-local.sh rules` (every alerts/*.yml), pytest of diskio/alertstats/alertcov/runbookcheck/quiet-alerts, rulecheck suite, `tests/mutants.py`, amtool routes, alertcov, runbookcheck, page set, rule identity vs the base | all ok; 0 mutants survive; only idx 1 renamed, every expr/for/labels unchanged |
+| 2 deploy | fast-forward the live checkout (mounted at /etc/pft-alerts), promtool in the live image, SIGHUP pft-prometheus, `ignore-rule` in /etc/pft-rulecheck.conf, pft-integrity accept, `pft-rulecheck run` | reload ok, 5 rules healthy; DEAD 0 PARTIAL 0 IGNORED 1; PFTRuleDead for pft-diskio cleared |
+| 3 end | node state and StartedAt, pft-integrity, firing alerts vs the preflight | full, never restarted, PASS, nothing new |
+
+The sentry has no Prometheus; its pft-rulecheck checks only the sentry's own textfiles, so nothing changes there.
 
 ## Uninstall
 

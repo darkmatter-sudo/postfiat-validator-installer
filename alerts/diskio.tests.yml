@@ -68,6 +68,9 @@ tests:
     alertname: PFTDiskWriteLatencyHigh
     exp_alerts: []
   - eval_time: 10m
+    alertname: PFTDiskWriteLatencyHighOther
+    exp_alerts: []
+  - eval_time: 10m
     alertname: PFTDiskReadLatencyHigh
     exp_alerts: []
   - eval_time: 10m
@@ -78,6 +81,9 @@ tests:
     exp_alerts: []
   - eval_time: 60m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 60m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 60m
     alertname: PFTDiskReadLatencyHigh
@@ -90,6 +96,9 @@ tests:
     exp_alerts: []
   - eval_time: 119m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 119m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 119m
     alertname: PFTDiskReadLatencyHigh
@@ -173,6 +182,9 @@ tests:
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh
   - eval_time: 63m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 63m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 63m
     alertname: PFTDiskReadLatencyHigh
@@ -292,7 +304,7 @@ tests:
           writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk
           (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh
-- name: write latency on a non-nodestore disk (drill dm-0) is digest-only, same alert name
+- name: write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther
   interval: 1m
   input_series:
   - series: pft_diskio_up{job="postfiat", instance="node:9877", host="sentry"}
@@ -325,10 +337,10 @@ tests:
     values: 1000000 1000002.0+2.0x119
   alert_rule_test:
   - eval_time: 16m
-    alertname: PFTDiskWriteLatencyHigh
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 17m
-    alertname: PFTDiskWriteLatencyHigh
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts:
     - exp_labels:
         host: sentry
@@ -340,13 +352,124 @@ tests:
         summary: 'sentry: disk dm-0 write latency 0.200 s'
         description: For 5 min the average write on dm-0 on sentry (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest
           only).
-        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother
+  - eval_time: 17m
+    alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
   - eval_time: 17m
     alertname: PFTDiskReadLatencyHigh
     exp_alerts: []
   - eval_time: 17m
     alertname: PFTDiskSaturated
     exp_alerts: []
+- name: 'both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name'
+  interval: 1m
+  input_series:
+  - series: pft_diskio_up{job="postfiat", instance="node:9877", host="validator"}
+    values: 1x120
+  - series: pft_diskio_collect_timestamp_seconds{job="postfiat", instance="node:9877", host="validator"}
+    values: 0+60x120
+  - series: pft_diskio_writes_completed_total{job="postfiat", instance="node:9877", host="validator", device="sda", majmin="8:0", kind="disk", role="nodestore"}
+    values: 1000000 1000300+300x9 1003300+300x109
+  - series: pft_diskio_write_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sda", majmin="8:0", kind="disk", role="nodestore"}
+    values: 1000000 1000001.8+1.8x9 1000078.0+60.0x109
+  - series: pft_diskio_reads_completed_total{job="postfiat", instance="node:9877", host="validator", device="sda", majmin="8:0", kind="disk", role="nodestore"}
+    values: 1000000 1000006+6x119
+  - series: pft_diskio_read_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sda", majmin="8:0", kind="disk", role="nodestore"}
+    values: 1000000 1000000.012+0.012x119
+  - series: pft_diskio_io_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sda", majmin="8:0", kind="disk", role="nodestore"}
+    values: 1000000 1000008.0+8.0x119
+  - series: pft_diskio_io_weighted_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sda", majmin="8:0", kind="disk", role="nodestore"}
+    values: 1000000 1000002.0+2.0x119
+  - series: pft_diskio_writes_completed_total{job="postfiat", instance="node:9877", host="validator", device="sdb", majmin="8:16", kind="disk", role="other"}
+    values: 1000000 1000300+300x9 1003300+300x109
+  - series: pft_diskio_write_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sdb", majmin="8:16", kind="disk", role="other"}
+    values: 1000000 1000001.8+1.8x9 1000078.0+60.0x109
+  - series: pft_diskio_reads_completed_total{job="postfiat", instance="node:9877", host="validator", device="sdb", majmin="8:16", kind="disk", role="other"}
+    values: 1000000 1000006+6x119
+  - series: pft_diskio_read_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sdb", majmin="8:16", kind="disk", role="other"}
+    values: 1000000 1000000.012+0.012x119
+  - series: pft_diskio_io_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sdb", majmin="8:16", kind="disk", role="other"}
+    values: 1000000 1000008.0+8.0x119
+  - series: pft_diskio_io_weighted_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sdb", majmin="8:16", kind="disk", role="other"}
+    values: 1000000 1000002.0+2.0x119
+  - series: pft_diskio_writes_completed_total{job="postfiat", instance="node:9877", host="validator", device="sdc", majmin="8:32", kind="disk", role="other"}
+    values: 1000000 1000300+300x9 1003020+20x109
+  - series: pft_diskio_write_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sdc", majmin="8:32", kind="disk", role="other"}
+    values: 1000000 1000001.8+1.8x9 1000038.0+20.0x109
+  - series: pft_diskio_reads_completed_total{job="postfiat", instance="node:9877", host="validator", device="sdc", majmin="8:32", kind="disk", role="other"}
+    values: 1000000 1000006+6x119
+  - series: pft_diskio_read_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sdc", majmin="8:32", kind="disk", role="other"}
+    values: 1000000 1000000.012+0.012x119
+  - series: pft_diskio_io_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sdc", majmin="8:32", kind="disk", role="other"}
+    values: 1000000 1000008.0+8.0x119
+  - series: pft_diskio_io_weighted_time_seconds_total{job="postfiat", instance="node:9877", host="validator", device="sdc", majmin="8:32", kind="disk", role="other"}
+    values: 1000000 1000002.0+2.0x119
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 16m
+    alertname: PFTDiskWriteLatencyHighOther
+    exp_alerts: []
+  - eval_time: 17m
+    alertname: PFTDiskWriteLatencyHigh
+    exp_alerts:
+    - exp_labels:
+        host: validator
+        device: sda
+        role: nodestore
+        severity: critical
+        page: 'yes'
+      exp_annotations:
+        summary: 'validator: nodestore disk sda write latency 0.200 s'
+        description: For 5 min the average write on sda, the disk holding the postfiatd nodestore on validator, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5
+          writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk
+          (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh
+  - eval_time: 17m
+    alertname: PFTDiskWriteLatencyHighOther
+    exp_alerts:
+    - exp_labels:
+        host: validator
+        device: sdb
+        role: other
+        severity: warning
+        notify: digest
+      exp_annotations:
+        summary: 'validator: disk sdb write latency 0.200 s'
+        description: For 5 min the average write on sdb on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest
+          only).
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother
+  - eval_time: 119m
+    alertname: PFTDiskWriteLatencyHigh
+    exp_alerts:
+    - exp_labels:
+        host: validator
+        device: sda
+        role: nodestore
+        severity: critical
+        page: 'yes'
+      exp_annotations:
+        summary: 'validator: nodestore disk sda write latency 0.200 s'
+        description: For 5 min the average write on sda, the disk holding the postfiatd nodestore on validator, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5
+          writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk
+          (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh
+  - eval_time: 119m
+    alertname: PFTDiskWriteLatencyHighOther
+    exp_alerts:
+    - exp_labels:
+        host: validator
+        device: sdb
+        role: other
+        severity: warning
+        notify: digest
+      exp_annotations:
+        summary: 'validator: disk sdb write latency 0.200 s'
+        description: For 5 min the average write on sdb on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest
+          only).
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother
 - name: a slow partition alone never alerts (only kind=disk series do)
   interval: 1m
   input_series:
@@ -383,6 +506,9 @@ tests:
     alertname: PFTDiskWriteLatencyHigh
     exp_alerts: []
   - eval_time: 30m
+    alertname: PFTDiskWriteLatencyHighOther
+    exp_alerts: []
+  - eval_time: 30m
     alertname: PFTDiskReadLatencyHigh
     exp_alerts: []
   - eval_time: 30m
@@ -393,6 +519,9 @@ tests:
     exp_alerts: []
   - eval_time: 119m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 119m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 119m
     alertname: PFTDiskReadLatencyHigh
@@ -545,6 +674,9 @@ tests:
     alertname: PFTDiskWriteLatencyHigh
     exp_alerts: []
   - eval_time: 41m
+    alertname: PFTDiskWriteLatencyHighOther
+    exp_alerts: []
+  - eval_time: 41m
     alertname: PFTDiskReadLatencyHigh
     exp_alerts: []
   - eval_time: 41m
@@ -555,6 +687,9 @@ tests:
     exp_alerts: []
   - eval_time: 42m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 42m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 42m
     alertname: PFTDiskReadLatencyHigh
@@ -567,6 +702,9 @@ tests:
     exp_alerts: []
   - eval_time: 45m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 45m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 45m
     alertname: PFTDiskReadLatencyHigh
@@ -579,6 +717,9 @@ tests:
     exp_alerts: []
   - eval_time: 50m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 50m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 50m
     alertname: PFTDiskReadLatencyHigh
@@ -591,6 +732,9 @@ tests:
     exp_alerts: []
   - eval_time: 119m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 119m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 119m
     alertname: PFTDiskReadLatencyHigh
@@ -687,6 +831,9 @@ tests:
     alertname: PFTDiskWriteLatencyHigh
     exp_alerts: []
   - eval_time: 59m
+    alertname: PFTDiskWriteLatencyHighOther
+    exp_alerts: []
+  - eval_time: 59m
     alertname: PFTDiskReadLatencyHigh
     exp_alerts: []
   - eval_time: 59m
@@ -697,6 +844,9 @@ tests:
     exp_alerts: []
   - eval_time: 60m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 60m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 60m
     alertname: PFTDiskReadLatencyHigh
@@ -709,6 +859,9 @@ tests:
     exp_alerts: []
   - eval_time: 61m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 61m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 61m
     alertname: PFTDiskReadLatencyHigh
@@ -721,6 +874,9 @@ tests:
     exp_alerts: []
   - eval_time: 62m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 62m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 62m
     alertname: PFTDiskReadLatencyHigh
@@ -733,6 +889,9 @@ tests:
     exp_alerts: []
   - eval_time: 65m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 65m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 65m
     alertname: PFTDiskReadLatencyHigh
@@ -745,6 +904,9 @@ tests:
     exp_alerts: []
   - eval_time: 119m
     alertname: PFTDiskWriteLatencyHigh
+    exp_alerts: []
+  - eval_time: 119m
+    alertname: PFTDiskWriteLatencyHighOther
     exp_alerts: []
   - eval_time: 119m
     alertname: PFTDiskReadLatencyHigh

@@ -7,8 +7,9 @@
 # Minimum-ops guard: latency needs >= 0.5 completed ops/s of that direction (150 in 5 min), saturation >= 0.5 ops/s
 # in total, so one slow request on an idle disk never alerts.
 # Routing (quiet-alerts policy item 3, node cannot keep up): write latency on the postfiatd nodestore disk
-# (role="nodestore", resolved by the collector from the nodestore folder's st_dev) pages; the same alert on any other
-# disk, read latency, saturation and a stale/failing collector are digest-only.
+# (role="nodestore", resolved by the collector from the nodestore folder's st_dev) pages (PFTDiskWriteLatencyHigh); the
+# same condition on any other disk (PFTDiskWriteLatencyHighOther), read latency, saturation and a stale/failing
+# collector are digest-only.
 # Tests: diskio.tests.yml (promtool test rules diskio.tests.yml), 1m sample interval.
 groups:
   - name: pft-diskio
@@ -29,7 +30,10 @@ groups:
           summary: "{{ $labels.host }}: nodestore disk {{ $labels.device }} write latency {{ $value | printf \"%.3f\" }} s"
           description: "For 5 min the average write on {{ $labels.device }}, the disk holding the postfiatd nodestore on {{ $labels.host }}, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5 writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh"
-      - alert: PFTDiskWriteLatencyHigh
+      - alert: PFTDiskWriteLatencyHighOther
+        # same expression, threshold and hold as the page rule above on every disk that is NOT the nodestore disk.
+        # Own name so rule liveness (pft-rulecheck) and ignore-rule address it apart from the page rule: a host whose
+        # only disk holds the nodestore never has a series here (DEAD by design, ignored on such a host).
         expr: >-
           max by (host, device, role) (
             rate(pft_diskio_write_time_seconds_total{kind="disk",role!="nodestore"}[5m])
@@ -43,7 +47,7 @@ groups:
         annotations:
           summary: "{{ $labels.host }}: disk {{ $labels.device }} write latency {{ $value | printf \"%.3f\" }} s"
           description: "For 5 min the average write on {{ $labels.device }} on {{ $labels.host }} (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only)."
-          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh"
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother"
       - alert: PFTDiskReadLatencyHigh
         # most nodestore reads hit the page cache; slow disk reads show up as slow catch-up, not as a stopped node
         expr: >-

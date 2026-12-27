@@ -21,6 +21,7 @@ PROM_IMAGE = "prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ec
 
 # id, file, old, new, what it breaks, occurrences of OLD (all are replaced)
 NS = 'kind="disk",role="nodestore"'
+OT = 'kind="disk",role!="nodestore"'
 MUTANTS = [
     ("M01", "diskio.py", "if count is not None and nf != count:", "if False:", "mixed field counts accepted", 1),
     ("M02", "diskio.py", "if nf not in FIELD_COUNTS:", "if nf < 11:", "unknown field counts accepted", 1),
@@ -115,6 +116,31 @@ MUTANTS = [
         '/ rate(pft_diskio_reads_completed_total{kind="disk"}[5m]) > 0.1',
         '/ rate(pft_diskio_writes_completed_total{kind="disk"}[5m]) > 0.1',
         "read latency divided by writes",
+        1,
+    ),
+    ("R10", "diskio.rules.yml", OT, 'kind="disk",role=~".+"', "digest write rule also fires on the nodestore disk", 3),
+    (
+        "R11",
+        "diskio.rules.yml",
+        f"and rate(pft_diskio_writes_completed_total{{{OT}}}[5m]) >= 0.5",
+        f"and rate(pft_diskio_writes_completed_total{{{OT}}}[5m]) >= 0",
+        "digest write min-ops guard removed",
+        1,
+    ),
+    (
+        "R12",
+        "diskio.rules.yml",
+        'role!="nodestore"}[5m]) > 0.1',
+        'role!="nodestore"}[5m]) > 0.2',
+        "digest write threshold 200 ms",
+        1,
+    ),
+    (
+        "R13",
+        "diskio.rules.yml",
+        "- alert: PFTDiskWriteLatencyHighOther\n",
+        "- alert: PFTDiskWriteLatencyHigh\n",
+        "digest rule shares the page rule's name again (rulecheck cannot tell the routes apart)",
         1,
     ),
 ]

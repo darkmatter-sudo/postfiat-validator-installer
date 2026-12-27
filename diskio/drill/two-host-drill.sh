@@ -3,7 +3,7 @@
 # Recorded two-host drill of pft-diskio (task_5c288173): a THROWAWAY dm-delay device (200 ms per write, 0 ms per
 # read) on a 64 MiB loop image on the validator and the sentry, written ~4 times a second by a transient unit, seen
 # by the INSTALLED collectors (validator collect, sentry collect + the validator's pft-diskio-pull@sentry) and
-# alerting through a throwaway stack: PFTDiskWriteLatencyHigh pending -> firing, then the delay is reloaded to 0 ms
+# alerting through a throwaway stack: PFTDiskWriteLatencyHighOther pending -> firing, then the delay is reloaded to 0 ms
 # with the writes still running -> resolved. postfiatd, its data and the host disk are never delayed: the dm table
 # maps only the loop device (checked with dmsetup deps), and postfiatd must stay full with an unchanged StartedAt.
 # Throwaway containers (host network, loopback ports 19290/19293/19295, names pft-dskdrill-*, EXIT trap):
@@ -77,7 +77,7 @@ srv_state() {
 }
 started() { sudo -n docker inspect -f '{{.State.StartedAt}}' postfiatd; R "docker inspect -f '{{.State.StartedAt}}' postfiatd-sentry"; }
 transitions() { # ALERTS history of the drill alert in the drill Prometheus since T0: first/last sample per host, device, state
-  curl -fsS "$PROM/api/v1/query_range" --data-urlencode 'query=ALERTS{alertname="PFTDiskWriteLatencyHigh"}' \
+  curl -fsS "$PROM/api/v1/query_range" --data-urlencode 'query=ALERTS{alertname="PFTDiskWriteLatencyHighOther"}' \
     --data-urlencode "start=$T0" --data-urlencode "end=$(date -u +%s)" --data-urlencode step=15s |
     jq -r '.data.result[] | [.metric.host, .metric.device, .metric.role, (.metric.page // .metric.notify), .metric.alertstate, (.values[0][0] | todate), (.values[-1][0] | todate), (.values | length)] | @tsv' | sort -k1,1 -k6,6
 }
@@ -137,7 +137,7 @@ x "curl -s $LAM/api/v2/silences | jq -r '.[] | select(.status.state == \"active\
 echo; echo "== 1. live silence: PFTDisk* on role=other dm devices (the drill device; digest-only alerts kept out of the digest)"
 ends="$(date -u -d '+75 min' +%FT%TZ)"
 SBODY="$(jq -nc --arg s "$(date -u +%FT%TZ)" --arg e "$ends" --arg c "$TASK diskio drill: throwaway dm-delay device" \
-  '{matchers: [{name: "alertname", value: "PFTDiskWriteLatencyHigh|PFTDiskReadLatencyHigh|PFTDiskSaturated", isRegex: true, isEqual: true}, {name: "role", value: "other", isRegex: false, isEqual: true}, {name: "device", value: "dm-[0-9]+", isRegex: true, isEqual: true}, {name: "host", value: "validator|sentry", isRegex: true, isEqual: true}, {name: "page", value: "yes", isRegex: false, isEqual: false}],
+  '{matchers: [{name: "alertname", value: "PFTDiskWriteLatencyHighOther|PFTDiskReadLatencyHigh|PFTDiskSaturated", isRegex: true, isEqual: true}, {name: "role", value: "other", isRegex: false, isEqual: true}, {name: "device", value: "dm-[0-9]+", isRegex: true, isEqual: true}, {name: "host", value: "validator|sentry", isRegex: true, isEqual: true}, {name: "page", value: "yes", isRegex: false, isEqual: false}],
     startsAt: $s, endsAt: $e, createdBy: "diskio-drill", comment: $c}')"
 SIL="$(curl -s --max-time 10 -H 'Content-Type: application/json' -X POST "$LAM/api/v2/silences" -d "$SBODY" | jq -r '.silenceID // empty')"
 check "live silence ${SIL:0:8} (PFTDisk*, role=other, device=~dm-[0-9]+, page!=yes, both hosts) until $ends" "$([ -n "$SIL" ] && echo 0 || echo 1)"
@@ -216,16 +216,16 @@ for i in $(seq 1 40); do
   sleep 30
   P="$(alerts)"; N="$(topic)"
   echo "$(date -u +%T) +$((i * 30))s prom: ${P:--} | throwaway: $(grep -c . <<<"$N") msg(s)"
-  for h in validator sentry; do grep -q "PFTDiskWriteLatencyHigh/$h/${DEV[$h]}=pending" <<<"$P" && SEENP="$SEENP $h"; done
-  grep -q "PFTDiskWriteLatencyHigh/validator/${DEV[validator]}=firing" <<<"$P" && grep -q "PFTDiskWriteLatencyHigh/sentry/${DEV[sentry]}=firing" <<<"$P" && break
+  for h in validator sentry; do grep -q "PFTDiskWriteLatencyHighOther/$h/${DEV[$h]}=pending" <<<"$P" && SEENP="$SEENP $h"; done
+  grep -q "PFTDiskWriteLatencyHighOther/validator/${DEV[validator]}=firing" <<<"$P" && grep -q "PFTDiskWriteLatencyHighOther/sentry/${DEV[sentry]}=firing" <<<"$P" && break
 done
-check "a poll saw PFTDiskWriteLatencyHigh pending on each host before it fired" "$(grep -qw validator <<<"$SEENP" && grep -qw sentry <<<"$SEENP" && echo 0 || echo 1)"
+check "a poll saw PFTDiskWriteLatencyHighOther pending on each host before it fired" "$(grep -qw validator <<<"$SEENP" && grep -qw sentry <<<"$SEENP" && echo 0 || echo 1)"
 sleep 45
 x "curl -fsS $PROM/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .labels.host, .labels.device, .labels.role, (.labels.page // .labels.notify // \"-\"), .state, .activeAt, (.value | tonumber | . * 1000 | floor | tostring) + \" ms\"] | @tsv' | sort"
-check "drill Prometheus: PFTDiskWriteLatencyHigh firing on each host's drill device, role=other, digest" "$([ "$(grep -cP "^PFTDiskWriteLatencyHigh\t(validator\t${DEV[validator]}|sentry\t${DEV[sentry]})\tother\tdigest\tfiring" <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+check "drill Prometheus: PFTDiskWriteLatencyHighOther firing on each host's drill device, role=other, digest" "$([ "$(grep -cP "^PFTDiskWriteLatencyHighOther\t(validator\t${DEV[validator]}|sentry\t${DEV[sentry]})\tother\tdigest\tfiring" <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 check "drill Prometheus: no alert on the nodestore disk, no PFTDiskioStale (collectors healthy throughout)" "$(grep -qE 'nodestore|PFTDiskioStale' <<<"$XOUT" && echo 1 || echo 0)"
 x "curl -fsS $AM/api/v2/alerts/groups | jq -r '.[] | \"\(.receiver.name) \(.labels.alertname) alerts=\(.alerts | length)\"' | sort"
-check "drill Alertmanager: digest receiver holds PFTDiskWriteLatencyHigh (2), page receiver nothing" "$([ "$(grep '^digest PFTDiskWriteLatencyHigh' <<<"$XOUT" | sed 's/.*alerts=//' | paste -sd+ | bc)" = 2 ] && ! grep -q '^page ' <<<"$XOUT" && echo 0 || echo 1)"
+check "drill Alertmanager: digest receiver holds PFTDiskWriteLatencyHighOther (2), page receiver nothing" "$([ "$(grep '^digest PFTDiskWriteLatencyHighOther' <<<"$XOUT" | sed 's/.*alerts=//' | paste -sd+ | bc)" = 2 ] && ! grep -q '^page ' <<<"$XOUT" && echo 0 || echo 1)"
 x "srv_state"
 check "both nodes full during the drill" "$([ "$(grep -cE '^(validator|sentry) full$' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
 x "curl -s $LAM/api/v2/alerts | jq -r '.[] | select(.labels.alertname | test(\"PFTDisk\")) | [.labels.alertname, .labels.host, .labels.device, .status.state, (.status.silencedBy | join(\",\") | .[0:8])] | @tsv'"
@@ -251,11 +251,11 @@ for i in $(seq 1 40); do
   sleep 30
   P="$(alerts)"
   echo "$(date -u +%T) +$((i * 30))s prom: ${P:--}"
-  grep -q PFTDiskWriteLatencyHigh <<<"$P" || break
+  grep -q PFTDiskWriteLatencyHighOther <<<"$P" || break
 done
 sleep 30
 x "alerts"
-check "drill Prometheus: PFTDiskWriteLatencyHigh resolved on both hosts while the device is still written" "$(grep -q 'PFTDisk' <<<"$XOUT" && echo 1 || echo 0)"
+check "drill Prometheus: PFTDiskWriteLatencyHighOther resolved on both hosts while the device is still written" "$(grep -q 'PFTDisk' <<<"$XOUT" && echo 1 || echo 0)"
 x "curl -fsS '$AM/api/v2/alerts?active=true' | jq -r '.[] | [.labels.alertname, .labels.host, .labels.device, .status.state] | @tsv'"
 check "drill Alertmanager: no active diskio alert left" "$(grep -q 'PFTDisk' <<<"$XOUT" && echo 1 || echo 0)"
 x "transitions"

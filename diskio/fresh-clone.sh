@@ -9,6 +9,7 @@
 #   4. python3 -u diskio/tests/mutants.py (control must pass, every mutant must be killed)
 #   5. uninstcheck --addon diskio (open=0) and runbookcheck (open=0)
 #   6. the recorded two-host dm-delay drill log at SHA ends "PASS fails=0"
+#   7. when present, the recorded dead-rule fix log (logs/06-dead-rule-fix.log) ends "RESULT: PASS fails=0"
 # Per-mutant logs go to OUTDIR/mutants/ when OUTDIR is given. Temp paths, $HOME and the user name are redacted;
 # the temp dir is removed afterwards. The last line ends `fails=N` (failed steps); exit 0 only if fails=0.
 set -uo pipefail
@@ -76,6 +77,14 @@ echo "== 6. recorded two-host drill log"
 echo "\$ tail -3 diskio/logs/01-two-host-drill.log"
 tail -3 diskio/logs/01-two-host-drill.log
 grep -q 'PASS fails=0$' diskio/logs/01-two-host-drill.log; step "01-two-host-drill.log ends PASS fails=0" $?
+if [ -f diskio/logs/06-dead-rule-fix.log ]; then
+  echo
+  echo "== 7. recorded dead-rule fix log"
+  echo "\$ grep -E '^(CHECK|RESULT)' diskio/logs/06-dead-rule-fix.log | tail -4"
+  grep -E '^(CHECK|RESULT)' diskio/logs/06-dead-rule-fix.log | tail -4
+  [ "$(grep -c '^CHECK FAIL' diskio/logs/06-dead-rule-fix.log)" = 0 ] && grep -qx 'RESULT: PASS fails=0' diskio/logs/06-dead-rule-fix.log
+  step "06-dead-rule-fix.log: 0 CHECK FAIL, ends RESULT: PASS fails=0" $?
+fi
 echo
 echo "FRESH CLONE $sha fails=$fails"
 exit "$((fails > 0))"
