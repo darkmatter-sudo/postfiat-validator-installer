@@ -1,0 +1,156 @@
+pr859 fresh clone - 2026-12-27T20:50:39Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ 6ef722f46408277a37d9e48224fbc1b5407d94d4
+## A. anonymous clone of the review repo, checksums
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/pvi && git -C <tmp>/pvi checkout -q 6ef722f46408277a37d9e48224fbc1b5407d94d4
+CHECK ok   HEAD = 6ef722f46408277a37d9e48224fbc1b5407d94d4
+$ (cd reviews/pr859-cobalt-policy && sha256sum -c SHA256SUMS)
+.gitignore: OK
+README.md: OK
+edge_pr859.rs: OK
+fresh-clone.sh: OK
+inner.sh: OK
+logs/01-out/00-fetch.log: OK
+logs/01-out/01-focus-base.log: OK
+logs/01-out/01-focus-head.log: OK
+logs/01-out/02-edge.log: OK
+logs/01-out/03-mut-M01-scope-authority-mode-allowed.log: OK
+logs/01-out/03-mut-M02-declared-support-ignored.log: OK
+logs/01-out/03-mut-M03-approval-minimum-ignored.log: OK
+logs/01-out/03-mut-M04-roster-check-off.log: OK
+logs/01-out/03-mut-M05-permit-nonce-unmatched.log: OK
+logs/01-out/03-mut-M08-release-off-by-one.log: OK
+logs/01-run-dev03.log: OK
+mutants.py: OK
+review-run.sh: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+## B. anonymous postfiatl1v2 clone, cloned review-run.sh MODE=focused (fresh scratch)
+$ git clone -q https://github.com/postfiatorg/postfiatl1v2.git <tmp>/l1v2
+$ MODE=focused reviews/pr859-cobalt-policy/review-run.sh <tmp>/l1v2 <tmp>/scratch <tmp>/out
+pr859 cobalt policy review run - 2026-12-27T20:51:28Z - MODE=focused MEM=4500m CPUS=3
+head 2292aef328319e68de97a1ff82153156208da020
+base 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+merge-base(head, main) 85c307b1784b60bd532f203ed9c4a4119484ce99
+bundle files: review-run.sh=8b6787c8a4b2cd9b inner.sh=b15610162840f600 mutants.py=f98aafede152dccf edge_pr859.rs=e7ce68b542712162 
+mutants: M01-scope-authority-mode-allowed M02-declared-support-ignored M03-approval-minimum-ignored M04-roster-check-off M05-permit-nonce-unmatched M08-release-off-by-one
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69
+
+## 1. pins and diff scope
+CHECK ok   commit 2292aef328319e68de97a1ff82153156208da020 present
+CHECK ok   commit 0f5db28499ab1714d770df77f49bdd8c6f51a13c present
+CHECK ok   commit 85c307b1784b60bd532f203ed9c4a4119484ce99 present
+ls-remote 2292aef328319e68de97a1ff82153156208da020	refs/pull/859/head
+CHECK ok   PR #859 head is still 2292aef328319e68de97a1ff82153156208da020
+api state=open merged=False draft=True head=2292aef328319e68de97a1ff82153156208da020 base_ref=feat/cobalt-authority-v1-1 base_sha=0f5db28499ab1714d770df77f49bdd8c6f51a13c author=goodalexander changed_files=14 additions=465 deletions=64
+CHECK ok   API: PR open, unmerged, draft, head 2292aef328319e68de97a1ff82153156208da020, base feat/cobalt-authority-v1-1 at 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+commit 2292aef328319e68de97a1ff82153156208da020 Format policy verification and refresh reviewed execution source hashes
+commit 79e7ac8f61c54541706ab88aa1b18992cf5d749b Require current validator signatures for policy decisions at the pinned height
+CHECK ok   head is 2 commits on top of base 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+CHECK ok   merge base with main 85c307b1784b60bd532f203ed9c4a4119484ce99 is an ancestor of head
+diffstat  crates/node/src/account_block_budget.rs            |   8 +-
+diffstat  crates/node/src/account_direct.rs                  |  24 +-
+diffstat  crates/node/src/block_replay_wallet.rs             |  18 +-
+diffstat  crates/node/src/cobalt_authority.rs                | 283 ++++++++++++++++++++-
+diffstat  crates/node/src/consensus_artifacts.rs             |  74 ++++--
+diffstat  crates/node/src/execution_actions.rs               |  50 +++-
+diffstat  crates/node/src/fastpay_committee_prepare.rs       |  26 +-
+diffstat  crates/node/src/governance.rs                      |  11 +-
+diffstat  crates/node/src/mempool_proposals.rs               |  10 +-
+diffstat  crates/types/src/root_accounts/governance.rs       |   2 +
+diffstat  crates/types/src/shielded_bridge_governance.rs     |  17 ++
+diffstat  docs/plans/active/cobalt-authority-v1.md           |   2 +-
+diffstat  ...URCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json |   2 +-
+diffstat  formal/lean/fastpay-v3/lean-check.toml             |   2 +-
+diffstat  14 files changed, 465 insertions(+), 64 deletions(-)
+CHECK ok   14 files changed vs base
+CHECK ok   Cargo.lock and rust-toolchain.toml unchanged vs base
+tests in focused files at 0f5db284: cobalt_authority=2 governance_bft_quorum=24 solana_exit_testnet=2
+tests in focused files at 2292aef3: cobalt_authority=3 governance_bft_quorum=24 solana_exit_testnet=2
+
+## 2. trees and cargo fetch (the only networked container phase)
+CHECK ok   head tree at 2292aef328319e68de97a1ff82153156208da020, clean
+CHECK ok   base tree at 0f5db28499ab1714d770df77f49bdd8c6f51a13c, clean
+PHASE fetch took 39s (run elapsed 53s)
+info: syncing channel updates for 1.95.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-04-16 for version 1.95.0 (59807616e 2026-04-14)
+info: downloading component clippy
+inner: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+STEP fetch-head rc=0
+STEP fetch-base rc=0
+PHASE fetch took 39s (run elapsed 53s)
+CHECK ok   cargo fetch --locked rc=0 in head and base
+
+## 3. the PR's focused filters at base and head (cobalt_authority::tests:: tests::governance_bft_quorum:: solana_exit_testnet)
+PHASE focus base took 1461s (run elapsed 1514s)
+[base] inner: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21), tree 0f5db28499ab1714d770df77f49bdd8c6f51a13c
+[base] == [base] cargo test --offline --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: tests::governance_bft_quorum:: solana_exit_testnet --show-output
+[base] running 28 tests
+[base] test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 1359 filtered out; finished in 463.85s
+[base] STEP focus-base rc=0
+[base] results: ok=28 FAILED=0 ignored=0
+PHASE focus head took 1809s (run elapsed 3323s)
+[head] inner: rustc 1.95.0 (59807616e 2026-04-14), cargo 1.95.0 (f2d3ce0bd 2026-03-21), tree 2292aef328319e68de97a1ff82153156208da020
+[head] == [head] cargo test --offline --locked -p postfiat-node --lib --features new-devnet-accounts -- cobalt_authority::tests:: tests::governance_bft_quorum:: solana_exit_testnet --show-output
+[head] running 29 tests
+[head] test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 1359 filtered out; finished in 679.90s
+[head] STEP focus-head rc=0
+[head] results: ok=29 FAILED=0 ignored=0
+CHECK ok   base: 28 passed, 0 failed, 0 ignored (test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 1359 filtered out)
+CHECK ok   head: 29 passed, 0 failed, 0 ignored (test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 1359 filtered out) = the PR's '29 tests'
+new at head: test cobalt_authority::tests::policy_thresholds_and_execution
+CHECK ok   the only test added or removed is cobalt_authority::tests::policy_thresholds_and_execution (new at head)
+
+## 6. claim lines in the review (pinned head)
+CHECK ok   no release height is selected: crates/node/src/cobalt_authority.rs:9 contains 'const RELEASE: Option<u64> = None;'
+CHECK ok   test-only release hook in active(): crates/node/src/cobalt_authority.rs:20 contains 'if let Some(h) = TEST_RELEASE.get() {'
+CHECK ok   permit matches height: crates/node/src/cobalt_authority.rs:152 contains 'self.height == height'
+CHECK ok   permit matches nonce: crates/node/src/cobalt_authority.rs:153 contains '&& self.nonce == state.profile_governance_nonce'
+CHECK ok   permit matches the exact batch (pointer): crates/node/src/cobalt_authority.rs:154 contains '&& std::ptr::eq(self.batch, batch)'
+CHECK ok   release gate in verify_at: crates/node/src/cobalt_authority.rs:166 contains 'if !active(g, height) {'
+CHECK ok   policy scope check starts: crates/node/src/cobalt_authority.rs:174 contains 'if batch.profile_approval.is_some()'
+CHECK ok   scope: authority mode / validator set kinds: crates/node/src/cobalt_authority.rs:180 contains 'a.kind == GOVERNANCE_KIND_AUTHORITY_MODE || a.kind == GOVERNANCE_KIND_VALIDATOR_SET'
+CHECK ok   roster equals effective epoch: crates/node/src/cobalt_authority.rs:195 contains 'if ids != active_validator_ids(state)? {'
+CHECK ok   stronger amendment quorum preserved: crates/node/src/cobalt_authority.rs:218 contains 'minimum = minimum.max(action.quorum);'
+CHECK ok   signers inside declared support: crates/node/src/cobalt_authority.rs:221 contains '.is_none_or(|id| !action.support.contains(id))'
+CHECK ok   statement verify with the minimum: crates/node/src/cobalt_authority.rs:237 contains '.verify(&witness.approvals, minimum)?;'
+CHECK ok   policy checks on the decision path: crates/node/src/cobalt_authority.rs:242 contains 'consensus_artifacts::verify_policy(g, state, &registry, batch, height, true)?;'
+CHECK ok   executor refuses a missing/stale permit: crates/node/src/execution_actions.rs:2165 contains 'if active != decision.is_some()'
+CHECK ok   legacy path refuses a batch carrying a decision: crates/node/src/consensus_artifacts.rs:4398 contains 'if batch.validator_decision_v1.is_some()'
+
+WALL total=3322s
+RERUN_RESULT fails=0
+CHECK ok   cloned review-run.sh exit 0
+CHECK ok   cloned review-run.sh RESULT fails=0
+CHECK ok   cloned run: base 28 passed, 0 failed
+CHECK ok   cloned run: head 29 passed, 0 failed
+# CHECK lines in the cloned run: 30 ok, 0 FAIL
+# kept the out dir of this run
+## C. raw URLs pinned to 6ef722f46408277a37d9e48224fbc1b5407d94d4 (unauthenticated)
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/.gitignore
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/README.md
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/SHA256SUMS
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/edge_pr859.rs
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/fresh-clone.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/inner.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/00-fetch.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/01-focus-base.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/01-focus-head.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/02-edge.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/03-mut-M01-scope-authority-mode-allowed.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/03-mut-M02-declared-support-ignored.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/03-mut-M03-approval-minimum-ignored.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/03-mut-M04-roster-check-off.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/03-mut-M05-permit-nonce-unmatched.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-out/03-mut-M08-release-off-by-one.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/logs/01-run-dev03.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/mutants.py
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/6ef722f46408277a37d9e48224fbc1b5407d94d4/reviews/pr859-cobalt-policy/review-run.sh
+# raw URLs checked: 19
+## D. PR #859 review 6523679179 (unauthenticated)
+200 https://github.com/postfiatorg/postfiatl1v2/pull/859#pullrequestreview-6523679179
+200 https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/859/reviews/6523679179
+single-review API status line: HTTP/2 200 
+review state=COMMENTED user=darkmatter-sudo commit_id=2292aef328319e68de97a1ff82153156208da020 submitted_at=2026-12-27T20:50:09Z
+review body L1: Independent Linux test review of this PR at head `2292aef328319e68de97a1ff82153156208da020` (base `0f5db28499ab1714d770df77f49bdd8c6f51a13c`). Prepared by an AI coding agent operated by darkmatter-sudo; every number below comes from the published run log. Comment only, no approval or change request.
+review body L2: 
+
+FRESH CLONE 6ef722f46408277a37d9e48224fbc1b5407d94d4 fails=0

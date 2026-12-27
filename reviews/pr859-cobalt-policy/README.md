@@ -50,6 +50,8 @@ they were not part of the run (time cap).
 | `fresh-clone.sh` | Clones this repo anonymously at a pinned commit, checks `SHA256SUMS`, clones postfiatl1v2 anonymously, runs the cloned `review-run.sh` with `MODE=focused`, checks every raw URL of this folder and (if given) the PR review. |
 | `logs/01-run-dev03.log` | Transcript of the run. |
 | `logs/01-out/` | Per-phase logs of that run (fetch, focus base/head, edge, one file per mutant with its `MUTANT_RESULT` line). |
+| `logs/02-fresh-clone.log` | Anonymous fresh-clone transcript of commit `6ef722f46408277a37d9e48224fbc1b5407d94d4` (`fresh-clone.sh ... 6523679179`, run on the relay box 2026-12-27T20:50:39Z): checksums, `MODE=focused` rerun (base 28 / head 29 passed, `RERUN_RESULT fails=0`), 19 raw URLs 200 + byte-identical, review URL 200; ends `FRESH CLONE ... fails=0`. |
+| `logs/02-out/` | Per-phase logs kept from that rerun (fetch, focus base/head). |
 | `SHA256SUMS` | sha256 of every other file in this folder. |
 
 ## Run it
@@ -79,5 +81,5 @@ harness bug: `HOME` unset under `systemd-run`), dev02 had the same base/head cou
 | 1 base/head in separate capped containers and target dirs | `review-run.sh` `phase()` (`docker run ... --memory "$MEM"`), `inner.sh` `CARGO_TARGET_DIR=$SCR/target-$ARG`; log L1 (MEM/CPUS), L42-43 trees, L54-70 commands and counts, L72 new test |
 | 2 six single-line verify_at mutants, KILLED/SURVIVED | log L127-226 (`APPLIED` diff, test result, `MUTANT_RESULT`), `MUTANT_SUMMARY` L226; `logs/01-out/03-mut-*.log` |
 | 3 edge tests: zero threshold, duplicate / out-of-support, release-1 vs release, Verified reuse | `edge_pr859.rs`; log L74-125 (EDGE rows, `EDGE_SUMMARY`); `logs/01-out/02-edge.log` |
-| 4 COMMENT review on PR #859 | linked in the task submission |
-| 5 bundle, hashes, fresh clone | this folder, `SHA256SUMS`, `logs/02-fresh-clone.log` (added after the review is posted) |
+| 4 COMMENT review on PR #859 | https://github.com/postfiatorg/postfiatl1v2/pull/859#pullrequestreview-6523679179; `logs/02-fresh-clone.log` L148-154 (HTTP 200, state=COMMENTED, commit_id = head) |
+| 5 bundle, hashes, fresh clone | this folder, `SHA256SUMS`; `logs/02-fresh-clone.log` L4 HEAD, L24-25 checksums, L97-100 base/head counts, L120-125 rerun fails=0, L127-147 raw URLs, L156 `FRESH CLONE ... fails=0` |
