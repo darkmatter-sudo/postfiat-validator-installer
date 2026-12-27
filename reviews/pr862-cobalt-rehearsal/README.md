@@ -82,3 +82,48 @@ stores. The verdict is KILLED when the run fails, SURVIVED when it passes.
 | C5 | registry-count | the L236 rule with node 5 held to the full-node count (3 instead of 2), on the green stores | killed |
 | C6 | tampered record | one bit flipped mid-file in node 1's ledger-engine WAL, then `verify-blocks`, `verify-state`, `verify-governance` | killed |
 | C6b | (information) | the same flip in node 1's `ledger-engine/archive/0000000000000001` | recorded as is |
+
+## Results (recorded run 01, 2026-12-27T10:05:59Z to 11:34:58Z UTC, wall 5339 s)
+
+`logs/01-recorded-run.log` (`R` below) ends `RESULT fails=0` (R L484): 46 `CHECK ok`, 0 `CHECK FAIL`. Per-phase logs
+are in `logs/01-out/`; `report.json` and `verified-0..5.json` are the files the PR's script wrote.
+
+| Card step / PR claim | Script or code line (head `9fb62a61`) | Log line |
+| --- | --- | --- |
+| live `postfiatd` `server_state` full, start and end | - | R L8-9, L480-481 |
+| pins, one commit on base, merge base = recipe baseline | - | R L11-22 |
+| `git merge-tree` onto main `81ce9a9f`: conflicts (18 files, incl. add/add in the script) | - | R L29-95; main copies R L105-108 |
+| baseline bin + fixture (recipe L16-19) | loopback L16-19 | R L126-133 |
+| candidate lib test as written: F1 (26 candidate crates reused, rc 101) | loopback L13-15, L20-22 | R L136-168; `01-out/02a-cand-lib-as-written.log` |
+| candidate lib test with `STALE_FIX=1` | loopback L20-22 | R L169-176 |
+| focused ignored Cobalt tests: 4 passed | loopback L23 | R L178-191; `01-out/03-focused.log` |
+| recipe `sed` changes exactly 2 lines, patched bin built | loopback L24-28 | R L197-230 |
+| six members | loopback L60 | R L462, round lines R L235-277 |
+| baseline node 0 next to candidates, restart on candidate at height 2 | loopback L183, L189 | R L463-464 |
+| baseline and candidate verify the same height-1 store | loopback L221 | R L465 |
+| handover h2, rotation h3, removal h4, admission h5, policy h6 | cobalt_profile_tests.rs L651-655 | R L468-473; round lines R L243-277 |
+| peer 5 catches up from genesis | loopback L192, L195 | R L245, L466-467 |
+| node 0 uses its rotated key from h4 | loopback L199 | R L470 |
+| finalized tips compared | loopback L217 | R L474; `report.json` (6 records) R L315-316 |
+| every retained store verified after shutdown | loopback L244 | R L278, L475; `verified-0..5.json` R L309-314 |
+| registry-count rule (node 5: 2, others 3) | loopback L236 | R L476, R L309-314 |
+| release height stays unset in the PR | cobalt_authority.rs L9 | R L461 |
+| no settlement executed by the bridge signature cases | cobalt_authority.rs L796 | R L477 |
+
+Rehearsal: passed on attempt 1 of max 3 (R L305-306), so the F3 retry was not used in this run.
+
+| Control | Verdict | Failing line (mutated copy) | Log |
+| --- | --- | --- | --- |
+| C1 rotation | KILLED | L207 > L67: `validator-0` refuses to sign (`local signer key diff`) | R L350; `01-out/06-control-C1.log` |
+| C2 catch-up | KILLED | L194 > L133: `validator 5 did not reach 2` | R L376; `01-out/06-control-C2.log` |
+| C3 genesis | KILLED | L165 > L152 > L67: `invalid validator registration proof` | R L403; `01-out/06-control-C3.log` |
+| C4 threshold | KILLED | L165 > L152 > L67: `invalid genesis governance roster or threshold` | R L430; `01-out/06-control-C4.log` |
+| C5 registry-count | KILLED | L236 rule: node-5 count 2, mutated rule expects 3 | R L439; `01-out/06-control-C5.log` |
+| C6 tampered WAL | KILLED | `verify-blocks/state/governance` rc 1 (checkpoint checksum) | R L445; `01-out/06-control-C6.log` |
+| C6b archive flip (information) | SURVIVED | all three verify commands rc 0 after one bit flip in `archive/0000000000000001` | R L449 |
+
+C6b is reported as observed, not as a defect claim: the flipped byte may sit in a region the verify commands do not
+read. Summary lines: R L452-458.
+
+Not verified: external settlement, public-history replay and release activation (see above); the PR head on top of
+current main (it conflicts).

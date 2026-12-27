@@ -1,0 +1,484 @@
+pr862 cobalt rehearsal review run - 2026-12-27T10:05:59Z - MODE=full CPUS=4
+head 9fb62a61a0f96e5d28bc6e58359d238a1f97ff3a
+base c219dc4954f068c711ba6b43addea5f846365173
+merge-base/baseline 85c307b1784b60bd532f203ed9c4a4119484ce99
+main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35
+bundle files: review-run.sh=e1c66e9278afe2cf inner.sh=95a58ea1b01365e5 
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69
+LIVE start server_state=full build_version=1.0.9 validated_seq=9266300 peers=16
+CHECK ok   live postfiatd server_state full at start
+
+## 1. pins, diff scope, merge-tree onto main
+CHECK ok   commit 9fb62a61a0f96e5d28bc6e58359d238a1f97ff3a present
+CHECK ok   commit c219dc4954f068c711ba6b43addea5f846365173 present
+CHECK ok   commit 85c307b1784b60bd532f203ed9c4a4119484ce99 present
+CHECK ok   commit 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 present
+ls-remote 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35	refs/heads/main
+ls-remote 9fb62a61a0f96e5d28bc6e58359d238a1f97ff3a	refs/pull/862/head
+CHECK ok   PR #862 head is still 9fb62a61a0f96e5d28bc6e58359d238a1f97ff3a
+api state=open merged=False head=9fb62a61a0f96e5d28bc6e58359d238a1f97ff3a base_ref=feat/cobalt-authority-v1-3 base_sha=c219dc4954f068c711ba6b43addea5f846365173 author=goodalexander changed_files=4 additions=397 deletions=15 mergeable=True
+CHECK ok   API: PR open, unmerged, head 9fb62a61a0f96e5d28bc6e58359d238a1f97ff3a
+CHECK ok   head's parent = base c219dc4954f068c711ba6b43addea5f846365173 (one commit)
+CHECK ok   merge-base(head, main) = 85c307b1784b60bd532f203ed9c4a4119484ce99 (the recipe's baseline)
+diffstat  crates/node/src/cobalt_authority.rs      |  24 +++
+diffstat  crates/node/src/cobalt_profile_tests.rs  | 141 ++++++++++++++++--
+diffstat  docs/plans/active/cobalt-authority-v1.md |   2 +-
+diffstat  scripts/cobalt-authority-loopback        | 245 +++++++++++++++++++++++++++++++
+diffstat  4 files changed, 397 insertions(+), 15 deletions(-)
+CHECK ok   exactly 4 files changed vs base: cobalt_authority.rs, cobalt_profile_tests.rs, the plan doc, scripts/cobalt-authority-loopback (new)
+$ git merge-tree --write-tree --name-only 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 9fb62a61a0f96e5d28bc6e58359d238a1f97ff3a   (git 2.39.5 in rust:1.95.0-bookworm)
+merge-tree 1de9973814b732c51e2b9600fb8989d416c0448d
+merge-tree crates/node/src/account_block_budget.rs
+merge-tree crates/node/src/account_direct.rs
+merge-tree crates/node/src/block_replay_wallet.rs
+merge-tree crates/node/src/cobalt_authority.rs
+merge-tree crates/node/src/cobalt_profile_tests.rs
+merge-tree crates/node/src/consensus_artifacts.rs
+merge-tree crates/node/src/execution_actions.rs
+merge-tree crates/node/src/fastpay_committee_prepare.rs
+merge-tree crates/node/src/governance.rs
+merge-tree crates/node/src/keyed_ledger/runtime.rs
+merge-tree crates/node/src/mempool_proposals.rs
+merge-tree crates/node/src/state_commitment.rs
+merge-tree crates/node/src/transport_protocol.rs
+merge-tree crates/types/src/shielded_bridge_governance.rs
+merge-tree docs/status/OPEN-SOURCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json
+merge-tree formal/lean/consensus-v2/lean-check.toml
+merge-tree formal/lean/fastpay-v3/lean-check.toml
+merge-tree scripts/cobalt-authority-loopback
+merge-tree 
+merge-tree Auto-merging crates/node/src/account_block_budget.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/account_block_budget.rs
+merge-tree Auto-merging crates/node/src/account_direct.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/account_direct.rs
+merge-tree Auto-merging crates/node/src/block_replay_wallet.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/block_replay_wallet.rs
+merge-tree Auto-merging crates/node/src/cobalt_authority.rs
+merge-tree CONFLICT (add/add): Merge conflict in crates/node/src/cobalt_authority.rs
+merge-tree Auto-merging crates/node/src/cobalt_handoff.rs
+merge-tree Auto-merging crates/node/src/cobalt_profile_tests.rs
+merge-tree CONFLICT (add/add): Merge conflict in crates/node/src/cobalt_profile_tests.rs
+merge-tree Auto-merging crates/node/src/consensus_artifacts.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/consensus_artifacts.rs
+merge-tree Auto-merging crates/node/src/execution_actions.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/execution_actions.rs
+merge-tree Auto-merging crates/node/src/fastpay_committee_prepare.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/fastpay_committee_prepare.rs
+merge-tree Auto-merging crates/node/src/fastpay_recovery_node.rs
+merge-tree Auto-merging crates/node/src/governance.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/governance.rs
+merge-tree Auto-merging crates/node/src/keyed_ledger/runtime.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/keyed_ledger/runtime.rs
+merge-tree Auto-merging crates/node/src/lib.rs
+merge-tree Auto-merging crates/node/src/mempool_proposals.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/mempool_proposals.rs
+merge-tree Auto-merging crates/node/src/state_commitment.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/state_commitment.rs
+merge-tree Auto-merging crates/node/src/transport_protocol.rs
+merge-tree CONFLICT (content): Merge conflict in crates/node/src/transport_protocol.rs
+merge-tree Auto-merging crates/node/src/transport_runtime.rs
+merge-tree Auto-merging crates/node/src/validator_signer.rs
+merge-tree Auto-merging crates/types/src/root_accounts/governance.rs
+merge-tree Auto-merging crates/types/src/shielded_bridge_governance.rs
+merge-tree CONFLICT (content): Merge conflict in crates/types/src/shielded_bridge_governance.rs
+merge-tree Auto-merging crates/types/src/validator_profile/changes.rs
+merge-tree Auto-merging docs/status/OPEN-SOURCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json
+merge-tree CONFLICT (content): Merge conflict in docs/status/OPEN-SOURCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json
+merge-tree Auto-merging formal/lean/consensus-v2/lean-check.toml
+merge-tree CONFLICT (content): Merge conflict in formal/lean/consensus-v2/lean-check.toml
+merge-tree Auto-merging formal/lean/fastpay-v3/lean-check.toml
+merge-tree CONFLICT (content): Merge conflict in formal/lean/fastpay-v3/lean-check.toml
+merge-tree Auto-merging scripts/cobalt-authority-loopback
+merge-tree CONFLICT (add/add): Merge conflict in scripts/cobalt-authority-loopback
+merge-tree rc=1 (0 = clean, 1 = conflicts)
+CHECK ok   merge-tree onto main 81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 ran (rc 0 or 1)
+MERGE_TREE main=81ce9a9fa9952f2d2982a76c1c32ec8e435fbb35 head=9fb62a61a0f96e5d28bc6e58359d238a1f97ff3a result=conflicts conflicted_files=crates/node/src/account_block_budget.rs crates/node/src/account_direct.rs crates/node/src/block_replay_wallet.rs crates/node/src/cobalt_authority.rs crates/node/src/cobalt_profile_tests.rs crates/node/src/consensus_artifacts.rs crates/node/src/execution_actions.rs crates/node/src/fastpay_committee_prepare.rs crates/node/src/governance.rs crates/node/src/keyed_ledger/runtime.rs crates/node/src/mempool_proposals.rs crates/node/src/state_commitment.rs crates/node/src/transport_protocol.rs crates/types/src/shielded_bridge_governance.rs docs/status/OPEN-SOURCE-PROOF-PUBLIC-INPUT-INVENTORY-20260716.json formal/lean/consensus-v2/lean-check.toml formal/lean/fastpay-v3/lean-check.toml scripts/cobalt-authority-loopback 
+stack commit (merge-base..head) 9fb62a61a Rehearse Cobalt authority and validator policy on a disposable keyed network
+stack commit (merge-base..head) c219dc495 Apply stable rustfmt layout to epoch lookup
+stack commit (merge-base..head) 7259c8cff Keep a single effective committee across the release boundary
+stack commit (merge-base..head) 413505713 Resolve the release selector from the transport binary
+stack commit (merge-base..head) 8f3ca18af Pair Cobalt decisions with a single effective profile journal change
+stack commit (merge-base..head) 2292aef32 Format policy verification and refresh reviewed execution source hashes
+stack commit (merge-base..head) 79e7ac8f6 Require current validator signatures for policy decisions at the pinned height
+stack commit (merge-base..head) 0f5db2849 Order authority exports with the other node modules
+stack commit (merge-base..head) 2ff11d184 Bind validator decisions to a release domain, parent and effective voting epoch
+lines scripts/cobalt-authority-loopback: head 245, main 851, first main commit 804fdb674
+lines crates/node/src/cobalt_authority.rs: head 836, main 1743, first main commit 804fdb674
+lines crates/node/src/cobalt_profile_tests.rs: head 726, main 635, first main commit 804fdb674
+CHECK ok   scripts/cobalt-authority-loopback is absent at the merge base and main already has its own copy since 804fdb674699c5e39db2355158d9ca9dfe2c9676 (an ancestor of main)
+
+## 2. trees exactly as the recipe makes them (git archive), cargo fetch (the only networked phase)
+candidate scripts/cobalt-authority-loopback sha256 326cbbfc60bf085405dc6a7c33ceb8523c31acf48753edb9479e37af8e0bd4f4
+CHECK ok   candidate tree carries the head's scripts/cobalt-authority-loopback
+== (base) cargo fetch --locked
+info: syncing channel updates for 1.95.0-x86_64-unknown-linux-gnu
+info: latest update on 2026-04-16 for version 1.95.0 (59807616e 2026-04-14)
+info: downloading component clippy
+    Updating crates.io index
+fetch base rc=0
+== (candidate) cargo fetch --locked
+fetch candidate rc=0
+rustc 1.95.0 (59807616e 2026-04-14)
+cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+STEP fetch rc=0 elapsed=24s
+CHECK ok   cargo fetch --locked rc=0 for base and candidate
+
+## 3. baseline bin + validator_profile_network fixture (recipe L16-19)
+== (base) cargo build --offline --locked --config profile.test.package.fips205.opt-level=3 -p postfiat-node --features new-devnet-accounts --profile test --bin postfiat-node --example validator_profile_network
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17m 03s
+build rc=0
+== validator_profile_network <tmp>/fixture --keyed-testnet postfiat-testnet-1
+fixture files: account-governor-0-governance.json change-1.json change-3.json council-0-governance.json fastpay-bootstrap.json genesis.json heartbeat-1.json heartbeat-10.json heartbeat-11.json heartbeat-12.json heartbeat-2.json heartbeat-3.json heartbeat-4.json heartbeat-5.json heartbeat-6.json heartbeat-7.json heartbeat-8.json heartbeat-9.json memo-governance.json target-proof.json validator-0-active.json validator-0-emergency.json validator-0-link.json validator-0-new.json validator-1-active.json validator-1-emergency.json validator-1-link.json validator-2-active.json validator-2-emergency.json validator-2-link.json validator-3-active.json validator-3-emergency.json validator-3-link.json validator-4-active.json validator-4-emergency.json validator-4-link.json validator-5-active.json validator-5-emergency.json validator-5-link.json 
+STEP base rc=0 elapsed=1057s
+CHECK ok   baseline built, fixture written (genesis.json present)
+
+## 4. candidate lib test executable (recipe L20-22)
+# 4a. recipe as written: shared CARGO_TARGET_DIR, git-archive mtimes (finding F1)
+== (candidate) cargo test --offline --locked --config profile.test.package.fips205.opt-level=3 -p postfiat-node --features new-devnet-accounts --lib --no-run --message-format=json
+error: could not compile `postfiat-node` (lib test) due to 39 previous errors
+lib test executables: 0
+candidate workspace crates reused as fresh: 26
+FRESH_REUSED 0.5.0 libfips205-9cf2eceaa2986a7a.rlib
+FRESH_REUSED 0.4.6 libfips204-1efe3fd7cf519359.rlib
+FRESH_REUSED postfiat-crypto-provider@0.1.0 libpostfiat_crypto_provider-7a8d090f6a27915e.rlib
+FRESH_REUSED 0.2.0 libimbl_sized_chunks-05c8539dafd1dc12.rlib
+FRESH_REUSED postfiat-types@0.1.0 libpostfiat_types-719044a56ebf8500.rlib
+FRESH_REUSED postfiat-mempool-dag@0.1.0 libpostfiat_mempool_dag-431568d2dc9507e6.rlib
+FRESH_REUSED 0.3.2 libhalo2_proofs-de5e3ec515a70330.rlib
+FRESH_REUSED postfiat-consensus-cobalt@0.1.0 libpostfiat_consensus_cobalt-46270b1fb2f394aa.rlib
+FRESH_REUSED postfiat-ordering-fast@0.1.0 libpostfiat_ordering_fast-1f99369a66b26e52.rlib
+FRESH_REUSED postfiat-bridge@0.1.0 libpostfiat_bridge-7c6a5c4ba69edb6f.rlib
+FRESH_REUSED postfiat-pfusdc-proofs@0.1.0 libpostfiat_pfusdc_proofs-f5302d317cd3a51b.rlib
+FRESH_REUSED pfusdc-sol-ingress-program@0.1.0 libpfusdc_sol_ingress_program-1138da572661ae1d.rlib
+FRESH_REUSED postfiat-nav-reserve-protocol@0.1.0 libpostfiat_nav_reserve_protocol-46cf6f5c4f0427a8.rlib
+FRESH_REUSED pft-binius-shielded@0.1.0 libpft_binius_shielded-05e28086b593c40d.rlib
+FRESH_REUSED postfiat-execution@0.1.0 libpostfiat_execution-4060d60221047d61.rlib
+FRESH_REUSED postfiat-state-engine@0.1.0 libpostfiat_state_engine-9e2ce24aedbb1c01.rlib
+FRESH_REUSED postfiat-proofs@0.1.0 libpostfiat_proofs-906d815dae58be36.rlib
+FRESH_REUSED postfiat-node@0.1.0 build-script-build
+FRESH_REUSED postfiat-privacy@0.1.0 libpostfiat_privacy-1d397ebd3158ec31.rlib
+FRESH_REUSED postfiat-storage@0.1.0 libpostfiat_storage-ff62e13292cfda46.rlib
+FRESH_REUSED postfiat-network@0.1.0 libpostfiat_network-d2d3ebcf5508d96b.rlib
+FRESH_REUSED postfiat-rpc-sdk@0.1.0 libpostfiat_rpc_sdk-dd3d0c00ce977f5f.rlib
+FRESH_REUSED postfiat-privacy-binius@0.1.0 libpostfiat_privacy_binius-106691939f133b83.rlib
+FRESH_REUSED postfiat-privacy-orchard@0.1.0 libpostfiat_privacy_orchard-88a6fd91402c958d.rlib
+FRESH_REUSED postfiat-pftl-uniswap-proofs@0.1.0 libpostfiat_pftl_uniswap_proofs-a72bbef5437bfad1.rlib
+FRESH_REUSED postfiat-pft-lane-proofs@0.1.0 libpostfiat_pft_lane_proofs-8f67d8969a57da99.rlib
+STEP cand-lib rc=101 elapsed=135s
+F1_OBSERVED as_written_rc=101 reused_candidate_crates=26 compile_errors=1
+# 4b. STALE_FIX=1: candidate tree touched first
+STALE_FIX: touched 8673 candidate files
+== (candidate) cargo test --offline --locked --config profile.test.package.fips205.opt-level=3 -p postfiat-node --features new-devnet-accounts --lib --no-run --message-format=json
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13m 28s
+lib test executables: 1
+candidate workspace crates reused as fresh: 0
+STEP cand-lib rc=0 elapsed=810s
+CHECK ok   STALE_FIX=1: candidate lib test built, 1 executable, 0 candidate crates reused
+
+## 5. focused ignored Cobalt tests (recipe L23)
+== PROFILE_FIXTURE=<tmp>/fixture <libtest> --include-ignored cobalt_authority::tests keyed_profile_decisions
+
+running 4 tests
+test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+test cobalt_authority::tests::policy_thresholds_and_execution ... ok
+test cobalt_handoff::profile_tests::keyed_profile_decisions has been running for over 60 seconds
+test cobalt_handoff::profile_tests::keyed_profile_decisions ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1386 filtered out; finished in 68.45s
+
+STEP focused rc=0 elapsed=68s
+CHECK ok   focused: 4 passed, 0 failed (test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1386 filtered out)
+focused test cobalt_authority::tests::release_is_exact_and_disabled_by_default ... ok
+focused test cobalt_authority::tests::validator_decision_is_exact_and_role_bound ... ok
+focused test cobalt_authority::tests::policy_thresholds_and_execution ... ok
+focused test cobalt_handoff::profile_tests::keyed_profile_decisions ... ok
+
+## 6. topology, genesis hash, RELEASE/genesis sed, patched candidate binary (recipe L24-28)
+topology rc=0
+genesis_hash 67dec350f872a4ff6e6acbf458d3728b42de6c243f9d2e818489ce5b62883d3a9dd1f1ef0b10270ae09efbf1065afbf0
+== diff after the recipe's sed (L27)
+@@ -6,13 +6,13 @@
+     validator_profile::{Approval, ValidatorEpoch},
+ };
+ 
+-const RELEASE: Option<u64> = None;
++const RELEASE: Option<u64> = Some(2);
+ pub const CONTEXT: &[u8] = b"postfiat-l1-v2/validator-decision/v1";
+ 
+ fn selected(chain: &str, digest: &str, height: u64, release: Option<u64>) -> bool {
+     release.is_some_and(|h| h != 0 && height >= h)
+         && chain == TESTNET_CHAIN
+-        && digest == TESTNET_GENESIS
++        && digest == "67dec350f872a4ff6e6acbf458d3728b42de6c243f9d2e818489ce5b62883d3a9dd1f1ef0b10270ae09efbf1065afbf0"
+ }
+ 
+ pub fn active(g: &Genesis, height: u64) -> bool {
+changed lines: 2
+== (candidate, patched) cargo build --offline --locked --config profile.test.package.fips205.opt-level=3 -p postfiat-node --features new-devnet-accounts --profile test --bin postfiat-node
+warning: unused import: `TESTNET_GENESIS`
+ --> crates/node/src/cobalt_authority.rs:5:34
+  |
+5 |     solana_exit::{TESTNET_CHAIN, TESTNET_GENESIS},
+  |                                  ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `postfiat-node` (lib) generated 1 warning (run `cargo fix --lib -p postfiat-node` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9m 51s
+STEP patch-bin rc=0 elapsed=594s
+CHECK ok   patched candidate built; the recipe's sed changed exactly 2 lines
+
+## 7. six-member loopback rehearsal (recipe L29); retried only for the F3 store-lock race, max 3 attempts
+== scripts/cobalt-authority-loopback --work <tmp> --binary <tmp>/target/debug/postfiat-node --baseline <tmp>/baseline --fixture <tmp>/fixture --libtest <libtest>
+<scratch>/tmp/authority-ekm8e_u6
+round 1 transparent 1
+1 bda1d53c205370a41ff236487b9878c38c83f25571ee9fbc00e28a31b2f982ec56a2d4a8c844945a585ab2c949fbf6ed de236de429b60b70698df6e92e7121cf6df8097774d00807a171e97d633d4ffc7ff54148824481cc9add34abadc512b3
+
+running 1 test
+test cobalt_handoff::profile_tests::prepare_loopback_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1389 filtered out; finished in 11.93s
+
+round 2 governance 2
+2 88025f4a30a0acc565dce0b67ffd0e2292e7038c105037e30f0d807e94bcf4cace6321b156ebd9413be4b1878101e168 4688c1707cefb5166a0e48bc56c0a98175708c5246868446064fecaae66514873e97bbbfebb4df2e723e410ff3a879c0
+peer 5 caught up from genesis across H
+
+running 1 test
+test cobalt_handoff::profile_tests::prepare_loopback_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1389 filtered out; finished in 17.89s
+
+round 3 governance 3
+3 0372781933656fe51936e3dfd2e3e77ccaf97ef7a42867eb2f50ce9370b06ff4d7ce84421d9909305ee073275167567f c048aaefda270553729628f046e59e94fc18efbce0c7b80cb69a3770fb9daf2e3ec0d3124564c2a67f0336a0487cf6b0
+
+running 1 test
+test cobalt_handoff::profile_tests::prepare_loopback_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1389 filtered out; finished in 15.14s
+
+round 4 governance 4
+4 8dc8c0d83a44ae2b91c4a44fa6ba81ea945ec4c8a34b0ecaafbfbd5e3a012108904f7d28eee77a48925a0b60bd103cd3 c57a6f4be90aad39bd29b16567cd601a4ca76e3441a04f60ad04c0aab48264f9f9320ff4c38242db59e425029a73b17d
+
+running 1 test
+test cobalt_handoff::profile_tests::prepare_loopback_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1389 filtered out; finished in 17.44s
+
+round 5 governance 0
+5 8b087b98b0bed7ebbcc579bc107a30673903c4ac87e77712162aa1ddff2774cf45031f3c75d414416dc13e67a76144e6 b0020a7f3d3cf8faacc4c97ecc98b2b7027e0ee88d502f5ebd98dc3fce813c56ced3263ec7e6dbdbcf236ce32c76f3ad
+
+running 1 test
+test cobalt_handoff::profile_tests::prepare_loopback_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1389 filtered out; finished in 2.27s
+
+round 6 governance 0
+6 c414db0d758e7d029d2c8c58ba33e9f1c643767e5186ab2d43dd4e00d6bd2039a0068edc1cf553245498c85f40ec6583 4d33f71d140d5d587e2cb9efdc9e7187cd34d905d9ddc2d37c2283370fff52cb0e23a7a698b30a601b6381cc13fcf6a8
+all stored prefixes verified after shutdown
+== node-0.log: 1598 lines, last 3:
+  "rejected": [],
+  "verified": true
+}
+== node-1.log: 1709 lines, last 3:
+  "rejected": [],
+  "verified": true
+}
+== node-2.log: 1759 lines, last 3:
+  "rejected": [],
+  "verified": true
+}
+== node-3.log: 1759 lines, last 3:
+  "rejected": [],
+  "verified": true
+}
+== node-4.log: 1759 lines, last 3:
+  "rejected": [],
+  "verified": true
+}
+== node-5.log: 728 lines, last 3:
+  "rejected": [],
+  "verified": true
+}
+copied: report.json verified-0.json verified-1.json verified-2.json verified-3.json verified-4.json verified-5.json 
+STEP rehearsal rc=0 elapsed=1432s
+REHEARSAL attempts=1 passed_attempt=1
+CHECK ok   rehearsal passed (attempt 1 of max 3)
+CHECK ok   6 round lines (round h kind proposer)
+CHECK ok   peer 5 catch-up line present
+VERIFIED node-0 state.verified=True authority.verified=True mode=1 registry_updates=3 amendments=3 active=validator-0,validator-1,validator-2,validator-3,validator-4,validator-6
+VERIFIED node-1 state.verified=True authority.verified=True mode=1 registry_updates=3 amendments=3 active=validator-0,validator-1,validator-2,validator-3,validator-4,validator-6
+VERIFIED node-2 state.verified=True authority.verified=True mode=1 registry_updates=3 amendments=3 active=validator-0,validator-1,validator-2,validator-3,validator-4,validator-6
+VERIFIED node-3 state.verified=True authority.verified=True mode=1 registry_updates=3 amendments=3 active=validator-0,validator-1,validator-2,validator-3,validator-4,validator-6
+VERIFIED node-4 state.verified=True authority.verified=True mode=1 registry_updates=3 amendments=3 active=validator-0,validator-1,validator-2,validator-3,validator-4,validator-6
+VERIFIED node-5 state.verified=True authority.verified=True mode=1 registry_updates=2 amendments=0 active=validator-0,validator-1,validator-2,validator-3,validator-4,validator-5
+REPORT heights=6 tips=bda1d53c2053 88025f4a30a0 037278193365 8dc8c0d83a44 8b087b98b0be c414db0d758e
+CHECK ok   report.json has 6 verified records (block_count 1..6) and verified-0..5.json parse
+
+## 8. negative controls (each once; verdict from the mutated run; one re-run only if the F3 race hit it)
+== mutated script vs PR script:
+  199c199
+  <             install(0, "new", "validator_keys.json")
+  ---
+  >             install(0, "active", "validator_keys.json")
+running 1 test
+test cobalt_handoff::profile_tests::prepare_loopback_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1389 filtered out; finished in 18.86s
+
+round 4 governance 4
+Traceback (most recent call last):
+  File "<scratch>/tmp/ctl-C1/loopback", line 207, in <module>
+    run(
+  File "<scratch>/tmp/ctl-C1/loopback", line 67, in run
+    raise RuntimeError(f"{argv[0]} failed: {proc.stderr[:2000]}")
+RuntimeError: transport-peer-certified-batch-round failed: INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+INFO peer certified batch round shielded verifier prewarm complete requested=false total_ms=1.914
+error: transport block vote request to `validator-0` failed after 1 attempts (refused, not retried): attempt 1: transport block vote rejected by `validator-0` for `block_vote_request`: transport consensus v2 prepare signing failed: local signer key differs from certifying registry
+usage:
+  postfiat-node init [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N] [--native-supply-atoms N] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node init --genesis-file PATH [--data-dir PATH] [--node-id ID] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node init-consensus-v2 [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N] [--native-supply-atoms N] --activation-height N [--storage-activation-height N] [--heartbeat-activation-height N] [--block-clock-activation-height N] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node topology [--chain-id ID] [--validators N] [--native-supply-atoms N] [--base-port PORT] [--hosts CSV --rpc-base-port PORT] [--output PATH]
+  postfiat-node topology --genesis-file PATH [--base-port PORT] [--hosts CSV --rpc-base-port PORT] [--output PATH]
+  postfiat-node topology-consensus-v2 [--chain-id ID] [--validators N] [--native-supply-atoms N] [--base-port PORT] [--hosts CSV --rpc-base-port PORT] --activation-height N [--storage-activation-height N] [--heartbeat-activation-height N] [--block-clock-activation-height N] [--output PATH]
+  postfiat-node validator-keys [--data-dir PATH] [--validators N]
+  postfiat-node validator-key-stage [--data-dir PATH] --source-key-file PATH --validator-id NODE_ID [--source-validator-id NODE_ID] [--replace]
+  postfiat-node validate-local-keys [--data-dir PATH] [--validators N] [--local-only]
+  postfiat-node run --unsafe-devnet-json-stora
+CONTROL_ERROR RuntimeError: transport-peer-certified-batch-round failed: INFO peer certified batch round shielded verifier prewarm start requested=false include_pre_cutover=false
+CONTROL C1 rc=1 verdict=KILLED failing_script_line=207>67
+STEP C1 rc=1 elapsed=592s
+CHECK ok   control C1 ran to a verdict
+== mutated script vs PR script:
+  192c192
+  <             start(5)
+  ---
+  >             start(5, baseline)
+<scratch>/tmp/ctl-C2/authority-m19mbhdr
+round 1 transparent 1
+1 bbb27f65751c2039adf2dc0d482e416502d369db7837fe3dcc11a2f499fa51926f63155ca3079df7f3d6b26cc2255179 ec0828b77688923db7f4955710f49954b0e961032b74ada1affa109465c368af14e176ba5f02837198767609bed9eea9
+
+running 1 test
+test cobalt_handoff::profile_tests::prepare_loopback_batch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1389 filtered out; finished in 15.96s
+
+round 2 governance 2
+2 391b015102c6eb0e569fee2f025b38027e3d7434fcbd613162951e389706bf2e232e6223a6fbaec8ff687c893fbf73f1 ec67685ba73cb5baa9ca40a1a2607bc90606ff297e641a4af489d1c07596d645ea6626f73ea62190c5466b82c7370fdb
+Traceback (most recent call last):
+  File "<scratch>/tmp/ctl-C2/loopback", line 194, in <module>
+    wait_for(5, 2)
+  File "<scratch>/tmp/ctl-C2/loopback", line 133, in wait_for
+    raise RuntimeError(f"validator {i} did not reach {h}")
+RuntimeError: validator 5 did not reach 2
+CONTROL_ERROR RuntimeError: validator 5 did not reach 2
+CONTROL C2 rc=1 verdict=KILLED failing_script_line=194>133
+STEP C2 rc=1 elapsed=404s
+CHECK ok   control C2 ran to a verdict
+genesis dex_fill_budget_v1_activation_height 1 -> 1000000
+== mutated script vs PR script:
+<scratch>/tmp/ctl-C3/authority-3figkpze
+Traceback (most recent call last):
+  File "<scratch>/tmp/ctl-C3/loopback", line 165, in <module>
+    topology_file()
+  File "<scratch>/tmp/ctl-C3/loopback", line 152, in topology_file
+    data = run("topology", "--genesis-file", genesis, "--base-port", port,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>/tmp/ctl-C3/loopback", line 67, in run
+    raise RuntimeError(f"{argv[0]} failed: {proc.stderr[:2000]}")
+RuntimeError: topology failed: error: topology failed: invalid validator registration proof for validator-0 slot 0
+usage:
+  postfiat-node init [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N] [--native-supply-atoms N] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node init --genesis-file PATH [--data-dir PATH] [--node-id ID] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node init-consensus-v2 [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N] [--native-supply-atoms N] --activation-height N [--storage-activation-height N] [--heartbeat-activation-height N] [--block-clock-activation-height N] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node topology [--chain-id ID] [--validators N] [--native-supply-atoms N] [--base-port PORT] [--hosts CSV --rpc-base-port PORT] [--output PATH]
+  postfiat-node topology --genesis-file PATH [--base-port PORT] [--hosts CSV --rpc-base-port PORT] [--output PATH]
+  postfiat-node topology-consensus-v2 [--chain-id ID] [--validators N] [--native-supply-atoms N] [--base-port PORT] [--hosts CSV --rpc-base-port PORT] --activation-height N [--storage-activation-height N] [--heartbeat-activation-height N] [--block-clock-activation-height N] [--output PATH]
+  postfiat-node validator-keys [--data-dir PATH] [--validators N]
+  postfiat-node validator-key-stage [--data-dir PATH] --source-key-file PATH --validator-id NODE_ID [--source-validator-id NODE_ID] [--replace]
+  postfiat-node validate-local-keys [--data-dir PATH] [--validators N] [--local-only]
+  postfiat-node run --unsafe-devnet-json-storage [--data-dir PATH] [--mode once|peer-certified] [--topology PATH] [--batch-kind transparent|governance|shielded|bridge] [--batch-dir PATH] [--key-file PATH] [--proposal-key-file PATH] [--artifact-root PATH] [--processed-dir PATH] [--max-rounds N] [--start-height N] [--poll-ms MS] [--timeout-ms MS] [--idle-timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS] [--allow-nonlocal-proposer] [--allo
+CONTROL_ERROR RuntimeError: topology failed: error: topology failed: invalid validator registration proof for validator-0 slot 0
+CONTROL C3 rc=1 verdict=KILLED failing_script_line=165>152>67
+STEP C3 rc=1 elapsed=1s
+CHECK ok   control C3 ran to a verdict
+genesis validator_profile.governance_threshold 1 -> 2
+== mutated script vs PR script:
+<scratch>/tmp/ctl-C4/authority-wd2cqn84
+Traceback (most recent call last):
+  File "<scratch>/tmp/ctl-C4/loopback", line 165, in <module>
+    topology_file()
+  File "<scratch>/tmp/ctl-C4/loopback", line 152, in topology_file
+    data = run("topology", "--genesis-file", genesis, "--base-port", port,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>/tmp/ctl-C4/loopback", line 67, in run
+    raise RuntimeError(f"{argv[0]} failed: {proc.stderr[:2000]}")
+RuntimeError: topology failed: error: topology failed: invalid genesis governance roster or threshold
+usage:
+  postfiat-node init [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N] [--native-supply-atoms N] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node init --genesis-file PATH [--data-dir PATH] [--node-id ID] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node init-consensus-v2 [--data-dir PATH] [--chain-id ID] [--node-id ID] [--validators N] [--native-supply-atoms N] --activation-height N [--storage-activation-height N] [--heartbeat-activation-height N] [--block-clock-activation-height N] (--faucet-key-output PATH | --faucet-account-file PATH)
+  postfiat-node topology [--chain-id ID] [--validators N] [--native-supply-atoms N] [--base-port PORT] [--hosts CSV --rpc-base-port PORT] [--output PATH]
+  postfiat-node topology --genesis-file PATH [--base-port PORT] [--hosts CSV --rpc-base-port PORT] [--output PATH]
+  postfiat-node topology-consensus-v2 [--chain-id ID] [--validators N] [--native-supply-atoms N] [--base-port PORT] [--hosts CSV --rpc-base-port PORT] --activation-height N [--storage-activation-height N] [--heartbeat-activation-height N] [--block-clock-activation-height N] [--output PATH]
+  postfiat-node validator-keys [--data-dir PATH] [--validators N]
+  postfiat-node validator-key-stage [--data-dir PATH] --source-key-file PATH --validator-id NODE_ID [--source-validator-id NODE_ID] [--replace]
+  postfiat-node validate-local-keys [--data-dir PATH] [--validators N] [--local-only]
+  postfiat-node run --unsafe-devnet-json-storage [--data-dir PATH] [--mode once|peer-certified] [--topology PATH] [--batch-kind transparent|governance|shielded|bridge] [--batch-dir PATH] [--key-file PATH] [--proposal-key-file PATH] [--artifact-root PATH] [--processed-dir PATH] [--max-rounds N] [--start-height N] [--poll-ms MS] [--timeout-ms MS] [--idle-timeout-ms MS] [--send-retries N] [--retry-backoff-ms MS] [--allow-nonlocal-proposer] [--allow-unsigned-pr
+CONTROL_ERROR RuntimeError: topology failed: error: topology failed: invalid genesis governance roster or threshold
+CONTROL C4 rc=1 verdict=KILLED failing_script_line=165>152>67
+STEP C4 rc=1 elapsed=0s
+CHECK ok   control C4 ran to a verdict
+node-0 validator_registry_update_count=3 expected(mutated)=3 pass
+node-1 validator_registry_update_count=3 expected(mutated)=3 pass
+node-2 validator_registry_update_count=3 expected(mutated)=3 pass
+node-3 validator_registry_update_count=3 expected(mutated)=3 pass
+node-4 validator_registry_update_count=3 expected(mutated)=3 pass
+node-5 validator_registry_update_count=2 expected(mutated)=3 FAIL
+CONTROL C5 rc=1 verdict=KILLED failing_script_line=236
+STEP C5 rc=1 elapsed=25s
+CHECK ok   control C5 ran to a verdict
+wal/0000000000000002 bit0@1427377 verify-blocks rc=1 error: verify-blocks failed: storage_database_error: checkpoint format file checksum
+wal/0000000000000002 bit0@1427377 verify-state rc=1 error: verify-state failed: storage_database_error: checkpoint format file checksum
+wal/0000000000000002 bit0@1427377 verify-governance rc=1 error: verify-governance failed: storage_database_error: checkpoint format file checksum
+CONTROL C6 rc=3 verdict=KILLED failing_script_line=none
+archive/0000000000000001 bit0@36845 verify-blocks rc=0 
+archive/0000000000000001 bit0@36845 verify-state rc=0 
+archive/0000000000000001 bit0@36845 verify-governance rc=0 
+CONTROL C6b rc=0 verdict=SURVIVED failing_script_line=none
+STEP C6 rc=0 elapsed=147s
+CHECK ok   control C6 ran to a verdict
+SUMMARY CONTROL C1 rc=1 verdict=KILLED failing_script_line=207>67
+SUMMARY CONTROL C2 rc=1 verdict=KILLED failing_script_line=194>133
+SUMMARY CONTROL C3 rc=1 verdict=KILLED failing_script_line=165>152>67
+SUMMARY CONTROL C4 rc=1 verdict=KILLED failing_script_line=165>152>67
+SUMMARY CONTROL C5 rc=1 verdict=KILLED failing_script_line=236
+SUMMARY CONTROL C6 rc=3 verdict=KILLED failing_script_line=none
+SUMMARY CONTROL C6b rc=0 verdict=SURVIVED failing_script_line=none
+
+## 9. PR claims -> pinned head lines
+CHECK ok   release height stays unset: crates/node/src/cobalt_authority.rs:9 contains 'const RELEASE: Option<u64> = None;'
+CHECK ok   six members: scripts/cobalt-authority-loopback:60 contains 'dirs = [run_dir / f"node-{i}" for i in range(6)]'
+CHECK ok   mixes baseline (node 0) and candidate processes: scripts/cobalt-authority-loopback:183 contains 'start(i, baseline if i == 0 else binary)'
+CHECK ok   node 0 restarts on the candidate at height 2 (before the test height): scripts/cobalt-authority-loopback:189 contains 'start(0)'
+CHECK ok   baseline and candidate verify the same height-1 store: scripts/cobalt-authority-loopback:221 contains 'assert report(0, baseline) == report(0) == root'
+CHECK ok   peer 5 starts from genesis at height 3: scripts/cobalt-authority-loopback:192 contains 'start(5)'
+CHECK ok   catch-up compared with the finalized height-2 record: scripts/cobalt-authority-loopback:195 contains 'assert report(5) == records[-1]'
+CHECK ok   handover at height 2: crates/node/src/cobalt_profile_tests.rs:651 contains '2 => handover('
+CHECK ok   rotation at height 3: crates/node/src/cobalt_profile_tests.rs:652 contains '"rotate_key", "validator-0"'
+CHECK ok   node 0 switches to its rotated key at height 4: scripts/cobalt-authority-loopback:199 contains 'install(0, "new", "validator_keys.json")'
+CHECK ok   removal at height 4: crates/node/src/cobalt_profile_tests.rs:653 contains '"remove", "validator-5"'
+CHECK ok   admission at height 5: crates/node/src/cobalt_profile_tests.rs:654 contains '"admit", "validator-6"'
+CHECK ok   policy block (3 amendments) at height 6: crates/node/src/cobalt_profile_tests.rs:655 contains '6 => {'
+CHECK ok   compares finalized tips: scripts/cobalt-authority-loopback:217 contains 'assert len({(v["state_root"], v["block_tip_hash"]) for v in tips}) == 1'
+CHECK ok   verifies every retained store after shutdown: scripts/cobalt-authority-loopback:244 contains 'list(pool.map(check_store, range(6)))'
+CHECK ok   registry-count rule: scripts/cobalt-authority-loopback:236 contains 'assert authority["validator_registry_update_count"] == (2 if i == 5 else 3)'
+CHECK ok   no settlement executed by the bridge signature cases: crates/node/src/cobalt_authority.rs:796 contains '// No payout, refund or burn is executed by this fixture.'
+
+## 10. live node after the run
+LIVE end server_state=full build_version=1.0.9 validated_seq=9268070 peers=15
+CHECK ok   live postfiatd server_state full at end
+WALL total=5339s
+
+RESULT fails=0

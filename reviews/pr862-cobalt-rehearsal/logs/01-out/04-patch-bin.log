@@ -1,0 +1,32 @@
+topology rc=0
+genesis_hash 67dec350f872a4ff6e6acbf458d3728b42de6c243f9d2e818489ce5b62883d3a9dd1f1ef0b10270ae09efbf1065afbf0
+== diff after the recipe's sed (L27)
+@@ -6,13 +6,13 @@
+     validator_profile::{Approval, ValidatorEpoch},
+ };
+ 
+-const RELEASE: Option<u64> = None;
++const RELEASE: Option<u64> = Some(2);
+ pub const CONTEXT: &[u8] = b"postfiat-l1-v2/validator-decision/v1";
+ 
+ fn selected(chain: &str, digest: &str, height: u64, release: Option<u64>) -> bool {
+     release.is_some_and(|h| h != 0 && height >= h)
+         && chain == TESTNET_CHAIN
+-        && digest == TESTNET_GENESIS
++        && digest == "67dec350f872a4ff6e6acbf458d3728b42de6c243f9d2e818489ce5b62883d3a9dd1f1ef0b10270ae09efbf1065afbf0"
+ }
+ 
+ pub fn active(g: &Genesis, height: u64) -> bool {
+changed lines: 2
+== (candidate, patched) cargo build --offline --locked --config profile.test.package.fips205.opt-level=3 -p postfiat-node --features new-devnet-accounts --profile test --bin postfiat-node
+warning: unused import: `TESTNET_GENESIS`
+ --> crates/node/src/cobalt_authority.rs:5:34
+  |
+5 |     solana_exit::{TESTNET_CHAIN, TESTNET_GENESIS},
+  |                                  ^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `postfiat-node` (lib) generated 1 warning (run `cargo fix --lib -p postfiat-node` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9m 51s
+STEP patch-bin rc=0 elapsed=594s
