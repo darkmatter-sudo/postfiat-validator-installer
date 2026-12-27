@@ -1,0 +1,93 @@
+# Alert rules for pft-diskio (../diskio). pft-diskio.timer writes pft_diskio_<host>.prom every minute (validator:
+# local; sentry: copied by pft-diskio-pull@sentry.timer on the validator); the pft exporter serves it as
+# pft_diskio_*{host=...}. The sentry runs no Prometheus: every host="sentry" series is evaluated here.
+# The textfile holds the kernel's raw /proc/diskstats counters; everything below is a rate over 5 min, so a counter
+# reset (reboot, device re-created) or a renamed device starts a fresh series instead of a false spike.
+# Only kind="disk" series alert (whole disks and dm/md devices; partitions repeat their disk's I/O).
+# Minimum-ops guard: latency needs >= 0.5 completed ops/s of that direction (150 in 5 min), saturation >= 0.5 ops/s
+# in total, so one slow request on an idle disk never alerts.
+# Routing (quiet-alerts policy item 3, node cannot keep up): write latency on the postfiatd nodestore disk
+# (role="nodestore", resolved by the collector from the nodestore folder's st_dev) pages; the same alert on any other
+# disk, read latency, saturation and a stale/failing collector are digest-only.
+# Tests: diskio.tests.yml (promtool test rules diskio.tests.yml), 1m sample interval.
+groups:
+  - name: pft-diskio
+    rules:
+      - alert: PFTDiskWriteLatencyHigh
+        # healthy nodestore writes average 5-8 ms here; 100 ms for 5 min means the ledger store cannot keep up
+        expr: >-
+          max by (host, device, role) (
+            rate(pft_diskio_write_time_seconds_total{kind="disk",role="nodestore"}[5m])
+            / rate(pft_diskio_writes_completed_total{kind="disk",role="nodestore"}[5m]) > 0.1
+            and rate(pft_diskio_writes_completed_total{kind="disk",role="nodestore"}[5m]) >= 0.5
+          )
+        for: 5m
+        labels:
+          severity: critical
+          page: "yes"
+        annotations:
+          summary: "{{ $labels.host }}: nodestore disk {{ $labels.device }} write latency {{ $value | printf \"%.3f\" }} s"
+          description: "For 5 min the average write on {{ $labels.device }}, the disk holding the postfiatd nodestore on {{ $labels.host }}, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5 writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh"
+      - alert: PFTDiskWriteLatencyHigh
+        expr: >-
+          max by (host, device, role) (
+            rate(pft_diskio_write_time_seconds_total{kind="disk",role!="nodestore"}[5m])
+            / rate(pft_diskio_writes_completed_total{kind="disk",role!="nodestore"}[5m]) > 0.1
+            and rate(pft_diskio_writes_completed_total{kind="disk",role!="nodestore"}[5m]) >= 0.5
+          )
+        for: 5m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: disk {{ $labels.device }} write latency {{ $value | printf \"%.3f\" }} s"
+          description: "For 5 min the average write on {{ $labels.device }} on {{ $labels.host }} (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh"
+      - alert: PFTDiskReadLatencyHigh
+        # most nodestore reads hit the page cache; slow disk reads show up as slow catch-up, not as a stopped node
+        expr: >-
+          max by (host, device, role) (
+            rate(pft_diskio_read_time_seconds_total{kind="disk"}[5m])
+            / rate(pft_diskio_reads_completed_total{kind="disk"}[5m]) > 0.1
+            and rate(pft_diskio_reads_completed_total{kind="disk"}[5m]) >= 0.5
+          )
+        for: 10m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: disk {{ $labels.device }} ({{ $labels.role }}) read latency {{ $value | printf \"%.3f\" }} s"
+          description: "For 10 min the average read on {{ $labels.device }} ({{ $labels.role }}) on {{ $labels.host }} has taken over 100 ms at >= 0.5 reads/s. Run `sudo pft-diskio check --interval 10` on the host and compare with the write latency (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskreadlatencyhigh"
+      - alert: PFTDiskSaturated
+        # util alone is misleading on SSDs that serve requests in parallel: also require an average queue of >= 1
+        expr: >-
+          max by (host, device, role) (
+            rate(pft_diskio_io_time_seconds_total{kind="disk"}[5m]) >= 0.9
+            and rate(pft_diskio_io_weighted_time_seconds_total{kind="disk"}[5m]) >= 1
+            and (
+              rate(pft_diskio_reads_completed_total{kind="disk"}[5m])
+              + rate(pft_diskio_writes_completed_total{kind="disk"}[5m])
+            ) >= 0.5
+          )
+        for: 15m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: disk {{ $labels.device }} ({{ $labels.role }}) busy {{ $value | humanizePercentage }} of the time"
+          description: "For 15 min {{ $labels.device }} ({{ $labels.role }}) on {{ $labels.host }} has had I/O in flight at least 90 % of the time with an average queue of at least 1 request and >= 0.5 ops/s. Requests wait in the queue; latency alerts usually follow. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdisksaturated"
+      - alert: PFTDiskioStale
+        expr: |
+          time() - max by (host) (pft_diskio_collect_timestamp_seconds) > 300
+          or max by (host) (pft_diskio_up) == 0
+        for: 10m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "pft-diskio on {{ $labels.host }} is stale or failing"
+          description: "For 10 min either the newest pft-diskio report of {{ $labels.host }} is older than 5 min (pft-diskio.timer, or for the sentry pft-diskio-pull@sentry.timer on the validator, is not running) or the collector could not read /proc/diskstats, sysfs or the nodestore folder (pft_diskio_up 0). The counters stop moving, so every disk latency alert for this host is blind. Run `sudo pft-diskio check` on the host (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskiostale"

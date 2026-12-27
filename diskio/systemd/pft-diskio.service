@@ -1,0 +1,36 @@
+[Unit]
+Description=pft-diskio: block-device I/O counters (latency, utilization, queue depth) into textfile metrics
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/diskio
+
+[Service]
+Type=oneshot
+# exit 2 = an input was unreadable (textfile written with up 0) or the textfile could not be written: the unit fails.
+ExecStart=/usr/local/bin/pft-diskio check --write
+# reads /proc/diskstats, /sys/class/block and stat()s the nodestore folder; writes only the textfile dir
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pft-exporter/textfile
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+# root without capabilities except path search (the nodestore folder sits below 0700 docker directories)
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0022
+Nice=10
+TimeoutStartSec=30
