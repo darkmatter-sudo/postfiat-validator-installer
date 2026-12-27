@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=${PY:-python3}
+# the fixture runs below must not read this host's /etc/pft-fswatch.env (root-only 0600 once installed)
+export PFT_FSWATCH_CONF=/dev/null
 PROM_IMAGE=${PROM_IMAGE:-prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06}
 shellcheck tests/run-tests.sh
 echo "shellcheck: OK"
