@@ -1,0 +1,27 @@
+mutant R03 on diskio.rules.yml
+- 'kind="disk",role="nodestore"'
++ 'kind=~".+",role="nodestore"'
+
+Processing test file: diskio.tests.yml
+
+
+
+  FAILED:
+    name: a slow partition alone never alerts (only kind=disk series do),
+    alertname: PFTDiskWriteLatencyHigh, time: 30m, 
+        exp:[], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHigh", device="sda1", host="validator", page="yes", role="nodestore", severity="critical"}
+              Annotations:{description="For 5 min the average write on sda1, the disk holding the postfiatd nodestore on validator, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5 writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh", summary="validator: nodestore disk sda1 write latency 0.200 s"}
+            ]
+    name: a slow partition alone never alerts (only kind=disk series do),
+    alertname: PFTDiskWriteLatencyHigh, time: 1h59m, 
+        exp:[], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHigh", device="sda1", host="validator", page="yes", role="nodestore", severity="critical"}
+              Annotations:{description="For 5 min the average write on sda1, the disk holding the postfiatd nodestore on validator, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5 writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh", summary="validator: nodestore disk sda1 write latency 0.200 s"}
+            ]
+
+MUTANT_RESULT R03 diskio.rules.yml: partitions alert (duplicates of their disk) -> killed (rc=1; failing: a slow partition alone never alerts (only kind=disk series do))

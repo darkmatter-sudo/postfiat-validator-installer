@@ -1,0 +1,25 @@
+live rules state - 2026-12-27T05:52:10Z - repo HEAD ad8659f08266f94677930298891bbb170cbdc9d7 (the live Prometheus bind-mounts the checkout's alerts/ at /etc/pft-alerts)
+$ sha256sum alerts/diskio.rules.yml | cut -c1-64; docker exec pft-prometheus sha256sum /etc/pft-alerts/diskio.rules.yml | cut -c1-64; git show ad8659f08266f94677930298891bbb170cbdc9d7:alerts/diskio.rules.yml | sha256sum | cut -c1-64
+3320226a8e25eb80cc4113d5a97e79ac954f6bd49bdc1056086a27e98697372d
+3320226a8e25eb80cc4113d5a97e79ac954f6bd49bdc1056086a27e98697372d
+3320226a8e25eb80cc4113d5a97e79ac954f6bd49bdc1056086a27e98697372d
+(exit 0)
+$ curl -s http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-diskio") | .rules[] | [.name, (.labels.page // .labels.notify), .health, .state] | @tsv'
+PFTDiskWriteLatencyHigh	yes	ok	inactive
+PFTDiskWriteLatencyHigh	digest	ok	inactive
+PFTDiskReadLatencyHigh	digest	ok	inactive
+PFTDiskSaturated	digest	ok	inactive
+PFTDiskioStale	digest	ok	inactive
+(exit 0)
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count by (host, role, kind) (pft_diskio_device_info)' | jq -r '.data.result[] | [.metric.host, .metric.role, .metric.kind, .value[1]] | @tsv' | sort
+sentry	nodestore	disk	1
+sentry	nodestore	partition	1
+sentry	other	partition	2
+validator	nodestore	disk	1
+validator	nodestore	partition	1
+validator	other	partition	2
+(exit 0)
+$ curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=max by (host, device) (rate(pft_diskio_write_time_seconds_total{kind="disk",role="nodestore"}[5m]) / rate(pft_diskio_writes_completed_total{kind="disk",role="nodestore"}[5m]))' | jq -r '.data.result[] | [.metric.host, .metric.device, ((.value[1] | tonumber) * 1000 | . * 10 | floor / 10 | tostring) + " ms avg write (5m)"] | @tsv'
+sentry	sda	4.2 ms avg write (5m)
+validator	sda	8.9 ms avg write (5m)
+(exit 0)

@@ -1,0 +1,384 @@
+diskio two-host drill - 2026-12-27T05:34:02Z - Ubuntu 22.04.5 LTS - repo HEAD ad8659f08266f94677930298891bbb170cbdc9d7 (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum diskio/diskio.py diskio/pft-diskio.sh diskio/drill/two-host-drill.sh alerts/diskio.rules.yml alerts/alertmanager.yml alerts/ntfy_bridge.py ntfyaudit/redact_ntfyaudit.py
+  03f1909bf3c18b702515991ff28e0356276f08fc3d2719da4d2d4aead117e6d9  diskio/diskio.py
+  04509f37dad6d39232562df8036518e65207efd01448e2417b89a53f0ef525f2  diskio/pft-diskio.sh
+  f623f8772cf67c4e4aec7bd75158df3d0093254466abd294197f6393ca13d520  diskio/drill/two-host-drill.sh
+  3320226a8e25eb80cc4113d5a97e79ac954f6bd49bdc1056086a27e98697372d  alerts/diskio.rules.yml
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c  alerts/alertmanager.yml
+  304f57c743d7a24f242c3738dc3b7c786c1515d687df69a8bb8a1ab07389ca19  alerts/ntfy_bridge.py
+  be772c72514aa86394718a709629bc0e30bee688e41fa549dc951b886e097a74  ntfyaudit/redact_ntfyaudit.py
+  (exit 0)
+$ sudo -n sha256sum /usr/local/lib/pft-diskio/diskio.py /usr/local/bin/pft-diskio | cut -c1-64; R 'sha256sum /usr/local/lib/pft-diskio/diskio.py /usr/local/bin/pft-diskio' | cut -c1-64
+  03f1909bf3c18b702515991ff28e0356276f08fc3d2719da4d2d4aead117e6d9
+  04509f37dad6d39232562df8036518e65207efd01448e2417b89a53f0ef525f2
+  03f1909bf3c18b702515991ff28e0356276f08fc3d2719da4d2d4aead117e6d9
+  04509f37dad6d39232562df8036518e65207efd01448e2417b89a53f0ef525f2
+  (exit 0)
+CHECK ok   installed collector + wrapper = repo bytes on both hosts
+$ systemctl is-active pft-diskio.timer pft-diskio-pull@sentry.timer; R 'systemctl is-active pft-diskio.timer'
+  active
+  active
+  active
+  (exit 0)
+CHECK ok   timers active: validator collect + pull@sentry, sentry collect
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 368 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 215 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ srv_state
+  validator full
+  sentry full
+  (exit 0)
+CHECK ok   both nodes full
+$ started
+  2026-12-25T00:29:29.539047757Z
+  2026-12-25T00:15:39.527179972Z
+  (exit 0)
+$ echo prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06; echo prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c; echo python:3.12-alpine; docker image inspect -f '{{.Id}}' prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c python:3.12-alpine | cut -c1-19
+  prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+  prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
+  python:3.12-alpine
+  sha256:e04987641b57
+  sha256:e638797febd0
+  sha256:1b668429b351
+  (exit 0)
+CHECK ok   the live stack's images are on the host (no pull)
+$ ss -ltnH | grep -cE "127\.0\.0\.1:(19290|19293|19295|19296) " || true
+  0
+  (exit 0)
+CHECK ok   drill ports free
+$ docker ps -a --format '{{.Names}}' | grep -c '^pft-dskdrill-' || true
+  0
+  (exit 0)
+CHECK ok   no leftover drill containers
+$ for h in validator sentry; do on $h 'ls /dev/mapper | grep -vcx control; lsmod | grep -c "^dm_delay "; ls -d /var/tmp/pft-diskio-drill 2>/dev/null | wc -l; systemctl is-active pft-diskio-drill-load.service'; done
+  0
+  0
+  0
+  inactive
+  0
+  0
+  0
+  inactive
+  (exit 3)
+CHECK ok   neither host has a dm device, dm_delay loaded, a drill image or a drill load unit
+$ for h in validator sentry; do on $h 'modprobe -n dm_delay && echo dm_delay loadable; command -v dmsetup losetup blockdev systemd-run | wc -l'; done
+  dm_delay loadable
+  4
+  dm_delay loadable
+  4
+  (exit 0)
+CHECK ok   dm_delay loadable, dmsetup losetup blockdev systemd-run on both hosts
+$ curl -s http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-diskio") | .file' | xargs -r -n1 basename; sha256sum alerts/diskio.rules.yml | cut -c1-64
+  diskio.rules.yml
+  3320226a8e25eb80cc4113d5a97e79ac954f6bd49bdc1056086a27e98697372d
+  (exit 0)
+  (the live Prometheus loads the same rules from the checkout: repo rules sha256 3320226a8e25eb80cc4113d5a97e79ac954f6bd49bdc1056086a27e98697372d)
+$ curl -s 127.0.0.1:9877/metrics | grep -E '^pft_diskio_up'
+  pft_diskio_up{host="sentry"} 1
+  pft_diskio_up{host="validator"} 1
+  (exit 0)
+CHECK ok   the live exporter serves pft_diskio_up 1 for both hosts
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found, the throwaway topic is none of them
+$ curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.labels.host // "-") \(.state) page=\(.labels.page // "-")"' | sort | uniq -c
+        1 PFTAlertPipelineWatchdog - firing page=-
+        1 PFTImagescanFixableHighCritical sentry firing page=-
+        1 PFTImagescanFixableHighCritical validator firing page=-
+        1 PFTUpstreamFeedLagging sentry firing page=-
+        1 PFTUpstreamFeedLagging validator firing page=-
+        1 PFTUpstreamFeedQuiet sentry firing page=-
+        1 PFTUpstreamFeedQuiet validator firing page=-
+  (exit 0)
+CHECK ok   no paging alert pending or firing in the live Prometheus (besides the pipeline watchdog)
+CHECK ok   no PFTDisk* alert in the live Prometheus
+$ curl -s http://127.0.0.1:9093/api/v2/silences | jq -r '.[] | select(.status.state == "active") | [.id[0:8], .endsAt, .comment] | @tsv'
+  
+  (exit 0)
+
+== 1. live silence: PFTDisk* on role=other dm devices (the drill device; digest-only alerts kept out of the digest)
+CHECK ok   live silence ef73ac44 (PFTDisk*, role=other, device=~dm-[0-9]+, page!=yes, both hosts) until 2026-12-27T06:50:16Z
+
+== 2. throwaway stack 2026-12-27T05:35:16Z
+$ diff alerts/alertmanager.yml ~/.cache/dskdrill.xiKdYs/a/alertmanager.yml
+  58c58
+  <       - url: http://127.0.0.1:9095/alert
+  ---
+  >       - url: http://127.0.0.1:19295/alert
+  65c65
+  <       - url: http://127.0.0.1:9096/watchdog
+  ---
+  >       - url: http://127.0.0.1:19296/watchdog
+  (exit 1)
+CHECK ok   alertmanager.yml differs only in the two webhook ports
+$ docker run -d --name pft-dskdrill-bridge --network host --user 1001:1001 -e PAGE_ONLY=1 -e BRIDGE_PORT=19295 -e NTFY_URL_FILE=/run/secrets/ntfy.env -v ~/.cache/dskdrill.xiKdYs/ntfy.env:/run/secrets/ntfy.env:ro -v ~/work/postfiat-validator-installer/alerts/ntfy_bridge.py:/app/ntfy_bridge.py:ro -v ~/work/postfiat-validator-installer/ntfyaudit/redact_ntfyaudit.py:/app/redact_ntfyaudit.py:ro -v /etc/pft-ntfyaudit/context.json:/etc/pft-ntfyaudit/context.json:ro python:3.12-alpine python3 -u /app/ntfy_bridge.py | cut -c1-12
+  12e1bff0c1cd
+  (exit 0)
+$ docker run -d --name pft-dskdrill-am --network host --user 65534 --tmpfs /data:mode=1777 -v ~/.cache/dskdrill.xiKdYs/a:/c:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c --config.file=/c/alertmanager.yml --storage.path=/data --web.listen-address=127.0.0.1:19293 --cluster.listen-address= | cut -c1-12
+  e910dbfd21b7
+  (exit 0)
+$ docker run -d --name pft-dskdrill-prom --network host --user 65534 --tmpfs /prometheus:mode=1777 -v ~/.cache/dskdrill.xiKdYs/p:/etc/prometheus:ro -v ~/work/postfiat-validator-installer/alerts/diskio.rules.yml:/rules/diskio.rules.yml:ro prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --web.listen-address=127.0.0.1:19290 | cut -c1-12
+  6ea702e07290
+  (exit 0)
+$ curl -fsS http://127.0.0.1:19290/api/v1/rules | jq -r '.data.groups[].rules[] | "\(.name) \(.health)"'
+  PFTDiskWriteLatencyHigh ok
+  PFTDiskWriteLatencyHigh ok
+  PFTDiskReadLatencyHigh ok
+  PFTDiskSaturated ok
+  PFTDiskioStale ok
+  (exit 0)
+CHECK ok   drill Prometheus loaded the repo's 5 diskio rules, health ok
+$ curl -fsS http://127.0.0.1:19290/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job) \(.health)"'
+  pft-exporter up
+  (exit 0)
+CHECK ok   scrape target (live exporter) up
+$ curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:19293/-/ready; echo; docker logs pft-dskdrill-bridge 2>&1 | tail -2
+  200
+  bridge listening on 127.0.0.1:19295 ntfy=on
+  (exit 0)
+CHECK ok   alertmanager ready, bridge listening with ntfy on
+$ alerts
+  
+  (exit 0)
+CHECK ok   no diskio alert before the drill
+
+== 3. throwaway dm-delay device on both hosts (writes 200 ms, reads 0 ms) 2026-12-27T05:35:41Z
+setup script (run as root on each host):
+    set -e; mkdir -p /var/tmp/pft-diskio-drill; truncate -s 64M /var/tmp/pft-diskio-drill/disk.img; l=$(losetup -f --show /var/tmp/pft-diskio-drill/disk.img)
+      modprobe dm_delay; s=$(blockdev --getsz $l)
+      dmsetup create pft-diskio-drill --table "0 $s delay $l 0 0 $l 0 200"
+      echo "table: $(dmsetup table pft-diskio-drill | sed -E 's#[0-9]+:[0-9]+#<loop>#g')"
+      echo "deps: $(dmsetup deps -o devname pft-diskio-drill)" | sed -E 's#\(loop[0-9]+\)#(<loop>)#'
+      echo "device: $(basename $(readlink -f /dev/mapper/pft-diskio-drill)) majors: $(dmsetup deps pft-diskio-drill | grep -oE '\([0-9]+, ' | tr -d '(, ' | sort -u | paste -sd,)"
+      echo "nodestore disk untouched: $(dmsetup deps pft-diskio-drill | grep -c '(8, ' || true) sd deps"
+      printf '%s\n' 'i=0; while :; do dd if=/dev/zero of=/dev/mapper/pft-diskio-drill bs=4k count=1 seek=$((i % 16000)) oflag=direct conv=notrunc status=none || exit 1; i=$((i + 1)); sleep 0.1; done' > /var/tmp/pft-diskio-drill/load.sh
+$ on validator "$SETUP"
+  table: 0 131072 delay <loop> 0 0 <loop> 0 200
+  deps: 1 dependencies	: (<loop>)
+  device: dm-0 majors: 7
+  nodestore disk untouched: 0 sd deps
+  (exit 0)
+CHECK ok   validator: pft-diskio-drill = dm-0 maps only the loop image (deps major 7 only, write delay 200, read delay 0, 0 sd deps)
+$ on sentry "$SETUP"
+  table: 0 131072 delay <loop> 0 0 <loop> 0 200
+  deps: 1 dependencies	: (<loop>)
+  device: dm-0 majors: 7
+  nodestore disk untouched: 0 sd deps
+  (exit 0)
+CHECK ok   sentry: pft-diskio-drill = dm-0 maps only the loop image (deps major 7 only, write delay 200, read delay 0, 0 sd deps)
+$ on validator 'cat /var/tmp/pft-diskio-drill/load.sh'
+  i=0; while :; do dd if=/dev/zero of=/dev/mapper/pft-diskio-drill bs=4k count=1 seek=$((i % 16000)) oflag=direct conv=notrunc status=none || exit 1; i=$((i + 1)); sleep 0.1; done
+  (exit 0)
+$ collect; sleep 20; drill_tf
+  success
+  success
+  success
+  pft_diskio_device_info{host="validator",device="dm-0",majmin="253:0",kind="disk",role="other",dm_name="pft-diskio-drill"} 1
+  pft_diskio_device_info{host="sentry",device="dm-0",majmin="253:0",kind="disk",role="other",dm_name="pft-diskio-drill"} 1
+  (exit 0)
+CHECK ok   collector runs Result=success (3); the drill device is watched on both hosts as kind=disk role=other
+
+== 4. write load: transient unit pft-diskio-drill-load (one 4 KiB O_DIRECT write, then 0.1 s sleep, in a loop) 2026-12-27T05:36:08Z
+$ on validator 'systemd-run --quiet --unit=pft-diskio-drill-load --collect -p Nice=10 /bin/bash /var/tmp/pft-diskio-drill/load.sh && sleep 2 && systemctl is-active pft-diskio-drill-load.service'
+  active
+  (exit 0)
+CHECK ok   validator: load unit active
+$ on sentry 'systemd-run --quiet --unit=pft-diskio-drill-load --collect -p Nice=10 /bin/bash /var/tmp/pft-diskio-drill/load.sh && sleep 2 && systemctl is-active pft-diskio-drill-load.service'
+  active
+  (exit 0)
+CHECK ok   sentry: load unit active
+$ on validator 'pft-diskio check --interval 10 --devices "sd[a-z]+|dm-0"'
+  device      role            r/s       w/s   r_await   w_await    util  aqu-sz  findings
+  dm-0        other         282.9       3.1       0.4     207.4   81.8%    0.76  WRITE_LATENCY
+  sda         nodestore       0.0     118.8         -       3.3   15.4%    0.44  ok
+  sda1        nodestore       0.0     118.8         -       3.4   15.4%    0.41  ok
+  RESULT: 3 device(s), 1 over a threshold (await > 100 ms with >= 0.5 ops/s, util >= 90%) -> exit 1
+  (exit 1)
+CHECK ok   validator: iostat view: dm-0 w_await >= 150 ms at >= 0.5 w/s -> finding, exit 1; the nodestore disk's w_await under 100 ms
+$ on sentry 'pft-diskio check --interval 10 --devices "sd[a-z]+|dm-0"'
+  device      role            r/s       w/s   r_await   w_await    util  aqu-sz  findings
+  dm-0        other         297.3       3.1       0.4     210.8   82.7%    0.77  WRITE_LATENCY
+  sda         nodestore       0.0     159.2         -       7.0   13.3%    1.15  ok
+  sda1        nodestore       0.0     159.2         -       7.0   13.3%    1.13  ok
+  RESULT: 3 device(s), 1 over a threshold (await > 100 ms with >= 0.5 ops/s, util >= 90%) -> exit 1
+  (exit 1)
+CHECK ok   sentry: iostat view: dm-0 w_await >= 150 ms at >= 0.5 w/s -> finding, exit 1; the nodestore disk's w_await under 100 ms
+
+== 5. pending -> firing in the drill Prometheus (poll 30 s, <= 20 min; timers keep collecting)
+05:37:22 +30s prom: - | throwaway: 0 msg(s)
+05:37:53 +60s prom: PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:38:25 +90s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:38:56 +120s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:39:26 +150s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:39:57 +180s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:40:28 +210s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:40:59 +240s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:41:30 +270s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:42:02 +300s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=pending | throwaway: 0 msg(s)
+05:42:33 +330s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=pending PFTDiskWriteLatencyHigh/validator/dm-0=firing | throwaway: 0 msg(s)
+05:43:04 +360s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=firing PFTDiskWriteLatencyHigh/validator/dm-0=firing | throwaway: 0 msg(s)
+CHECK ok   a poll saw PFTDiskWriteLatencyHigh pending on each host before it fired
+$ curl -fsS http://127.0.0.1:19290/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .labels.host, .labels.device, .labels.role, (.labels.page // .labels.notify // "-"), .state, .activeAt, (.value | tonumber | . * 1000 | floor | tostring) + " ms"] | @tsv' | sort
+  PFTDiskWriteLatencyHigh	sentry	dm-0	other	digest	firing	2026-12-27T05:38:02.410638829Z	207 ms
+  PFTDiskWriteLatencyHigh	validator	dm-0	other	digest	firing	2026-12-27T05:37:32.410638829Z	209 ms
+  (exit 0)
+CHECK ok   drill Prometheus: PFTDiskWriteLatencyHigh firing on each host's drill device, role=other, digest
+CHECK ok   drill Prometheus: no alert on the nodestore disk, no PFTDiskioStale (collectors healthy throughout)
+$ curl -fsS http://127.0.0.1:19293/api/v2/alerts/groups | jq -r '.[] | "\(.receiver.name) \(.labels.alertname) alerts=\(.alerts | length)"' | sort
+  digest PFTDiskWriteLatencyHigh alerts=2
+  (exit 0)
+CHECK ok   drill Alertmanager: digest receiver holds PFTDiskWriteLatencyHigh (2), page receiver nothing
+$ srv_state
+  validator full
+  sentry full
+  (exit 0)
+CHECK ok   both nodes full during the drill
+$ curl -s http://127.0.0.1:9093/api/v2/alerts | jq -r '.[] | select(.labels.alertname | test("PFTDisk")) | [.labels.alertname, .labels.host, .labels.device, .status.state, (.status.silencedBy | join(",") | .[0:8])] | @tsv'
+  PFTDiskWriteLatencyHigh	validator	dm-0	suppressed	ef73ac44
+  PFTDiskWriteLatencyHigh	sentry	dm-0	suppressed	ef73ac44
+  (exit 0)
+CHECK ok   live Alertmanager: any PFTDisk* alert of the drill device is suppressed by silence ef73ac44
+
+== 6. recovery: reload the dm table with a 0 ms write delay, writes keep running 2026-12-27T05:43:50Z
+recovery script (run as root on each host):
+    l=$(dmsetup table pft-diskio-drill | awk '{print $4}'); s=$(dmsetup table pft-diskio-drill | awk '{print $2}')
+      dmsetup suspend pft-diskio-drill && dmsetup reload pft-diskio-drill --table "0 $s delay $l 0 0 $l 0 0" && dmsetup resume pft-diskio-drill
+      echo "table: $(dmsetup table pft-diskio-drill | sed -E 's#[0-9]+:[0-9]+#<loop>#g')"; echo "load: $(systemctl is-active pft-diskio-drill-load.service)"
+$ on validator "$RECOVER"
+  table: 0 131072 delay <loop> 0 0 <loop> 0 0
+  load: active
+  (exit 0)
+CHECK ok   validator: write delay 0, load still active
+$ on sentry "$RECOVER"
+  table: 0 131072 delay <loop> 0 0 <loop> 0 0
+  load: active
+  (exit 0)
+CHECK ok   sentry: write delay 0, load still active
+$ on validator 'pft-diskio check --interval 10 --devices "sd[a-z]+|dm-0"'
+  device      role            r/s       w/s   r_await   w_await    util  aqu-sz  findings
+  dm-0        other         400.9       6.5       0.6       8.5   37.3%    0.29  ok
+  sda         nodestore       0.0     217.4         -       7.1   30.7%    1.80  ok
+  sda1        nodestore       0.0     217.4         -       7.1   30.7%    1.64  ok
+  RESULT: 3 device(s), 0 over a threshold (await > 100 ms with >= 0.5 ops/s, util >= 90%) -> exit 0
+  (exit 0)
+CHECK ok   validator: iostat view: dm-0 still written (>= 0.5 w/s) with w_await < 100 ms, exit 0
+$ on sentry 'pft-diskio check --interval 10 --devices "sd[a-z]+|dm-0"'
+  device      role            r/s       w/s   r_await   w_await    util  aqu-sz  findings
+  dm-0        other         733.1       8.6       0.3       0.4   40.0%    0.25  ok
+  sda         nodestore       0.0     176.3         -       5.3   10.6%    0.96  ok
+  sda1        nodestore       0.0     176.3         -       5.3   10.6%    0.95  ok
+  RESULT: 3 device(s), 0 over a threshold (await > 100 ms with >= 0.5 ops/s, util >= 90%) -> exit 0
+  (exit 0)
+CHECK ok   sentry: iostat view: dm-0 still written (>= 0.5 w/s) with w_await < 100 ms, exit 0
+05:44:47 +30s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=firing PFTDiskWriteLatencyHigh/validator/dm-0=firing
+05:45:17 +60s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=firing PFTDiskWriteLatencyHigh/validator/dm-0=firing
+05:45:47 +90s prom: PFTDiskWriteLatencyHigh/sentry/dm-0=firing
+05:46:17 +120s prom: -
+$ alerts
+  
+  (exit 0)
+CHECK ok   drill Prometheus: PFTDiskWriteLatencyHigh resolved on both hosts while the device is still written
+$ curl -fsS 'http://127.0.0.1:19293/api/v2/alerts?active=true' | jq -r '.[] | [.labels.alertname, .labels.host, .labels.device, .status.state] | @tsv'
+  
+  (exit 0)
+CHECK ok   drill Alertmanager: no active diskio alert left
+$ transitions
+  sentry	dm-0	other	digest	pending	2026-12-27T05:38:17Z	2026-12-27T05:43:02Z	20
+  sentry	dm-0	other	digest	firing	2026-12-27T05:43:17Z	2026-12-27T05:46:02Z	12
+  validator	dm-0	other	digest	pending	2026-12-27T05:37:47Z	2026-12-27T05:42:32Z	20
+  validator	dm-0	other	digest	firing	2026-12-27T05:42:47Z	2026-12-27T05:45:32Z	12
+  (exit 0)
+CHECK ok   ALERTS history: pending then firing, both hosts (role other, digest)
+$ on validator 'pft-diskio check --devices dm-0' | sed -E 's/  +/ /g'; on sentry 'pft-diskio check --devices dm-0' | sed -E 's/  +/ /g'
+  device majmin kind role reads writes inflight dm_name
+  dm-0 253:0 disk other 236498 2738 0 pft-diskio-drill
+  sda 8:0 disk nodestore 4894920 45127506 0 
+  sda1 8:1 partition nodestore 4893994 45127504 0 
+  RESULT: 3 device(s), 17 diskstats fields, counters only -> exit 0
+  device majmin kind role reads writes inflight dm_name
+  dm-0 253:0 disk other 262904 2937 1 pft-diskio-drill
+  sda 8:0 disk nodestore 1448922 36260660 0 
+  sda1 8:1 partition nodestore 1448153 36260658 0 
+  RESULT: 3 device(s), 17 diskstats fields, counters only -> exit 0
+  (exit 0)
+
+== 7. cleanup: stop the load, dmsetup remove, losetup -d, remove the image, unload dm_delay 2026-12-27T05:46:49Z
+$ for h in validator sentry; do on $h 'ls /dev/mapper | grep -vcx control; lsmod | grep -c "^dm_delay "; ls -d /var/tmp/pft-diskio-drill 2>/dev/null | wc -l; losetup -a | grep -c pft-diskio-drill; systemctl is-active pft-diskio-drill-load.service'; done
+  0
+  0
+  0
+  0
+  inactive
+  0
+  0
+  0
+  0
+  inactive
+  (exit 3)
+CHECK ok   no dm device, dm_delay, image, loop device or load unit left on either host
+$ collect; sleep 20; grep -c 'dm-[0-9]' /var/lib/pft-exporter/textfile/pft_diskio_validator.prom /var/lib/pft-exporter/textfile/pft_diskio_sentry.prom; grep -h '^pft_diskio_up' /var/lib/pft-exporter/textfile/pft_diskio_validator.prom /var/lib/pft-exporter/textfile/pft_diskio_sentry.prom
+  success
+  success
+  success
+  /var/lib/pft-exporter/textfile/pft_diskio_validator.prom:0
+  /var/lib/pft-exporter/textfile/pft_diskio_sentry.prom:0
+  pft_diskio_up{host="validator"} 1
+  pft_diskio_up{host="sentry"} 1
+  (exit 0)
+CHECK ok   textfiles: no dm series left, up 1 on both hosts
+$ docker logs pft-dskdrill-bridge 2>&1 | grep -E 'webhook|ntfy ' | sed -E 's/startsAt=[^ ]+ endsAt=[^ ]+//' || true
+  
+  (exit 0)
+CHECK ok   bridge forwarded nothing (the drill alert is digest-only)
+$ topic
+  
+  (exit 0)
+CHECK ok   throwaway topic received nothing
+throwaway stack removed
+
+== 8. end state: nodes, integrity, live pipeline, operator topics
+$ srv_state
+  validator full
+  sentry full
+  (exit 0)
+CHECK ok   both nodes full at the end
+$ started
+  2026-12-25T00:29:29.539047757Z
+  2026-12-25T00:15:39.527179972Z
+  (exit 0)
+CHECK ok   postfiatd not restarted on either host (StartedAt unchanged)
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)' | cut -c1-160; R 'pft-integrity verify' | grep -E '^(WARN|FAIL|RESULT)' | cut -c1-160
+  RESULT: PASS - 368 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 215 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts after the drill (nothing to accept: the drill left no file behind)
+$ curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.labels.host // "-") \(.labels.device // "-") \(.state) page=\(.labels.page // "-")"' | sort | uniq -c
+        1 PFTAlertPipelineWatchdog - - firing page=-
+        1 PFTImagescanFixableHighCritical sentry - firing page=-
+        1 PFTImagescanFixableHighCritical validator - firing page=-
+        1 PFTSilenceDangerous validator - pending page=-
+        1 PFTSockwatchDrift validator - pending page=-
+        1 PFTUpstreamFeedLagging sentry - firing page=-
+        1 PFTUpstreamFeedQuiet sentry - firing page=-
+        1 PFTUpstreamFeedQuiet validator - firing page=-
+  (exit 0)
+CHECK ok   live Prometheus: no PFTDisk* alert left, no paging alert pending or firing (besides the pipeline watchdog)
+$ comm -13 <(printf '%s\n' "$FIRING0") <(printf '%s\n' "$FIRING1")
+  
+  (exit 0)
+CHECK ok   live Prometheus: no alert firing now that was not firing at preflight (pending ones from the throwaway stack's ports may show above)
+$ curl -s -o /dev/null -w '%{http_code}' -X DELETE http://127.0.0.1:9093/api/v2/silence/ef73ac44-d22f-4f0e-b62a-a990cebc000d; echo; curl -s http://127.0.0.1:9093/api/v2/silence/ef73ac44-d22f-4f0e-b62a-a990cebc000d | jq -r .status.state
+  200
+  expired
+  (exit 0)
+CHECK ok   live silence ef73ac44 expired
+operator topic read-back waits 90 s
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the run (2 topic(s), 0 with messages)
+
+drill done 2026-12-27T05:50:07Z (start 2026-12-27T05:34:02Z): 0 check(s) failed -> PASS fails=0
+trap: removed pft-dskdrill-prom pft-dskdrill-am pft-dskdrill-bridge and the scratch dir

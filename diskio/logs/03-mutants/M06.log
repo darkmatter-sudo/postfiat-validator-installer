@@ -1,0 +1,24 @@
+mutant M06 on diskio.py
+- 'if any(v < 0 for i, v in enumerate(x) if i != 8):'
++ 'if False:'
+
+........................................F.......................         [100%]
+=================================== FAILURES ===================================
+______ test_rates_flag_a_counter_reset_and_skip_new_or_renumbered_devices ______
+
+    def test_rates_flag_a_counter_reset_and_skip_new_or_renumbered_devices():
+        a = [dev("sda", f17(w=100, wt=100)), dev("sdb", f17(), majmin="8:16")]
+        b = [dev("sda", f17(w=5, wt=5)), dev("sdb", f17(), majmin="8:32"), dev("sdc", f17(), majmin="8:48")]
+        rows = diskio.rates(a, b, 1.0)
+>       assert [(r["device"], r["reset"]) for r in rows] == [("sda", True)]
+E       AssertionError: assert [('sda', False)] == [('sda', True)]
+E         
+E         At index 0 diff: ('sda', False) != ('sda', True)
+E         Use -v to get more diff
+
+tests/test_diskio.py:416: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_diskio.py::test_rates_flag_a_counter_reset_and_skip_new_or_renumbered_devices
+1 failed, 63 passed in 2.40s
+
+MUTANT_RESULT M06 diskio.py: --interval: a counter reset is reported as a huge rate -> killed (rc=1; failing: test_rates_flag_a_counter_reset_and_skip_new_or_renumbered_devices)

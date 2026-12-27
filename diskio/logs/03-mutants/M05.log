@@ -1,0 +1,82 @@
+mutant M05 on diskio.py
+- 'if idx >= kernel_fields:'
++ 'if idx > kernel_fields + 2:'
+
+......FF........................................................         [100%]
+=================================== FAILURES ===================================
+________________ test_kernel_field_counts[11-present0-absent0] _________________
+
+fx = PosixPath('<pytest-tmp>/pytest-235/test_kernel_field_counts_11_pr0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-235/test_kernel_field_counts_11_pr0')
+nf = 11, present = ['io_weighted_time_seconds_total']
+absent = ['discards_completed_total', 'flushes_completed_total']
+
+    @pytest.mark.parametrize(
+        "nf,present,absent",
+        [
+            (11, ["io_weighted_time_seconds_total"], ["discards_completed_total", "flushes_completed_total"]),
+            (15, ["discard_time_seconds_total"], ["flushes_completed_total", "flush_time_seconds_total"]),
+            (17, ["discards_completed_total", "flush_time_seconds_total"], []),
+        ],
+    )
+    def test_kernel_field_counts(fx, tmp_path, nf, present, absent):
+        edit_lines(fx, lambda rows: [r[: 3 + nf] for r in rows])
+>       rc, tf = run(fx, tmp_path)
+
+tests/test_diskio.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_diskio.py:64: in run
+    rc = diskio.main(["check", "--fixture", str(d), "--now", str(NOW), "--textfile", str(tf), *extra])
+diskio.py:500: in main
+    write_atomic(a.textfile, textfile(devices, kfields, a.host, now, True))
+diskio.py:236: in textfile
+    lines += [f"pft_diskio_{metric}{{{lab(d)}}} {num(d['fields'][idx] * scale)}" for d in devices]
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+.0 = <list_iterator object at 0x7fa2a3edfac0>
+
+>   lines += [f"pft_diskio_{metric}{{{lab(d)}}} {num(d['fields'][idx] * scale)}" for d in devices]
+E   IndexError: list index out of range
+
+diskio.py:236: IndexError
+________________ test_kernel_field_counts[15-present1-absent1] _________________
+
+fx = PosixPath('<pytest-tmp>/pytest-235/test_kernel_field_counts_15_pr0/fx')
+tmp_path = PosixPath('<pytest-tmp>/pytest-235/test_kernel_field_counts_15_pr0')
+nf = 15, present = ['discard_time_seconds_total']
+absent = ['flushes_completed_total', 'flush_time_seconds_total']
+
+    @pytest.mark.parametrize(
+        "nf,present,absent",
+        [
+            (11, ["io_weighted_time_seconds_total"], ["discards_completed_total", "flushes_completed_total"]),
+            (15, ["discard_time_seconds_total"], ["flushes_completed_total", "flush_time_seconds_total"]),
+            (17, ["discards_completed_total", "flush_time_seconds_total"], []),
+        ],
+    )
+    def test_kernel_field_counts(fx, tmp_path, nf, present, absent):
+        edit_lines(fx, lambda rows: [r[: 3 + nf] for r in rows])
+>       rc, tf = run(fx, tmp_path)
+
+tests/test_diskio.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_diskio.py:64: in run
+    rc = diskio.main(["check", "--fixture", str(d), "--now", str(NOW), "--textfile", str(tf), *extra])
+diskio.py:500: in main
+    write_atomic(a.textfile, textfile(devices, kfields, a.host, now, True))
+diskio.py:236: in textfile
+    lines += [f"pft_diskio_{metric}{{{lab(d)}}} {num(d['fields'][idx] * scale)}" for d in devices]
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+.0 = <list_iterator object at 0x7fa2a3eac880>
+
+>   lines += [f"pft_diskio_{metric}{{{lab(d)}}} {num(d['fields'][idx] * scale)}" for d in devices]
+E   IndexError: list index out of range
+
+diskio.py:236: IndexError
+=========================== short test summary info ============================
+FAILED tests/test_diskio.py::test_kernel_field_counts[11-present0-absent0] - ...
+FAILED tests/test_diskio.py::test_kernel_field_counts[15-present1-absent1] - ...
+2 failed, 62 passed in 4.69s
+
+MUTANT_RESULT M05 diskio.py: absent kernel fields exported -> killed (rc=1; failing: test_kernel_field_counts[11-present0-absent0], test_kernel_field_counts[15-present1-absent1])
