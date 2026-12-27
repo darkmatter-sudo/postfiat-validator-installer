@@ -1,0 +1,18 @@
+mutant R09 on diskio.rules.yml
+- '/ rate(pft_diskio_reads_completed_total{kind="disk"}[5m]) > 0.1'
++ '/ rate(pft_diskio_writes_completed_total{kind="disk"}[5m]) > 0.1'
+
+Processing test file: diskio.tests.yml
+
+
+  FAILED:
+    name: nodestore read latency 150 ms at 60 reads/min is digest-only after 10 min,
+    alertname: PFTDiskReadLatencyHigh, time: 33m, 
+        exp:[
+            0:
+              Labels:{alertname="PFTDiskReadLatencyHigh", device="sda", host="validator", notify="digest", role="nodestore", severity="warning"}
+              Annotations:{description="For 10 min the average read on sda (nodestore) on validator has taken over 100 ms at >= 0.5 reads/s. Run `sudo pft-diskio check --interval 10` on the host and compare with the write latency (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskreadlatencyhigh", summary="validator: disk sda (nodestore) read latency 0.150 s"}
+            ], 
+        got:[]
+
+MUTANT_RESULT R09 diskio.rules.yml: read latency divided by writes -> killed (rc=1; failing: nodestore read latency 150 ms at 60 reads/min is digest-only after 10 min)

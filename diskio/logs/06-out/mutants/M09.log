@@ -1,0 +1,76 @@
+mutant M09 on diskio.py
+- '        if m.group(1) != name:'
++ '        if False:'
+
+............................................F............F......         [100%]
+=================================== FAILURES ===================================
+_ test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-first label is not host="sentry"] _
+
+peer = (PosixPath('<home>/.cache/pytest-of-<user>/pytest-243/test_pull_refuses_an_invalid_t0/remote'), PosixPath('/.../home/<user>/.cache/pytest-of-<user>/pytest-243/test_pull_refuses_an_invalid_t0/local', 'HOST_LABEL': 'validator'})
+capsys = <_pytest.capture.CaptureFixture object at 0x7f01d934b220>
+edit = <function <lambda> at 0x7f01d9376050>
+reason = 'first label is not host="sentry"'
+
+    @pytest.mark.parametrize(
+        "edit,reason",
+        [
+            (lambda t: t.replace('host="sentry"', 'host="validator"'), 'first label is not host="sentry"'),
+            (lambda t: t + 'node_load1{host="sentry"} 1\n', "not a pft_diskio_ sample"),
+            (lambda t: t + 'pft_diskio_up{host="sentry"} one\n', "not a pft_diskio_ sample"),
+            (lambda t: re.sub(r"(?m)^pft_diskio_up\{.*\n", "", t), "no pft_diskio_up sample"),
+            (
+                lambda t: re.sub(r"(?m)^pft_diskio_collect_timestamp_seconds\{.*\n", "", t),
+                "no pft_diskio_collect_timestamp_seconds sample",
+            ),
+        ],
+    )
+    def test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one(peer, capsys, edit, reason):
+        remote, local, env = peer
+        (local / "pft_diskio_sentry.prom").write_text("old\n")
+        f = remote / "pft_diskio_sentry.prom"
+        f.write_text(edit(f.read_text()))
+>       assert diskio.pull("sentry", env) == 2
+E       AssertionError: assert 0 == 2
+E        +  where 0 = <function pull at 0x7f01d9374700>('sentry', {'PULL_SSH': 'env', 'REMOTE_DIR': '<home>/.cache/pytest-of-<user>/pytest-243/test_pull_refuses_an_invalid_t0...'<home>/.cache/pytest-of-<user>/pytest-243/test_pull_refuses_an_invalid_t0/local', 'HOST_LABEL': 'validator'})
+E        +    where <function pull at 0x7f01d9374700> = diskio.pull
+
+tests/test_diskio.py:478: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+device      majmin   kind       role              reads        writes  inflight  dm_name
+dm-0        253:0    disk       other                10           300         2  pft-diskio-drill
+sda         8:0      disk       nodestore       4835514      43689337         0  
+sda1        8:1      partition  nodestore       4834596      43689335         0  
+sda14       8:14     partition  other               109             0         0  
+sda15       8:15     partition  other               199             2         0  
+RESULT: 5 device(s), 17 diskstats fields, counters only -> exit 0
+----------------------------- Captured stdout call -----------------------------
+pulled pft_diskio_sentry.prom (12742 bytes, valid)
+______________________________ test_validate_cli _______________________________
+
+peer = (PosixPath('<home>/.cache/pytest-of-<user>/pytest-243/test_validate_cli0/remote'), PosixPath('/home/<user>...TFILE_DIR': '<home>/.cache/pytest-of-<user>/pytest-243/test_validate_cli0/local', 'HOST_LABEL': 'validator'})
+capsys = <_pytest.capture.CaptureFixture object at 0x7f01d8dd56f0>
+
+    def test_validate_cli(peer, capsys):
+        remote, _local, _env = peer
+        f = str(remote / "pft_diskio_sentry.prom")
+        assert diskio.main(["validate", f, "sentry"]) == 0
+>       assert diskio.main(["validate", f, "validator"]) == 2
+E       AssertionError: assert 0 == 2
+E        +  where 0 = <function main at 0x7f01d9374790>(['validate', '<home>/.cache/pytest-of-<user>/pytest-243/test_validate_cli0/remote/pft_diskio_sentry.prom', 'validator'])
+E        +    where <function main at 0x7f01d9374790> = diskio.main
+
+tests/test_diskio.py:527: AssertionError
+---------------------------- Captured stdout setup -----------------------------
+device      majmin   kind       role              reads        writes  inflight  dm_name
+dm-0        253:0    disk       other                10           300         2  pft-diskio-drill
+sda         8:0      disk       nodestore       4835514      43689337         0  
+sda1        8:1      partition  nodestore       4834596      43689335         0  
+sda14       8:14     partition  other               109             0         0  
+sda15       8:15     partition  other               199             2         0  
+RESULT: 5 device(s), 17 diskstats fields, counters only -> exit 0
+=========================== short test summary info ============================
+FAILED tests/test_diskio.py::test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-first label is not host="sentry"]
+FAILED tests/test_diskio.py::test_validate_cli - AssertionError: assert 0 == 2
+2 failed, 62 passed in 2.11s
+
+MUTANT_RESULT M09 diskio.py: pull accepts another host's file -> killed (rc=1; failing: test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-first, test_validate_cli)

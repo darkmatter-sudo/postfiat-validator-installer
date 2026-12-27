@@ -1,0 +1,349 @@
+diskio dead-rule fix - 2026-12-27T14:03:29Z - Ubuntu 22.04.5 LTS - MODE=full
+recorder HEAD (PIN) f551f0571194c6325a880dae6bab6ecb3a7c0faa, base ecff9744a0315952505c7140dd4aff17ff195c28 (clean: yes)
+
+== 0. preflight (read-only) 2026-12-27T14:03:30Z
+$ srv; started
+  full
+  2026-12-25T00:29:29.539047757Z
+  (exit 0)
+CHECK ok   postfiatd server_state full
+$ git -C '<home>/work/postfiat-validator-installer' rev-parse HEAD; git -C '<home>/work/postfiat-validator-installer' status --short | wc -l
+  ecff9744a0315952505c7140dd4aff17ff195c28
+  0
+  (exit 0)
+CHECK ok   live checkout clean at the base or already at PIN
+$ docker inspect pft-prometheus -f '{{range .Mounts}}{{if eq .Destination "/etc/pft-alerts"}}{{.Source}}{{end}}{{end}}'
+  <home>/work/postfiat-validator-installer/alerts
+  (exit 0)
+CHECK ok   live Prometheus mounts the live checkout's alerts/ at /etc/pft-alerts
+$ docker exec pft-prometheus sha256sum /etc/pft-alerts/diskio.rules.yml | cut -c1-64; git show ecff9744a0315952505c7140dd4aff17ff195c28:alerts/diskio.rules.yml | sha256sum | cut -c1-64; git show f551f0571194c6325a880dae6bab6ecb3a7c0faa:alerts/diskio.rules.yml | sha256sum | cut -c1-64
+  3320226a8e25eb80cc4113d5a97e79ac954f6bd49bdc1056086a27e98697372d
+  3320226a8e25eb80cc4113d5a97e79ac954f6bd49bdc1056086a27e98697372d
+  fbf58542248a50c16a774dc3eb8e368aa0e425be0a7bd3d5fead35af0de6c3a4
+  (exit 0)
+CHECK ok   mounted diskio.rules.yml = base (or PIN on a re-run)
+$ curl -fsS http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-diskio") | .rules[] | [.name, (.labels.page // .labels.notify), .health] | @tsv'
+  PFTDiskWriteLatencyHigh	yes	ok
+  PFTDiskWriteLatencyHigh	digest	ok
+  PFTDiskReadLatencyHigh	digest	ok
+  PFTDiskSaturated	digest	ok
+  PFTDiskioStale	digest	ok
+  (exit 0)
+$ diskio_rows
+  LIVE     pft-diskio/PFTDiskWriteLatencyHigh                             2/2         
+  DEAD     pft-diskio/PFTDiskWriteLatencyHigh                             0/2         pft_diskio_write_time_seconds_total{kind="disk",role!="nodestore"}, pft_diskio_writes_completed_total{kind="disk",role!="nodestore"}
+  LIVE     pft-diskio/PFTDiskReadLatencyHigh                              2/2         
+  LIVE     pft-diskio/PFTDiskSaturated                                    4/4         
+  LIVE     pft-diskio/PFTDiskioStale                                      2/2         
+  RESULT FINDINGS - rules: LIVE 204 PARTIAL 0 DEAD 1 ERROR 0 IGNORED 0 | textfiles: FRESH 92 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 1
+  (exit 1)
+$ ruledead
+  PFTDiskWriteLatencyHigh	1	DEAD	firing
+  (exit 0)
+$ grep -n 'PFTDiskWriteLatency' /etc/pft-rulecheck.conf || echo 'no PFTDiskWriteLatency line'
+  no PFTDiskWriteLatency line
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -2
+  OS: Ubuntu 22.04.5 LTS | container: postfiatd | baseline: 2026-12-27T04:28:51Z
+  RESULT: PASS - 368 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS before the change
+firing before (alertname host group):
+  PFTAlertPipelineWatchdog - -
+  PFTImagescanFixableHighCritical sentry -
+  PFTImagescanFixableHighCritical validator -
+  PFTRuleDead validator pft-diskio
+  PFTUpstreamFeedLagging validator -
+  PFTUpstreamFeedQuiet sentry -
+  PFTUpstreamFeedQuiet validator -
+
+== 1. offline checks at PIN 2026-12-27T14:04:00Z
+$ bash -n diskio/drill/dead-rule-fix.sh && bash -n diskio/drill/two-host-drill.sh && bash -n diskio/tests/run-tests.sh && echo bash-n ok
+  bash-n ok
+  (exit 0)
+CHECK ok   bash -n on the diskio scripts
+$ docker run --rm --network none -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.8.0@sha256:4c4427336d2b4bdb054a1e97396fa2e9ca0c329a1f43f831b99bcaae4ac24fcd -S warning -x -P SCRIPTDIR diskio/drill/dead-rule-fix.sh diskio/drill/two-host-drill.sh diskio/tests/run-tests.sh diskio/pft-diskio.sh diskio/install.sh diskio/fresh-clone.sh && echo shellcheck ok
+  shellcheck ok
+  (exit 0)
+CHECK ok   shellcheck (pinned image) on the diskio scripts
+$ TMPDIR=$HOME/.cache bash diskio/tests/run-tests.sh 2>&1 | tail -12
+  5 files already formatted
+  ................................................................         [100%]
+  64 passed in 1.97s
+  diskio.tests.yml: current
+  Checking diskio.rules.yml
+    SUCCESS: 5 rules found
+  
+  Processing test file: diskio.tests.yml
+    SUCCESS
+  
+  promtool check metrics: OK
+  diskio tests: OK
+  (exit 0)
+CHECK ok   diskio offline suite (ruff, pytest, tests file current, promtool check/test rules)
+$ bash ci/run-local.sh rules 2>&1 | grep -E '^CHECK|^RESULT'
+  CHECK ok   promtool check rules 52 files
+  CHECK ok   promtool test rules alerts/alertpath.tests.yml
+  CHECK ok   promtool test rules alerts/alertstats.tests.yml
+  CHECK ok   promtool test rules alerts/apparmor.tests.yml
+  CHECK ok   promtool test rules alerts/aptrust.tests.yml
+  CHECK ok   promtool test rules alerts/authwatch.tests.yml
+  CHECK ok   promtool test rules alerts/backfill.tests.yml
+  CHECK ok   promtool test rules alerts/backupwatch.tests.yml
+  CHECK ok   promtool test rules alerts/budget.tests.yml
+  CHECK ok   promtool test rules alerts/cluster.tests.yml
+  CHECK ok   promtool test rules alerts/diskio.tests.yml
+  CHECK ok   promtool test rules alerts/divergence.tests.yml
+  CHECK ok   promtool test rules alerts/dnsaudit.tests.yml
+  CHECK ok   promtool test rules alerts/dockerdisk.tests.yml
+  CHECK ok   promtool test rules alerts/feewatch.tests.yml
+  CHECK ok   promtool test rules alerts/fleet.tests.yml
+  CHECK ok   promtool test rules alerts/fswatch.tests.yml
+  CHECK ok   promtool test rules alerts/fwaudit.tests.yml
+  CHECK ok   promtool test rules alerts/histarchive.tests.yml
+  CHECK ok   promtool test rules alerts/imagescan.tests.yml
+  CHECK ok   promtool test rules alerts/internals.tests.yml
+  CHECK ok   promtool test rules alerts/jobwatch.tests.yml
+  CHECK ok   promtool test rules alerts/journalcap.tests.yml
+  CHECK ok   promtool test rules alerts/kernwatch.tests.yml
+  CHECK ok   promtool test rules alerts/keyescrow.tests.yml
+  CHECK ok   promtool test rules alerts/kmod.tests.yml
+  CHECK ok   promtool test rules alerts/limitwatch.tests.yml
+  CHECK ok   promtool test rules alerts/logship.tests.yml
+  CHECK ok   promtool test rules alerts/memtrend.tests.yml
+  CHECK ok   promtool test rules alerts/metamon.tests.yml
+  CHECK ok   promtool test rules alerts/mounts.tests.yml
+  CHECK ok   promtool test rules alerts/peertls.tests.yml
+  CHECK ok   promtool test rules alerts/peerwatch.tests.yml
+  CHECK ok   promtool test rules alerts/privesc.tests.yml
+  CHECK ok   promtool test rules alerts/resources.tests.yml
+  CHECK ok   promtool test rules alerts/rollbackgc.tests.yml
+  CHECK ok   promtool test rules alerts/roundwatch.tests.yml
+  CHECK ok   promtool test rules alerts/rulecheck.tests.yml
+  CHECK ok   promtool test rules alerts/schedaudit.tests.yml
+  CHECK ok   promtool test rules alerts/seccomp.tests.yml
+  CHECK ok   promtool test rules alerts/selfheal.tests.yml
+  CHECK ok   promtool test rules alerts/silencewatch.tests.yml
+  CHECK ok   promtool test rules alerts/sockwatch.tests.yml
+  CHECK ok   promtool test rules alerts/sshcrypto.tests.yml
+  CHECK ok   promtool test rules alerts/statewatch.tests.yml
+  CHECK ok   promtool test rules alerts/tests.yml
+  CHECK ok   promtool test rules alerts/timesync.tests.yml
+  CHECK ok   promtool test rules alerts/upgradewatch.tests.yml
+  CHECK ok   promtool test rules alerts/upstreamwatch.tests.yml
+  CHECK ok   promtool test rules alerts/valwatch.tests.yml
+  CHECK ok   promtool test rules alerts/vulnscan.tests.yml
+  CHECK ok   promtool test rules slo/tests.yml
+  CHECK ok   promtool test rules valkeys/alerts/valkeys.tests.yml
+  CHECK ok   promtool check config alerts/prometheus.yml
+  CHECK ok   amtool check-config alerts/alertmanager.yml
+  RESULT: fails=0 checks=55
+  (exit 0)
+CHECK ok   ci rules: promtool check/test rules on every alerts/*.yml, check config, amtool check-config
+$ bash ci/run-local.sh pytest diskio alertstats alertcov runbookcheck quiet-alerts 2>&1 | grep -E '^CHECK|^RESULT'
+  CHECK ok   pytest diskio
+  CHECK ok   pytest alertstats
+  CHECK ok   pytest alertcov
+  CHECK ok   pytest runbookcheck
+  CHECK ok   pytest quiet-alerts
+  RESULT: fails=0 checks=5
+  (exit 0)
+CHECK ok   ci pytest: diskio alertstats alertcov runbookcheck quiet-alerts
+$ cd rulecheck && TMPDIR=$HOME/.cache bash tests/run-tests.sh 2>&1 | tail -1; cd "<home>/work/pvi-5d7a"
+  RESULT: 111 passed, 0 failed
+  (exit 0)
+CHECK ok   rulecheck suite (ignore-rule parsing, IGNORED state)
+$ TMPDIR=$HOME/.cache python3 -u diskio/tests/mutants.py "<home>/work/pvi-5d7a/diskio/logs/06-out/mutants" 2>&1 | cut -c1-240
+  CONTROL py: rc=0 -> ok (unmutated suite passes)
+  CONTROL rules: rc=0 -> ok (unmutated suite passes)
+  MUTANT_RESULT M01 diskio.py: mixed field counts accepted -> killed (rc=1; failing: test_mixed_field_counts_fail_closed)
+  MUTANT_RESULT M02 diskio.py: unknown field counts accepted -> killed (rc=1; failing: test_unknown_field_count_fails_closed[12], test_unknown_field_count_fails_closed[14], test_unknown_field_count_fails_closed[16], test_unknown_field_count_f
+  MUTANT_RESULT M03 diskio.py: parent disk of a nodestore partition is not role=nodestore -> killed (rc=1; failing: test_nodestore_role_covers_partition_and_parent_disk, test_counter_lines_are_exact, test_parent_disk_missing_from_diskstats_fa
+  MUTANT_RESULT M04 diskio.py: read time exported in ms, not seconds -> killed (rc=1; failing: test_counters_are_scaled_to_seconds_and_bytes)
+  MUTANT_RESULT M05 diskio.py: absent kernel fields exported -> killed (rc=1; failing: test_kernel_field_counts[11-present0-absent0], test_kernel_field_counts[15-present1-absent1])
+  MUTANT_RESULT M06 diskio.py: --interval: a counter reset is reported as a huge rate -> killed (rc=1; failing: test_rates_flag_a_counter_reset_and_skip_new_or_renumbered_devices)
+  MUTANT_RESULT M07 diskio.py: --interval: write min-ops guard removed -> killed (rc=1; failing: test_min_ops_guard_and_threshold_edges[4-4000-expect0])
+  MUTANT_RESULT M08 diskio.py: fail-closed up 1 -> killed (rc=1; failing: test_unknown_field_count_fails_closed[10], test_unknown_field_count_fails_closed[12], test_unknown_field_count_fails_closed[14], test_unknown_field_count_fails_closed[1
+  MUTANT_RESULT M09 diskio.py: pull accepts another host's file -> killed (rc=1; failing: test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-first, test_validate_cli)
+  MUTANT_RESULT R01 diskio.rules.yml: page threshold 200 ms -> killed (rc=1; failing: nodestore write latency 200 ms from minute 11 pages from 17m (pending 12m), resolves after recovery, threshold edge: 99 ms average never alerts, 101 ms does
+  MUTANT_RESULT R02 diskio.rules.yml: page min-ops guard removed -> killed (rc=1; failing: min-ops guard: 1 s writes at 20/min (0.33/s) never alert, at 36/min (0.6/s) they do)
+  MUTANT_RESULT R03 diskio.rules.yml: partitions alert (duplicates of their disk) -> killed (rc=1; failing: a slow partition alone never alerts (only kind=disk series do))
+  MUTANT_RESULT R04 diskio.rules.yml: every disk pages, not just the nodestore disk -> killed (rc=1; failing: write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther, both disk roles slow at once: the no
+  MUTANT_RESULT R05 diskio.rules.yml: write latency hold 1 min -> killed (rc=1; failing: nodestore write latency 200 ms from minute 11 pages from 17m (pending 12m), resolves after recovery, write latency on a non-nodestore disk (drill dm-0) i
+  MUTANT_RESULT R06 diskio.rules.yml: saturation without the queue-depth condition -> killed (rc=1; failing: saturation (95 % busy, queue 2) is digest-only after 15 min; 95 % busy with queue 0.5 is not)
+  MUTANT_RESULT R07 diskio.rules.yml: stale after 10 min -> killed (rc=1; failing: a report older than 5 min for 10 min is stale (digest))
+  MUTANT_RESULT R08 diskio.rules.yml: write time as delta(): a counter reset reads as negative latency -> killed (rc=1; failing: counter reset during a slow period keeps alerting (rate() adds the post-reset value))
+  MUTANT_RESULT R09 diskio.rules.yml: read latency divided by writes -> killed (rc=1; failing: nodestore read latency 150 ms at 60 reads/min is digest-only after 10 min)
+  MUTANT_RESULT R10 diskio.rules.yml: digest write rule also fires on the nodestore disk -> killed (rc=1; failing: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name)
+  MUTANT_RESULT R11 diskio.rules.yml: digest write min-ops guard removed -> killed (rc=1; failing: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name)
+  MUTANT_RESULT R12 diskio.rules.yml: digest write threshold 200 ms -> killed (rc=1; failing: write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther, both disk roles slow at once: the nodestore disk pag
+  MUTANT_RESULT R13 diskio.rules.yml: digest rule shares the page rule's name again (rulecheck cannot tell the routes apart) -> killed (rc=1; failing: write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOt
+  RESULT: killed=22 survived=0 control=ok
+  (exit 0)
+CHECK ok   every diskio mutant killed, controls ok
+$ python3 - <<'EOP'
+import yaml
+for r in yaml.safe_load(open('alerts/diskio.rules.yml'))['groups'][0]['rules']:
+    if r['alert'].startswith('PFTDiskWriteLatency'):
+        print(r['alert'], ' '.join(f'{k}={v}' for k, v in r['labels'].items()))
+EOP
+  PFTDiskWriteLatencyHigh severity=critical page=yes
+  PFTDiskWriteLatencyHighOther severity=warning notify=digest
+  (exit 0)
+$ amr alertname=PFTDiskWriteLatencyHigh severity=critical page=yes host=validator device=sda role=nodestore; amr alertname=PFTDiskWriteLatencyHighOther severity=warning notify=digest host=validator device=dm-0 role=other
+  page
+  digest
+  (exit 0)
+CHECK ok   amtool: PFTDiskWriteLatencyHigh (its rule labels) -> page, PFTDiskWriteLatencyHighOther -> digest
+$ grep -nx 'PFTDiskWriteLatency.*' quiet-alerts/page-set.txt
+  17:PFTDiskWriteLatencyHigh
+  (exit 0)
+CHECK ok   quiet-alerts/page-set.txt holds only the paging PFTDiskWriteLatencyHigh
+$ python3 -I alertcov/check_alertcov.py --rows 2>&1 | grep -E '^PFTDiskWriteLatency|open='
+  PFTDiskWriteLatencyHigh	alerts/diskio.rules.yml:17	300	11 firing	23 quiet	held	5 set(s) ok	alerts/diskio.tests.yml
+  PFTDiskWriteLatencyHighOther	alerts/diskio.rules.yml:33	300	3 firing	19 quiet	held	3 set(s) ok	alerts/diskio.tests.yml
+  open=0 allowed=1
+  (exit 0)
+CHECK ok   alertcov: both write-latency alerts covered, open=0
+$ python3 -I runbookcheck/check_runbook.py --rows 2>&1 | grep -E '^PFTDiskWriteLatency|open='
+  PFTDiskWriteLatencyHigh	alerts/diskio.rules.yml:17	diskio/README.md:113-130	ok	ok	ok	ok	ok
+  PFTDiskWriteLatencyHighOther	alerts/diskio.rules.yml:33	diskio/README.md:131-146	ok	ok	ok	ok	ok
+  open=0 allowed=0
+  (exit 0)
+CHECK ok   runbookcheck: both write-latency alerts resolve to their own README section, open=0
+$ python3 - ecff9744a0315952505c7140dd4aff17ff195c28 <<'EOP'
+import subprocess, sys, yaml
+def rules(rev):
+    doc = yaml.safe_load(subprocess.run(['git', 'show', rev + ':alerts/diskio.rules.yml'], capture_output=True, text=True, check=True).stdout)
+    return [r for g in doc['groups'] for r in g['rules']]
+base, pin = rules(sys.argv[1]), rules('HEAD')
+print('base names:', ' '.join(r['alert'] for r in base))
+print('pin  names:', ' '.join(r['alert'] for r in pin))
+same = all(b['expr'] == p['expr'] and b['for'] == p['for'] and b['labels'] == p['labels'] for b, p in zip(base, pin))
+print('rules', len(base), len(pin), 'expr/for/labels identical by position:', same)
+diff = [(b['alert'], p['alert']) for b, p in zip(base, pin) if b['alert'] != p['alert']]
+print('renamed:', diff)
+sys.exit(0 if same and len(base) == len(pin) and diff == [('PFTDiskWriteLatencyHigh', 'PFTDiskWriteLatencyHighOther')] else 1)
+EOP
+  base names: PFTDiskWriteLatencyHigh PFTDiskWriteLatencyHigh PFTDiskReadLatencyHigh PFTDiskSaturated PFTDiskioStale
+  pin  names: PFTDiskWriteLatencyHigh PFTDiskWriteLatencyHighOther PFTDiskReadLatencyHigh PFTDiskSaturated PFTDiskioStale
+  rules 5 5 expr/for/labels identical by position: True
+  renamed: [('PFTDiskWriteLatencyHigh', 'PFTDiskWriteLatencyHighOther')]
+  (exit 0)
+CHECK ok   rule identity vs base: only idx 1 renamed, every expr/for/labels unchanged
+$ git diff --stat ecff9744a0315952505c7140dd4aff17ff195c28 f551f0571194c6325a880dae6bab6ecb3a7c0faa -- alerts/ rulecheck/ quiet-alerts/
+   alerts/alertstats.rules.yml          |   2 +-
+   alerts/diskio.rules.yml              |  12 ++-
+   alerts/diskio.tests.yml              | 170 ++++++++++++++++++++++++++++++++++-
+   rulecheck/pft-rulecheck.conf.example |   3 +
+   4 files changed, 178 insertions(+), 9 deletions(-)
+  (exit 0)
+
+== 2. deploy to the validator monitoring stack 2026-12-27T14:14:51Z
+$ srv; started
+  full
+  2026-12-25T00:29:29.539047757Z
+  (exit 0)
+CHECK ok   postfiatd full before the deploy
+$ git -C '<home>/work/postfiat-validator-installer' fetch -q origin && git -C '<home>/work/postfiat-validator-installer' merge --ff-only -q f551f0571194c6325a880dae6bab6ecb3a7c0faa && git -C '<home>/work/postfiat-validator-installer' rev-parse HEAD && git -C '<home>/work/postfiat-validator-installer' status --short | wc -l
+  f551f0571194c6325a880dae6bab6ecb3a7c0faa
+  0
+  (exit 0)
+CHECK ok   live checkout fast-forwarded to PIN, clean
+$ docker exec pft-prometheus sha256sum /etc/pft-alerts/diskio.rules.yml /etc/pft-alerts/alertstats.rules.yml; sha256sum alerts/diskio.rules.yml alerts/alertstats.rules.yml
+  fbf58542248a50c16a774dc3eb8e368aa0e425be0a7bd3d5fead35af0de6c3a4  /etc/pft-alerts/diskio.rules.yml
+  21fe96fabe3b56c42489a3f1b9dbecbf71f7613d15c21955a6efa80f9c692ee0  /etc/pft-alerts/alertstats.rules.yml
+  fbf58542248a50c16a774dc3eb8e368aa0e425be0a7bd3d5fead35af0de6c3a4  alerts/diskio.rules.yml
+  21fe96fabe3b56c42489a3f1b9dbecbf71f7613d15c21955a6efa80f9c692ee0  alerts/alertstats.rules.yml
+  (exit 0)
+CHECK ok   mounted rule files = PIN
+$ docker exec pft-prometheus promtool check rules /etc/pft-alerts/diskio.rules.yml /etc/pft-alerts/alertstats.rules.yml
+  Checking /etc/pft-alerts/diskio.rules.yml
+    SUCCESS: 5 rules found
+  
+  Checking /etc/pft-alerts/alertstats.rules.yml
+    SUCCESS: 1 rules found
+  (exit 0)
+CHECK ok   promtool check rules in the live image
+$ docker kill -s HUP pft-prometheus >/dev/null && sleep 8 && curl -fsS http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r '.data | "\(.reloadConfigSuccess) \(.lastConfigTime)"'
+  true 2026-12-27T14:14:57Z
+  (exit 0)
+CHECK ok   SIGHUP reload succeeded (config time moved on from 2026-12-27T04:30:35Z)
+$ curl -fsS http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-diskio") | .rules[] | [.name, (.labels.page // .labels.notify), .health] | @tsv'
+  PFTDiskWriteLatencyHigh	yes	ok
+  PFTDiskWriteLatencyHighOther	digest	ok
+  PFTDiskReadLatencyHigh	digest	ok
+  PFTDiskSaturated	digest	ok
+  PFTDiskioStale	digest	ok
+  (exit 0)
+CHECK ok   live pft-diskio group: PFTDiskWriteLatencyHigh page + PFTDiskWriteLatencyHighOther digest, 5 rules health ok
+$ srv; started
+  full
+  2026-12-25T00:29:29.539047757Z
+  (exit 0)
+CHECK ok   postfiatd full after the reload, StartedAt unchanged
+$ sudo -n cp -p /etc/pft-rulecheck.conf <home>/.cache/deadrule.8WO2j4/rulecheck.conf.before && printf '%s\n' '# pft-diskio: the validator has one disk and it holds the nodestore (task_5d7a9a3a22ed13bd139193360bd9c052)' 'ignore-rule pft-diskio/PFTDiskWriteLatencyHighOther single disk: the nodestore disk is the only kind="disk" device' | sudo -n tee -a /etc/pft-rulecheck.conf >/dev/null && sudo -n diff <home>/.cache/deadrule.8WO2j4/rulecheck.conf.before /etc/pft-rulecheck.conf
+  160a161,162
+  > # pft-diskio: the validator has one disk and it holds the nodestore (task_5d7a9a3a22ed13bd139193360bd9c052)
+  > ignore-rule pft-diskio/PFTDiskWriteLatencyHighOther single disk: the nodestore disk is the only kind="disk" device
+  (exit 1)
+CHECK ok   ignore-rule appended to /etc/pft-rulecheck.conf (diff = the two new lines)
+$ sudo -n grep -n 'PFTDiskWriteLatency' /etc/pft-rulecheck.conf
+  162:ignore-rule pft-diskio/PFTDiskWriteLatencyHighOther single disk: the nodestore disk is the only kind="disk" device
+  (exit 0)
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)'
+  RESULT: PASS - 368 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity after the config change: no WARN/FAIL item other than /etc/pft-rulecheck.conf
+$ sudo -n pft-integrity accept --reason 'task_5d7a9a3a22ed13bd139193360bd9c052: ignore-rule pft-diskio/PFTDiskWriteLatencyHighOther in /etc/pft-rulecheck.conf (single nodestore disk); diskio rules reloaded' | tail -2; sudo -n tail -1 /var/lib/pft-integrity/accept.log | cut -f1,4-
+  pft-integrity accept - 2026-12-27T14:16:20Z: re-baselined 368 items by <user>
+  manifest sha256: 702c1f38f97821903e34e36023346881385de977490dc6807b2354d99736453e -> 6abbebddf6175be2c5bc3f5ef144042eb4afafb095d31010a37d8cffe67fd59c (logged to accept.log)
+  2026-12-27T14:16:20Z	new=6abbebddf6175be2c5bc3f5ef144042eb4afafb095d31010a37d8cffe67fd59c	reason=task_5d7a9a3a22ed13bd139193360bd9c052: ignore-rule pft-diskio/PFTDiskWriteLatencyHighOther in /etc/pft-rulecheck.conf (single nodestore disk); diskio rules reloaded 
+  (exit 0)
+CHECK ok   accept.log records the task_5d7a9a3a22ed13bd139193360bd9c052 accept
+$ sudo -n pft-integrity verify | tail -1
+  RESULT: PASS - 368 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS after accept
+$ sudo -n systemctl start pft-rulecheck.service; systemctl show -p Result --value pft-rulecheck.service; diskio_rows
+  success
+  LIVE     pft-diskio/PFTDiskWriteLatencyHigh                             2/2         
+  IGNORED  pft-diskio/PFTDiskWriteLatencyHighOther                        0/0         single disk: the nodestore disk is the only kind="disk" device
+  LIVE     pft-diskio/PFTDiskReadLatencyHigh                              2/2         
+  LIVE     pft-diskio/PFTDiskSaturated                                    4/4         
+  LIVE     pft-diskio/PFTDiskioStale                                      2/2         
+  RESULT OK - rules: LIVE 204 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 1 | textfiles: FRESH 92 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   pft-rulecheck: pft-diskio rules LIVE except Other IGNORED; DEAD 0 PARTIAL 0 IGNORED 1
+$ grep -h 'pft_rulecheck_rule_dead{.*group="pft-diskio"' /var/lib/pft-exporter/textfile/pft_rulecheck_validator.prom
+  pft_rulecheck_rule_dead{host="validator",group="pft-diskio",rule="PFTDiskWriteLatencyHigh",idx="0",state="LIVE"} 0
+  pft_rulecheck_rule_dead{host="validator",group="pft-diskio",rule="PFTDiskWriteLatencyHighOther",idx="1",state="IGNORED"} 0
+  pft_rulecheck_rule_dead{host="validator",group="pft-diskio",rule="PFTDiskReadLatencyHigh",idx="2",state="LIVE"} 0
+  pft_rulecheck_rule_dead{host="validator",group="pft-diskio",rule="PFTDiskSaturated",idx="3",state="LIVE"} 0
+  pft_rulecheck_rule_dead{host="validator",group="pft-diskio",rule="PFTDiskioStale",idx="4",state="LIVE"} 0
+  (exit 0)
+CHECK ok   textfile: no pft-diskio rule_dead 1
+waiting for PFTRuleDead{group=pft-diskio} to leave the live Prometheus (poll 30 s, <= 12 min)
+14:17:16 +0s: PFTDiskWriteLatencyHigh	1	DEAD	firing
+14:17:46 +30s: none
+$ ruledead; curl -fsS http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=pft_rulecheck_rule_dead{group="pft-diskio"} == 1' | jq -r '.data.result | length'
+  0
+  (exit 0)
+CHECK ok   PFTRuleDead for pft-diskio cleared, no rule_dead 1 series left
+
+== 3. end state 2026-12-27T14:17:46Z
+$ srv; started
+  full
+  2026-12-25T00:29:29.539047757Z
+  (exit 0)
+CHECK ok   postfiatd full at the end, StartedAt unchanged (never restarted)
+$ sudo -n pft-integrity verify | tail -1
+  RESULT: PASS - 368 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS at the end
+$ comm -13 <(printf '%s\n' "$FIRING0") <(printf '%s\n' "$FIRING1")
+  
+  (exit 0)
+CHECK ok   no alert newly firing vs the preflight
+RESULT: PASS fails=0
+EXIT=0

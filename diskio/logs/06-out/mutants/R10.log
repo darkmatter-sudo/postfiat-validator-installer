@@ -1,0 +1,41 @@
+mutant R10 on diskio.rules.yml
+- 'kind="disk",role!="nodestore"'
++ 'kind="disk",role=~".+"'
+
+Processing test file: diskio.tests.yml
+
+
+
+  FAILED:
+    name: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name,
+    alertname: PFTDiskWriteLatencyHighOther, time: 17m, 
+        exp:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHighOther", device="sdb", host="validator", notify="digest", role="other", severity="warning"}
+              Annotations:{description="For 5 min the average write on sdb on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother", summary="validator: disk sdb write latency 0.200 s"}
+            ], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHighOther", device="sda", host="validator", notify="digest", role="nodestore", severity="warning"}
+              Annotations:{description="For 5 min the average write on sda on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother", summary="validator: disk sda write latency 0.200 s"},
+            1:
+              Labels:{alertname="PFTDiskWriteLatencyHighOther", device="sdb", host="validator", notify="digest", role="other", severity="warning"}
+              Annotations:{description="For 5 min the average write on sdb on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother", summary="validator: disk sdb write latency 0.200 s"}
+            ]
+    name: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name,
+    alertname: PFTDiskWriteLatencyHighOther, time: 1h59m, 
+        exp:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHighOther", device="sdb", host="validator", notify="digest", role="other", severity="warning"}
+              Annotations:{description="For 5 min the average write on sdb on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother", summary="validator: disk sdb write latency 0.200 s"}
+            ], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHighOther", device="sda", host="validator", notify="digest", role="nodestore", severity="warning"}
+              Annotations:{description="For 5 min the average write on sda on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother", summary="validator: disk sda write latency 0.200 s"},
+            1:
+              Labels:{alertname="PFTDiskWriteLatencyHighOther", device="sdb", host="validator", notify="digest", role="other", severity="warning"}
+              Annotations:{description="For 5 min the average write on sdb on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother", summary="validator: disk sdb write latency 0.200 s"}
+            ]
+
+MUTANT_RESULT R10 diskio.rules.yml: digest write rule also fires on the nodestore disk -> killed (rc=1; failing: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name)

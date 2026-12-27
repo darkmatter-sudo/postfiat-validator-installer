@@ -1,0 +1,54 @@
+mutant R05 on diskio.rules.yml
+- 'for: 5m'
++ 'for: 1m'
+
+Processing test file: diskio.tests.yml
+
+
+
+
+
+
+  FAILED:
+    name: nodestore write latency 200 ms from minute 11 pages from 17m (pending 12m), resolves after recovery,
+    alertname: PFTDiskWriteLatencyHigh, time: 16m, 
+        exp:[], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHigh", device="sda", host="validator", page="yes", role="nodestore", severity="critical"}
+              Annotations:{description="For 5 min the average write on sda, the disk holding the postfiatd nodestore on validator, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5 writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh", summary="validator: nodestore disk sda write latency 0.200 s"}
+            ]
+    name: write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther,
+    alertname: PFTDiskWriteLatencyHighOther, time: 16m, 
+        exp:[], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHighOther", device="dm-0", host="sentry", notify="digest", role="other", severity="warning"}
+              Annotations:{description="For 5 min the average write on dm-0 on sentry (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother", summary="sentry: disk dm-0 write latency 0.200 s"}
+            ]
+    name: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name,
+    alertname: PFTDiskWriteLatencyHigh, time: 16m, 
+        exp:[], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHigh", device="sda", host="validator", page="yes", role="nodestore", severity="critical"}
+              Annotations:{description="For 5 min the average write on sda, the disk holding the postfiatd nodestore on validator, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5 writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh", summary="validator: nodestore disk sda write latency 0.200 s"}
+            ]
+    name: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name,
+    alertname: PFTDiskWriteLatencyHighOther, time: 16m, 
+        exp:[], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHighOther", device="sdb", host="validator", notify="digest", role="other", severity="warning"}
+              Annotations:{description="For 5 min the average write on sdb on validator (not the nodestore disk) has taken over 100 ms at >= 0.5 writes/s. Run `sudo pft-diskio check --interval 10` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhighother", summary="validator: disk sdb write latency 0.200 s"}
+            ]
+    name: 11-field kernel (no discard/flush counters): the alerts use only the base counters and still fire,
+    alertname: PFTDiskWriteLatencyHigh, time: 16m, 
+        exp:[], 
+        got:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHigh", device="vda", host="sentry", page="yes", role="nodestore", severity="critical"}
+              Annotations:{description="For 5 min the average write on vda, the disk holding the postfiatd nodestore on sentry, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5 writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh", summary="sentry: nodestore disk vda write latency 0.200 s"}
+            ]
+
+MUTANT_RESULT R05 diskio.rules.yml: write latency hold 1 min -> killed (rc=1; failing: nodestore write latency 200 ms from minute 11 pages from 17m (pending 12m), resolves after recovery, write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther, both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name, 11-field kernel (no discard/flush counters): the alerts use only the base counters and still fire)

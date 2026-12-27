@@ -1,0 +1,224 @@
+mutant M03 on diskio.py
+- 'todo += ([i["parent"]] if i["partition"] else []) + list(i["slaves"])'
++ 'todo += list(i["slaves"])'
+
+..F..F.................F..FFF...................................         [100%]
+=================================== FAILURES ===================================
+_____________ test_nodestore_role_covers_partition_and_parent_disk _____________
+
+fx = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_nodestore_role_covers_par0/fx')
+tmp_path = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_nodestore_role_covers_par0')
+
+    def test_nodestore_role_covers_partition_and_parent_disk(fx, tmp_path):
+        _rc, tf = run(fx, tmp_path)
+        roles = dict(re.findall(r'device="([^"]*)",majmin="[^"]*",kind="[^"]*",role="([^"]*)"', tf))
+>       assert roles == {"dm-0": "other", "sda": "nodestore", "sda1": "nodestore", "sda14": "other", "sda15": "other"}
+E       AssertionError: assert {'dm-0': 'oth... 'other', ...} == {'dm-0': 'oth... 'other', ...}
+E         
+E         Omitting 4 identical items, use -vv to show
+E         Differing items:
+E         {'sda': 'other'} != {'sda': 'nodestore'}
+E         Use -v to get more diff
+
+tests/test_diskio.py:121: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device      majmin   kind       role              reads        writes  inflight  dm_name
+dm-0        253:0    disk       other                10           300         2  pft-diskio-drill
+sda         8:0      disk       other           4835514      43689337         0  
+sda1        8:1      partition  nodestore       4834596      43689335         0  
+sda14       8:14     partition  other               109             0         0  
+sda15       8:15     partition  other               199             2         0  
+RESULT: 5 device(s), 17 diskstats fields, counters only -> exit 0
+_________________________ test_counter_lines_are_exact _________________________
+
+fx = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_counter_lines_are_exact0/fx')
+tmp_path = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_counter_lines_are_exact0')
+
+    def test_counter_lines_are_exact(fx, tmp_path):
+        _rc, tf = run(fx, tmp_path)
+        lab = 'host="validator",device="sda",majmin="8:0",kind="disk",role="nodestore"'
+>       assert f"pft_diskio_write_time_seconds_total{{{lab}}} 261308.411" in tf.splitlines()
+E       assert 'pft_diskio_write_time_seconds_total{host="validator",device="sda",majmin="8:0",kind="disk",role="nodestore"} 261308.411' in ['# HELP pft_diskio_up 1 if /proc/diskstats, sysfs and the nodestore device were read and parsed', '# TYPE pft_diskio_... pft_diskio_collect_timestamp_seconds gauge', 'pft_diskio_collect_timestamp_seconds{host="validator"} 1798003600', ...]
+E        +  where ['# HELP pft_diskio_up 1 if /proc/diskstats, sysfs and the nodestore device were read and parsed', '# TYPE pft_diskio_... pft_diskio_collect_timestamp_seconds gauge', 'pft_diskio_collect_timestamp_seconds{host="validator"} 1798003600', ...] = <built-in method splitlines of str object at 0x563c9304ec80>()
+E        +    where <built-in method splitlines of str object at 0x563c9304ec80> = '# HELP pft_diskio_up 1 if /proc/diskstats, sysfs and the nodestore device were read and parsed\n# TYPE pft_diskio_up ...t_diskio_flush_time_seconds_total{host="validator",device="sda15",majmin="8:15",kind="partition",role="other"} 0.000\n'.splitlines
+
+tests/test_diskio.py:161: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device      majmin   kind       role              reads        writes  inflight  dm_name
+dm-0        253:0    disk       other                10           300         2  pft-diskio-drill
+sda         8:0      disk       other           4835514      43689337         0  
+sda1        8:1      partition  nodestore       4834596      43689335         0  
+sda14       8:14     partition  other               109             0         0  
+sda15       8:15     partition  other               199             2         0  
+RESULT: 5 device(s), 17 diskstats fields, counters only -> exit 0
+_____________ test_parent_disk_missing_from_diskstats_fails_closed _____________
+
+fx = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_parent_disk_missing_from_0/fx')
+tmp_path = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_parent_disk_missing_from_0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7f0a7b6b99c0>
+
+    def test_parent_disk_missing_from_diskstats_fails_closed(fx, tmp_path, capsys):
+        edit_lines(fx, lambda rows: [r for r in rows if r[2] != "sda"])
+        rc, tf = run(fx, tmp_path)
+>       assert_down(rc, tf, "nodestore chain: device sda is not in /proc/diskstats", capsys.readouterr().err)
+
+tests/test_diskio.py:242: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rc = 0
+tf = '# HELP pft_diskio_up 1 if /proc/diskstats, sysfs and the nodestore device were read and parsed\n# TYPE pft_diskio_up ...t_diskio_flush_time_seconds_total{host="validator",device="sda15",majmin="8:15",kind="partition",role="other"} 0.000\n'
+reason = 'nodestore chain: device sda is not in /proc/diskstats', err = ''
+
+    def assert_down(rc, tf, reason, err):
+>       assert rc == 2
+E       assert 0 == 2
+
+tests/test_diskio.py:91: AssertionError
+______________ test_partition_kind_comes_from_sysfs_not_the_name _______________
+
+fx = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_partition_kind_comes_from0/fx')
+tmp_path = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_partition_kind_comes_from0')
+
+    def test_partition_kind_comes_from_sysfs_not_the_name(fx, tmp_path):
+        # nvme0n1 ends in a digit and is a disk; nvme0n1p2 is its partition
+        edit_lines(
+            fx,
+            lambda rows: (
+                [["259", "0", "nvme0n1"] + rows[2][3:], ["259", "2", "nvme0n1p2"] + rows[3][3:]]
+                + [r for r in rows if not r[2].startswith("sda")]
+            ),
+        )
+        edit_json(
+            fx,
+            "sysfs",
+            lambda d: d.update(
+                {
+                    "nvme0n1": {"partition": False, "parent": None, "dm_name": "", "slaves": []},
+                    "nvme0n1p2": {"partition": True, "parent": "nvme0n1", "dm_name": "", "slaves": []},
+                }
+            ),
+        )
+        edit_json(fx, "nodestore", lambda d: d.update({NS: "259:2"}))
+        rc, tf = run(fx, tmp_path)
+        assert rc == 0
+>       assert metric(tf, "pft_diskio_device_info", device="nvme0n1", kind="disk", role="nodestore") == 1
+
+tests/test_diskio.py:279: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '# HELP pft_diskio_up 1 if /proc/diskstats, sysfs and the nodestore device were read and parsed\n# TYPE pft_diskio_up ...flush_time_seconds_total{host="validator",device="nvme0n1p2",majmin="259:2",kind="partition",role="nodestore"} 0.000\n'
+name = 'pft_diskio_device_info'
+labels = {'device': 'nvme0n1', 'kind': 'disk', 'role': 'nodestore'}
+
+    def metric(text, name, **labels):
+        """Value of the one sample of NAME whose labels include LABELS."""
+        hits = []
+        for line in text.splitlines():
+            m = re.fullmatch(r"(\w+)\{(.*)\} (\S+)", line)
+            if not m or m.group(1) != name:
+                continue
+            got = dict(re.findall(r'(\w+)="((?:[^"\\]|\\.)*)"', m.group(2)))
+            if all(got.get(k) == v for k, v in labels.items()):
+                hits.append(float(m.group(3)))
+>       assert len(hits) == 1, (name, labels, hits)
+E       AssertionError: ('pft_diskio_device_info', {'device': 'nvme0n1', 'kind': 'disk', 'role': 'nodestore'}, [])
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_diskio.py:78: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device      majmin   kind       role              reads        writes  inflight  dm_name
+dm-0        253:0    disk       other                10           300         2  pft-diskio-drill
+nvme0n1     259:0    disk       other           4835514      43689337         0  
+nvme0n1p2   259:2    partition  nodestore       4834596      43689335         0  
+RESULT: 3 device(s), 17 diskstats fields, counters only -> exit 0
+____________________ test_renamed_disk_follows_major_minor _____________________
+
+fx = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_renamed_disk_follows_majo0/fx')
+tmp_path = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_renamed_disk_follows_majo0')
+
+    def test_renamed_disk_follows_major_minor(fx, tmp_path):
+        # after a reboot the same disk can enumerate as sdb: the nodestore role follows st_dev (8:17), not the name
+        def rename(rows):
+            out = []
+            for r in rows:
+                if r[2].startswith("sda"):
+                    r = [r[0], str(int(r[1]) + 16), "sdb" + r[2][3:]] + r[3:]
+                out.append(r)
+            return out
+    
+        edit_lines(fx, rename)
+        edit_json(fx, "sysfs", lambda d: d.update({k.replace("sda", "sdb"): d.pop(k) for k in list(d) if "sda" in k}))
+        edit_json(fx, "sysfs", lambda d: [v.update(parent="sdb") for v in d.values() if v["parent"] == "sda"])
+        edit_json(fx, "nodestore", lambda d: d.update({NS: "8:17"}))
+        rc, tf = run(fx, tmp_path)
+        assert rc == 0
+        assert devices(tf) == ["dm-0", "sdb", "sdb1", "sdb14", "sdb15"]
+        assert metric(tf, "pft_diskio_device_info", device="sdb1", majmin="8:17", role="nodestore") == 1
+>       assert metric(tf, "pft_diskio_device_info", device="sdb", majmin="8:16", role="nodestore") == 1
+
+tests/test_diskio.py:301: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '# HELP pft_diskio_up 1 if /proc/diskstats, sysfs and the nodestore device were read and parsed\n# TYPE pft_diskio_up ...t_diskio_flush_time_seconds_total{host="validator",device="sdb15",majmin="8:31",kind="partition",role="other"} 0.000\n'
+name = 'pft_diskio_device_info'
+labels = {'device': 'sdb', 'majmin': '8:16', 'role': 'nodestore'}
+
+    def metric(text, name, **labels):
+        """Value of the one sample of NAME whose labels include LABELS."""
+        hits = []
+        for line in text.splitlines():
+            m = re.fullmatch(r"(\w+)\{(.*)\} (\S+)", line)
+            if not m or m.group(1) != name:
+                continue
+            got = dict(re.findall(r'(\w+)="((?:[^"\\]|\\.)*)"', m.group(2)))
+            if all(got.get(k) == v for k, v in labels.items()):
+                hits.append(float(m.group(3)))
+>       assert len(hits) == 1, (name, labels, hits)
+E       AssertionError: ('pft_diskio_device_info', {'device': 'sdb', 'majmin': '8:16', 'role': 'nodestore'}, [])
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_diskio.py:78: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device      majmin   kind       role              reads        writes  inflight  dm_name
+dm-0        253:0    disk       other                10           300         2  pft-diskio-drill
+sdb         8:16     disk       other           4835514      43689337         0  
+sdb1        8:17     partition  nodestore       4834596      43689335         0  
+sdb14       8:30     partition  other               109             0         0  
+sdb15       8:31     partition  other               199             2         0  
+RESULT: 5 device(s), 17 diskstats fields, counters only -> exit 0
+_______________________ test_devices_flag_and_bad_regex ________________________
+
+fx = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_devices_flag_and_bad_rege0/fx')
+tmp_path = PosixPath('<home>/.cache/pytest-of-<user>/pytest-237/test_devices_flag_and_bad_rege0')
+capsys = <_pytest.capture.CaptureFixture object at 0x7f0a7b6bbac0>
+
+    def test_devices_flag_and_bad_regex(fx, tmp_path, capsys):
+        rc, tf = run(fx, tmp_path, "--devices", "sda1[45]")
+        assert rc == 0
+        # the nodestore chain is always watched
+>       assert devices(tf) == ["sda", "sda1", "sda14", "sda15"]
+E       AssertionError: assert ['sda1', 'sda14', 'sda15'] == ['sda', 'sda1...a14', 'sda15']
+E         
+E         At index 0 diff: 'sda1' != 'sda'
+E         Right contains one more item: 'sda15'
+E         Use -v to get more diff
+
+tests/test_diskio.py:308: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device      majmin   kind       role              reads        writes  inflight  dm_name
+sda1        8:1      partition  nodestore       4834596      43689335         0  
+sda14       8:14     partition  other               109             0         0  
+sda15       8:15     partition  other               199             2         0  
+RESULT: 3 device(s), 17 diskstats fields, counters only -> exit 0
+=========================== short test summary info ============================
+FAILED tests/test_diskio.py::test_nodestore_role_covers_partition_and_parent_disk
+FAILED tests/test_diskio.py::test_counter_lines_are_exact - assert 'pft_diski...
+FAILED tests/test_diskio.py::test_parent_disk_missing_from_diskstats_fails_closed
+FAILED tests/test_diskio.py::test_partition_kind_comes_from_sysfs_not_the_name
+FAILED tests/test_diskio.py::test_renamed_disk_follows_major_minor - Assertio...
+FAILED tests/test_diskio.py::test_devices_flag_and_bad_regex - AssertionError...
+6 failed, 58 passed in 2.18s
+
+MUTANT_RESULT M03 diskio.py: parent disk of a nodestore partition is not role=nodestore -> killed (rc=1; failing: test_nodestore_role_covers_partition_and_parent_disk, test_counter_lines_are_exact, test_parent_disk_missing_from_diskstats_fails_closed, test_partition_kind_comes_from_sysfs_not_the_name, test_renamed_disk_follows_major_minor, test_devices_flag_and_bad_regex)

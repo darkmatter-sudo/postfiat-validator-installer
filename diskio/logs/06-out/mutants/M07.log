@@ -1,0 +1,33 @@
+mutant M07 on diskio.py
+- 'r["w_s"] >= min_ops and r["w_await"] > lat'
++ 'r["w_await"] > lat'
+
+....................................F...........................         [100%]
+=================================== FAILURES ===================================
+____________ test_min_ops_guard_and_threshold_edges[4-4000-expect0] ____________
+
+w = 4, wt = 4000, expect = []
+
+    @pytest.mark.parametrize(
+        "w,wt,expect",
+        [
+            (4, 4000, []),  # 1000 ms await but 0.4 ops/s < min-ops 0.5: ignored
+            (5, 5000, ["WRITE_LATENCY"]),  # 0.5 ops/s is enough (inclusive)
+            (5, 500, []),  # await 100 ms is not above 100 ms
+            (5, 505, ["WRITE_LATENCY"]),
+        ],
+    )
+    def test_min_ops_guard_and_threshold_edges(w, wt, expect):
+        (r,) = diskio.rates([dev("sda", f17())], [dev("sda", f17(w=w, wt=wt))], 10.0)
+>       assert diskio.findings(r, 0.1, 0.5, 0.9) == expect
+E       AssertionError: assert ['WRITE_LATENCY'] == []
+E         
+E         Left contains one more item: 'WRITE_LATENCY'
+E         Use -v to get more diff
+
+tests/test_diskio.py:409: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_diskio.py::test_min_ops_guard_and_threshold_edges[4-4000-expect0]
+1 failed, 63 passed in 2.01s
+
+MUTANT_RESULT M07 diskio.py: --interval: write min-ops guard removed -> killed (rc=1; failing: test_min_ops_guard_and_threshold_edges[4-4000-expect0])

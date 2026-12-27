@@ -1,0 +1,38 @@
+mutant M04 on diskio.py
+- '(3, "read_time_seconds_total", "counter", 0.001,'
++ '(3, "read_time_seconds_total", "counter", 1,'
+
+....F...........................................................         [100%]
+=================================== FAILURES ===================================
+________________ test_counters_are_scaled_to_seconds_and_bytes _________________
+
+fx = PosixPath('<home>/.cache/pytest-of-<user>/pytest-238/test_counters_are_scaled_to_se0/fx')
+tmp_path = PosixPath('<home>/.cache/pytest-of-<user>/pytest-238/test_counters_are_scaled_to_se0')
+
+    def test_counters_are_scaled_to_seconds_and_bytes(fx, tmp_path):
+        _rc, tf = run(fx, tmp_path)
+        s = {"device": "sda"}
+        assert metric(tf, "pft_diskio_reads_completed_total", **s) == 4835514
+        assert metric(tf, "pft_diskio_reads_merged_total", **s) == 663721
+        assert metric(tf, "pft_diskio_read_bytes_total", **s) == 198315750 * 512
+>       assert metric(tf, "pft_diskio_read_time_seconds_total", **s) == pytest.approx(11023.821)
+E       assert 11023821.0 == 11023.821 ± 0.0110238
+E         
+E         comparison failed
+E         Obtained: 11023821.0
+E         Expected: 11023.821 ± 0.0110238
+
+tests/test_diskio.py:143: AssertionError
+----------------------------- Captured stdout call -----------------------------
+device      majmin   kind       role              reads        writes  inflight  dm_name
+dm-0        253:0    disk       other                10           300         2  pft-diskio-drill
+sda         8:0      disk       nodestore       4835514      43689337         0  
+sda1        8:1      partition  nodestore       4834596      43689335         0  
+sda14       8:14     partition  other               109             0         0  
+sda15       8:15     partition  other               199             2         0  
+RESULT: 5 device(s), 17 diskstats fields, counters only -> exit 0
+=========================== short test summary info ============================
+FAILED tests/test_diskio.py::test_counters_are_scaled_to_seconds_and_bytes - ...
+1 failed, 63 passed in 2.39s
+
+MUTANT_RESULT M04 diskio.py: read time exported in ms, not seconds -> killed (rc=1; failing: test_counters_are_scaled_to_seconds_and_bytes)

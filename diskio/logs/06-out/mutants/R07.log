@@ -1,0 +1,18 @@
+mutant R07 on diskio.rules.yml
+- '(pft_diskio_collect_timestamp_seconds) > 300'
++ '(pft_diskio_collect_timestamp_seconds) > 600'
+
+Processing test file: diskio.tests.yml
+
+
+  FAILED:
+    name: a report older than 5 min for 10 min is stale (digest),
+    alertname: PFTDiskioStale, time: 26m, 
+        exp:[
+            0:
+              Labels:{alertname="PFTDiskioStale", host="sentry", notify="digest", severity="warning"}
+              Annotations:{description="For 10 min either the newest pft-diskio report of sentry is older than 5 min (pft-diskio.timer, or for the sentry pft-diskio-pull@sentry.timer on the validator, is not running) or the collector could not read /proc/diskstats, sysfs or the nodestore folder (pft_diskio_up 0). The counters stop moving, so every disk latency alert for this host is blind. Run `sudo pft-diskio check` on the host (daily digest only).", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskiostale", summary="pft-diskio on sentry is stale or failing"}
+            ], 
+        got:[]
+
+MUTANT_RESULT R07 diskio.rules.yml: stale after 10 min -> killed (rc=1; failing: a report older than 5 min for 10 min is stale (digest))

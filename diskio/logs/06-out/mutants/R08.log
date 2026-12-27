@@ -1,0 +1,18 @@
+mutant R08 on diskio.rules.yml
+- 'rate(pft_diskio_write_time_seconds_total{kind="disk",role="nodestore"}[5m])'
++ 'delta(pft_diskio_write_time_seconds_total{kind="disk",role="nodestore"}[5m]) / 300'
+
+Processing test file: diskio.tests.yml
+
+
+  FAILED:
+    name: counter reset during a slow period keeps alerting (rate() adds the post-reset value),
+    alertname: PFTDiskWriteLatencyHigh, time: 45m, 
+        exp:[
+            0:
+              Labels:{alertname="PFTDiskWriteLatencyHigh", device="sda", host="validator", page="yes", role="nodestore", severity="critical"}
+              Annotations:{description="For 5 min the average write on sda, the disk holding the postfiatd nodestore on validator, has taken over 100 ms (rate of write time / rate of completed writes over 5 min, at >= 0.5 writes/s). The node falls behind on ledger writes and may drop out of full. Run `sudo pft-diskio check --interval 10` and `sudo iotop -o` on the host; look for a noisy neighbour, a failing disk (`sudo dmesg -T | grep -iE 'blk|I/O error'`) or the provider's I/O throttling.", runbook_url="https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/diskio/README.md#pftdiskwritelatencyhigh", summary="validator: nodestore disk sda write latency 0.200 s"}
+            ], 
+        got:[]
+
+MUTANT_RESULT R08 diskio.rules.yml: write time as delta(): a counter reset reads as negative latency -> killed (rc=1; failing: counter reset during a slow period keeps alerting (rate() adds the post-reset value))
