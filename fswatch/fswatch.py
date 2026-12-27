@@ -8,12 +8,19 @@ An ext4 error with errors=remount-ro shuts the filesystem down (writes fail with
 and /proc/fs/ext4/<dev>/options at rw: such a filesystem is reported as error_readonly from its ext4 error counters.
 Exit 0 = no findings, 1 = findings (read-only, inodes at or above the threshold, ext4 errors recorded),
 2 = an input could not be read (fail closed: pft_fswatch_up 0).
+pull --host NAME (validator): runs PULL_SSH + "cat -- REMOTE_DIR/pft_fswatch_NAME.prom" (timeout PULL_TIMEOUT),
+validates the copy and renames it into TEXTFILE_DIR; exit 0 ok, 1 fetch/write failed, 2 validation failed,
+3 usage/config. validate FILE NAME: exit 0 if FILE is an acceptable textfile for host NAME, else 2 + the reason.
+Settings: KEY=VALUE lines of the root-owned PFT_FSWATCH_CONF (/etc/pft-fswatch.env, never sourced; unknown keys are
+refused, see pft-fswatch.env.example); a variable already set in the environment wins.
 """
 
 import argparse
 import json
 import os
 import re
+import shlex
+import subprocess
 import sys
 import tempfile
 import time
@@ -316,11 +323,142 @@ def table(mounts, filesystems, errors):
     return "\n".join(rows)
 
 
+CONF_KEYS = (
+    "HOST_LABEL",
+    "FSTYPES",
+    "EXPECTED_RO",
+    "INODE_THRESHOLD",
+    "TEXTFILE_DIR",
+    "PULL_SSH",
+    "PULL_TIMEOUT",
+    "REMOTE_DIR",
+    "MAX_BYTES",
+)
+
+
+def load_conf(path, env, require_root=True):
+    """Copy KEY=VALUE lines of path into env where env has no value yet. A missing file is fine; a file not owned
+    by root, or with an unknown key or a malformed line, raises InputError."""
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return
+    if require_root and st.st_uid != 0:
+        raise InputError(f"{path} is not owned by root")
+    with open(path, encoding="utf-8") as fh:
+        for n, line in enumerate(fh, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, sep, val = line.partition("=")
+            if not sep or key not in CONF_KEYS:
+                raise InputError(f"{path} line {n}: unknown setting {key!r}")
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
+                val = val[1:-1]
+            env.setdefault(key, val)
+
+
+HOST_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+SAMPLE_RE = re.compile(r'^pft_fswatch_[a-z0-9_]+\{host="([^"]*)"(,[^{}]*)?\} -?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$')
+META_RE = re.compile(r"^# (HELP|TYPE) pft_fswatch_[a-z0-9_]+ ")
+
+
+def validate(text, name):
+    """None if text is an acceptable pft_fswatch textfile for host name, else the first reason."""
+    seen = set()
+    for n, line in enumerate(text.split("\n"), 1):
+        if not line or META_RE.match(line):
+            continue
+        m = SAMPLE_RE.match(line)
+        if not m:
+            return f"line {n}: not a pft_fswatch_ sample"
+        if m.group(1) != name:
+            return f'line {n}: first label is not host="{name}"'
+        seen.add(line.split("{", 1)[0])
+    for need in ("pft_fswatch_up", "pft_fswatch_collect_timestamp_seconds"):
+        if need not in seen:
+            return f"no {need} sample"
+    return None
+
+
+def pull(name, env):
+    """Copy host name's textfile from the peer through PULL_SSH; returns the exit code."""
+    if not HOST_RE.match(name):
+        print("pft-fswatch: pull needs --host NAME (e.g. sentry)", file=sys.stderr)
+        return 3
+    if name == env.get("HOST_LABEL", "validator"):
+        print(f"pft-fswatch: refusing to pull over this host's own textfile ({name})", file=sys.stderr)
+        return 3
+    cmd = shlex.split(env.get("PULL_SSH", ""))
+    timeout, max_bytes = env.get("PULL_TIMEOUT", "20"), env.get("MAX_BYTES", "65536")
+    if not cmd or not timeout.isdigit() or int(timeout) < 1 or not max_bytes.isdigit():
+        print(
+            "pft-fswatch: PULL_SSH not set, or bad PULL_TIMEOUT/MAX_BYTES (see /etc/pft-fswatch.env)", file=sys.stderr
+        )
+        return 3
+    remote = os.path.join(env.get("REMOTE_DIR", "/var/lib/pft-exporter/textfile"), f"pft_fswatch_{name}.prom")
+    try:
+        r = subprocess.run(cmd + ["cat", "--", remote], capture_output=True, timeout=int(timeout), check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"pft-fswatch: fetch of pft_fswatch_{name}.prom failed: {type(e).__name__}", file=sys.stderr)
+        return 1
+    if r.returncode != 0:
+        print(f"pft-fswatch: fetch of pft_fswatch_{name}.prom failed: rc {r.returncode}", file=sys.stderr)
+        return 1
+    if len(r.stdout) > int(max_bytes):
+        print(f"pft-fswatch: validation failed: too big ({len(r.stdout)} bytes)", file=sys.stderr)
+        return 2
+    try:
+        text = r.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        print("pft-fswatch: validation failed: not UTF-8", file=sys.stderr)
+        return 2
+    why = validate(text, name)
+    if why:
+        print(f"pft-fswatch: validation failed: {why}", file=sys.stderr)
+        return 2
+    dest = os.path.join(env.get("TEXTFILE_DIR", "/var/lib/pft-exporter/textfile"), f"pft_fswatch_{name}.prom")
+    try:
+        write_atomic(dest, text)
+    except OSError as e:
+        print(f"pft-fswatch: cannot write {dest}: {e}", file=sys.stderr)
+        return 1
+    print(f"pulled pft_fswatch_{name}.prom ({len(r.stdout)} bytes, valid)")
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    conf = os.environ.get("PFT_FSWATCH_CONF", "/etc/pft-fswatch.env")
+    try:
+        load_conf(conf, os.environ, require_root=os.environ.get("PFT_FSWATCH_TEST") != "1")
+    except (InputError, OSError, UnicodeDecodeError) as e:
+        print(f"pft-fswatch: {e}", file=sys.stderr)
+        return 3
+    if argv[:1] == ["pull"]:
+        q = argparse.ArgumentParser(prog="pft-fswatch pull")
+        q.add_argument("--host", default="sentry")
+        return pull(q.parse_args(argv[1:]).host, os.environ)
+    if argv[:1] == ["validate"]:
+        if len(argv) != 3 or not HOST_RE.match(argv[2]):
+            print("usage: pft-fswatch validate FILE NAME", file=sys.stderr)
+            return 3
+        try:
+            with open(argv[1], encoding="utf-8") as fh:
+                why = validate(fh.read(), argv[2])
+        except (OSError, UnicodeDecodeError) as e:
+            why = f"unreadable: {e}"
+        if why:
+            print(why)
+            return 2
+        return 0
     p = argparse.ArgumentParser(prog="pft-fswatch", description=__doc__.split("\n")[0])
-    p.add_argument("cmd", choices=["check"])
+    p.add_argument("cmd", choices=["check"], help="check; also: pull --host NAME, validate FILE NAME")
     p.add_argument("--format", choices=["table", "json"], default="table")
     p.add_argument("--textfile", help="also write Prometheus textfile metrics here (atomic)")
+    p.add_argument(
+        "--write", action="store_true", help="same as --textfile TEXTFILE_DIR/pft_fswatch_HOST.prom (the timer's mode)"
+    )
     p.add_argument("--host", default=os.environ.get("HOST_LABEL", "validator"))
     p.add_argument("--fstypes", default=os.environ.get("FSTYPES", FSTYPES), help=f"comma list (default {FSTYPES})")
     p.add_argument(
@@ -337,6 +475,12 @@ def main(argv=None):
     p.add_argument("--fixture", help="read mountinfo, devices.json, statvfs.json, ext4.json from this folder")
     p.add_argument("--now", type=float, help="collection time (epoch seconds; default: now)")
     a = p.parse_args(argv)
+    if a.write:
+        if a.textfile or not HOST_RE.match(a.host):
+            p.error("--write needs a valid --host/HOST_LABEL and no --textfile")
+        a.textfile = os.path.join(
+            os.environ.get("TEXTFILE_DIR", "/var/lib/pft-exporter/textfile"), f"pft_fswatch_{a.host}.prom"
+        )
     now = a.now if a.now is not None else time.time()
     fstypes = {t for t in a.fstypes.split(",") if t}
     try:

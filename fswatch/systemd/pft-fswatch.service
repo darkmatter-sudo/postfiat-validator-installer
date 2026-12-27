@@ -1,0 +1,30 @@
+[Unit]
+Description=pft-fswatch: read-only remounts, inode use and ext4 error counters into textfile metrics
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/fswatch
+
+[Service]
+Type=oneshot
+# exit 1 = findings (written to the textfile, the alerts handle them); exit 2 = an input was unreadable (up 0) or the
+# textfile could not be written, and the unit fails.
+ExecStart=/usr/local/bin/pft-fswatch check --write
+SuccessExitStatus=1
+# No mount-namespace sandboxing (ProtectSystem=, ProtectHome=, PrivateTmp=, PrivateDevices=, Protect*Kernel*=,
+# ReadWritePaths=, ...): each of them gives the unit its own mount table, where systemd's read-only binds would be
+# reported as read-only mounts and the host's mounts could be missing. Everything below is seccomp/cgroup/capability
+# based and leaves /proc/self/mountinfo = the host's.
+NoNewPrivileges=yes
+# root without capabilities except path search (statvfs() of mountpoints below 0700 directories)
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@mount
+UMask=0022
+Nice=10
+TimeoutStartSec=60

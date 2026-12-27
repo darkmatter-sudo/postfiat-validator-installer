@@ -26,6 +26,14 @@ BTIME = 1798000000
 NOW = BTIME + 3600
 
 
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch, tmp_path):
+    # never read the host's /etc/pft-fswatch.env or inherit its settings; main() may copy conf keys into os.environ
+    monkeypatch.setenv("PFT_FSWATCH_CONF", str(tmp_path / "no-such.env"))
+    for k in fswatch.CONF_KEYS:
+        monkeypatch.delenv(k, raising=False)
+
+
 @pytest.fixture
 def fx(tmp_path):
     d = tmp_path / "fx"
@@ -320,3 +328,154 @@ def test_every_sample_has_help_and_type(fx, tmp_path):
     sampled = set(re.findall(r"^(\w+)\{", tf, re.MULTILINE))
     assert sampled == helped == typed
     assert len(sampled) == 11
+
+
+# --- pull / validate (the validator copies the sentry's textfile) ------------------------------------------------
+
+
+@pytest.fixture
+def peer(fx, tmp_path):
+    """A 'remote' dir holding a real sentry textfile, a local textfile dir, and an env whose PULL_SSH is `env`
+    (so `env cat -- REMOTE/pft_fswatch_sentry.prom` reads it locally)."""
+    remote, local = tmp_path / "remote", tmp_path / "local"
+    remote.mkdir()
+    local.mkdir()
+    assert fswatch.main(["check", "--fixture", str(fx), "--now", str(NOW), "--host", "sentry",
+                         "--textfile", str(remote / "pft_fswatch_sentry.prom")]) == 0  # fmt: skip
+    env = {"PULL_SSH": "env", "REMOTE_DIR": str(remote), "TEXTFILE_DIR": str(local), "HOST_LABEL": "validator"}
+    return remote, local, env
+
+
+def test_pull_copies_a_valid_textfile(peer, capsys):
+    remote, local, env = peer
+    assert fswatch.pull("sentry", env) == 0
+    assert (local / "pft_fswatch_sentry.prom").read_bytes() == (remote / "pft_fswatch_sentry.prom").read_bytes()
+    assert stat.S_IMODE(os.stat(local / "pft_fswatch_sentry.prom").st_mode) == 0o644
+    assert "valid" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "edit,reason",
+    [
+        (lambda t: t.replace('host="sentry"', 'host="validator"'), 'first label is not host="sentry"'),
+        (lambda t: t + 'node_load1{host="sentry"} 1\n', "not a pft_fswatch_ sample"),
+        (lambda t: t + 'pft_fswatch_up{host="sentry"} one\n', "not a pft_fswatch_ sample"),
+        (lambda t: re.sub(r"(?m)^pft_fswatch_up\{.*\n", "", t), "no pft_fswatch_up sample"),
+        (
+            lambda t: re.sub(r"(?m)^pft_fswatch_collect_timestamp_seconds\{.*\n", "", t),
+            "no pft_fswatch_collect_timestamp_seconds sample",
+        ),
+    ],
+)
+def test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one(peer, capsys, edit, reason):
+    remote, local, env = peer
+    (local / "pft_fswatch_sentry.prom").write_text("old\n")
+    f = remote / "pft_fswatch_sentry.prom"
+    f.write_text(edit(f.read_text()))
+    assert fswatch.pull("sentry", env) == 2
+    assert reason in capsys.readouterr().err
+    assert (local / "pft_fswatch_sentry.prom").read_text() == "old\n"
+    assert os.listdir(local) == ["pft_fswatch_sentry.prom"]  # no temp file left
+
+
+def test_pull_size_cap_is_exact(peer, capsys):
+    remote, local, env = peer
+    size = os.path.getsize(remote / "pft_fswatch_sentry.prom")
+    assert fswatch.pull("sentry", {**env, "MAX_BYTES": str(size - 1)}) == 2
+    assert f"too big ({size} bytes)" in capsys.readouterr().err
+    assert os.listdir(local) == []
+    assert fswatch.pull("sentry", {**env, "MAX_BYTES": str(size)}) == 0
+
+
+def test_pull_fetch_failure_is_exit_1(peer, capsys):
+    remote, local, env = peer
+    os.unlink(remote / "pft_fswatch_sentry.prom")
+    assert fswatch.pull("sentry", env) == 1
+    assert "fetch of pft_fswatch_sentry.prom failed: rc 1" in capsys.readouterr().err
+    assert os.listdir(local) == []
+
+
+def test_pull_timeout_is_exit_1(peer, capsys):
+    _remote, _local, env = peer
+    assert fswatch.pull("sentry", {**env, "PULL_SSH": "sh -c 'sleep 5' x", "PULL_TIMEOUT": "1"}) == 1
+    assert "TimeoutExpired" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "name,extra",
+    [
+        ("validator", {}),  # own host label
+        ("Sentry", {}),
+        ("sentry", {"PULL_SSH": ""}),
+        ("sentry", {"PULL_TIMEOUT": "0"}),
+        ("sentry", {"MAX_BYTES": "x"}),
+    ],
+)
+def test_pull_usage_errors_are_exit_3(peer, name, extra):
+    _remote, local, env = peer
+    assert fswatch.pull(name, {**env, **extra}) == 3
+    assert os.listdir(local) == []
+
+
+def test_validate_cli(peer, capsys):
+    remote, _local, _env = peer
+    f = str(remote / "pft_fswatch_sentry.prom")
+    assert fswatch.main(["validate", f, "sentry"]) == 0
+    assert fswatch.main(["validate", f, "validator"]) == 2
+    assert 'first label is not host="validator"' in capsys.readouterr().out
+    assert fswatch.main(["validate", f + ".missing", "sentry"]) == 2
+    assert fswatch.main(["validate", f]) == 3
+
+
+def test_down_textfile_is_valid_for_pull(fx, tmp_path):
+    # the fail-closed textfile (up 0, no mounts) must still pass validation, or the peer's outage would hide as stale
+    os.unlink(fx / "mountinfo")
+    tf = tmp_path / "down.prom"
+    assert (
+        fswatch.main(["check", "--fixture", str(fx), "--now", str(NOW), "--host", "sentry", "--textfile", str(tf)]) == 2
+    )
+    assert fswatch.validate(tf.read_text(), "sentry") is None
+    assert 'pft_fswatch_up{host="sentry"} 0' in tf.read_text()
+
+
+# --- conf file and --write --------------------------------------------------------------------------------------
+
+
+def test_conf_sets_defaults_and_environment_wins(fx, tmp_path, monkeypatch):
+    conf = tmp_path / "fswatch.env"
+    conf.write_text(f'# comment\nHOST_LABEL=sentry\nEXPECTED_RO="/boot/efi"\nTEXTFILE_DIR={tmp_path}\n')
+    monkeypatch.setenv("PFT_FSWATCH_CONF", str(conf))
+    monkeypatch.setenv("PFT_FSWATCH_TEST", "1")  # the temp conf is not root-owned
+    assert fswatch.main(["check", "--fixture", str(fx), "--now", str(NOW), "--write"]) == 0
+    text = (tmp_path / "pft_fswatch_sentry.prom").read_text()
+    assert 'pft_fswatch_up{host="sentry"} 1' in text
+    monkeypatch.setenv("HOST_LABEL", "validator")
+    assert fswatch.main(["check", "--fixture", str(fx), "--now", str(NOW), "--write"]) == 0
+    assert (tmp_path / "pft_fswatch_validator.prom").exists()
+
+
+@pytest.mark.parametrize("body", ["BOGUS=1\n", "HOST_LABEL\n"])
+def test_conf_unknown_or_malformed_line_is_exit_3(fx, tmp_path, monkeypatch, capsys, body):
+    conf = tmp_path / "fswatch.env"
+    conf.write_text(body)
+    monkeypatch.setenv("PFT_FSWATCH_CONF", str(conf))
+    monkeypatch.setenv("PFT_FSWATCH_TEST", "1")
+    assert fswatch.main(["check", "--fixture", str(fx), "--now", str(NOW)]) == 3
+    assert "line 1: unknown setting" in capsys.readouterr().err
+
+
+def test_conf_not_owned_by_root_is_refused(fx, tmp_path, monkeypatch, capsys):
+    if os.geteuid() == 0:
+        pytest.skip("owner check needs a non-root test user")
+    conf = tmp_path / "fswatch.env"
+    conf.write_text("HOST_LABEL=sentry\n")
+    monkeypatch.setenv("PFT_FSWATCH_CONF", str(conf))
+    assert fswatch.main(["check", "--fixture", str(fx), "--now", str(NOW)]) == 3
+    assert "is not owned by root" in capsys.readouterr().err
+
+
+def test_write_rejects_textfile_and_bad_host(fx, tmp_path):
+    with pytest.raises(SystemExit):
+        fswatch.main(["check", "--fixture", str(fx), "--write", "--textfile", str(tmp_path / "x.prom")])
+    with pytest.raises(SystemExit):
+        fswatch.main(["check", "--fixture", str(fx), "--write", "--host", "../x"])
