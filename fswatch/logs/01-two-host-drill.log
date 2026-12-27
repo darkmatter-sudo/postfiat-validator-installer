@@ -1,0 +1,504 @@
+fswatch two-host drill - 2026-12-27T02:13:47Z - Ubuntu 22.04.5 LTS - repo HEAD d45a0ec44dd8dd8f111c48f801044b1f91eebba5 (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum fswatch/fswatch.py fswatch/pft-fswatch.sh fswatch/drill/two-host-drill.sh alerts/fswatch.rules.yml alerts/alertmanager.yml alerts/ntfy_bridge.py ntfyaudit/redact_ntfyaudit.py
+  d3b214fcf154a8d1a70363158a6009eb2618fdb89176ee72d1639f4d55252b0f  fswatch/fswatch.py
+  e2a9b72006876fd6dbb8cda9fcb99d43d2ea81499a9026fe6160a53d90e7e155  fswatch/pft-fswatch.sh
+  afe253e013b49146ce46c539b210837aca35e6f075b00634a7233fa1c62ed8ba  fswatch/drill/two-host-drill.sh
+  1dbf48d7719cd7cc6d2c6ad54e5a9fca337e5d97f0768fe264b85761301e8139  alerts/fswatch.rules.yml
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c  alerts/alertmanager.yml
+  304f57c743d7a24f242c3738dc3b7c786c1515d687df69a8bb8a1ab07389ca19  alerts/ntfy_bridge.py
+  be772c72514aa86394718a709629bc0e30bee688e41fa549dc951b886e097a74  ntfyaudit/redact_ntfyaudit.py
+  (exit 0)
+$ sudo -n sha256sum /usr/local/lib/pft-fswatch/fswatch.py /usr/local/bin/pft-fswatch | cut -c1-64; R 'sha256sum /usr/local/lib/pft-fswatch/fswatch.py /usr/local/bin/pft-fswatch' | cut -c1-64
+  d3b214fcf154a8d1a70363158a6009eb2618fdb89176ee72d1639f4d55252b0f
+  e2a9b72006876fd6dbb8cda9fcb99d43d2ea81499a9026fe6160a53d90e7e155
+  d3b214fcf154a8d1a70363158a6009eb2618fdb89176ee72d1639f4d55252b0f
+  e2a9b72006876fd6dbb8cda9fcb99d43d2ea81499a9026fe6160a53d90e7e155
+  (exit 0)
+CHECK ok   installed collector + wrapper = repo bytes on both hosts
+$ systemctl is-active pft-fswatch.timer pft-fswatch-pull@sentry.timer; R 'systemctl is-active pft-fswatch.timer'
+  active
+  active
+  active
+  (exit 0)
+CHECK ok   timers active: validator collect + pull@sentry, sentry collect
+$ sudo -n pft-integrity verify | tail -1; R 'pft-integrity verify | tail -1'
+  RESULT: PASS - 363 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 212 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts
+$ srv_state
+  validator full
+  sentry full
+  (exit 0)
+CHECK ok   both nodes full
+$ started
+  2026-12-25T00:29:29.539047757Z
+  2026-12-25T00:15:39.527179972Z
+  (exit 0)
+$ echo prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06; echo prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c; echo python:3.12-alpine; docker image inspect -f '{{.Id}}' prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c python:3.12-alpine | cut -c1-19
+  prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+  prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
+  python:3.12-alpine
+  sha256:e04987641b57
+  sha256:e638797febd0
+  sha256:1b668429b351
+  (exit 0)
+CHECK ok   the live stack's images are on the host (no pull)
+$ ss -ltnH | grep -cE "127\.0\.0\.1:(19290|19293|19295|19296) " || true
+  0
+  (exit 0)
+CHECK ok   drill ports free
+$ docker ps -a --format '{{.Names}}' | grep -c '^pft-fswdrill-' || true
+  0
+  (exit 0)
+CHECK ok   no leftover drill containers
+$ for h in validator sentry; do on $h 'ls -d /var/tmp/pft-fswatch-drill /mnt/pft-fswatch-drill 2>/dev/null | wc -l; losetup -a | grep -c pft-fswatch-drill || true'; done
+  0
+  0
+  0
+  0
+  (exit 0)
+CHECK ok   no drill images, mounts or loop devices on either host
+$ for h in validator sentry; do on $h 'command -v mkfs.ext4 e2fsck losetup mountpoint | wc -l'; done
+  4
+  4
+  (exit 0)
+CHECK ok   mkfs.ext4 e2fsck losetup mountpoint on both hosts
+$ curl -s http://127.0.0.1:9090/api/v1/rules | jq -r '[.data.groups[] | select(.name == "pft-fswatch")] | length'
+  0
+  (exit 0)
+CHECK ok   the LIVE Prometheus has no pft-fswatch rule group loaded (the drill mounts cannot page through it)
+$ curl -s 127.0.0.1:9877/metrics | grep -E '^pft_fswatch_up'
+  pft_fswatch_up{host="sentry"} 1
+  pft_fswatch_up{host="validator"} 1
+  (exit 0)
+CHECK ok   the live exporter serves pft_fswatch_up 1 for both hosts
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found, the throwaway topic is none of them
+$ curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.labels.host // "-") \(.state) page=\(.labels.page // "-")"' | sort | uniq -c
+        1 PFTAlertPipelineWatchdog - firing page=-
+        1 PFTImagescanFixableHighCritical sentry firing page=-
+        1 PFTImagescanFixableHighCritical validator firing page=-
+        1 PFTUpstreamFeedLagging sentry firing page=-
+        1 PFTUpstreamFeedLagging validator firing page=-
+        1 PFTUpstreamFeedQuiet sentry firing page=-
+        1 PFTUpstreamFeedQuiet validator firing page=-
+  (exit 0)
+CHECK ok   no paging alert pending or firing in the live Prometheus (besides the pipeline watchdog)
+$ curl -s http://127.0.0.1:9093/api/v2/silences | jq -r '.[] | select(.status.state == "active") | [.id[0:8], .endsAt, .comment] | @tsv'
+  f1d04dec	2026-12-27T03:15:36.000Z	task_3d6c40a3 fswatch drill: injected ext4 error on throwaway loop images
+  9724e2a9	2026-12-27T03:18:20.000Z	task_3d6c40a3 fswatch drill: injected ext4 error on throwaway loop images
+  4a4a3e63	2026-12-27T03:21:13.000Z	task_3d6c40a3 fswatch drill: injected ext4 error on throwaway loop images
+  (exit 0)
+
+== 1. live silence: kernwatch fs records of the injected ext4 error (digest-only alerts; kept out of the digest)
+CHECK ok   live silence 0bf0c38c (PFTKernel*, class=fs, both hosts) until 2026-12-27T03:44:44Z; left to run out (kernwatch keeps a record 15-30 min)
+
+== 2. throwaway stack 2026-12-27T02:14:44Z
+$ diff alerts/alertmanager.yml ~/.cache/fswdrill.FdMMj3/a/alertmanager.yml
+  58c58
+  <       - url: http://127.0.0.1:9095/alert
+  ---
+  >       - url: http://127.0.0.1:19295/alert
+  65c65
+  <       - url: http://127.0.0.1:9096/watchdog
+  ---
+  >       - url: http://127.0.0.1:19296/watchdog
+  (exit 1)
+CHECK ok   alertmanager.yml differs only in the two webhook ports
+$ docker run -d --name pft-fswdrill-bridge --network host --user 1001:1001 -e PAGE_ONLY=1 -e BRIDGE_PORT=19295 -e NTFY_URL_FILE=/run/secrets/ntfy.env -v ~/.cache/fswdrill.FdMMj3/ntfy.env:/run/secrets/ntfy.env:ro -v ~/work/postfiat-validator-installer/alerts/ntfy_bridge.py:/app/ntfy_bridge.py:ro -v ~/work/postfiat-validator-installer/ntfyaudit/redact_ntfyaudit.py:/app/redact_ntfyaudit.py:ro -v /etc/pft-ntfyaudit/context.json:/etc/pft-ntfyaudit/context.json:ro python:3.12-alpine python3 -u /app/ntfy_bridge.py | cut -c1-12
+  40df16dc7361
+  (exit 0)
+$ docker run -d --name pft-fswdrill-am --network host --user 65534 --tmpfs /data:mode=1777 -v ~/.cache/fswdrill.FdMMj3/a:/c:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c --config.file=/c/alertmanager.yml --storage.path=/data --web.listen-address=127.0.0.1:19293 --cluster.listen-address= | cut -c1-12
+  b223f0115868
+  (exit 0)
+$ docker run -d --name pft-fswdrill-prom --network host --user 65534 --tmpfs /prometheus:mode=1777 -v ~/.cache/fswdrill.FdMMj3/p:/etc/prometheus:ro -v ~/work/postfiat-validator-installer/alerts/fswatch.rules.yml:/rules/fswatch.rules.yml:ro prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --web.listen-address=127.0.0.1:19290 | cut -c1-12
+  2cbf1afe051b
+  (exit 0)
+$ curl -fsS http://127.0.0.1:19290/api/v1/rules | jq -r '.data.groups[].rules[] | "\(.name) \(.health)"'
+  PFTFsReadOnly ok
+  PFTInodesLow ok
+  PFTFsErrorsIncreased ok
+  PFTFswatchStale ok
+  (exit 0)
+CHECK ok   drill Prometheus loaded the repo's 4 fswatch rules, health ok
+$ curl -fsS http://127.0.0.1:19290/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job) \(.health)"'
+  pft-exporter up
+  (exit 0)
+CHECK ok   scrape target (live exporter) up
+$ curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:19293/-/ready; echo; docker logs pft-fswdrill-bridge 2>&1 | tail -2
+  200
+  bridge listening on 127.0.0.1:19295 ntfy=on
+  (exit 0)
+CHECK ok   alertmanager ready, bridge listening with ntfy on
+$ alerts
+  
+  (exit 0)
+CHECK ok   no fswatch alert before the drill
+
+== 3. throwaway loop images on both hosts 2026-12-27T02:15:11Z
+setup script (run as root on each host):
+    set -e; mkdir -p /var/tmp/pft-fswatch-drill /mnt/pft-fswatch-drill/inodes /mnt/pft-fswatch-drill/ro /mnt/pft-fswatch-drill/err
+      truncate -s 8M /var/tmp/pft-fswatch-drill/inodes.img; truncate -s 8M /var/tmp/pft-fswatch-drill/ro.img; truncate -s 8M /var/tmp/pft-fswatch-drill/err.img
+      mkfs.ext4 -q -F -N 128 /var/tmp/pft-fswatch-drill/inodes.img; mkfs.ext4 -q -F /var/tmp/pft-fswatch-drill/ro.img; mkfs.ext4 -q -F /var/tmp/pft-fswatch-drill/err.img
+      for m in inodes ro err; do l=$(losetup -f --show /var/tmp/pft-fswatch-drill/$m.img); mount -t ext4 -o nodev,nosuid,noexec,errors=remount-ro $l /mnt/pft-fswatch-drill/$m; done
+      for m in inodes ro err; do findmnt -rn -o TARGET,VFS-OPTIONS,FSTYPE,SOURCE,FS-OPTIONS /mnt/pft-fswatch-drill/$m; done | sed -E 's#/dev/loop[0-9]+#/dev/<loop>#'
+$ on validator "$SETUP"
+  /mnt/pft-fswatch-drill/inodes rw,nosuid,nodev,noexec,relatime ext4 /dev/<loop> rw,errors=remount-ro
+  /mnt/pft-fswatch-drill/ro rw,nosuid,nodev,noexec,relatime ext4 /dev/<loop> rw,errors=remount-ro
+  /mnt/pft-fswatch-drill/err rw,nosuid,nodev,noexec,relatime ext4 /dev/<loop> rw,errors=remount-ro
+  (exit 0)
+CHECK ok   validator: 3 drill mounts (ext4, rw, errors=remount-ro)
+$ on sentry "$SETUP"
+  /mnt/pft-fswatch-drill/inodes rw,nosuid,nodev,noexec,relatime ext4 /dev/<loop> rw,errors=remount-ro
+  /mnt/pft-fswatch-drill/ro rw,nosuid,nodev,noexec,relatime ext4 /dev/<loop> rw,errors=remount-ro
+  /mnt/pft-fswatch-drill/err rw,nosuid,nodev,noexec,relatime ext4 /dev/<loop> rw,errors=remount-ro
+  (exit 0)
+CHECK ok   sentry: 3 drill mounts (ext4, rw, errors=remount-ro)
+$ collect; sleep 20; drill_tf
+  success
+  success
+  success
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/inodes",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/ro",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/err",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 128
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2048
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2048
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 117
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2037
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2037
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0.085938
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0.005371
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0.005371
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/inodes",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/ro",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/err",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 128
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2048
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2048
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 117
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2037
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2037
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0.085938
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0.005371
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0.005371
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0
+  (exit 0)
+CHECK ok   collector runs Result=success (3), drill mounts reported clean: 6 readonly 0, 6 error_readonly 0, 6 ext4_errors 0
+CHECK ok   drill Prometheus has the err mounts' ext4_errors 0 sample for both hosts before the injection (PFTFsErrorsIncreased needs it)
+
+== 4. inject: fill inodes, remount ro, trigger an ext4 error 2026-12-27T02:15:40Z
+inject script (run as root on each host):
+    i=0; while touch /mnt/pft-fswatch-drill/inodes/f$i 2>/dev/null; do i=$((i + 1)); done; echo "inodes: created $i files, then: $(touch /mnt/pft-fswatch-drill/inodes/one-more 2>&1 | sed 's/.*: //')"
+      mount -o remount,ro /mnt/pft-fswatch-drill/ro && echo "ro: $(findmnt -rn -o VFS-OPTIONS,FS-OPTIONS /mnt/pft-fswatch-drill/ro)"
+      d=$(basename $(findmnt -n -o SOURCE /mnt/pft-fswatch-drill/err)); echo 1 > /sys/fs/ext4/$d/trigger_fs_error
+      echo "err: errors_count=$(cat /sys/fs/ext4/$d/errors_count) mountinfo=$(findmnt -rn -o VFS-OPTIONS,FS-OPTIONS /mnt/pft-fswatch-drill/err) write=$(touch /mnt/pft-fswatch-drill/err/x 2>&1 | sed 's/.*: //')"
+$ on validator "$INJECT"
+  inodes: created 117 files, then: No space left on device
+  ro: ro,nosuid,nodev,noexec,relatime ro,errors=remount-ro
+  err: errors_count=1 mountinfo=rw,nosuid,nodev,noexec,relatime rw,errors=remount-ro write=Read-only file system
+  (exit 0)
+CHECK ok   validator: inodes ENOSPC, ro mount ro, err: errors_count 1, mountinfo still rw, write EROFS
+$ on sentry "$INJECT"
+  inodes: created 117 files, then: No space left on device
+  ro: ro,nosuid,nodev,noexec,relatime ro,errors=remount-ro
+  err: errors_count=1 mountinfo=rw,nosuid,nodev,noexec,relatime rw,errors=remount-ro write=Read-only file system
+  (exit 0)
+CHECK ok   sentry: inodes ENOSPC, ro mount ro, err: errors_count 1, mountinfo still rw, write EROFS
+$ on validator 'dmesg | grep -E "EXT4-fs.*loop|journal on device loop" | tail -7'; on sentry 'dmesg | grep -E "EXT4-fs.*loop|journal on device loop" | tail -7'
+  [179203.044565] EXT4-fs error (device loop8): trigger_test_error:126: comm bash: 1
+  [179203.049065] Aborting journal on device loop8-8.
+  [179203.070256] EXT4-fs (loop8): Remounting filesystem read-only
+  [179203.093405] EXT4-fs error (device loop8): ext4_journal_check_start:83: comm touch: Detected aborted journal
+  [179203.106629] EXT4-fs (loop8): Remounting filesystem read-only
+  [179203.111799] EXT4-fs error (device loop8) in __ext4_new_inode:1097: Journal has aborted
+  [179203.116568] EXT4-fs (loop8): Remounting filesystem read-only
+  [180044.627591] EXT4-fs error (device loop8): trigger_test_error:126: comm bash: 1
+  [180044.634131] Aborting journal on device loop8-8.
+  [180044.643677] EXT4-fs (loop8): Remounting filesystem read-only
+  [180044.661853] EXT4-fs error (device loop8): ext4_journal_check_start:83: comm touch: Detected aborted journal
+  [180044.719361] EXT4-fs (loop8): Remounting filesystem read-only
+  [180044.723014] EXT4-fs error (device loop8) in __ext4_new_inode:1097: Journal has aborted
+  [180044.748554] EXT4-fs (loop8): Remounting filesystem read-only
+  (exit 0)
+$ collect; sleep 20; drill_tf
+  success
+  success
+  success
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/inodes",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/ro",device="<loop>",fstype="ext4",expected="no"} 1
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/err",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 128
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2048
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2048
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2037
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2037
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 1.000000
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0.005371
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0.005371
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 3
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 1
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/inodes",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/ro",device="<loop>",fstype="ext4",expected="no"} 1
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/err",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 128
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2048
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2048
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2037
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2037
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 1.000000
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0.005371
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0.005371
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 3
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 1
+  (exit 0)
+CHECK ok   collectors: inodes ratio 1 (2), ro readonly 1 expected=no (2), err error_readonly 1 (2) + ext4_errors >= 1 (2; the EROFS write probe after the injection logs 2 more errors)
+$ sudo -n pft-fswatch check | grep -E 'pft-fswatch-drill|^RESULT'; R 'pft-fswatch check' | grep -E 'pft-fswatch-drill|^RESULT'
+  loop6         ext4        100.00%            0  INODES    /mnt/pft-fswatch-drill/inodes(rw)
+  loop7         ext4          0.54%            0  READONLY  /mnt/pft-fswatch-drill/ro(ro)
+  loop8         ext4          0.54%            3  ERROR_READONLY,EXT4_ERRORS  /mnt/pft-fswatch-drill/err(rw)
+  RESULT: 5 filesystem(s), 3 with findings, 0 read error(s) -> exit 1
+  loop6         ext4        100.00%            0  INODES    /mnt/pft-fswatch-drill/inodes(rw)
+  loop7         ext4          0.54%            0  READONLY  /mnt/pft-fswatch-drill/ro(ro)
+  loop8         ext4          0.54%            3  ERROR_READONLY,EXT4_ERRORS  /mnt/pft-fswatch-drill/err(rw)
+  RESULT: 5 filesystem(s), 3 with findings, 0 read error(s) -> exit 1
+  (exit 1)
+CHECK ok   check table on both hosts: INODES, RO, ERROR_READONLY findings, exit 1 (findings) not 2
+
+== 5. pending -> firing in the drill Prometheus, pages on the throwaway topic (poll 60 s, <= 25 min; timers keep collecting)
+02:17:08 +1m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=pending PFTFsReadOnly/sentry/<loop>=pending PFTFsReadOnly/validator/<loop>=pending PFTFsReadOnly/validator/<loop>=pending PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 0 firing msg(s)
+02:18:09 +2m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=pending PFTFsReadOnly/sentry/<loop>=pending PFTFsReadOnly/validator/<loop>=pending PFTFsReadOnly/validator/<loop>=pending PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 0 firing msg(s)
+02:19:10 +3m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=pending PFTFsReadOnly/sentry/<loop>=pending PFTFsReadOnly/validator/<loop>=pending PFTFsReadOnly/validator/<loop>=pending PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 0 firing msg(s)
+02:20:10 +4m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=pending PFTFsReadOnly/sentry/<loop>=pending PFTFsReadOnly/validator/<loop>=pending PFTFsReadOnly/validator/<loop>=pending PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 0 firing msg(s)
+02:21:11 +5m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 0 firing msg(s)
+02:22:12 +6m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 1 firing msg(s)
+02:23:13 +7m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 2 firing msg(s)
+02:24:14 +8m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 2 firing msg(s)
+02:25:15 +9m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 2 firing msg(s)
+02:26:16 +10m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 2 firing msg(s)
+02:27:16 +11m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 2 firing msg(s)
+02:28:17 +12m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 2 firing msg(s)
+02:29:18 +13m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 2 firing msg(s)
+02:30:19 +14m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=pending PFTInodesLow/validator/<loop>=pending | throwaway: 2 firing msg(s)
+02:31:20 +15m prom: PFTFsErrorsIncreased/sentry/<loop>=firing PFTFsErrorsIncreased/validator/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/sentry/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTFsReadOnly/validator/<loop>=firing PFTInodesLow/sentry/<loop>=firing PFTInodesLow/validator/<loop>=firing | throwaway: 3 firing msg(s)
+$ curl -fsS http://127.0.0.1:19290/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .labels.host, .labels.mountpoint // "-", (.labels.page // .labels.notify // "-"), .state, .activeAt] | @tsv' | sort
+  PFTFsErrorsIncreased	sentry	/mnt/pft-fswatch-drill/err	digest	firing	2026-12-27T02:16:10.883697081Z
+  PFTFsErrorsIncreased	validator	/mnt/pft-fswatch-drill/err	digest	firing	2026-12-27T02:16:10.883697081Z
+  PFTFsReadOnly	sentry	-	yes	firing	2026-12-27T02:16:10.883697081Z
+  PFTFsReadOnly	sentry	-	yes	firing	2026-12-27T02:16:10.883697081Z
+  PFTFsReadOnly	validator	-	yes	firing	2026-12-27T02:16:10.883697081Z
+  PFTFsReadOnly	validator	-	yes	firing	2026-12-27T02:16:10.883697081Z
+  PFTInodesLow	sentry	/mnt/pft-fswatch-drill/inodes	yes	firing	2026-12-27T02:16:10.883697081Z
+  PFTInodesLow	validator	/mnt/pft-fswatch-drill/inodes	yes	firing	2026-12-27T02:16:10.883697081Z
+  (exit 0)
+CHECK ok   drill Prometheus: PFTFsReadOnly firing x4 (ro + err, both hosts)
+CHECK ok   drill Prometheus: PFTInodesLow firing x2 (inodes mount, both hosts)
+CHECK ok   drill Prometheus: PFTFsErrorsIncreased firing x2 (err mount, both hosts, digest)
+CHECK ok   drill Prometheus: no PFTFswatchStale (collectors healthy throughout)
+$ curl -fsS http://127.0.0.1:19293/api/v2/alerts/groups | jq -r '.[] | "\(.receiver.name) \(.labels.alertname) alerts=\(.alerts | length)"' | sort
+  digest PFTFsErrorsIncreased alerts=2
+  page PFTFsReadOnly alerts=4
+  page PFTInodesLow alerts=2
+  (exit 0)
+CHECK ok   drill Alertmanager: page receiver holds PFTFsReadOnly (4) + PFTInodesLow (2), digest receiver PFTFsErrorsIncreased (2)
+$ topic
+  2026-12-27T02:21:11Z	[FIRING] PFTFsReadOnly x3
+  2026-12-27T02:22:11Z	[FIRING] PFTFsReadOnly
+  2026-12-27T02:31:11Z	[FIRING] PFTInodesLow
+  (exit 0)
+CHECK ok   throwaway topic: [FIRING] PFTFsReadOnly and [FIRING] PFTInodesLow, nothing for the digest-only PFTFsErrorsIncreased
+$ srv_state
+  validator full
+  sentry full
+  (exit 0)
+CHECK ok   both nodes full during the drill
+
+== 6. recovery: delete the files, remount rw, umount + e2fsck -fy + mount 2026-12-27T02:31:42Z
+recovery script (run as root on each host):
+    rm -f /mnt/pft-fswatch-drill/inodes/f* ; mount -o remount,rw /mnt/pft-fswatch-drill/ro
+      l=$(findmnt -n -o SOURCE /mnt/pft-fswatch-drill/err); umount /mnt/pft-fswatch-drill/err; e2fsck -fy $l >/dev/null 2>&1; echo "e2fsck rc=$?"; mount -t ext4 -o nodev,nosuid,noexec,errors=remount-ro $l /mnt/pft-fswatch-drill/err
+      d=$(basename $l); echo "err: errors_count=$(cat /sys/fs/ext4/$d/errors_count) write=$(touch /mnt/pft-fswatch-drill/err/x && echo ok)"; echo "ro: $(findmnt -rn -o VFS-OPTIONS /mnt/pft-fswatch-drill/ro)"; echo "inodes: $(df -i --output=ipcent /mnt/pft-fswatch-drill/inodes | tail -1)"
+$ on validator "$RECOVER"
+  e2fsck rc=0
+  err: errors_count=0 write=ok
+  ro: rw,nosuid,nodev,noexec,relatime
+  df: options -i and --output are mutually exclusive
+  Try 'df --help' for more information.
+  inodes: 
+  (exit 0)
+CHECK ok   validator: e2fsck repaired (rc 1) or clean (0), errors_count 0, writes ok, ro mount rw again
+$ on sentry "$RECOVER"
+  e2fsck rc=0
+  err: errors_count=0 write=ok
+  ro: rw,nosuid,nodev,noexec,relatime
+  df: options -i and --output are mutually exclusive
+  Try 'df --help' for more information.
+  inodes: 
+  (exit 0)
+CHECK ok   sentry: e2fsck repaired (rc 1) or clean (0), errors_count 0, writes ok, ro mount rw again
+$ collect; sleep 20; drill_tf
+  success
+  success
+  success
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/inodes",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/ro",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="validator",mountpoint="/mnt/pft-fswatch-drill/err",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 128
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2048
+  pft_fswatch_inodes{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2048
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 117
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2037
+  pft_fswatch_inodes_free{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2036
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0.085938
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0.005371
+  pft_fswatch_inodes_used_ratio{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0.005859
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_ext4_errors{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_error_readonly{host="validator",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/inodes",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/ro",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_readonly{host="sentry",mountpoint="/mnt/pft-fswatch-drill/err",device="<loop>",fstype="ext4",expected="no"} 0
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 128
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2048
+  pft_fswatch_inodes{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2048
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 117
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 2037
+  pft_fswatch_inodes_free{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 2036
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0.085938
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0.005371
+  pft_fswatch_inodes_used_ratio{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0.005859
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_ext4_errors{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/inodes"} 0
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/ro"} 0
+  pft_fswatch_error_readonly{host="sentry",device="<loop>",fstype="ext4",mountpoint="/mnt/pft-fswatch-drill/err"} 0
+  (exit 0)
+CHECK ok   collectors after recovery: readonly 0 (6), error_readonly 0 (6), ext4_errors 0 (6), inodes ratio < 0.9
+02:32:36 +30s prom: - | throwaway: 2 resolved msg(s)
+$ alerts
+  
+  (exit 0)
+CHECK ok   drill Prometheus: PFTFsReadOnly and PFTInodesLow resolved (PFTFsErrorsIncreased may still show its 30 min delta window)
+$ topic
+  2026-12-27T02:21:11Z	[FIRING] PFTFsReadOnly x3
+  2026-12-27T02:22:11Z	[FIRING] PFTFsReadOnly
+  2026-12-27T02:31:11Z	[FIRING] PFTInodesLow
+  2026-12-27T02:32:11Z	[RESOLVED] PFTInodesLow
+  2026-12-27T02:32:12Z	[RESOLVED] PFTFsReadOnly x4
+  (exit 0)
+CHECK ok   throwaway topic: [RESOLVED] PFTFsReadOnly and [RESOLVED] PFTInodesLow after the firings
+
+== 7. cleanup: umount, losetup -d, remove images and mount dirs 2026-12-27T02:32:57Z
+$ for h in validator sentry; do on $h 'ls -d /var/tmp/pft-fswatch-drill /mnt/pft-fswatch-drill 2>/dev/null | wc -l; losetup -a | grep -c pft-fswatch-drill || true; grep -c " /mnt/pft-fswatch-drill" /proc/self/mountinfo || true'; done
+  0
+  0
+  0
+  0
+  0
+  0
+  (exit 0)
+CHECK ok   no drill image, mount dir, loop device or mount left on either host
+$ collect; sleep 20; grep -c 'pft-fswatch-drill' /var/lib/pft-exporter/textfile/pft_fswatch_validator.prom /var/lib/pft-exporter/textfile/pft_fswatch_sentry.prom; grep -h '^pft_fswatch_up' /var/lib/pft-exporter/textfile/pft_fswatch_validator.prom /var/lib/pft-exporter/textfile/pft_fswatch_sentry.prom
+  success
+  success
+  success
+  /var/lib/pft-exporter/textfile/pft_fswatch_validator.prom:0
+  /var/lib/pft-exporter/textfile/pft_fswatch_sentry.prom:0
+  pft_fswatch_up{host="validator"} 1
+  pft_fswatch_up{host="sentry"} 1
+  (exit 0)
+CHECK ok   textfiles: no drill series left, up 1 on both hosts
+$ docker logs pft-fswdrill-bridge 2>&1 | grep -E 'webhook|skip|dedup|ntfy ' | sed -E 's/startsAt=[^ ]+ endsAt=[^ ]+//'
+  webhook status=firing alertname=PFTFsReadOnly severity=critical 
+  webhook status=firing alertname=PFTFsReadOnly severity=critical 
+  webhook status=firing alertname=PFTFsReadOnly severity=critical 
+  ntfy [FIRING] PFTFsReadOnly x3 -> HTTP 200
+  webhook status=firing alertname=PFTFsReadOnly severity=critical 
+  webhook status=firing alertname=PFTFsReadOnly severity=critical 
+  webhook status=firing alertname=PFTFsReadOnly severity=critical 
+  webhook status=firing alertname=PFTFsReadOnly severity=critical 
+  dedup: 3 of 4 alert(s) unchanged since last send or resolved without a sent firing, not forwarded
+  ntfy [FIRING] PFTFsReadOnly -> HTTP 200
+  webhook status=firing alertname=PFTInodesLow severity=critical 
+  ntfy [FIRING] PFTInodesLow -> HTTP 200
+  webhook status=resolved alertname=PFTInodesLow severity=critical 
+  webhook status=resolved alertname=PFTInodesLow severity=critical 
+  dedup: 1 of 2 alert(s) unchanged since last send or resolved without a sent firing, not forwarded
+  ntfy [RESOLVED] PFTInodesLow -> HTTP 200
+  webhook status=resolved alertname=PFTFsReadOnly severity=critical 
+  webhook status=resolved alertname=PFTFsReadOnly severity=critical 
+  webhook status=resolved alertname=PFTFsReadOnly severity=critical 
+  webhook status=resolved alertname=PFTFsReadOnly severity=critical 
+  ntfy [RESOLVED] PFTFsReadOnly x4 -> HTTP 200
+  (exit 0)
+CHECK ok   bridge forwarded FIRING + RESOLVED for both page alerts, skipped the digest one
+throwaway stack removed
+
+== 8. end state: nodes, integrity, live pipeline, operator topics
+$ srv_state
+  validator full
+  sentry full
+  (exit 0)
+CHECK ok   both nodes full at the end
+$ started
+  2026-12-25T00:29:29.539047757Z
+  2026-12-25T00:15:39.527179972Z
+  (exit 0)
+CHECK ok   postfiatd not restarted on either host (StartedAt unchanged)
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)' | cut -c1-160; R 'pft-integrity verify' | grep -E '^(WARN|FAIL|RESULT)' | cut -c1-160
+  RESULT: PASS - 363 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 212 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS on both hosts after the drill (nothing to accept: the drill left no file behind)
+$ curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.labels.host // "-") \(.state) page=\(.labels.page // "-")"' | sort | uniq -c
+        1 PFTAlertPipelineWatchdog - firing page=-
+        1 PFTImagescanFixableHighCritical sentry firing page=-
+        1 PFTImagescanFixableHighCritical validator firing page=-
+        1 PFTSilenceDangerous validator firing page=-
+        1 PFTSockwatchDrift validator pending page=-
+        1 PFTUpstreamFeedLagging sentry firing page=-
+        1 PFTUpstreamFeedLagging validator firing page=-
+        1 PFTUpstreamFeedQuiet sentry firing page=-
+        1 PFTUpstreamFeedQuiet validator firing page=-
+  (exit 0)
+CHECK ok   live Prometheus: no paging alert pending or firing (besides the pipeline watchdog)
+$ curl -s http://127.0.0.1:9093/api/v2/alerts | jq -r '.[] | select(.labels.alertname | test("PFTKernel")) | [.labels.alertname, .labels.host, .labels.pattern, .status.state] | @tsv'
+  
+  (exit 0)
+kernwatch fs records of the injection (suppressed by silence 0bf0c38c, which runs out at 2026-12-27T03:44:44Z)
+operator topic read-back waits 90 s
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the run (2 topic(s), 0 with messages)
+
+drill done 2026-12-27T02:35:45Z (start 2026-12-27T02:13:47Z): 0 check(s) failed -> PASS fails=0
+trap: removed pft-fswdrill-prom pft-fswdrill-am pft-fswdrill-bridge and the scratch dir
+exit 0
