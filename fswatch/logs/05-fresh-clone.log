@@ -1,0 +1,133 @@
+fswatch fresh clone - 2026-12-27T03:17:25Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ f4e6cc6ffc57a852f837abf86a78e8d1dd697eca
+
+$ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+$ git checkout -q f4e6cc6ffc57a852f837abf86a78e8d1dd697eca
+HEAD f4e6cc6ffc57a852f837abf86a78e8d1dd697eca | darkmatter-sudo <344289502+darkmatter-sudo@users.noreply.github.com> 2026-12-27T03:17:12+00:00 logs/fswatch: 02 live rules load (4 rules inactive/ok), 03 offline suite (50 passed, promtool OK), 04 mutants (23 killed, 0 survived; per-mutant logs) at f9d3d1f; logs/SHA256SUMS
+
+== 1. checksums
+$ sha256sum -c fswatch/SHA256SUMS
+alerts/fswatch.rules.yml: OK
+alerts/fswatch.tests.yml: OK
+fswatch/.gitignore: OK
+fswatch/README.md: OK
+fswatch/drill/two-host-drill.sh: OK
+fswatch/fresh-clone.sh: OK
+fswatch/fswatch.py: OK
+fswatch/install.sh: OK
+fswatch/pft-fswatch.env.example: OK
+fswatch/pft-fswatch.sh: OK
+fswatch/ruff.toml: OK
+fswatch/systemd/pft-fswatch-pull@.service: OK
+fswatch/systemd/pft-fswatch-pull@.timer: OK
+fswatch/systemd/pft-fswatch.service: OK
+fswatch/systemd/pft-fswatch.timer: OK
+fswatch/tests/fixtures/base/devices.json: OK
+fswatch/tests/fixtures/base/ext4.json: OK
+fswatch/tests/fixtures/base/mountinfo: OK
+fswatch/tests/fixtures/base/stat: OK
+fswatch/tests/fixtures/base/statvfs.json: OK
+fswatch/tests/gen_promtool_tests.py: OK
+fswatch/tests/mutants.py: OK
+fswatch/tests/run-tests.sh: OK
+fswatch/tests/test_fswatch.py: OK
+STEP ok   sha256sum -c fswatch/SHA256SUMS (24 files)
+$ sha256sum -c fswatch/logs/SHA256SUMS
+fswatch/logs/01-two-host-drill.log: OK
+fswatch/logs/02-live-rules-load.log: OK
+fswatch/logs/03-offline-tests.log: OK
+fswatch/logs/04-mutants.log: OK
+fswatch/logs/04-mutants/M01.log: OK
+fswatch/logs/04-mutants/M02.log: OK
+fswatch/logs/04-mutants/M03.log: OK
+fswatch/logs/04-mutants/M04.log: OK
+fswatch/logs/04-mutants/M05.log: OK
+fswatch/logs/04-mutants/M06.log: OK
+fswatch/logs/04-mutants/M07.log: OK
+fswatch/logs/04-mutants/M08.log: OK
+fswatch/logs/04-mutants/M09.log: OK
+fswatch/logs/04-mutants/M10.log: OK
+fswatch/logs/04-mutants/M11.log: OK
+fswatch/logs/04-mutants/M12.log: OK
+fswatch/logs/04-mutants/M13.log: OK
+fswatch/logs/04-mutants/M14.log: OK
+fswatch/logs/04-mutants/M15.log: OK
+fswatch/logs/04-mutants/M16.log: OK
+fswatch/logs/04-mutants/M17.log: OK
+fswatch/logs/04-mutants/M18.log: OK
+fswatch/logs/04-mutants/R01.log: OK
+fswatch/logs/04-mutants/R02.log: OK
+fswatch/logs/04-mutants/R03.log: OK
+fswatch/logs/04-mutants/R04.log: OK
+fswatch/logs/04-mutants/R05.log: OK
+fswatch/logs/04-mutants/control-py.log: OK
+fswatch/logs/04-mutants/control-rules.log: OK
+STEP ok   sha256sum -c fswatch/logs/SHA256SUMS (29 files)
+
+== 2. shellcheck
+$ shellcheck -x fswatch/drill/two-host-drill.sh fswatch/fresh-clone.sh fswatch/install.sh fswatch/pft-fswatch.sh fswatch/tests/run-tests.sh
+STEP ok   shellcheck 5 scripts
+
+== 3. offline suite
+$ bash fswatch/tests/run-tests.sh
+shellcheck: OK
+All checks passed!
+5 files already formatted
+..................................................                       [100%]
+50 passed in 2.21s
+fswatch.tests.yml: current
+Checking fswatch.rules.yml
+  SUCCESS: 4 rules found
+
+Processing test file: fswatch.tests.yml
+  SUCCESS
+
+promtool check metrics: OK
+fswatch tests: OK
+STEP ok   fswatch/tests/run-tests.sh
+
+== 4. mutants
+$ python3 -u fswatch/tests/mutants.py 
+CONTROL py: rc=0 -> ok (unmutated suite passes)
+CONTROL rules: rc=0 -> ok (unmutated suite passes)
+MUTANT_RESULT M01 fswatch.py: inode threshold no longer inclusive -> killed (rc=1; failing: test_inode_threshold_is_inclusive[100-True], test_inode_threshold_flag)
+MUTANT_RESULT M02 fswatch.py: an error in the boot second is not error_readonly -> killed (rc=1; failing: test_error_since_boot_with_remount_ro_is_error_readonly)
+MUTANT_RESULT M03 fswatch.py: superblock ro (errors=remount-ro after an error) ignored -> killed (rc=1; failing: test_superblock_readonly_is_a_finding, test_expected_readonly_is_labelled_not_a_finding, test_expected_readonly_is_a_full_match)
+MUTANT_RESULT M04 fswatch.py: EXPECTED_RO prefix-matches -> killed (rc=1; failing: test_expected_readonly_is_a_full_match)
+MUTANT_RESULT M05 fswatch.py: read errors still report up 1 -> killed (rc=1; failing: test_statvfs_error_fails_closed_but_reports_the_rest, test_unreadable_ext4_counters_fail_closed, test_missing_ext4_folder_fails_closed, test_unknown_device_fails_closed)
+MUTANT_RESULT M06 fswatch.py: read errors exit 0 -> killed (rc=1; failing: test_statvfs_error_fails_closed_but_reports_the_rest, test_unreadable_ext4_counters_fail_closed, test_missing_ext4_folder_fails_closed, test_unknown_device_fails_closed)
+MUTANT_RESULT M07 fswatch.py: mountinfo octal escapes kept -> killed (rc=1; failing: test_base_is_clean, test_only_listed_fstypes_and_escaped_mountpoint, test_one_filesystem_series_per_device, test_json_output, test_superblock_readonly_is_a_finding, test_per_mount_readonly_is_a_finding, test_expected_readonly_is_labelled_not_a_finding, test_expected_readonly_is_a_full_match, test_inode_threshold_is_inclusive[100-True], test_inode_threshold_is_inclusive[101-False], test_inode_threshold_is_inclusive[0-True], test_inode_threshold_flag, test_error_before_boot_counts_but_is_not_error_readonly, test_error_since_boot_with_remount_ro_is_error_readonly, test_error_since_boot_without_remount_ro_is_not_error_readonly, test_statvfs_error_fails_closed_but_reports_the_rest, test_missing_ext4_folder_fails_closed, test_textfile_is_atomic_and_world_readable, test_label_values_are_escaped, test_host_label, test_conf_sets_defaults_and_environment_wins)
+MUTANT_RESULT M08 fswatch.py: a missing ext4 sysfs folder reads as 0 errors -> killed (rc=1; failing: test_missing_ext4_folder_fails_closed)
+MUTANT_RESULT M09 fswatch.py: error_readonly without errors=remount-ro -> killed (rc=1; failing: test_error_since_boot_without_remount_ro_is_not_error_readonly)
+MUTANT_RESULT M10 fswatch.py: backslash in a label value not escaped -> killed (rc=1; failing: test_label_values_are_escaped)
+MUTANT_RESULT M11 fswatch.py: one statvfs per mount instead of per device -> killed (rc=1; failing: test_base_is_clean, test_one_filesystem_series_per_device, test_json_output, test_superblock_readonly_is_a_finding, test_per_mount_readonly_is_a_finding, test_expected_readonly_is_labelled_not_a_finding, test_expected_readonly_is_a_full_match, test_inode_threshold_is_inclusive[100-True], test_inode_threshold_is_inclusive[101-False], test_inode_threshold_is_inclusive[0-True], test_inode_threshold_flag, test_error_before_boot_counts_but_is_not_error_readonly, test_error_since_boot_with_remount_ro_is_error_readonly, test_error_since_boot_without_remount_ro_is_not_error_readonly, test_statvfs_error_fails_closed_but_reports_the_rest, test_unreadable_ext4_counters_fail_closed, test_missing_ext4_folder_fails_closed, test_unknown_device_fails_closed, test_textfile_is_atomic_and_world_readable, test_label_values_are_escaped, test_host_label, test_conf_sets_defaults_and_environment_wins)
+MUTANT_RESULT M12 fswatch.py: textfile left 0600 (exporter cannot read it) -> killed (rc=1; failing: test_textfile_is_atomic_and_world_readable, test_pull_copies_a_valid_textfile)
+MUTANT_RESULT M13 fswatch.py: an unwritable textfile crashes (exit 1 = finding) instead of exit 2 -> killed (rc=1; failing: test_unwritable_textfile_is_exit_2_not_a_finding)
+MUTANT_RESULT M14 fswatch.py: pull accepts another host's textfile (validator data relabelled as sentry) -> killed (rc=1; failing: test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-first, test_validate_cli)
+MUTANT_RESULT M15 fswatch.py: pull accepts a textfile without a collect timestamp (PFTFswatchStale blind) -> killed (rc=1; failing: test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-no)
+MUTANT_RESULT M16 fswatch.py: pull size cap not enforced -> killed (rc=1; failing: test_pull_size_cap_is_exact)
+MUTANT_RESULT M17 fswatch.py: a failed fetch (ssh/cat rc 1) is validated instead of exit 1 -> killed (rc=1; failing: test_pull_fetch_failure_is_exit_1)
+MUTANT_RESULT M18 fswatch.py: pull may overwrite this host's own textfile -> killed (rc=1; failing: test_pull_usage_errors_are_exit_3[validator-extra0])
+MUTANT_RESULT R01 fswatch.rules.yml: PFTInodesLow not inclusive at 90% -> killed (rc=1; failing: inodes exactly at 90% page (threshold is inclusive))
+MUTANT_RESULT R02 fswatch.rules.yml: PFTFsReadOnly misses error_readonly -> killed (rc=1; failing: error_readonly (ext4 shut down, mountinfo still rw) pages; ro + error_readonly is one alert)
+MUTANT_RESULT R03 fswatch.rules.yml: PFTFsReadOnly pages for EXPECTED_RO mounts -> killed (rc=1; failing: an EXPECTED_RO mount (expected=yes) never alerts, an EXPECTED_RO mount (expected=yes) never alerts)
+MUTANT_RESULT R04 fswatch.rules.yml: PFTFsReadOnly pages without the 5m hold -> killed (rc=1; failing: read-only mount pages after the 5m hold and resolves when rw again, error_readonly (ext4 shut down, mountinfo still rw) pages; ro + error_readonly is one alert)
+MUTANT_RESULT R05 fswatch.rules.yml: PFTFswatchStale ignores up 0 -> killed (rc=1; failing: up 0 (an input unreadable) for 10 min is stale (digest) even with fresh reports)
+RESULT: killed=23 survived=0 control=ok
+STEP ok   fswatch/tests/mutants.py
+
+== 5. uninstcheck + runbookcheck
+$ python3 -I uninstcheck/check_uninst.py --addon fswatch
+SUMMARY addons=1 installers=1 rows=8 REMOVED=0 DISABLED_ONLY=4 RESTORED=0 KEPT_DOCUMENTED=4 LEFT_UNDOCUMENTED=0 UNRESOLVED=0 U0=0 EXCLUDED=0 NA=0 open=0
+STEP ok   uninstcheck --addon fswatch
+$ python3 -I runbookcheck/check_runbook.py | grep -E 'fswatch|PFTFs|PFTInodes|SUMMARY'
+SUMMARY rules_files=51 alerts=188 unique_urls=70 runbook_targets=51 pass_all=188 R1=0 R2=0 R3=0 R4=0 R5=0
+STEP ok   runbookcheck
+
+== 6. recorded two-host drill log
+$ tail -3 fswatch/logs/01-two-host-drill.log
+drill done 2026-12-27T02:35:45Z (start 2026-12-27T02:13:47Z): 0 check(s) failed -> PASS fails=0
+trap: removed pft-fswdrill-prom pft-fswdrill-am pft-fswdrill-bridge and the scratch dir
+exit 0
+STEP ok   01-two-host-drill.log ends PASS fails=0
+
+FRESH CLONE f4e6cc6ffc57a852f837abf86a78e8d1dd697eca fails=0
