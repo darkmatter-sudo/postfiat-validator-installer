@@ -1,0 +1,160 @@
+diskio fresh clone - 2026-12-27T14:19:11Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ 51630015988eceff05bc9661525937271f5efd39
+
+$ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+$ git checkout -q 51630015988eceff05bc9661525937271f5efd39
+HEAD 51630015988eceff05bc9661525937271f5efd39 | darkmatter-sudo <344289502+darkmatter-sudo@users.noreply.github.com> 2026-12-27T14:19:01+00:00 diskio/logs: 06 recorded dead-rule fix on the validator (RESULT: PASS fails=0, 34 CHECK ok), 06-out mutants (22 killed, 0 survived), logs/SHA256SUMS (task_5d7a)
+
+== 1. checksums
+$ sha256sum -c diskio/SHA256SUMS
+alerts/diskio.rules.yml: OK
+alerts/diskio.tests.yml: OK
+diskio/.gitignore: OK
+diskio/README.md: OK
+diskio/diskio.py: OK
+diskio/drill/dead-rule-fix.sh: OK
+diskio/drill/two-host-drill.sh: OK
+diskio/fresh-clone.sh: OK
+diskio/install.sh: OK
+diskio/pft-diskio.env.example: OK
+diskio/pft-diskio.sh: OK
+diskio/ruff.toml: OK
+diskio/systemd/pft-diskio-pull@.service: OK
+diskio/systemd/pft-diskio-pull@.timer: OK
+diskio/systemd/pft-diskio.service: OK
+diskio/systemd/pft-diskio.timer: OK
+diskio/tests/fixtures/base/diskstats: OK
+diskio/tests/fixtures/base/nodestore.json: OK
+diskio/tests/fixtures/base/sysfs.json: OK
+diskio/tests/gen_promtool_tests.py: OK
+diskio/tests/mutants.py: OK
+diskio/tests/run-tests.sh: OK
+diskio/tests/test_diskio.py: OK
+STEP ok   sha256sum -c diskio/SHA256SUMS (23 files)
+$ sha256sum -c diskio/logs/SHA256SUMS
+diskio/logs/01-two-host-drill.log: OK
+diskio/logs/02-offline-tests.log: OK
+diskio/logs/03-mutants.log: OK
+diskio/logs/03-mutants/M01.log: OK
+diskio/logs/03-mutants/M02.log: OK
+diskio/logs/03-mutants/M03.log: OK
+diskio/logs/03-mutants/M04.log: OK
+diskio/logs/03-mutants/M05.log: OK
+diskio/logs/03-mutants/M06.log: OK
+diskio/logs/03-mutants/M07.log: OK
+diskio/logs/03-mutants/M08.log: OK
+diskio/logs/03-mutants/M09.log: OK
+diskio/logs/03-mutants/R01.log: OK
+diskio/logs/03-mutants/R02.log: OK
+diskio/logs/03-mutants/R03.log: OK
+diskio/logs/03-mutants/R04.log: OK
+diskio/logs/03-mutants/R05.log: OK
+diskio/logs/03-mutants/R06.log: OK
+diskio/logs/03-mutants/R07.log: OK
+diskio/logs/03-mutants/R08.log: OK
+diskio/logs/03-mutants/R09.log: OK
+diskio/logs/03-mutants/control-py.log: OK
+diskio/logs/03-mutants/control-rules.log: OK
+diskio/logs/04-live-rules.log: OK
+diskio/logs/05-fresh-clone.log: OK
+diskio/logs/06-dead-rule-fix.log: OK
+diskio/logs/06-out/mutants/M01.log: OK
+diskio/logs/06-out/mutants/M02.log: OK
+diskio/logs/06-out/mutants/M03.log: OK
+diskio/logs/06-out/mutants/M04.log: OK
+diskio/logs/06-out/mutants/M05.log: OK
+diskio/logs/06-out/mutants/M06.log: OK
+diskio/logs/06-out/mutants/M07.log: OK
+diskio/logs/06-out/mutants/M08.log: OK
+diskio/logs/06-out/mutants/M09.log: OK
+diskio/logs/06-out/mutants/R01.log: OK
+diskio/logs/06-out/mutants/R02.log: OK
+diskio/logs/06-out/mutants/R03.log: OK
+diskio/logs/06-out/mutants/R04.log: OK
+diskio/logs/06-out/mutants/R05.log: OK
+diskio/logs/06-out/mutants/R06.log: OK
+diskio/logs/06-out/mutants/R07.log: OK
+diskio/logs/06-out/mutants/R08.log: OK
+diskio/logs/06-out/mutants/R09.log: OK
+diskio/logs/06-out/mutants/R10.log: OK
+diskio/logs/06-out/mutants/R11.log: OK
+diskio/logs/06-out/mutants/R12.log: OK
+diskio/logs/06-out/mutants/R13.log: OK
+diskio/logs/06-out/mutants/control-py.log: OK
+diskio/logs/06-out/mutants/control-rules.log: OK
+STEP ok   sha256sum -c diskio/logs/SHA256SUMS (50 files)
+
+== 2. shellcheck
+$ shellcheck -x diskio/drill/dead-rule-fix.sh diskio/drill/two-host-drill.sh diskio/fresh-clone.sh diskio/install.sh diskio/pft-diskio.sh diskio/tests/run-tests.sh
+STEP ok   shellcheck 6 scripts
+
+== 3. offline suite
+$ bash diskio/tests/run-tests.sh
+shellcheck: OK
+All checks passed!
+5 files already formatted
+................................................................         [100%]
+64 passed in 2.40s
+diskio.tests.yml: current
+Checking diskio.rules.yml
+  SUCCESS: 5 rules found
+
+Processing test file: diskio.tests.yml
+  SUCCESS
+
+promtool check metrics: OK
+diskio tests: OK
+STEP ok   diskio/tests/run-tests.sh
+
+== 4. mutants
+$ python3 -u diskio/tests/mutants.py 
+CONTROL py: rc=0 -> ok (unmutated suite passes)
+CONTROL rules: rc=0 -> ok (unmutated suite passes)
+MUTANT_RESULT M01 diskio.py: mixed field counts accepted -> killed (rc=1; failing: test_mixed_field_counts_fail_closed)
+MUTANT_RESULT M02 diskio.py: unknown field counts accepted -> killed (rc=1; failing: test_unknown_field_count_fails_closed[12], test_unknown_field_count_fails_closed[14], test_unknown_field_count_fails_closed[16], test_unknown_field_count_fails_closed[18])
+MUTANT_RESULT M03 diskio.py: parent disk of a nodestore partition is not role=nodestore -> killed (rc=1; failing: test_nodestore_role_covers_partition_and_parent_disk, test_counter_lines_are_exact, test_parent_disk_missing_from_diskstats_fails_closed, test_partition_kind_comes_from_sysfs_not_the_name, test_renamed_disk_follows_major_minor, test_devices_flag_and_bad_regex)
+MUTANT_RESULT M04 diskio.py: read time exported in ms, not seconds -> killed (rc=1; failing: test_counters_are_scaled_to_seconds_and_bytes)
+MUTANT_RESULT M05 diskio.py: absent kernel fields exported -> killed (rc=1; failing: test_kernel_field_counts[11-present0-absent0], test_kernel_field_counts[15-present1-absent1])
+MUTANT_RESULT M06 diskio.py: --interval: a counter reset is reported as a huge rate -> killed (rc=1; failing: test_rates_flag_a_counter_reset_and_skip_new_or_renumbered_devices)
+MUTANT_RESULT M07 diskio.py: --interval: write min-ops guard removed -> killed (rc=1; failing: test_min_ops_guard_and_threshold_edges[4-4000-expect0])
+MUTANT_RESULT M08 diskio.py: fail-closed up 1 -> killed (rc=1; failing: test_unknown_field_count_fails_closed[10], test_unknown_field_count_fails_closed[12], test_unknown_field_count_fails_closed[14], test_unknown_field_count_fails_closed[16], test_unknown_field_count_fails_closed[18], test_mixed_field_counts_fail_closed, test_non_integer_field_fails_closed[-1], test_non_integer_field_fails_closed[1.5], test_non_integer_field_fails_closed[x], test_non_integer_field_fails_closed[0x10], test_duplicate_device_fails_closed, test_empty_or_missing_diskstats_fails_closed, test_unreadable_nodestore_fails_closed, test_nodestore_device_not_in_diskstats_fails_closed, test_parent_disk_missing_from_diskstats_fails_closed, test_sysfs_error_on_a_watched_device_fails_closed, test_devices_flag_and_bad_regex, test_down_textfile_is_valid_for_pull)
+MUTANT_RESULT M09 diskio.py: pull accepts another host's file -> killed (rc=1; failing: test_pull_refuses_an_invalid_textfile_and_keeps_the_old_one[<lambda>-first, test_validate_cli)
+MUTANT_RESULT R01 diskio.rules.yml: page threshold 200 ms -> killed (rc=1; failing: nodestore write latency 200 ms from minute 11 pages from 17m (pending 12m), resolves after recovery, threshold edge: 99 ms average never alerts, 101 ms does, both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name, counter reset during a slow period keeps alerting (rate() adds the post-reset value), 11-field kernel (no discard/flush counters): the alerts use only the base counters and still fire)
+MUTANT_RESULT R02 diskio.rules.yml: page min-ops guard removed -> killed (rc=1; failing: min-ops guard: 1 s writes at 20/min (0.33/s) never alert, at 36/min (0.6/s) they do)
+MUTANT_RESULT R03 diskio.rules.yml: partitions alert (duplicates of their disk) -> killed (rc=1; failing: a slow partition alone never alerts (only kind=disk series do))
+MUTANT_RESULT R04 diskio.rules.yml: every disk pages, not just the nodestore disk -> killed (rc=1; failing: write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther, both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name)
+MUTANT_RESULT R05 diskio.rules.yml: write latency hold 1 min -> killed (rc=1; failing: nodestore write latency 200 ms from minute 11 pages from 17m (pending 12m), resolves after recovery, write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther, both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name, 11-field kernel (no discard/flush counters): the alerts use only the base counters and still fire)
+MUTANT_RESULT R06 diskio.rules.yml: saturation without the queue-depth condition -> killed (rc=1; failing: saturation (95 % busy, queue 2) is digest-only after 15 min; 95 % busy with queue 0.5 is not)
+MUTANT_RESULT R07 diskio.rules.yml: stale after 10 min -> killed (rc=1; failing: a report older than 5 min for 10 min is stale (digest))
+MUTANT_RESULT R08 diskio.rules.yml: write time as delta(): a counter reset reads as negative latency -> killed (rc=1; failing: counter reset during a slow period keeps alerting (rate() adds the post-reset value))
+MUTANT_RESULT R09 diskio.rules.yml: read latency divided by writes -> killed (rc=1; failing: nodestore read latency 150 ms at 60 reads/min is digest-only after 10 min)
+MUTANT_RESULT R10 diskio.rules.yml: digest write rule also fires on the nodestore disk -> killed (rc=1; failing: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name)
+MUTANT_RESULT R11 diskio.rules.yml: digest write min-ops guard removed -> killed (rc=1; failing: both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name)
+MUTANT_RESULT R12 diskio.rules.yml: digest write threshold 200 ms -> killed (rc=1; failing: write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther, both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name)
+MUTANT_RESULT R13 diskio.rules.yml: digest rule shares the page rule's name again (rulecheck cannot tell the routes apart) -> killed (rc=1; failing: write latency on a non-nodestore disk (drill dm-0) is digest-only PFTDiskWriteLatencyHighOther, both disk roles slow at once: the nodestore disk pages, the other disk is digest, each under its own name)
+RESULT: killed=22 survived=0 control=ok
+STEP ok   diskio/tests/mutants.py
+
+== 5. uninstcheck + runbookcheck
+$ python3 -I uninstcheck/check_uninst.py --addon diskio
+SUMMARY addons=1 installers=1 rows=8 REMOVED=0 DISABLED_ONLY=4 RESTORED=0 KEPT_DOCUMENTED=4 LEFT_UNDOCUMENTED=0 UNRESOLVED=0 U0=0 EXCLUDED=0 NA=0 open=0
+STEP ok   uninstcheck --addon diskio
+$ python3 -I runbookcheck/check_runbook.py | grep -E 'diskio|PFTDisk|SUMMARY'
+SUMMARY rules_files=52 alerts=193 unique_urls=75 runbook_targets=52 pass_all=193 R1=0 R2=0 R3=0 R4=0 R5=0
+STEP ok   runbookcheck
+
+== 6. recorded two-host drill log
+$ tail -3 diskio/logs/01-two-host-drill.log
+
+drill done 2026-12-27T05:50:07Z (start 2026-12-27T05:34:02Z): 0 check(s) failed -> PASS fails=0
+trap: removed pft-dskdrill-prom pft-dskdrill-am pft-dskdrill-bridge and the scratch dir
+STEP ok   01-two-host-drill.log ends PASS fails=0
+
+== 7. recorded dead-rule fix log
+$ grep -E '^(CHECK|RESULT)' diskio/logs/06-dead-rule-fix.log | tail -4
+CHECK ok   postfiatd full at the end, StartedAt unchanged (never restarted)
+CHECK ok   pft-integrity PASS at the end
+CHECK ok   no alert newly firing vs the preflight
+RESULT: PASS fails=0
+STEP ok   06-dead-rule-fix.log: 0 CHECK FAIL, ends RESULT: PASS fails=0
+
+FRESH CLONE 51630015988eceff05bc9661525937271f5efd39 fails=0
