@@ -8,7 +8,7 @@ PY=${PY:-python3}
 # the fixture runs below must not read this host's /etc/pft-netwatch.env (root-only once installed)
 export PFT_NETWATCH_CONF=/dev/null
 PROM_IMAGE=${PROM_IMAGE:-prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06}
-shellcheck tests/run-tests.sh pft-netwatch.sh
+shellcheck tests/run-tests.sh pft-netwatch.sh install.sh fresh-clone.sh drill/overflow-drill.sh
 echo "shellcheck: OK"
 if command -v ruff >/dev/null; then ruff check . && ruff format --check .; fi
 TMPDIR="${TMPDIR:-$HOME/.cache}" PYTHONDONTWRITEBYTECODE=1 "$PY" -m pytest -q -p no:cacheprovider tests/
