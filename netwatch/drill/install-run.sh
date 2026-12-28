@@ -177,7 +177,7 @@ echo; echo "== 5. validator: install.sh --host validator, then PULL_SSH and inst
 x "sudo -n bash netwatch/install.sh --host validator"
 check "validator install exit 0, first collection up 1, timer enabled" "$([ "$XRC" = 0 ] && grep -q 'pft_netwatch_up{host="validator"} 1' <<<"$XOUT" && grep -q 'enabled pft-netwatch.timer' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n bash -c 'grep -q \"^PULL_SSH=\" /etc/pft-netwatch.env || grep \"^PULL_SSH=\" /etc/pft-statewatch.env >> /etc/pft-netwatch.env; grep -c \"^PULL_SSH=\" /etc/pft-netwatch.env; stat -c \"%a %U\" /etc/pft-netwatch.env'"
-check "validator conf: one PULL_SSH (copied, not printed), root-owned 644 (no secret in it)" "$(grep -qx 1 <<<"$XOUT" && grep -qx '644 root' <<<"$XOUT" && echo 0 || echo 1)"
+check "validator conf: one PULL_SSH (copied, not printed), root-owned 600 (install.sh creates it 0600)" "$(grep -qx 1 <<<"$XOUT" && grep -qx '600 root' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n bash netwatch/install.sh --pull sentry"
 check "validator --pull exit 0, pulled sentry textfile has up 1, timer enabled" "$([ "$XRC" = 0 ] && grep -q 'pft_netwatch_up{host="sentry"} 1' <<<"$XOUT" && grep -q 'enabled pft-netwatch-pull@sentry.timer' <<<"$XOUT" && echo 0 || echo 1)"
 x "sudo -n bash netwatch/install.sh --host validator 2>&1 | grep -E 'added to|ERROR|created'"
