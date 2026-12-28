@@ -49,6 +49,8 @@ if any configured container's namespace was not readable, so a broken install ne
 | `install.sh` | install, `--pull NAME`, `--uninstall` (see [Uninstall](#uninstall)) |
 | `tests/` | redacted two-host fixtures, pytest suite, promtool test generator, mutants, `run-tests.sh` |
 | `drill/overflow-drill.sh` | recorded throwaway-netns listen-overflow drill (see [Drill](#drill)) |
+| `drill/install-run.sh` | recorded two-host install at the pinned commit (fleet sync, both installs, pull, Prometheus reload, unitguard drop-ins, integrity/schedaudit/jobwatch accepts, before/after node snapshot) |
+| `drill/baseline.py` | 24-hour baseline: `fetch` raw series from Prometheus once, `report` offline from the saved file (see [Baseline and thresholds](#baseline-and-thresholds)) |
 | `fresh-clone.sh` | anonymous fresh-clone verification of a published commit |
 | `SHA256SUMS`, `logs/` | checksums of the code; recorded logs and their `logs/SHA256SUMS` |
 
@@ -164,7 +166,13 @@ The thresholds were set before the code freeze from both hosts' since-boot count
 
 The 24-hour two-host baseline of the installed collectors (per-namespace 5-minute and 30-minute retransmit ratios,
 overflows, orphans, TIME-WAIT, interface drops; minimum / median / p99 / maximum) is published with the evidence
-commit in `logs/` and summarized here then.
+commit in `logs/` and summarized here then. It is reproducible offline from the committed data file:
+
+```bash
+python3 -u netwatch/drill/baseline.py fetch --start EPOCH --hours 24 --out DATA.json   # once, read-only, live Prometheus
+python3 -u netwatch/drill/baseline.py report DATA.json                                  # offline; exit 1 if a threshold is
+                                                                                        # within 2x of the 24 h maximum
+```
 
 ## Drill
 

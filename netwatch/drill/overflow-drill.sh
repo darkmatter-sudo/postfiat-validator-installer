@@ -181,7 +181,8 @@ receivers:
     webhook_configs: [{url: "http://127.0.0.1:19395/", send_resolved: true}]
 EOA
 printf 'NTFY_URL=https://ntfy.sh/%s\n' "$TOPIC" > "$SCR/ntfy.env"
-chmod -R a+rX "$SCR"
+# not -R: the textfile in www/ is root-written (0644) and this user cannot chmod it
+chmod a+rX "$SCR/p" "$SCR/p/prometheus.yml" "$SCR/a" "$SCR/a/alertmanager.yml" "$SCR/ntfy.env"
 x "docker run -d --name pft-nwdrill-http --network host --user 65534 --read-only -v $SCR/www:/www:ro $WIMG python -m http.server 19398 --bind 127.0.0.1 -d /www | cut -c1-12"
 x "docker run -d --name pft-nwdrill-bridge --network host --user 1001:1001 -e BRIDGE_PORT=19395 -e NTFY_URL_FILE=/run/secrets/ntfy.env -v $SCR/ntfy.env:/run/secrets/ntfy.env:ro -v $REPO/alerts/ntfy_bridge.py:/app/ntfy_bridge.py:ro -v $REPO/ntfyaudit/redact_ntfyaudit.py:/app/redact_ntfyaudit.py:ro -v /etc/pft-ntfyaudit/context.json:/etc/pft-ntfyaudit/context.json:ro $WIMG python3 -u /app/ntfy_bridge.py | cut -c1-12"
 x "docker run -d --name pft-nwdrill-am --network host --user 65534 --tmpfs /data:mode=1777 -v $SCR/a:/c:ro $AIMG --config.file=/c/alertmanager.yml --storage.path=/data --web.listen-address=127.0.0.1:19393 --cluster.listen-address= | cut -c1-12"
