@@ -365,8 +365,25 @@ def test_conf_unknown_key_is_refused(tmp_path, monkeypatch, capsys):
     conf.write_text("HOST_LABEL=sentry\nNTFY_TOPIC=x\n")
     monkeypatch.setenv("PFT_NETWATCH_CONF", str(conf))
     monkeypatch.setenv("PFT_NETWATCH_TEST", "1")
-    assert netwatch.main(["version"]) == 3
+    assert netwatch.main(["status", "--fixture", str(copy(tmp_path))]) == 3
     assert "unknown setting 'NTFY_TOPIC'" in capsys.readouterr().err
+
+
+def test_version_and_validate_need_no_conf(tmp_path, monkeypatch, capsys):
+    # the installed conf is root-only (0600): an unprivileged `pft-netwatch version` / `validate` must still work,
+    # while every command that uses settings still fails closed on an unreadable conf
+    conf = tmp_path / "netwatch.env"
+    conf.write_text("HOST_LABEL=sentry\n")
+    conf.chmod(0)
+    monkeypatch.setenv("PFT_NETWATCH_CONF", str(conf))
+    monkeypatch.setattr(netwatch, "load_conf", lambda *a, **k: (_ for _ in ()).throw(PermissionError(13, "denied")))
+    assert netwatch.main(["version"]) == 0
+    tf = tmp_path / "s.prom"
+    tf.write_text('pft_netwatch_up{host="sentry"} 1\npft_netwatch_collect_timestamp_seconds{host="sentry"} 1\n')
+    assert netwatch.main(["validate", str(tf), "sentry"]) == 0
+    assert netwatch.main(["pull", "--host", "sentry"]) == 3
+    assert netwatch.main(["status", "--fixture", str(copy(tmp_path))]) == 3
+    assert capsys.readouterr().err.count("pft-netwatch: [Errno 13] denied") == 2
 
 
 def test_conf_must_be_root_owned(tmp_path):

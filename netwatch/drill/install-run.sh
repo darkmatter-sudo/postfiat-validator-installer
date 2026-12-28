@@ -8,12 +8,12 @@
 #   0. preflight: HEAD = pushed main in the live checkout, integrity PASS, nodes full, not installed, HEAD carries the
 #      manifest/prometheus/rulecheck lines, tools, jobwatch textfile room, the pull's ssh source, operator topics,
 #      Prometheus/Alertmanager, alerts; then the BEFORE snapshot of both nodes and both Docker object lists.
-#   1. rollout silence.  2. pft-maint window ([MAINT] to a throwaway topic).
+#   1. rollout silence.  2. pft-maint window (notices spooled to the digest; ntfy target swapped to a throwaway topic).
 #   3. pft-fleet writes the manifest copy (fleet), the netwatch files on both hosts, then aptrust's allowlist copy.
 #   4. sentry: install.sh --host sentry.  5. validator: install.sh --host validator, PULL_SSH, install.sh --pull.
 #   6. live textfiles + `pft-netwatch status` on both hosts.  7. rulecheck lines (written by install.sh, after the
 #      first textfile exists).  8. Prometheus reload: 4 netwatch rules loaded (series exist BEFORE the reload).
-#   9. schedaudit + jobwatch, unitguard drop-ins (../unitguard/profiles), integrity accept, both hosts.  10. VERIFIED: textfiles, Prometheus series for
+#   9. unitguard drop-ins (../unitguard/profiles), then schedaudit + jobwatch + integrity accept, both hosts.  10. VERIFIED: textfiles, Prometheus series for
 #      host=validator and host=sentry, rules ok + inactive, aptrust, confinement.  11. skew, rulecheck, timers, jobwatch.
 #  12. AFTER snapshot = BEFORE (no node restart, no config change, no Docker object created/removed).
 #  13. restore + read-back of the throwaway and every operator topic (must be 0 messages).
@@ -34,7 +34,7 @@ TT="pft-drill-nw-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 TF=/var/lib/pft-exporter/textfile
 R() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@"; }
 RHN="$(R hostname 2>/dev/null)"; RHN="${RHN:-$HN}"
-red() { sed -E "s#$HOME#~#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#$TT#<throwaway-topic>#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g"; }
+red() { sed -E "s#$HOME#~#g; s#\b$ME\b#<user>#g; s#$HN#<host>#g; s#$RHN#<host>#g; s#\b127\.0\.0\.1\b#@LOOPBACK@#g; s#\b([0-9]{1,3}\.){3}[0-9]{1,3}\b#<redacted-ip>#g; s#@LOOPBACK@#127.0.0.1#g; s#$TT#<throwaway-topic>#g; s#/opt/pft-agent/[^[:space:]]*#<operator-agent-path>#g"; }
 XRC=0; XOUT=""
 x() { echo "\$ $*" | red; XOUT="$(eval "$*" 2>&1)"; XRC=$?; printf '%s\n' "$XOUT" | red | sed 's/^/  /'; echo "  (exit $XRC)"; }
 FAILS=0
@@ -206,17 +206,17 @@ check "config reload ok, 4 netwatch rules loaded, health ok, inactive" "$(grep -
 x "curl -s $PROM/api/v1/rules | jq -r '.data.groups[] | select(.name == \"pft-alertstats\") | .rules[] | select(.name == \"PFTAlertFlapping\") | .query' | grep -oE 'PFTNet[A-Za-z]*' | sort -u"
 check "PFTAlertFlapping digest list now carries the 4 netwatch alerts" "$([ "$(grep -c . <<<"$XOUT")" = 4 ] && echo 0 || echo 1)"
 
-echo; echo "== 9. new units/timers + conf: pft-schedaudit accept + collect, jobwatch inventory, then pft-integrity accept, both hosts"
-x "sudo -n pft-schedaudit audit | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160; R 'sudo -n pft-schedaudit audit' | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160"
-x "sudo -n pft-schedaudit accept --reason '$TASK: pft-netwatch + pft-netwatch-pull@sentry installed' | tail -2; sudo -n pft-schedaudit collect | tail -1"
-x "R \"sudo -n pft-schedaudit accept --reason '$TASK: pft-netwatch installed' | tail -2; sudo -n pft-schedaudit collect | tail -1\""
-x "sudo -n pft-jobwatch inventory 2>&1 | grep -E 'netwatch|SUMMARY' | cut -c1-200; R 'sudo -n pft-jobwatch inventory 2>&1' | grep -E 'netwatch|SUMMARY' | cut -c1-200"
-check "jobwatch learns a 300 s interval for the 3 netwatch timers (validator 2, sentry 1)" "$([ "$(grep -E 'netwatch' <<<"$XOUT" | grep -cw 300)" = 3 ] && echo 0 || echo 1)"
+echo; echo "== 9. unitguard drop-ins first (they change the units schedaudit fingerprints), then pft-schedaudit accept + collect, jobwatch inventory, pft-integrity accept, both hosts"
 x "sudo -n bash unitguard/pft-unitguard.sh apply pft-netwatch.service 2>&1 | tail -4; sudo -n bash unitguard/pft-unitguard.sh apply pft-netwatch-pull@sentry.service 2>&1 | tail -4"
 check "unitguard drop-ins applied on the validator (collector + pull@sentry: unit and check pass, target met)" "$XRC"
 x "R 'sudo -n bash ~/pft-netwatch-$SHORT/unitguard/pft-unitguard.sh apply pft-netwatch.service 2>&1 | tail -4'"
 check "unitguard drop-in applied on the sentry (collector)" "$XRC"
 x "sudo -n bash unitguard/pft-unitguard.sh audit --units 'pft-netwatch.service pft-netwatch-pull@sentry.service' 2>&1 | tail -4; R 'sudo -n bash ~/pft-netwatch-$SHORT/unitguard/pft-unitguard.sh audit --units pft-netwatch.service 2>&1 | tail -3'"
+x "sudo -n pft-schedaudit audit | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160; R 'sudo -n pft-schedaudit audit' | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160"
+x "sudo -n pft-schedaudit accept --reason '$TASK: pft-netwatch + pft-netwatch-pull@sentry installed' | tail -2; sudo -n pft-schedaudit collect | tail -1"
+x "R \"sudo -n pft-schedaudit accept --reason '$TASK: pft-netwatch installed' | tail -2; sudo -n pft-schedaudit collect | tail -1\""
+x "sudo -n pft-jobwatch inventory 2>&1 | grep -E 'netwatch|SUMMARY' | cut -c1-200; R 'sudo -n pft-jobwatch inventory 2>&1' | grep -E 'netwatch|SUMMARY' | cut -c1-200"
+check "jobwatch learns a 300 s interval for the 3 netwatch timers (validator 2, sentry 1)" "$([ "$(grep -E 'netwatch' <<<"$XOUT" | grep -cw 300)" = 3 ] && echo 0 || echo 1)"
 x "sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -40"
 x "sudo -n pft-integrity accept --reason '$TASK: netwatch $SHORT installed (conf, units, timers, unitguard drop-ins, rulecheck.conf, sched items)' | tail -2"
 x "R 'sudo -n pft-integrity verify' | grep -E '^(WARN|FAIL|RESULT)|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -40"
@@ -232,7 +232,7 @@ echo; echo "== 10. VERIFIED: textfiles on both hosts, Prometheus series per host
 x "sudo -n systemctl start pft-netwatch.service; R 'sudo -n systemctl start pft-netwatch.service'; sudo -n systemctl start pft-netwatch-pull@sentry.service; tf_check"
 check "both textfiles valid and under 32768 bytes (exporter cap 64 KiB)" "$([ "$(awk '$2 < 32768 && $3 > 30 && $4 == "valid"' <<<"$XOUT" | wc -l)" = 2 ] && echo 0 || echo 1)"
 x "sleep 45; prom_check"
-check "Prometheus: up 1, host + container netns_up 1 and ListenOverflows series for host=validator and host=sentry" "$(r=0; for h in validator sentry; do grep -qE "^$h pft_netwatch_up\{\} 1$" <<<"$XOUT" || r=1; [ "$(grep -cE "^$h pft_netwatch_netns_up\{container=[a-z-]*,netns=(host|container),reason=ok\} 1$" <<<"$XOUT")" = 2 ] || r=1; [ "$(grep -cE "^$h pft_netwatch_tcpext_total\{container=[a-z-]*,counter=ListenOverflows,netns=(host|container)\} [0-9]+$" <<<"$XOUT")" = 2 ] || r=1; done; echo $r)"
+check "Prometheus: up 1, host + container netns_up 1 and ListenOverflows series for host=validator and host=sentry" "$(r=0; for h in validator sentry; do grep -qE "^$h pft_netwatch_up\{\} 1$" <<<"$XOUT" || r=1; [ "$(grep -cE "^$h pft_netwatch_netns_up\{(container=[a-z-]+,)?netns=(host|container),reason=ok\} 1$" <<<"$XOUT")" = 2 ] || r=1; [ "$(grep -cE "^$h pft_netwatch_tcpext_total\{(container=[a-z-]+,)?counter=ListenOverflows,netns=(host|container)\} [0-9]+$" <<<"$XOUT")" = 2 ] || r=1; done; echo $r)"
 x "curl -s $PROM/api/v1/rules | jq -r '.data.groups[] | select(.name == \"pft-netwatch\") | .rules[] | \"\(.name) \(.health) \(.state)\"'"
 check "4 netwatch rules health ok, inactive" "$([ "$(grep -cE '^PFTNet[A-Za-z]+ ok inactive$' <<<"$XOUT")" = 4 ] && echo 0 || echo 1)"
 x "sudo -n pft-aptrust audit | grep -E '^(WARN|FAIL) |^RESULT'; R 'sudo -n pft-aptrust audit' | grep -E '^(WARN|FAIL) |^RESULT'"
@@ -274,7 +274,9 @@ x "sudo -n test ! -e \$BK && echo backup gone"
 x "sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node=\"validator\"}' $TF/pft_keyescrow.prom"
 check "pft-keyescrow re-run after the ntfy.env restore: validator drift_items 0" "$(grep -q '} 0$' <<<"$XOUT" && echo 0 || echo 1)"
 x "sleep 5; curl -s --max-time 15 \"https://ntfy.sh/\$TT/json?poll=1&since=$since\" | jq -r '.title'"
-check "the [MAINT] start and end messages reached the throwaway topic" "$([ "$(grep -c '^\[MAINT\]' <<<"$XOUT")" = 2 ] && echo 0 || echo 1)"
+# since quiet-alerts, pft-maint spools its start/end notices to the daily digest ("spooled ..., nothing sent"); the
+# throwaway target stays installed for the window anyway, so nothing could have reached the operator's topic
+check "pft-maint pushed nothing: its notices were spooled to the digest, the throwaway topic is empty" "$([ -z "$(tr -d '[:space:]' <<<"$XOUT")" ] && echo 0 || echo 1)"
 x "for i in \$(seq 0 15 150); do n=\$(curl -s $PROM/api/v1/alerts | jq -r '[.data.alerts[] | select(.labels.alertname | test(\"PFTNet|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity|AppArmor|Seccomp\"))] | length'); echo \"+\${i}s: \$n\"; [ \"\$n\" = 0 ] && break; sleep 15; done; curl -s $PROM/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname | test(\"PFTNet|RuleDead|TextfileStale|Rulecheck|Fleet|Aptrust|Sched|PFTJob|KeyEscrow|Integrity|AppArmor|Seccomp\")) | \"still: \\(.labels.alertname) \\(.labels.host // .labels.instance) \\(.state)\"'; echo \$n"
 check "no netwatch/rulecheck/fleet/aptrust/schedaudit/jobwatch/keyescrow/confinement alert pending or firing (silence left to run out)" "$([ "$(tail -1 <<<"$XOUT")" = 0 ] && echo 0 || echo 1)"
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"

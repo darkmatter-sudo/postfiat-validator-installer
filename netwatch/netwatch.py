@@ -496,19 +496,11 @@ def pull(name, env):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    conf = os.environ.get("PFT_NETWATCH_CONF", "/etc/pft-netwatch.env")
-    try:
-        load_conf(conf, os.environ, require_root=os.environ.get("PFT_NETWATCH_TEST") != "1")
-    except (InputError, OSError, UnicodeDecodeError) as e:
-        print(f"pft-netwatch: {e}", file=sys.stderr)
-        return 3
+    # version and validate need no settings: they run before the root-only (0600) conf is read, so they work
+    # without sudo (the install recorder and operators validate a pulled file as an unprivileged user)
     if argv[:1] == ["version"]:
         print(f"pft-netwatch {VERSION}")
         return 0
-    if argv[:1] == ["pull"]:
-        q = argparse.ArgumentParser(prog="pft-netwatch pull")
-        q.add_argument("--host", default="sentry")
-        return pull(q.parse_args(argv[1:]).host, os.environ)
     if argv[:1] == ["validate"]:
         if len(argv) != 3 or not HOST_RE.match(argv[2]):
             print("usage: pft-netwatch validate FILE NAME", file=sys.stderr)
@@ -522,6 +514,16 @@ def main(argv=None):
             print(why)
             return 2
         return 0
+    conf = os.environ.get("PFT_NETWATCH_CONF", "/etc/pft-netwatch.env")
+    try:
+        load_conf(conf, os.environ, require_root=os.environ.get("PFT_NETWATCH_TEST") != "1")
+    except (InputError, OSError, UnicodeDecodeError) as e:
+        print(f"pft-netwatch: {e}", file=sys.stderr)
+        return 3
+    if argv[:1] == ["pull"]:
+        q = argparse.ArgumentParser(prog="pft-netwatch pull")
+        q.add_argument("--host", default="sentry")
+        return pull(q.parse_args(argv[1:]).host, os.environ)
     p = argparse.ArgumentParser(prog="pft-netwatch", description=__doc__.split("\n")[0])
     p.add_argument(
         "cmd",
