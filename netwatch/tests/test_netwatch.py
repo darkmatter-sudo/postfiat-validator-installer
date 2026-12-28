@@ -258,6 +258,9 @@ def test_snmp_header_value_mismatch():
         netwatch.parse_pairs("Tcp: A B C\nTcp: 1 2\n", "Tcp", "snmp")
     with pytest.raises(netwatch.InputError, match="1 'Tcp:' lines"):
         netwatch.parse_pairs("Tcp: A B C\n", "Tcp", "snmp")
+    # a second header/value pair (two files concatenated, a kernel change) is refused, not silently half-read
+    with pytest.raises(netwatch.InputError, match="4 'Tcp:' lines"):
+        netwatch.parse_pairs("Tcp: A B\nTcp: 1 2\nTcp: A B\nTcp: 3 4\n", "Tcp", "snmp")
 
 
 def test_textfile_write_is_atomic_and_leaves_no_temp(tmp_path):
