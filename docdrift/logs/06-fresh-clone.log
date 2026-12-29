@@ -1,0 +1,179 @@
+docdrift fresh clone - 2026-12-29T05:46:04Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ b8b6b41362f971cb7562f504d43c0f1c5c0a7433
+
+$ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+$ git checkout -q b8b6b41362f971cb7562f504d43c0f1c5c0a7433
+HEAD b8b6b41362f971cb7562f504d43c0f1c5c0a7433 | darkmatter-sudo <344289502+darkmatter-sudo@users.noreply.github.com> 2026-12-29T05:45:56+00:00 docdrift: evidence commit
+  678a16c55eddf096d2b4593b582113dd61318692ac9d31aa242f57a14c60d16d  docdrift/check_docdrift.py
+  39bd6888c814a7f14756c694213ae7d110bae1a10df2a7624bf0d4a603bf15de  docdrift/tests/test_docdrift.py
+  3893d11867dd89f47dcddec08e6181ca556f62e636c949c1ac988e34c85336a6  docdrift/redgreen.sh
+  90e135cc25d3cc02d126e36d6b32b0e06f786b765f5d9fa8ca6864c8cee8f793  docdrift/allow.tsv
+
+== 1. published log checksums
+$ (cd docdrift/logs && sha256sum -c SHA256SUMS)
+04-redgreen.log: OK
+05-ci-docdrift-job-162263029279.log: OK
+STEP ok   sha256sum -c docdrift/logs/SHA256SUMS (2 files)
+
+== 2. red-green
+$ bash docdrift/redgreen.sh ef5f6506e4c232e6b3bdf13be4bd95e122ebb3a6 b8b6b41362f971cb7562f504d43c0f1c5c0a7433
+docdrift red-green - 2026-12-29T05:46:10Z
+BASE ef5f6506e4c232e6b3bdf13be4bd95e122ebb3a6 | 2026-12-29T02:42:25+00:00 netwatch: evidence commit - drill, two-host install, 24 h baseline + thres
+FIX  b8b6b41362f971cb7562f504d43c0f1c5c0a7433 | 2026-12-29T05:45:56+00:00 docdrift: evidence commit - recorded red-green at 5949a0b (fails=0), expor
+python 3.10.12 | ruff 0.17.1 | pytest 9.1.1 | shellcheck 0.8.0
+  base: docdrift/check_docdrift.py aaff34826da1057b9edb3343cd190f8e1a21b9810742697ba4dab961b7c92f5f
+  fix: docdrift/check_docdrift.py 678a16c55eddf096d2b4593b582113dd61318692ac9d31aa242f57a14c60d16d
+  red: docdrift/check_docdrift.py aaff34826da1057b9edb3343cd190f8e1a21b9810742697ba4dab961b7c92f5f
+  tests (red + fix): docdrift/tests/test_docdrift.py 39bd6888c814a7f14756c694213ae7d110bae1a10df2a7624bf0d4a603bf15de
+
+== 1. base checker on the base tree
+$ python3 -I docdrift/check_docdrift.py   (in <tmp>/base)
+DRIFT diskio/README.md:238: unknown-subcommand [diskio/drill/dead-rule-fix.sh] '2'
+      | bash diskio/drill/dead-rule-fix.sh 2>&1 | tee LOG             # from a clean clone at pushed main
+RESULT DRIFT: 112 READMEs, 96 tools, 1507 invocations, 825 flags, open=1 allowed=7 unknown-subcommand=1
+(exit 1)
+CHECK ok   base: exit 1 with the diskio/README.md:238 unknown-subcommand '2' false positive
+
+== 2. fix tests against the base checker (expected red)
+$ python3 -m pytest -q -p no:cacheprovider -o console_output_style=classic -rf docdrift/tests   (in <tmp>/red)
+FAILED docdrift/tests/test_docdrift.py::test_this_repository_is_clean
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup-before-pipe]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[out]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[append]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-to-file]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[both]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[both-append]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[dup-to-stderr]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup-1-to-2]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[close-fd]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[in]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-in]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[read-write]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[clobber]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[dup-in]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[glued]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[redir-before-args]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[here-string-quoted]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[here-string-word]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[heredoc-head]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[heredoc-head-dash-quoted]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[separators]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[pipeline]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[spaced-digit-is-an-argument]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[placeholder]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[stray-quote]
+FAILED docdrift/tests/test_docdrift.py::test_split_commands[readme-regression-diskio-238]
+FAILED docdrift/tests/test_docdrift.py::test_redirection_forms_are_not_arguments
+FAILED docdrift/tests/test_docdrift.py::test_heredoc_body_skipped_and_checking_resumes[plain]
+FAILED docdrift/tests/test_docdrift.py::test_heredoc_body_skipped_and_checking_resumes[dash-quoted-tabs]
+FAILED docdrift/tests/test_docdrift.py::test_heredoc_body_skipped_and_checking_resumes[double-quoted-into-pipe]
+FAILED docdrift/tests/test_docdrift.py::test_heredoc_body_skipped_and_checking_resumes[two-bodies]
+FAILED docdrift/tests/test_docdrift.py::test_injected_drift_around_shell_syntax_is_found[sudo pft-demo 2>/dev/null bogus-finding0]
+FAILED docdrift/tests/test_docdrift.py::test_injected_drift_around_shell_syntax_is_found[pft-demo >out.txt bogus-finding1]
+FAILED docdrift/tests/test_docdrift.py::test_injected_drift_around_shell_syntax_is_found[sudo pft-demo audit <host> --nope-finding7]
+FAILED docdrift/tests/test_docdrift.py::test_injected_drift_around_shell_syntax_is_found[sudo pft-demo bogus   validator: copy the sentry's textfile-finding8]
+FAILED docdrift/tests/test_docdrift.py::test_stray_quote_line_is_checked_and_counted
+FAILED docdrift/tests/test_docdrift.py::test_corpus_no_drift_and_no_line_skipped
+FAILED docdrift/tests/test_docdrift.py::test_corpus_injected_unknown_subcommand_is_found
+FAILED docdrift/tests/test_docdrift.py::test_scenario_expected_on_fixed_code
+FAILED docdrift/tests/test_docdrift.py::test_reverting_each_rule_turns_red[fd-number]
+FAILED docdrift/tests/test_docdrift.py::test_reverting_each_rule_turns_red[heredoc-body]
+FAILED docdrift/tests/test_docdrift.py::test_reverting_each_rule_turns_red[placeholder]
+FAILED docdrift/tests/test_docdrift.py::test_reverting_each_rule_turns_red[redirection-ends-command]
+FAILED docdrift/tests/test_docdrift.py::test_reverting_each_rule_turns_red[redirection-target]
+FAILED docdrift/tests/test_docdrift.py::test_reverting_each_rule_turns_red[stray-quote]
+FAILED docdrift/tests/test_docdrift.py::test_reverting_each_rule_turns_red[table-pipe]
+48 failed, 38 passed in 22.52s
+(exit 1)
+CHECK ok   base: pytest exit 1 (48 failed, 38 passed in 22.52s)
+CHECK ok   base: all 32 required red tests fail (0 did not)
+
+== 3. fix checker on the fix tree (corpus)
+$ python3 -I docdrift/check_docdrift.py   (in <tmp>/fix)
+RESULT CLEAN: 112 READMEs, 96 tools, 1531 invocations, 851 flags, open=0 allowed=6 stray_quotes=44 
+(exit 0)
+CHECK ok   fix: exit 0, RESULT CLEAN open=0
+$ python3 -I docdrift/check_docdrift.py --json | jq -c .summary
+{"readmes":112,"tools":96,"invocations":1531,"flags":851,"open":0,"allowed":6,"stray_quotes":44,"by_kind":{"unknown-subcommand":0,"unknown-flag":0,"unknown-env":0,"missing-script":0,"missing-unit":0,"stale-allow":0},"result":"CLEAN"}
+$ python3 -I docdrift/check_docdrift.py --no-allow   (raw findings = the allowlisted ones)
+DRIFT jobwatch/README.md:37: missing-unit 'pft-old.timer' (did you mean 'pft-kmod.timer'?)
+DRIFT patch/README.md:209: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?)
+DRIFT patch/README.md:210: unknown-flag [patch/drill/live-run.sh] '--all' (did you mean '--arg'?)
+DRIFT rpcauthz/README.md:63: unknown-flag [rpcauthz/negative-control.sh] '--other-exec'
+DRIFT rpcauthz/README.md:63: unknown-flag [rpcauthz/negative-control.sh] '--self-addr'
+DRIFT runbookcheck/README.md:84: unknown-subcommand [pft-resources] 'audit'
+RESULT DRIFT: 112 READMEs, 96 tools, 1531 invocations, 851 flags, open=6 allowed=0 stray_quotes=44 unknown-subcommand=1 unknown-flag=4 missing-unit=1
+
+== 4. fix tests on the fix tree (expected green)
+$ python3 -m pytest -q -p no:cacheprovider -o console_output_style=classic -rf docdrift/tests   (in <tmp>/fix)
+86 passed in 26.47s
+(exit 0)
+CHECK ok   fix: pytest exit 0 (86 passed in 26.47s)
+
+== 5. per-rule mutants: revert one rule, run the suite (without the mutant self-test)
+MUTANT fd-number: diff 2 lines; pytest exit 1: 16 failed, 62 passed, 8 deselected in 30.81s
+    FAILED docdrift/tests/test_docdrift.py::test_this_repository_is_clean
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup-before-pipe]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-to-file]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup-1-to-2]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[close-fd]
+CHECK ok   mutant fd-number killed (suite red)
+MUTANT heredoc-body: diff 2 lines; pytest exit 1: 4 failed, 74 passed, 8 deselected in 24.66s
+    FAILED docdrift/tests/test_docdrift.py::test_heredoc_body_skipped_and_checking_resumes[plain]
+    FAILED docdrift/tests/test_docdrift.py::test_heredoc_body_skipped_and_checking_resumes[dash-quoted-tabs]
+    FAILED docdrift/tests/test_docdrift.py::test_heredoc_body_skipped_and_checking_resumes[double-quoted-into-pipe]
+    FAILED docdrift/tests/test_docdrift.py::test_heredoc_body_skipped_and_checking_resumes[two-bodies]
+CHECK ok   mutant heredoc-body killed (suite red)
+MUTANT placeholder: diff 4 lines; pytest exit 1: 2 failed, 76 passed, 8 deselected in 26.48s
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[placeholder]
+    FAILED docdrift/tests/test_docdrift.py::test_injected_drift_around_shell_syntax_is_found[sudo pft-demo audit <host> --nope-finding7]
+CHECK ok   mutant placeholder killed (suite red)
+MUTANT redirection-ends-command: diff 2 lines; pytest exit 1: 29 failed, 49 passed, 8 deselected in 27.35s
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup-before-pipe]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[out]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[append]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-to-file]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[both]
+CHECK ok   mutant redirection-ends-command killed (suite red)
+MUTANT redirection-target: diff 2 lines; pytest exit 1: 32 failed, 46 passed, 8 deselected in 30.11s
+    FAILED docdrift/tests/test_docdrift.py::test_this_repository_is_clean
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-dup-before-pipe]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[out]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[append]
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[fd-to-file]
+CHECK ok   mutant redirection-target killed (suite red)
+MUTANT stray-quote: diff 3 lines; pytest exit 1: 4 failed, 74 passed, 8 deselected in 29.13s
+    FAILED docdrift/tests/test_docdrift.py::test_split_commands[stray-quote]
+    FAILED docdrift/tests/test_docdrift.py::test_redirection_forms_are_not_arguments
+    FAILED docdrift/tests/test_docdrift.py::test_injected_drift_around_shell_syntax_is_found[sudo pft-demo bogus   validator: copy the sentry's textfile-finding8]
+    FAILED docdrift/tests/test_docdrift.py::test_stray_quote_line_is_checked_and_counted
+CHECK ok   mutant stray-quote killed (suite red)
+MUTANT table-pipe: diff 2 lines; pytest exit 1: 4 failed, 74 passed, 8 deselected in 26.22s
+    FAILED docdrift/tests/test_docdrift.py::test_this_repository_is_clean
+    FAILED docdrift/tests/test_docdrift.py::test_table_cell_escaped_pipe_is_a_pipe
+    FAILED docdrift/tests/test_docdrift.py::test_corpus_no_drift_and_no_line_skipped
+    FAILED docdrift/tests/test_docdrift.py::test_corpus_injected_unknown_subcommand_is_found
+CHECK ok   mutant table-pipe killed (suite red)
+
+== 6. lint on changed files (fix tree)
+$ shellcheck -x docdrift/redgreen.sh docdrift/fresh-clone.sh
+CHECK ok   shellcheck 2 scripts
+$ ruff check --no-cache docdrift/check_docdrift.py docdrift/tests/test_docdrift.py
+All checks passed!
+CHECK ok   ruff check
+$ ruff format --check --no-cache docdrift/check_docdrift.py docdrift/tests/test_docdrift.py
+2 files already formatted
+CHECK ok   ruff format --check
+
+RESULT fails=0
+STEP ok   docdrift/redgreen.sh
+
+== 3. corpus scan of the clone
+$ python3 -I docdrift/check_docdrift.py
+RESULT CLEAN: 112 READMEs, 96 tools, 1531 invocations, 851 flags, open=0 allowed=6 stray_quotes=44 
+STEP ok   check_docdrift.py exit 0, RESULT CLEAN open=0
+
+RESULT: PASS fails=0
