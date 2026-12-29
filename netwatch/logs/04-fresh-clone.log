@@ -1,0 +1,143 @@
+netwatch fresh clone - 2026-12-29T02:39:23Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ 80f7c6458137ae1d08d86faeed82979c75abb454
+
+$ GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo
+$ git checkout -q 80f7c6458137ae1d08d86faeed82979c75abb454
+HEAD 80f7c6458137ae1d08d86faeed82979c75abb454 | darkmatter-sudo <344289502+darkmatter-sudo@users.noreply.github.com> 2026-12-28T01:29:28+00:00 netwatch: version/validate work without the root-only conf; install-run.sh applies unitguard before schedaudit accept, matches host-netns series without a container label, checks pft-maint's digest spooling (task_9e23)
+
+== 1. checksums
+$ sha256sum -c netwatch/SHA256SUMS
+alerts/netwatch.rules.yml: OK
+alerts/netwatch.tests.yml: OK
+netwatch/.gitignore: OK
+netwatch/README.md: OK
+netwatch/drill/baseline.py: OK
+netwatch/drill/install-run.sh: OK
+netwatch/drill/overflow-drill.sh: OK
+netwatch/fresh-clone.sh: OK
+netwatch/install.sh: OK
+netwatch/netwatch.py: OK
+netwatch/pft-netwatch.env.example: OK
+netwatch/pft-netwatch.sh: OK
+netwatch/ruff.toml: OK
+netwatch/systemd/pft-netwatch-pull@.service: OK
+netwatch/systemd/pft-netwatch-pull@.timer: OK
+netwatch/systemd/pft-netwatch.service: OK
+netwatch/systemd/pft-netwatch.timer: OK
+netwatch/tests/capture_fixture.py: OK
+netwatch/tests/fixtures/sentry/4242/dev: OK
+netwatch/tests/fixtures/sentry/4242/netstat: OK
+netwatch/tests/fixtures/sentry/4242/snmp: OK
+netwatch/tests/fixtures/sentry/4242/sockstat: OK
+netwatch/tests/fixtures/sentry/cgroup.json: OK
+netwatch/tests/fixtures/sentry/containers.json: OK
+netwatch/tests/fixtures/sentry/host/dev: OK
+netwatch/tests/fixtures/sentry/host/netstat: OK
+netwatch/tests/fixtures/sentry/host/snmp: OK
+netwatch/tests/fixtures/sentry/host/sockstat: OK
+netwatch/tests/fixtures/sentry/netns.json: OK
+netwatch/tests/fixtures/sentry/tcp_mem: OK
+netwatch/tests/fixtures/validator/4242/dev: OK
+netwatch/tests/fixtures/validator/4242/netstat: OK
+netwatch/tests/fixtures/validator/4242/snmp: OK
+netwatch/tests/fixtures/validator/4242/sockstat: OK
+netwatch/tests/fixtures/validator/cgroup.json: OK
+netwatch/tests/fixtures/validator/containers.json: OK
+netwatch/tests/fixtures/validator/host/dev: OK
+netwatch/tests/fixtures/validator/host/netstat: OK
+netwatch/tests/fixtures/validator/host/snmp: OK
+netwatch/tests/fixtures/validator/host/sockstat: OK
+netwatch/tests/fixtures/validator/netns.json: OK
+netwatch/tests/fixtures/validator/tcp_mem: OK
+netwatch/tests/gen_promtool_tests.py: OK
+netwatch/tests/mutants.py: OK
+netwatch/tests/run-tests.sh: OK
+netwatch/tests/test_baseline.py: OK
+netwatch/tests/test_netwatch.py: OK
+unitguard/profiles/pft-netwatch-pull@.service.conf: OK
+unitguard/profiles/pft-netwatch.service.conf: OK
+STEP ok   sha256sum -c netwatch/SHA256SUMS (49 files)
+
+== 2. shellcheck
+$ shellcheck -x netwatch/drill/install-run.sh netwatch/drill/overflow-drill.sh netwatch/fresh-clone.sh netwatch/install.sh netwatch/pft-netwatch.sh netwatch/tests/run-tests.sh
+STEP ok   shellcheck 6 scripts
+
+== 3. offline suite
+$ bash netwatch/tests/run-tests.sh
+shellcheck: OK
+All checks passed!
+8 files already formatted
+.................................................                        [100%]
+49 passed in 1.32s
+netwatch.tests.yml: current
+Checking netwatch.rules.yml
+  SUCCESS: 4 rules found
+
+Processing test file: netwatch.tests.yml
+  SUCCESS
+
+promtool check metrics (validator): OK
+promtool check metrics (sentry): OK
+netwatch tests: OK
+STEP ok   netwatch/tests/run-tests.sh
+
+== 4. mutants
+$ python3 -u netwatch/tests/mutants.py <outdir>/mutants
+CONTROL py: rc=0 -> ok (unmutated suite passes)
+CONTROL rules: rc=0 -> ok (unmutated suite passes)
+MUTANT_RESULT M01 netwatch.py: duplicate snmp/netstat prefix lines accepted -> killed (rc=1; failing: test_snmp_header_value_mismatch)
+MUTANT_RESULT M02 netwatch.py: container sharing the host netns counted twice -> killed (rc=1; failing: test_container_sharing_the_host_netns_is_refused)
+MUTANT_RESULT M03 netwatch.py: pid of another container accepted -> killed (rc=1; failing: test_pid_of_another_container_is_refused)
+MUTANT_RESULT M04 netwatch.py: two running containers with one name: first wins -> killed (rc=1; failing: test_two_running_containers_with_one_name_are_ambiguous)
+MUTANT_RESULT M05 netwatch.py: unreadable container reported as up -> killed (rc=1; failing: test_missing_container, test_stopped_container, test_container_sharing_the_host_netns_is_refused, test_pid_of_another_container_is_refused, test_pid_gone, test_two_running_containers_with_one_name_are_ambiguous, test_unreadable_container_files, test_one_bad_container_does_not_hide_another)
+MUTANT_RESULT M06 netwatch.py: fail-closed up 1 -> killed (rc=1; failing: test_host_namespace_fails_closed[snmp_missing], test_host_namespace_fails_closed[snmp_not_int], test_host_namespace_fails_closed[tcpext_field_missing], test_host_namespace_fails_closed[sockstat_tcp_missing], test_host_namespace_fails_closed[dev_short], test_host_namespace_fails_closed[tcp_mem_bad], test_host_namespace_fails_closed[host_netns_unreadable])
+MUTANT_RESULT M07 netwatch.py: series lose the netns label (host and container collide) -> killed (rc=1; failing: test_live_capture_collects_both_namespaces[validator], test_live_capture_collects_both_namespaces[sentry], test_interfaces_per_namespace, test_tcp_mem_is_written_once_for_the_host_namespace, test_host_only_when_no_containers_configured, test_missing_container, test_stopped_container, test_container_sharing_the_host_netns_is_refused, test_pid_of_another_container_is_refused, test_pid_gone, test_two_running_containers_with_one_name_are_ambiguous, test_unreadable_container_files, test_one_bad_container_does_not_hide_another)
+MUTANT_RESULT M08 netwatch.py: textfile not replaced atomically -> killed (rc=1; failing: test_live_capture_collects_both_namespaces[validator], test_live_capture_collects_both_namespaces[sentry], test_interfaces_per_namespace, test_tcp_mem_is_written_once_for_the_host_namespace, test_host_only_when_no_containers_configured, test_missing_container, test_stopped_container, test_container_sharing_the_host_netns_is_refused, test_pid_of_another_container_is_refused, test_pid_gone, test_two_running_containers_with_one_name_are_ambiguous, test_unreadable_container_files, test_one_bad_container_does_not_hide_another, test_host_namespace_fails_closed[snmp_missing], test_host_namespace_fails_closed[snmp_not_int], test_host_namespace_fails_closed[tcpext_field_missing], test_host_namespace_fails_closed[sockstat_tcp_missing], test_host_namespace_fails_closed[dev_short], test_host_namespace_fails_closed[tcp_mem_bad], test_host_namespace_fails_closed[host_netns_unreadable], test_textfile_write_is_atomic_and_leaves_no_temp, test_validate_accepts_own_file_only, test_pull_copies_a_valid_peer_file, test_pull_refuses[validator-kw0-2], test_pull_refuses[sentry-kw2-2], test_pull_refuses[sentry-kw4-1], test_pull_refuses[sentry-kw5-3], test_pull_refuses[sentry-kw6-3])
+MUTANT_RESULT M09 netwatch.py: pull accepts another host's file -> killed (rc=1; failing: test_validate_accepts_own_file_only, test_pull_refuses[validator-kw0-2])
+MUTANT_RESULT M10 netwatch.py: pull overwrites this host's own textfile -> killed (rc=1; failing: test_pull_never_overwrites_own_file)
+MUTANT_RESULT M11 netwatch.py: non-root config file accepted -> killed (rc=1; failing: test_conf_must_be_root_owned)
+MUTANT_RESULT M12 netwatch.py: unknown config key accepted -> killed (rc=1; failing: test_conf_unknown_key_is_refused)
+MUTANT_RESULT M13 netwatch.py: tcp_mem pressure level not exported -> killed (rc=1; failing: test_tcp_mem_is_written_once_for_the_host_namespace)
+MUTANT_RESULT R01 netwatch.rules.yml: overflow rule reads ListenDrops -> killed (rc=1; failing: 30 ListenOverflows in the validator container at 60m: digest alert for that namespace only, 65m-68m, ListenOverflows in the sentry HOST namespace alert as netns=host; its container stays quiet)
+MUTANT_RESULT R02 netwatch.rules.yml: overflow threshold 5 -> killed (rc=1; failing: ListenOverflows in the sentry HOST namespace alert as netns=host; its container stays quiet)
+MUTANT_RESULT R03 netwatch.rules.yml: overflow hold 15 min -> killed (rc=1; failing: 30 ListenOverflows in the validator container at 60m: digest alert for that namespace only, 65m-68m, ListenOverflows in the sentry HOST namespace alert as netns=host; its container stays quiet)
+MUTANT_RESULT R04 netwatch.rules.yml: host and container namespaces merged (scope lost) -> killed (rc=1; failing: 30 ListenOverflows in the validator container at 60m: digest alert for that namespace only, 65m-68m, ListenOverflows in the sentry HOST namespace alert as netns=host; its container stays quiet, 5 % retransmits in the sentry container from 60m: digest after 30m hold, host namespace quiet, 5 % retransmits in the validator HOST namespace alert as netns=host only, threshold edge: 1.9 % never alerts, 2.1 % does (both at 20 segments/s), 100 orphaned sockets in the validator container from 30m: digest after 10 min; 64 on the host is not, one TCPMemoryPressures step on the sentry host at 60m: digest 70m-73m, container quiet, TCPAbortOnMemory in the validator container alerts for the container only, kernel TCP memory at 85 % of tcp_mem pressure from 20m alerts (host only); 79 % does not)
+MUTANT_RESULT R05 netwatch.rules.yml: retransmit threshold 4 % -> killed (rc=1; failing: 5 % retransmits in the sentry container from 60m: digest after 30m hold, host namespace quiet, 5 % retransmits in the validator HOST namespace alert as netns=host only, threshold edge: 1.9 % never alerts, 2.1 % does (both at 20 segments/s))
+MUTANT_RESULT R06 netwatch.rules.yml: retransmit minimum-traffic guard removed -> killed (rc=1; failing: minimum-traffic guard: 50 % retransmits at 0.5 segments/s never alert)
+MUTANT_RESULT R07 netwatch.rules.yml: retransmits divided by segments received -> killed (rc=1; failing: 5 % retransmits in the sentry container from 60m: digest after 30m hold, host namespace quiet, 5 % retransmits in the validator HOST namespace alert as netns=host only, threshold edge: 1.9 % never alerts, 2.1 % does (both at 20 segments/s))
+MUTANT_RESULT R08 netwatch.rules.yml: retransmit hold 5 min -> killed (rc=1; failing: 5 % retransmits in the sentry container from 60m: digest after 30m hold, host namespace quiet, 5 % retransmits in the validator HOST namespace alert as netns=host only, threshold edge: 1.9 % never alerts, 2.1 % does (both at 20 segments/s))
+MUTANT_RESULT R09 netwatch.rules.yml: orphan threshold 128 -> killed (rc=1; failing: 100 orphaned sockets in the validator container from 30m: digest after 10 min; 64 on the host is not)
+MUTANT_RESULT R10 netwatch.rules.yml: TCPAbortOnMemory ignored -> killed (rc=1; failing: TCPAbortOnMemory in the validator container alerts for the container only)
+MUTANT_RESULT R11 netwatch.rules.yml: one memory-pressure event ignored -> killed (rc=1; failing: one TCPMemoryPressures step on the sentry host at 60m: digest 70m-73m, container quiet)
+MUTANT_RESULT R12 netwatch.rules.yml: tcp_mem threshold 90 % -> killed (rc=1; failing: kernel TCP memory at 85 % of tcp_mem pressure from 20m alerts (host only); 79 % does not)
+MUTANT_RESULT R13 netwatch.rules.yml: tcp_mem compared with the high level -> killed (rc=1; failing: kernel TCP memory at 85 % of tcp_mem pressure from 20m alerts (host only); 79 % does not)
+MUTANT_RESULT R14 netwatch.rules.yml: orphan/memory hold 1 min -> killed (rc=1; failing: 100 orphaned sockets in the validator container from 30m: digest after 10 min; 64 on the host is not, one TCPMemoryPressures step on the sentry host at 60m: digest 70m-73m, container quiet, kernel TCP memory at 85 % of tcp_mem pressure from 20m alerts (host only); 79 % does not)
+MUTANT_RESULT R15 netwatch.rules.yml: stale after 30 min -> killed (rc=1; failing: sentry reports stop at 30m (pull timer dead): stale after 900 s + 15 min hold)
+MUTANT_RESULT R16 netwatch.rules.yml: host namespace up 0 ignored -> killed (rc=1; failing: host namespace unreadable (up 0) for 15 min is stale even with fresh reports)
+MUTANT_RESULT R17 netwatch.rules.yml: unreadable container namespace ignored -> killed (rc=1; failing: sentry container stopped (netns_up 0 reason=stopped) from 20m: stale names the container and reason)
+MUTANT_RESULT R18 netwatch.rules.yml: stale hold 45 min -> killed (rc=1; failing: sentry reports stop at 30m (pull timer dead): stale after 900 s + 15 min hold, host namespace unreadable (up 0) for 15 min is stale even with fresh reports, sentry container stopped (netns_up 0 reason=stopped) from 20m: stale names the container and reason)
+MUTANT_RESULT R19 netwatch.rules.yml: alerts page instead of digest -> killed (rc=1; failing: 30 ListenOverflows in the validator container at 60m: digest alert for that namespace only, 65m-68m, ListenOverflows in the sentry HOST namespace alert as netns=host; its container stays quiet, 5 % retransmits in the sentry container from 60m: digest after 30m hold, host namespace quiet, 5 % retransmits in the validator HOST namespace alert as netns=host only, threshold edge: 1.9 % never alerts, 2.1 % does (both at 20 segments/s), 100 orphaned sockets in the validator container from 30m: digest after 10 min; 64 on the host is not, one TCPMemoryPressures step on the sentry host at 60m: digest 70m-73m, container quiet, TCPAbortOnMemory in the validator container alerts for the container only, kernel TCP memory at 85 % of tcp_mem pressure from 20m alerts (host only); 79 % does not, sentry reports stop at 30m (pull timer dead): stale after 900 s + 15 min hold, host namespace unreadable (up 0) for 15 min is stale even with fresh reports, sentry container stopped (netns_up 0 reason=stopped) from 20m: stale names the container and reason)
+MUTANT_RESULT R20 netwatch.rules.yml: severity raised to critical -> killed (rc=1; failing: 30 ListenOverflows in the validator container at 60m: digest alert for that namespace only, 65m-68m, ListenOverflows in the sentry HOST namespace alert as netns=host; its container stays quiet, 5 % retransmits in the sentry container from 60m: digest after 30m hold, host namespace quiet, 5 % retransmits in the validator HOST namespace alert as netns=host only, threshold edge: 1.9 % never alerts, 2.1 % does (both at 20 segments/s), 100 orphaned sockets in the validator container from 30m: digest after 10 min; 64 on the host is not, one TCPMemoryPressures step on the sentry host at 60m: digest 70m-73m, container quiet, TCPAbortOnMemory in the validator container alerts for the container only, kernel TCP memory at 85 % of tcp_mem pressure from 20m alerts (host only); 79 % does not, sentry reports stop at 30m (pull timer dead): stale after 900 s + 15 min hold, host namespace unreadable (up 0) for 15 min is stale even with fresh reports, sentry container stopped (netns_up 0 reason=stopped) from 20m: stale names the container and reason)
+RESULT: killed=33 survived=0 control=ok
+STEP ok   netwatch/tests/mutants.py
+
+== 5. registration
+$ python3 -I uninstcheck/check_uninst.py --addon netwatch
+SUMMARY addons=1 installers=1 rows=8 REMOVED=0 DISABLED_ONLY=4 RESTORED=0 KEPT_DOCUMENTED=4 LEFT_UNDOCUMENTED=0 UNRESOLVED=0 U0=0 EXCLUDED=0 NA=0 open=0
+STEP ok   uninstcheck --addon netwatch
+$ python3 -I runbookcheck/check_runbook.py | grep -E 'netwatch|PFTNet|SUMMARY'
+SUMMARY rules_files=53 alerts=197 unique_urls=79 runbook_targets=53 pass_all=197 R1=0 R2=0 R3=0 R4=0 R5=0
+STEP ok   runbookcheck
+$ python3 -m pytest -q -p no:cacheprovider alertstats/tests/test_digest_list.py fleet/tests/test_manifest_coverage.py
+..........                                                               [100%]
+10 passed in 0.12s
+STEP ok   alertstats digest list (PFTAlertFlapping), fleet manifest coverage
+$ python3 -B rebuild/tests/test_rebuild.py | tail -1
+RESULT: PASS (197 checks, 0 failed)
+STEP ok   rebuild stack.list tests
+$ awk '!/^#/&&NF{print $1}' rebuild/stack.list | sort | uniq -d; grep -E '^[0-9]+ netwatch ' rebuild/stack.list
+duplicate ORDER numbers: none
+328 netwatch      exporter   bash netwatch/install.sh --host validator
+STEP ok   stack.list: netwatch present, ORDER numbers unique
+
+FRESH CLONE 80f7c6458137ae1d08d86faeed82979c75abb454 fails=0
+rc=0

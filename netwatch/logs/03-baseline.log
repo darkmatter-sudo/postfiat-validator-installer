@@ -1,0 +1,40 @@
+netwatch 24h baseline - 2026-12-29T02:39:07Z - repo HEAD 80f7c6458137ae1d08d86faeed82979c75abb454 (clean: yes)
+window: 2026-12-28T02:31:00Z (first run after install run 03 ended 02:30:52Z) + 24 h
+$ python3 -u netwatch/drill/baseline.py fetch --start 1798425060 --hours 24 --out task_9e23-06-baseline-data.json
+fetched tcp: 8 series
+fetched tcpext: 16 series
+fetched sockstat: 12 series
+fetched iface: 56 series
+fetched mem: 2 series
+fetched memlimit: 2 series
+fetched netns_up: 4 series
+fetched ts: 2 series
+wrote <runlogs>/task_9e23-06-baseline-data.json (1798425000 .. 1798511400, step 300 s)
+rc=0
+$ sha256sum task_9e23-06-baseline-data.json
+1c1e3df23ac304c50b09e1da6c39cc4e18a6b876b0d6adda782d2b227d273f7d  task_9e23-06-baseline-data.json
+$ python3 -u netwatch/drill/baseline.py report task_9e23-06-baseline-data.json
+window 1798425000 .. 1798511400 (24.0 h, step 300 s, 289 sample slots)
+collector runs seen per host: sentry 289/289, validator 289/289
+namespace not readable (netns_up 0): none
+
+| host | netns | container | out seg/s | retrans 5m median / p99 / max | retrans 30m (>= 1 seg/s) median / p99 / max | 24 h ratio | ListenOverflows | ListenDrops | mem events | orphan max | tw median / max | drops rx / tx | errs rx / tx |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| sentry | container | postfiatd-sentry | 246.9 | 0.00012 / 0.00155 / 0.00238 | 0.00015 / 0.00061 / 0.00072 (n=283) | 0.00020 | 0 | 0 | 0 | 5 | 18 / 22 | 0 / 0 | 0 / 0 |
+| sentry | host | - | 66.3 | 0.00179 / 0.00442 / 0.00555 | 0.00192 / 0.00319 / 0.00340 (n=283) | 0.00196 | 0 | 0 | 0 | 5 | 0 / 29 | 0 / 0 | 0 / 0 |
+| validator | container | postfiatd | 222.5 | 0.00013 / 0.00201 / 0.00233 | 0.00017 / 0.00099 / 0.00114 (n=283) | 0.00021 | 0 | 0 | 0 | 3 | 67 / 82 | 0 / 0 | 0 / 0 |
+| validator | host | - | 122.9 | 0.00142 / 0.00311 / 0.00337 | 0.00147 / 0.00284 / 0.00293 (n=283) | 0.00153 | 0 | 0 | 0 | 3 | 98 / 132 | 0 / 0 | 0 / 0 |
+
+sentry: kernel TCP memory pages median 51 max 141 of pressure 124756 -> ratio max 0.001130
+validator: kernel TCP memory pages median 49 max 678 of pressure 124756 -> ratio max 0.005435
+
+| rule | measure | threshold | observed max (24 h) | verdict |
+|---|---|---|---|---|
+| PFTNetListenOverflow | ListenOverflows increase in 10 min | 0 | 0 | ok (observed 0) |
+| PFTNetRetransHigh | 30-min retransmit ratio at >= 1 segment/s | 0.02 | 0.003404 | ok (6x headroom) |
+| PFTNetOrphanOrMemPressure/orphan | orphaned TCP sockets | 64 | 5 | ok (13x headroom) |
+| PFTNetOrphanOrMemPressure/events | TCPMemoryPressures + TCPAbortOnMemory increase in 15 min | 0 | 0 | ok (observed 0) |
+| PFTNetOrphanOrMemPressure/tcp_mem | TCP memory / tcp_mem pressure level | 0.8 | 0.005435 | ok (147x headroom) |
+
+RESULT: 4 namespaces, 5 thresholds, 0 tight -> exit 0
+rc=0

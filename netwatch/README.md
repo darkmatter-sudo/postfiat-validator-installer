@@ -165,14 +165,68 @@ The thresholds were set before the code freeze from both hosts' since-boot count
 - **tcp_mem 80 % of pressure**: 39-47 pages in use against a pressure level of 124756 pages (< 0.04 %).
 
 The 24-hour two-host baseline of the installed collectors (per-namespace 5-minute and 30-minute retransmit ratios,
-overflows, orphans, TIME-WAIT, interface drops; minimum / median / p99 / maximum) is published with the evidence
-commit in `logs/` and summarized here then. It is reproducible offline from the committed data file:
+overflows, orphans, TIME-WAIT, interface drops) is reproducible offline from the committed data file:
 
 ```bash
 python3 -u netwatch/drill/baseline.py fetch --start EPOCH --hours 24 --out DATA.json   # once, read-only, live Prometheus
 python3 -u netwatch/drill/baseline.py report DATA.json                                  # offline; exit 1 if a threshold is
                                                                                         # within 2x of the 24 h maximum
 ```
+
+### 24-hour baseline (2026-12-28T02:31Z to 2026-12-29T02:31Z)
+
+Collected by the pinned code installed on both hosts ([02-install-run.log](logs/02-install-run.log)); data
+[03-baseline-data.json](logs/03-baseline-data.json), report [03-baseline.log](logs/03-baseline.log). Collector runs
+seen: validator 289/289, sentry 289/289; no namespace unreadable. Retransmit ratio = RetransSegs / OutSegs.
+
+| host | netns | out seg/s | retrans 5 min median / p99 / max | retrans 30 min max | 24 h ratio | ListenOverflows | orphan max | TIME-WAIT median / max | iface drops rx / tx |
+|---|---|---|---|---|---|---|---|---|---|
+| validator | host | 122.9 | 0.00142 / 0.00311 / 0.00337 | 0.00293 | 0.00153 | 0 | 3 | 98 / 132 | 0 / 0 |
+| validator | container (postfiatd) | 222.5 | 0.00013 / 0.00201 / 0.00233 | 0.00114 | 0.00021 | 0 | 3 | 67 / 82 | 0 / 0 |
+| sentry | host | 66.3 | 0.00179 / 0.00442 / 0.00555 | 0.00340 | 0.00196 | 0 | 5 | 0 / 29 | 0 / 0 |
+| sentry | container (postfiatd-sentry) | 246.9 | 0.00012 / 0.00155 / 0.00238 | 0.00072 | 0.00020 | 0 | 5 | 18 / 22 | 0 / 0 |
+
+ListenDrops, TCPMemoryPressures + TCPAbortOnMemory and interface errors were 0 in every namespace. Kernel TCP
+memory peaked at 678 pages (validator) and 141 pages (sentry) against a pressure level of 124756.
+
+Thresholds derived from these measurements (the report checks each against the 24 h maximum, exit 1 if within 2x):
+
+| alert | threshold | 24 h maximum | rationale |
+|---|---|---|---|
+| PFTNetListenOverflow | ListenOverflows increase > 0 in 10 min | 0 | no namespace overflowed in 24 h (or since boot), so any overflow is abnormal |
+| PFTNetRetransHigh | 30 min ratio > 2 % at >= 1 seg/s | 0.34 % (sentry host) | ~6x above the worst 30 min window; the busiest namespaces (containers) peak at 0.11 %; the 5 min p99 (0.44 %) stays below too |
+| PFTNetOrphanOrMemPressure (orphan) | > 64 orphaned sockets | 5 | 13x headroom; orphans only appear briefly at peer churn |
+| PFTNetOrphanOrMemPressure (events) | TCPMemoryPressures + TCPAbortOnMemory increase > 0 | 0 | the kernel never entered memory pressure; any event is abnormal |
+| PFTNetOrphanOrMemPressure (tcp_mem) | > 80 % of the pressure level | 0.54 % | 147x headroom; 80 % warns before the kernel starts shrinking buffers |
+
+TIME-WAIT and interface drops are documented above but not alerted on: TIME-WAIT follows peer churn (max 132) and
+drops were 0 on every interface.
+
+## Evidence (task_9e23)
+
+Code-freeze PIN `80f7c6458137ae1d08d86faeed82979c75abb454`; the evidence commit adds only `logs/`, this README
+section and the README line of `SHA256SUMS`. Published logs (`logs/SHA256SUMS` covers all of them) and the recorded
+run they come from: 01 = drill run 05, 02 = install run 03, 03 = baseline run 06 (its L12 has the local log directory replaced by `<runlogs>`; nothing else is edited), 04 = fresh clone run 07. File line
+numbers below are at the PIN.
+
+| claim | file:line | log:line |
+|---|---|---|
+| collector reads Tcp, TcpExt, sockstat, tcp_mem and per-interface counters per namespace | netwatch/netwatch.py:4-11, 71-133, 145-156 | 02-install-run.log section 6 (L324-593) |
+| collect [--textfile] / status / pull / version | netwatch/netwatch.py:451, 497-551 | 02-install-run.log L272, L298, L318 |
+| atomic textfile, host/container labels, missing container -> `pft_netwatch_netns_up 0` | netwatch/netwatch.py:256, 310-315, 367 | 03-baseline.log L18-19 |
+| timers every 5 min on both hosts, validator pulls the sentry file | netwatch/systemd/pft-netwatch.timer:5, pft-netwatch-pull@.timer:5 | 02-install-run.log L933, L949, L959 |
+| four digest-only alerts | alerts/netwatch.rules.yml:15-71 (`notify: digest` L24, L40, L60) | 01-overflow-drill.log L46-51, L162 |
+| promtool positive / negative / host-vs-container tests, killing mutants | alerts/netwatch.tests.yml; netwatch/tests/mutants.py | 04-fresh-clone.log L64-80 (run-tests incl. promtool), L83-120 (33/33 killed) |
+| registration: scrape/rules, quiet-alerts digest routing (`notify: digest`, not in quiet-alerts/page-set.txt; amtool route test in 01-overflow-drill.log L46-49), alertstats PFTAlertFlapping list, fleet manifest, stack.list, rulecheck, unitguard, uninstcheck | alerts/prometheus.yml:56; alerts/alertstats.rules.yml:29; fleet/manifest.tsv:329-334; rebuild/stack.list:120; rulecheck/pft-rulecheck.conf.example:156-159; rulecheck/pft-rulecheck.sentry.conf.example:92-94; unitguard/profiles/pft-netwatch*.conf; Uninstall below | 02-install-run.log L602, L637, L644, L903, L916, L921; 04-fresh-clone.log L123-140 |
+| drill in throwaway netns: backlog-1 listener, 30 connects, control 0 | netwatch/drill/overflow-drill.sh | 01-overflow-drill.log L53, L61-62, L130-139, L149, L201-202 |
+| pending then firing only for the drill netns, throwaway topic only | netwatch/drill/overflow-drill.sh | 01-overflow-drill.log L152-162, L166, L189-192, L212 |
+| postfiatd, sysctls, sockets, firewall and operator topics untouched | - | 01-overflow-drill.log L229, L233, L239, L243, L251, L253; 02-install-run.log L974, L1003, L1019 |
+| 24 h two-host baseline and thresholds | netwatch/drill/baseline.py | 03-baseline.log L17-39 |
+| fresh clone of the PIN ends fails=0 | netwatch/fresh-clone.sh | 04-fresh-clone.log L142 |
+
+History (not published): drill runs 01-04 and install runs 01-02 were stopped or failed on recorder gates or outside
+events (copied conf-mode check, an earlier PIN, my own notification during the operator-topic read-back, an external
+fail2ban ban changing the firewall fingerprint); each was rolled back and re-recorded at the final PIN.
 
 ## Drill
 

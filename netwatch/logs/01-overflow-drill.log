@@ -1,0 +1,254 @@
+netwatch overflow drill - 2026-12-28T03:54:10Z - Ubuntu 22.04.5 LTS kernel 5.15.0-217-generic - repo HEAD 80f7c6458137ae1d08d86faeed82979c75abb454 (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum netwatch/netwatch.py netwatch/drill/overflow-drill.sh alerts/netwatch.rules.yml alerts/alertmanager.yml alerts/ntfy_bridge.py ntfyaudit/redact_ntfyaudit.py
+  1489390677a5e476c580b2abab10e68dbf00c46c2039fcb549d766738f4600fc  netwatch/netwatch.py
+  b062383897dddb2f95fcc06a1e608dc3e2efa29842c4b16ffd726e7c871889ca  netwatch/drill/overflow-drill.sh
+  13605be307c632c79569765fbe3932fed73e57abe873b86c2324bd2e769fce87  alerts/netwatch.rules.yml
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c  alerts/alertmanager.yml
+  304f57c743d7a24f242c3738dc3b7c786c1515d687df69a8bb8a1ab07389ca19  alerts/ntfy_bridge.py
+  be772c72514aa86394718a709629bc0e30bee688e41fa549dc951b886e097a74  ntfyaudit/redact_ntfyaudit.py
+  (exit 0)
+$ srv_state
+  full
+  (exit 0)
+CHECK ok   postfiatd full
+$ started
+  2026-12-25T00:29:29.539047757Z
+  (exit 0)
+$ untouched
+  sysctl 399dfd2e9ee40fb4
+  rules 4696893c940b5cd7
+  postfiatd-listeners 0c07fad44d3b255d
+  (exit 0)
+CHECK ok   sysctl, firewall-rule and postfiatd-listener fingerprints taken
+$ sudo -n pft-integrity verify | tail -1
+  RESULT: PASS - 375 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS
+$ echo prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06; echo prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c; echo python:3.12-alpine; docker image inspect -f '{{.Id}}' prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c python:3.12-alpine | cut -c1-19
+  prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+  prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c
+  python:3.12-alpine
+  sha256:e04987641b57
+  sha256:e638797febd0
+  sha256:1b668429b351
+  (exit 0)
+CHECK ok   the live stack's images and python:3.12-alpine (the live bridge's image) are on the host (no pull)
+$ ss -ltnH | grep -cE "127\.0\.0\.1:(19390|19393|19395|19398) " || true
+  0
+  (exit 0)
+CHECK ok   drill ports free
+$ docker ps -a --format '{{.Names}}' | grep -c '^pft-nwdrill-' || true
+  0
+  (exit 0)
+CHECK ok   no leftover drill containers
+$ docker run --rm --network none --entrypoint amtool -v ~/work/pvi-9e23/alerts:/w:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c config routes test --config.file=/w/alertmanager.yml alertname=PFTNetListenOverflow severity=warning notify=digest host=drill netns=container container=pft-nwdrill-ovf
+  digest
+  (exit 0)
+CHECK ok   live routing (repo alerts/alertmanager.yml): the drill alert's labels go to the digest receiver, not page
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found, the throwaway topic is none of them
+
+== 1. two throwaway network namespaces: pft-nwdrill-ovf (backlog 1, never accepts) and pft-nwdrill-ctl (backlog 128, accepts) 2026-12-28T03:54:38Z
+$ docker run -d --name pft-nwdrill-ovf --network none --user 65534 --read-only --memory 64m -v ~/.cache/nwdrill.F4zqkj/w/w.py:/w.py:ro python:3.12-alpine python -u /w.py ovf | cut -c1-12
+  1f6757619eeb
+  (exit 0)
+$ docker run -d --name pft-nwdrill-ctl --network none --user 65534 --read-only --memory 64m -v ~/.cache/nwdrill.F4zqkj/w/w.py:/w.py:ro python:3.12-alpine python -u /w.py ctl | cut -c1-12
+  1df6d24376e0
+  (exit 0)
+$ docker logs pft-nwdrill-ovf; docker logs pft-nwdrill-ctl; for c in pft-nwdrill-ovf pft-nwdrill-ctl; do docker inspect -f '{{.Name}} {{.HostConfig.NetworkMode}} {{.State.Running}}' $c; done
+  listening 127.0.0.1:19400 backlog=1 accept=no
+  listening 127.0.0.1:19400 backlog=128 accept=yes
+  /pft-nwdrill-ovf none true
+  /pft-nwdrill-ctl none true
+  (exit 0)
+CHECK ok   both listeners up, --network none
+$ for c in pft-nwdrill-ovf pft-nwdrill-ctl; do sudo -n readlink /proc/$(docker inspect -f '{{.State.Pid}}' $c)/ns/net; done; sudo -n readlink /proc/1/ns/net; sudo -n readlink /proc/$(docker inspect -f '{{.State.Pid}}' postfiatd)/ns/net
+  net:[4026532289]
+  net:[4026532558]
+  net:[4026531840]
+  net:[4026532463]
+  (exit 0)
+CHECK ok   four different network namespaces (ovf, ctl, host, postfiatd)
+
+== 2. collector loop (repo netwatch.py, every 30 s, scratch textfile only) + throwaway stack 2026-12-28T03:54:43Z
+$ collect
+  netns      container         state          estab   retrans/out  overflows  orphan      tw   drops rx/tx
+  host       -                 ok                16       0.00163          0       0     104           0/0
+  container  pft-nwdrill-ovf   ok                 0       0.00000          0       0       0           0/0
+  container  pft-nwdrill-ctl   ok                 0       0.00000          0       0       0           0/0
+  RESULT: 3 namespace(s), 0 not readable; tcp_mem pages in use 26 (pressure 124756); counters since boot -> exit 0
+  (exit 0)
+CHECK ok   first collection: exit 0, both throwaway namespaces read
+$ grep -E '^pft_netwatch_(up|netns_up)|counter="Listen(Overflows|Drops)"' ~/.cache/nwdrill.F4zqkj/www/pft_netwatch_drill.prom
+  pft_netwatch_up{host="drill"} 1
+  pft_netwatch_netns_up{host="drill",netns="host",container="",reason="ok"} 1
+  pft_netwatch_netns_up{host="drill",netns="container",container="pft-nwdrill-ovf",reason="ok"} 1
+  pft_netwatch_netns_up{host="drill",netns="container",container="pft-nwdrill-ctl",reason="ok"} 1
+  pft_netwatch_tcpext_total{host="drill",netns="host",container="",counter="ListenOverflows"} 0
+  pft_netwatch_tcpext_total{host="drill",netns="host",container="",counter="ListenDrops"} 9
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ovf",counter="ListenOverflows"} 0
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ovf",counter="ListenDrops"} 0
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ctl",counter="ListenOverflows"} 0
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ctl",counter="ListenDrops"} 0
+  (exit 0)
+CHECK ok   baseline: ListenOverflows 0 in both throwaway namespaces
+$ docker run -d --name pft-nwdrill-http --network host --user 65534 --read-only -v ~/.cache/nwdrill.F4zqkj/www:/www:ro python:3.12-alpine python -m http.server 19398 --bind 127.0.0.1 -d /www | cut -c1-12
+  42f20f1a9331
+  (exit 0)
+$ docker run -d --name pft-nwdrill-bridge --network host --user 1001:1001 -e BRIDGE_PORT=19395 -e NTFY_URL_FILE=/run/secrets/ntfy.env -v ~/.cache/nwdrill.F4zqkj/ntfy.env:/run/secrets/ntfy.env:ro -v ~/work/pvi-9e23/alerts/ntfy_bridge.py:/app/ntfy_bridge.py:ro -v ~/work/pvi-9e23/ntfyaudit/redact_ntfyaudit.py:/app/redact_ntfyaudit.py:ro -v /etc/pft-ntfyaudit/context.json:/etc/pft-ntfyaudit/context.json:ro python:3.12-alpine python3 -u /app/ntfy_bridge.py | cut -c1-12
+  2c777de78760
+  (exit 0)
+$ docker run -d --name pft-nwdrill-am --network host --user 65534 --tmpfs /data:mode=1777 -v ~/.cache/nwdrill.F4zqkj/a:/c:ro prom/alertmanager:v0.35.0@sha256:e638797febd034838eca8b98cdbd46f951e9bf7f178777aa8669167406a9946c --config.file=/c/alertmanager.yml --storage.path=/data --web.listen-address=127.0.0.1:19393 --cluster.listen-address= | cut -c1-12
+  52e1b222d47e
+  (exit 0)
+$ docker run -d --name pft-nwdrill-prom --network host --user 65534 --tmpfs /prometheus:mode=1777 -v ~/.cache/nwdrill.F4zqkj/p:/etc/prometheus:ro -v ~/work/pvi-9e23/alerts/netwatch.rules.yml:/rules/netwatch.rules.yml:ro prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --web.listen-address=127.0.0.1:19390 | cut -c1-12
+  c464ec575fcf
+  (exit 0)
+$ curl -fsS http://127.0.0.1:19390/api/v1/rules | jq -r '.data.groups[].rules[] | "\(.name) \(.health)"'
+  PFTNetListenOverflow ok
+  PFTNetRetransHigh ok
+  PFTNetOrphanOrMemPressure ok
+  PFTNetwatchStale ok
+  (exit 0)
+CHECK ok   drill Prometheus loaded the repo's 4 netwatch rules, health ok
+$ curl -fsS http://127.0.0.1:19390/api/v1/targets | jq -r '.data.activeTargets[] | "\(.labels.job) \(.health) \(.lastError)"'
+  nwdrill up 
+  (exit 0)
+CHECK ok   scrape target (scratch textfile) up
+$ curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:19393/-/ready; echo; docker logs pft-nwdrill-bridge 2>&1 | tail -2
+  200
+  bridge listening on 127.0.0.1:19395 ntfy=on
+  (exit 0)
+CHECK ok   alertmanager ready, bridge listening with ntfy on
+$ alerts
+  
+  (exit 0)
+CHECK ok   no netwatch alert before the burst
+
+== 3. burst: 30 loopback connects inside each throwaway namespace, held 30 s 2026-12-28T03:55:07Z
+$ docker exec pft-nwdrill-ovf python -u /w.py client 30 30
+  client: 30 connects in 56 s: 2 completed, 28 timed out; holding 30 s
+  (exit 0)
+CHECK ok   pft-nwdrill-ovf: the full accept queue makes most connects time out
+$ docker exec pft-nwdrill-ctl python -u /w.py client 30 30
+  client: 30 connects in 0 s: 30 completed, 0 timed out; holding 30 s
+  (exit 0)
+CHECK ok   pft-nwdrill-ctl: all 30 connects complete
+burst took 117 s (card: under five minutes)
+CHECK ok   burst under five minutes
+$ grep -E 'counter="Listen(Overflows|Drops)"' ~/.cache/nwdrill.F4zqkj/www/pft_netwatch_drill.prom
+  pft_netwatch_tcpext_total{host="drill",netns="host",container="",counter="ListenOverflows"} 0
+  pft_netwatch_tcpext_total{host="drill",netns="host",container="",counter="ListenDrops"} 9
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ovf",counter="ListenOverflows"} 179
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ovf",counter="ListenDrops"} 179
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ctl",counter="ListenOverflows"} 0
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ctl",counter="ListenDrops"} 0
+  (exit 0)
+CHECK ok   ListenOverflows: pft-nwdrill-ovf rose (0 -> 179), pft-nwdrill-ctl stays 0, host namespace 0
+
+== 4. pending -> firing in the drill Prometheus (poll 30 s, <= 12 min)
+03:58:10 +30s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=pending | throwaway: 0 msg(s)
+03:58:41 +60s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=pending | throwaway: 0 msg(s)
+03:59:12 +90s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=pending | throwaway: 0 msg(s)
+03:59:43 +120s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=pending | throwaway: 0 msg(s)
+04:00:14 +150s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=pending | throwaway: 0 msg(s)
+04:00:45 +180s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing | throwaway: 1 msg(s)
+CHECK ok   a poll saw PFTNetListenOverflow pending for pft-nwdrill-ovf before it fired
+$ curl -fsS http://127.0.0.1:19390/api/v1/alerts | jq -r '.data.alerts[] | [.labels.alertname, .labels.host, .labels.netns, .labels.container, .labels.notify, .state, .activeAt, .value] | @tsv' | sort
+  PFTNetListenOverflow	drill	container	pft-nwdrill-ovf	digest	firing	2026-12-28T03:55:27.455257449Z	1.795546613333333e+02
+  (exit 0)
+CHECK ok   drill Prometheus: exactly one alert, PFTNetListenOverflow firing for host=drill netns=container container=pft-nwdrill-ovf, notify=digest
+$ topic
+  2026-12-28T04:00:38Z	[FIRING] PFTNetListenOverflow	drill container pft-nwdrill-ovf: TCP listen queue overflowed (180 in 10 min)
+  (exit 0)
+CHECK ok   throwaway topic: one FIRING message, it names pft-nwdrill-ovf and not pft-nwdrill-ctl
+$ srv_state
+  full
+  (exit 0)
+CHECK ok   postfiatd full during the drill
+
+== 5. recovery: no new overflows; increase()[10m] ages out (poll 30 s, <= 15 min) 2026-12-28T04:01:16Z
+04:01:46 +30s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:02:16 +60s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:02:46 +90s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:03:16 +120s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:03:46 +150s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:04:16 +180s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:04:46 +210s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:05:16 +240s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:05:46 +270s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:06:17 +300s prom: PFTNetListenOverflow/container/pft-nwdrill-ovf=firing
+04:06:47 +330s prom: -
+$ alerts
+  
+  (exit 0)
+CHECK ok   drill Prometheus: PFTNetListenOverflow resolved
+$ transitions
+  drill	container	pft-nwdrill-ovf	digest	pending	2026-12-28T03:55:40Z	2026-12-28T04:00:25Z	20
+  drill	container	pft-nwdrill-ovf	digest	firing	2026-12-28T04:00:40Z	2026-12-28T04:06:40Z	25
+  (exit 0)
+CHECK ok   ALERTS history: pending and firing only for netns=container container=pft-nwdrill-ovf
+$ grep -E 'counter="Listen(Overflows|Drops)"' ~/.cache/nwdrill.F4zqkj/www/pft_netwatch_drill.prom
+  pft_netwatch_tcpext_total{host="drill",netns="host",container="",counter="ListenOverflows"} 0
+  pft_netwatch_tcpext_total{host="drill",netns="host",container="",counter="ListenDrops"} 9
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ovf",counter="ListenOverflows"} 179
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ovf",counter="ListenDrops"} 179
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ctl",counter="ListenOverflows"} 0
+  pft_netwatch_tcpext_total{host="drill",netns="container",container="pft-nwdrill-ctl",counter="ListenDrops"} 0
+  (exit 0)
+CHECK ok   control namespace pft-nwdrill-ctl ListenOverflows still 0
+CHECK ok   host namespace ListenOverflows unchanged during the drill (0 -> 0)
+$ cat ~/.cache/nwdrill.F4zqkj/loop.err 2>/dev/null; echo "collector runs with an error: $(grep -c . ~/.cache/nwdrill.F4zqkj/loop.err 2>/dev/null || echo 0)"
+  collector runs with an error: 0
+  0
+  (exit 0)
+CHECK ok   collector loop: no failed run
+$ topic
+  2026-12-28T04:00:38Z	[FIRING] PFTNetListenOverflow	drill container pft-nwdrill-ovf: TCP listen queue overflowed (180 in 10 min)
+  2026-12-28T04:07:08Z	[RESOLVED] PFTNetListenOverflow	drill container pft-nwdrill-ovf: TCP listen queue overflowed (25 in 10 min)
+  (exit 0)
+CHECK ok   throwaway topic: the FIRING and the RESOLVED message, both for pft-nwdrill-ovf
+$ docker logs pft-nwdrill-bridge 2>&1 | grep -E 'webhook|ntfy ' | sed -E 's/startsAt=[^ ]+ endsAt=[^ ]+//'
+  webhook status=firing alertname=PFTNetListenOverflow severity=warning 
+  ntfy [FIRING] PFTNetListenOverflow -> HTTP 200
+  webhook status=resolved alertname=PFTNetListenOverflow severity=warning 
+  ntfy [RESOLVED] PFTNetListenOverflow -> HTTP 200
+  (exit 0)
+
+== 6. cleanup + end state 2026-12-28T04:07:18Z
+$ docker ps -a --format '{{.Names}}' | grep -c '^pft-nwdrill-' || true; ss -ltnH | grep -cE '127\.0\.0\.1:(19390|19393|19395|19398) ' || true
+  0
+  0
+  (exit 0)
+CHECK ok   no drill container or listener left
+$ srv_state
+  full
+  (exit 0)
+CHECK ok   postfiatd full at the end
+$ started
+  2026-12-25T00:29:29.539047757Z
+  (exit 0)
+CHECK ok   postfiatd not restarted (StartedAt unchanged)
+$ untouched
+  sysctl 399dfd2e9ee40fb4
+  rules 4696893c940b5cd7
+  postfiatd-listeners 0c07fad44d3b255d
+  (exit 0)
+CHECK ok   sysctls, firewall rules and postfiatd's listeners unchanged
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL|RESULT)' | cut -c1-160
+  RESULT: PASS - 375 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS after the drill (nothing to accept: the drill left no file behind)
+$ comm -13 <(printf '%s\n' "$FIRING0") <(printf '%s\n' "$FIRING1")
+  
+  (exit 0)
+CHECK ok   live Prometheus: no alert firing now that was not firing at preflight
+operator topic read-back waits 60 s
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the run (2 topic(s), 0 with messages)
+
+drill done 2026-12-28T04:08:46Z (start 2026-12-28T03:54:10Z): 0 check(s) failed -> PASS fails=0
+trap: stopped the collector loop, removed pft-nwdrill-prom pft-nwdrill-am pft-nwdrill-bridge pft-nwdrill-http pft-nwdrill-ovf pft-nwdrill-ctl and the scratch dir
