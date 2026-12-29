@@ -42,7 +42,8 @@ bash reviews/pr921-ci-test-split/review-run.sh <postfiatl1v2 clone> <new scratch
 
 Needs git, curl, python3 with PyYAML, docker and the local image `rust:1.95.0-bookworm`, plus about 20 GiB free.
 The pinned commits are fetched by SHA, so any full clone of the public repo works. The recorded run took
-09:30:03Z-12:16Z (cold target; crates registry and toolchain reused).
+09:30:03Z-11:17:00Z, 1 h 47 min (start from log L1, end = the log's last write; cold target, crates registry and toolchain
+reused).
 
 ## Results (line numbers are in `logs/01-fresh-clone-run.log`)
 
