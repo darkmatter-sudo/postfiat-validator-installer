@@ -1,0 +1,87 @@
+release-node: another build: cargo test --locked --release -p postfiat-rpc-sdk --features new-devnet-accounts --test root_accounts
+release-node: another build: cargo test --locked --release --no-fail-fast -p postfiat-types -p postfiat-rpc-sdk --features new-devnet-accounts,postfiat-types/keyed-ledger,postfiat-types/test-second-release --lib --test cli_owned_objects
+release-node: another build: cargo test --locked --release -p postfiat-execution --lib -- fastpay_strict_votes
+release-node: 0 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- --exact '${tests[@]}' '|' tee '$RUNNER_TEMP/profile-tests.log'
+release-node: 30 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --bin postfiat-node -- fastswap_service::tests::
+release-node: 2 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --test fastpay_default_rpc -- root_profile_request_size_limits everyday_public_key_read_requests
+release-node: 2 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- six_member_replay_and_restart_recovery keyed_root_profile_restart
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- switch_with_fastpay_anchor
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_burns_a_direct_fastpay_fee_once
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_accepts_a_governance_block_with_a_direct_effect
+release-node: 2 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_accepts_a_refused_governance_batch
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_accepts_a_storage_cancellation_with_a_direct_effect
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- tampered_governance_receipts_are_refused_before_the_keyed_commit
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_burns_a_recovery_confirmed_issued_transfer_fee
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- recovery_and_direct_fastpay_receipts_are_pinned
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- live_and_replay_execution_parity_at_registry_activation
+release-node: 1 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- mempool_transfers_update_the_engine_tip_and_replay
+release-node: 20 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- tests::fastpay_vote_order::
+release-node: 2 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- fastpay_compact_fence_budget_and_two_node_restore
+release-node: 2 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- admission_cost_and_ordering_improvement
+release-node: 11 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --test fastpay_profile_limits
+release-node: 2 tests: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --test cold_start_same_dir
+check: another build: cargo test --locked -p postfiat-types --features keyed-ledger,test-second-release --test keyed_ledger
+check: another build: cargo test --locked -p postfiat-storage --features ledger-engine,admission-work-counts,block-work-counts,test-ledger-faults --lib -- cached_fence_read_and_committing_checkpoint_install_both_finish
+check: 1 tests: cargo test --locked -p postfiat-node --features new-devnet-accounts --lib -- block_commit_checkpoint_install_and_fence_read_both_finish
+test: another build: cargo test -p postfiat-node --locked --no-fail-fast -- --skip orchard --skip transport_batch_payload_tests::a_peer_refusing_past_the_retry_budget_is_asked_until_the_deadline_and_the_round_certifies --skip transport_batch_payload_tests::a_prepare_answered_8s_late_does_not_delay_an_early_quorum_round
+test: outside the split: cargo test --locked -p postfiat-node --bin postfiat-node validator_signer_socket_tests -- --ignored
+test: outside the split: cargo test --locked -p postfiat-node --features new-devnet-accounts --test validator_signer_two_user_units_process two_user_units_start_the_signer_rpc_and_transport_without_a_data_dir_key -- --ignored --exact
+test: another build: cargo test -p postfiat-node --locked -- --exact --test-threads=1 transport_batch_payload_tests::a_peer_refusing_past_the_retry_budget_is_asked_until_the_deadline_and_the_round_certifies transport_batch_payload_tests::a_prepare_answered_8s_late_does_not_delay_an_early_quorum_round
+test-node-orchard: another build: cargo test -p postfiat-node --locked --no-fail-fast -- orchard
+test-node-validator-loop: outside the split: cargo test --release --locked -p postfiat-node --bin postfiat-node validator_loop::tests -- --include-ignored --test-threads=1 --nocapture
+test-node-validator-loop: outside the split: cargo test --release --locked -p postfiat-node --bin postfiat-node -- --ignored --test-threads=1 validator_set_change_tests::
+test-node-validator-loop: outside the split: cargo test --release --locked -p postfiat-node --bin postfiat-node -- --ignored --test-threads=1 --nocapture pftl_uniswap_export_rotation_tests::
+test-workspace: another build: cargo test --workspace --exclude postfiat-node --features postfiat-crypto-provider/admission-work-counts,postfiat-storage/admission-work-counts,postfiat-storage/block-work-counts,postfiat-storage/test-ledger-faults --locked --no-fail-fast -- --skip owned_transfer_recovery_tests::fastpay_strict_votes
+test-workspace: outside the split: cargo test --manifest-path third_party/fips204/Cargo.toml --lib
+test-workspace: outside the split: cargo test --release --locked -p postfiat-storage --lib canonical_jsonl_export_of_a_store_past_512_mib_is_written_and_reverified -- --ignored
+listed 1915 tests in 40 binaries of 1 packages; 1832 run nowhere, 0 run more than once
+  run nowhere: tests::asset_orchard_local_service_egress_existing_vault_record_mismatches_name_path  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_egress_invalid_note_json_path_fails_cleanly  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_egress_missing_note_path_fails_cleanly  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_egress_same_path_locked_for_egress_is_rejected  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_egress_schema_invalid_note_path_fails_cleanly  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_egress_with_valid_note_path_loads_input  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_egress_without_note_path_uses_vault_fallback  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_http_rejects_forbidden_private_material  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_ingress_returns_real_ciphertext_separate_from_note  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_refuses_duplicate_vault_recipient_and_fails_closed_on_corrupt_note  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_accepts_distinct_pool_note_amount  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_binds_imported_liquidity_wallet  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_invalid_note_json_path_fails_cleanly  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_missing_note_path_fails_cleanly  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_orders_both_fix_directions_from_asset_tags  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_rejects_pricing_tags_for_another_pair  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_request_id_is_bounded_and_fingerprint_bound  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_retry_recovers_cached_response_before_note_selection  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_same_path_locked_for_swap_is_rejected  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_same_path_spent_is_rejected  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_schema_invalid_note_path_fails_cleanly  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_with_valid_note_paths_loads_inputs  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_local_service_swap_without_note_paths_uses_vault_fallback  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::asset_orchard_readiness_binds_profile_and_mirror_identity  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::atomic_batch_request_is_bounded_and_preserves_source_actions  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::atomic_service_rejects_a_stale_swap_at_the_switch  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::disabled_prewarm_state_is_machine_readable_and_terminal  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::local_readiness_reports_sound_circuits_before_at_and_after_cutover  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::logical_data_dir_maps_private_note_handles_without_expanding_scope  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::pending_output_commitments_parser_is_canonical_and_bounded  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::private_primary_cached_response_is_idempotent  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::private_primary_requests_are_public_only_and_path_safe  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::prover_lifecycle_activation_evicts_once_is_one_way_and_matches_served_metadata  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::prover_lifecycle_warms_new_while_old_serves_without_disturbing_old  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::prover_lifecycle_watcher_dead_request_path_reaches_active_eviction_and_metadata  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::ready_prewarm_state_exposes_prover_warm_capability  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::selective_prewarm_can_ready_only_the_private_primary_key  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::swap_batch_request_allows_spend_authorization_signatures_but_not_note_openings  [asset_orchard_local_service src/bin/asset_orchard_local_service.rs]
+  run nowhere: tests::bootstrap_output_refuses_existing_governance_payload_without_changing_it  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::bootstrap_payload_existing_file_property_preserves_all_bytes  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::bootstrap_registry_uses_the_scheme_selected_by_the_ledger  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::current_epoch_payload_carries_the_governed_policy  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::current_epoch_refuses_a_committee_of_another_chain  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::current_epoch_refuses_a_committee_whose_root_does_not_match  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::current_epoch_refuses_a_policy_the_ledger_did_not_govern  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::current_epoch_refuses_an_unrecorded_activation_height  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::data_directory_state_files_are_read_through_their_integrity_tag  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::epoch_one_registry_payload_keeps_its_bytes  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::exhausted_tip_height_is_rejected_without_panicking  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]
+  run nowhere: tests::recorded_activation_gives_the_epoch_two_payload  [fastswap_bootstrap_payload src/bin/fastswap_bootstrap_payload.rs]

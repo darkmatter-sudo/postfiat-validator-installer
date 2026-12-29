@@ -1,0 +1,37 @@
+release-node: another build: cargo test --locked --release -p postfiat-rpc-sdk --features new-devnet-accounts --test root_accounts
+release-node: another build: cargo test --locked --release --no-fail-fast -p postfiat-types -p postfiat-rpc-sdk --features new-devnet-accounts,postfiat-types/keyed-ledger,postfiat-types/test-second-release --lib --test cli_owned_objects
+release-node: 3 tests: cargo test --locked --release -p postfiat-execution --lib -- fastpay_strict_votes
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- --exact '${tests[@]}' '|' tee '$RUNNER_TEMP/profile-tests.log'
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --bin postfiat-node -- fastswap_service::tests::
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --test fastpay_default_rpc -- root_profile_request_size_limits everyday_public_key_read_requests
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- six_member_replay_and_restart_recovery keyed_root_profile_restart
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- switch_with_fastpay_anchor
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_burns_a_direct_fastpay_fee_once
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_accepts_a_governance_block_with_a_direct_effect
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_accepts_a_refused_governance_batch
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_accepts_a_storage_cancellation_with_a_direct_effect
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- tampered_governance_receipts_are_refused_before_the_keyed_commit
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- keyed_commit_burns_a_recovery_confirmed_issued_transfer_fee
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- recovery_and_direct_fastpay_receipts_are_pinned
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- live_and_replay_execution_parity_at_registry_activation
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- mempool_transfers_update_the_engine_tip_and_replay
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- tests::fastpay_vote_order::
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- fastpay_compact_fence_budget_and_two_node_restore
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- admission_cost_and_ordering_improvement
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --test fastpay_profile_limits
+release-node: another build: cargo test --locked --release -p postfiat-node --features new-devnet-accounts --test cold_start_same_dir
+check: 0 tests: cargo test --locked -p postfiat-types --features keyed-ledger,test-second-release --test keyed_ledger
+check: 0 tests: cargo test --locked -p postfiat-storage --features ledger-engine,admission-work-counts,block-work-counts,test-ledger-faults --lib -- cached_fence_read_and_committing_checkpoint_install_both_finish
+check: another build: cargo test --locked -p postfiat-node --features new-devnet-accounts --lib -- block_commit_checkpoint_install_and_fence_read_both_finish
+test: 1592 tests: cargo test -p postfiat-node --locked --no-fail-fast -- --skip orchard --skip transport_batch_payload_tests::a_peer_refusing_past_the_retry_budget_is_asked_until_the_deadline_and_the_round_certifies --skip transport_batch_payload_tests::a_prepare_answered_8s_late_does_not_delay_an_early_quorum_round
+test: outside the split: cargo test --locked -p postfiat-node --bin postfiat-node validator_signer_socket_tests -- --ignored
+test: outside the split: cargo test --locked -p postfiat-node --features new-devnet-accounts --test validator_signer_two_user_units_process two_user_units_start_the_signer_rpc_and_transport_without_a_data_dir_key -- --ignored --exact
+test: 2 tests: cargo test -p postfiat-node --locked -- --exact --test-threads=1 transport_batch_payload_tests::a_peer_refusing_past_the_retry_budget_is_asked_until_the_deadline_and_the_round_certifies transport_batch_payload_tests::a_prepare_answered_8s_late_does_not_delay_an_early_quorum_round
+test-node-orchard: 86 tests: cargo test -p postfiat-node --locked --no-fail-fast -- orchard
+test-node-validator-loop: outside the split: cargo test --release --locked -p postfiat-node --bin postfiat-node validator_loop::tests -- --include-ignored --test-threads=1 --nocapture
+test-node-validator-loop: outside the split: cargo test --release --locked -p postfiat-node --bin postfiat-node -- --ignored --test-threads=1 validator_set_change_tests::
+test-node-validator-loop: outside the split: cargo test --release --locked -p postfiat-node --bin postfiat-node -- --ignored --test-threads=1 --nocapture pftl_uniswap_export_rotation_tests::
+test-workspace: 1590 tests: cargo test --workspace --exclude postfiat-node --features postfiat-crypto-provider/admission-work-counts,postfiat-storage/admission-work-counts,postfiat-storage/block-work-counts,postfiat-storage/test-ledger-faults --locked --no-fail-fast -- --skip owned_transfer_recovery_tests::fastpay_strict_votes
+test-workspace: outside the split: cargo test --manifest-path third_party/fips204/Cargo.toml --lib
+test-workspace: outside the split: cargo test --release --locked -p postfiat-storage --lib canonical_jsonl_export_of_a_store_past_512_mib_is_written_and_reverified -- --ignored
+listed 3273 tests in 137 binaries of 33 packages; 0 run nowhere, 0 run more than once

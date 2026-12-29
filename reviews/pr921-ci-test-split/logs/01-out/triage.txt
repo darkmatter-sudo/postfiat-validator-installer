@@ -1,0 +1,144 @@
+
+## 1. raw log hashes and job conclusions
+c330153dc292fdca73469766c37cc602aceca0446a1a24305f51f0f2cfc0cc87  head-release-node-162074227948.log
+63f1b79f4c1287b8d89fbf59d3e1b5dc961fe9679b54daf852e774bc1eb6b700  head-test-node-root-162074228228.log
+0ceb9868f383109bf52957559db43d63fc890d7d8d918d9e3d125a4e5e3935d3  head-test-node-validator-loop-162074228243.log
+8a8ba4f652f8acf6a338b7fd614098d2b025ca40f2cd805ef90a7f8add1fd33a  head-open-reserve-proof-kit-162074226501.log
+7f4616a8e6e4c288993344118b7675d46da49541d46ea3858da5d5f916969c72  base-release-node-162074230129.log
+15814628b7ddacf63e953631f4ef15bc43e031a5d65e11c6f826d977f63a56de  base-test-node-validator-loop-162074230917.log
+0fe38212a722001623eb9ee3753f421fbd38e7284bd23f4b59b7c6112d28e846  base-open-reserve-proof-kit-162074210435.log
+44c0dc55cf9378a42e18e72925c96047b0545bc1dbbfeb3066d99199acb6e317  main-release-node-162250902331.log
+5eec607056d54da3287825c18b23839ee6479ee2946c2a11fc1a4394ff9e3bea  main-test-node-validator-loop-162250902415.log
+2f89597a12705f0df8b0229ee4e544e7d1f62a514dc1ca83ba7c4c12ac358aaf  main-open-reserve-proof-kit-162250902814.log
+CHECK ok   10 exported raw logs match joblogs/SHA256SUMS (mismatches=0)
+role	job_id	name	conclusion
+head	162074227948	release-node	failure
+head	162074228228	test-node-root	failure
+head	162074228243	test-node-validator-loop	failure
+head	162074226501	open-reserve-proof-kit	failure
+base	162074230129	release-node	failure
+base	162074230917	test-node-validator-loop	failure
+base	162074210435	open-reserve-proof-kit	failure
+main	162250902331	release-node	success
+main	162250902415	test-node-validator-loop	success
+main	162250902814	open-reserve-proof-kit	success
+CHECK ok   JOBS.tsv: 4 head + 3 base jobs failure, 3 main jobs success (red=7 main_green=3)
+CHECK ok   test-node-root exists only at head (job added by #921; no base job to compare)
+
+## 2. release-node: receipt/kind gate
+-- head (failure)
+1806: account_set	UNVERIFIED	no execution receipt
+1807: arc_deposit_cancel_v1	UNVERIFIED	no execution receipt
+1808: arc_header_sync_v1	UNVERIFIED	no execution receipt
+1818: external_lane_export_v1	UNVERIFIED	no execution receipt
+1819: external_lane_release_v1	UNVERIFIED	no execution receipt
+1826: issued_payment_v2	UNVERIFIED	{'invalid_recipient_address': (False, 'issued_payment_v2.to requires a canonical 32-byte root account address')}
+1879: yolo_target_register_v1	UNVERIFIED	no execution receipt
+1880: yolo_target_submit_v1	UNVERIFIED	no execution receipt
+1881: 71 kind constants, 62 ordinary asset variants
+1882: ##[error]Process completed with exit code 1.
+-- base (failure)
+1848: account_set	UNVERIFIED	no execution receipt
+1849: arc_deposit_cancel_v1	UNVERIFIED	no execution receipt
+1850: arc_header_sync_v1	UNVERIFIED	no execution receipt
+1860: external_lane_export_v1	UNVERIFIED	no execution receipt
+1861: external_lane_release_v1	UNVERIFIED	no execution receipt
+1868: issued_payment_v2	UNVERIFIED	{'invalid_recipient_address': (False, 'issued_payment_v2.to requires a canonical 32-byte root account address')}
+1921: yolo_target_register_v1	UNVERIFIED	no execution receipt
+1922: yolo_target_submit_v1	UNVERIFIED	no execution receipt
+1923: 71 kind constants, 62 ordinary asset variants
+1924: ##[error]Process completed with exit code 1.
+-- main (success)
+2002: 71 kind constants, 62 ordinary asset variants
+CHECK ok   head and base fail on the same 8 UNVERIFIED kinds: account_set arc_deposit_cancel_v1 arc_header_sync_v1 external_lane_export_v1 external_lane_release_v1 issued_payment_v2 yolo_target_register_v1 yolo_target_submit_v1 
+CHECK ok   main e37fe961: 0 UNVERIFIED kinds and release-node success (gate fixed on main after the stacked base)
+2018: ##[group]Run cargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- six_member_replay_and_restart_recovery keyed_root_profile_restart
+2019: [36;1mcargo test --locked --release -p postfiat-node --features new-devnet-accounts --lib -- six_member_replay_and_restart_recovery keyed_root_profile_restart[0m
+2029: test tests::replicated_state_activation::keyed_root_profile_restart ... ok
+2036: test tests::fastpay_account_epoch::six_member_replay_and_restart_recovery ... ok
+CHECK ok   main release-node runs six_member_replay_and_restart_recovery with --release --features new-devnet-accounts: ok
+CHECK ok   head release-node stopped at the gate before its six_member step (no result line)
+
+## 3. open-reserve-proof-kit: candidate ELF hash
+-- head (failure)
+82070: [36;1m  printf 'A666 candidate ELF SHA mismatch: expected %s, got %s\n' \[0m
+82322: A666 candidate ELF SHA mismatch: expected b64b7666eabf1b251029877a842b5722f041f6a296a1156c715548a05d28dcd5, got 3ec0d002b62358005d1189ae2d2acca9391c58bc5889b7c737b825788bb9d2d1
+82323: ##[error]Process completed with exit code 1.
+-- base (failure)
+81060: [36;1m  printf 'A666 candidate ELF SHA mismatch: expected %s, got %s\n' \[0m
+81312: A666 candidate ELF SHA mismatch: expected b64b7666eabf1b251029877a842b5722f041f6a296a1156c715548a05d28dcd5, got 3ec0d002b62358005d1189ae2d2acca9391c58bc5889b7c737b825788bb9d2d1
+81313: ##[error]Process completed with exit code 1.
+-- main (success)
+82346: [36;1m  printf 'A666 candidate ELF SHA mismatch: expected %s, got %s\n' \[0m
+CHECK ok   head and base fail on the identical A666 ELF mismatch (same expected/got hashes)
+CHECK ok   main e37fe961: no ELF mismatch, job success
+
+## 4. test-node-validator-loop
+-- head (failure)
+1204: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 0.27s
+1463: test validator_loop::tests::race::fastpay_settlement::fastpay_proxy_settlement ... second durable 1 at height 1
+2471: thread 'validator_loop::tests::race::fastpay_settlement::fastpay_proxy_settlement' (9683) panicked at crates/node/src/validator_loop_tests/fastpay_settlement.rs:95:5:
+2652: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.49s
+2656: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.50s
+2660: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.51s
+2664: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.51s
+2922: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.37s
+2928: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.37s
+2932: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.39s
+2937: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.41s
+2943: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.42s
+2947: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.42s
+11012:     validator_loop::tests::race::fastpay_settlement::fastpay_proxy_settlement
+11014: test result: FAILED. 64 passed; 1 failed; 0 ignored; 0 measured; 465 filtered out; finished in 323.99s
+11017: ##[error]Process completed with exit code 101.
+11038: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 524 filtered out; finished in 58.48s
+11147: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 15.03s
+-- base (failure)
+1215: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 0.15s
+1464: test validator_loop::tests::race::fastpay_settlement::fastpay_proxy_settlement ... restart durable 1 at height 1
+2524: thread 'validator_loop::tests::race::fastpay_settlement::fastpay_proxy_settlement' (9894) panicked at crates/node/src/validator_loop_tests/fastpay_settlement.rs:95:5:
+2703: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 44.91s
+2709: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 44.92s
+2713: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 44.93s
+2718: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 44.96s
+2977: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.22s
+2981: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.21s
+2988: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.26s
+2993: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.27s
+2997: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.27s
+3001: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 45.27s
+11619:     validator_loop::tests::race::fastpay_settlement::fastpay_proxy_settlement
+11621: test result: FAILED. 64 passed; 1 failed; 0 ignored; 0 measured; 465 filtered out; finished in 299.34s
+11624: ##[error]Process completed with exit code 101.
+11645: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 524 filtered out; finished in 43.62s
+11754: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 529 filtered out; finished in 12.76s
+-- main (success)
+1204: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 0.14s
+1455: test validator_loop::tests::race::fastpay_settlement::fastpay_proxy_settlement ... first durable 1 at height 1
+3787: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 5.28s
+3791: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 5.29s
+3795: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 5.30s
+3801: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 5.35s
+4062: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 45.26s
+4067: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 45.26s
+4071: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 45.27s
+4076: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 45.27s
+4080: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 45.27s
+4085: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 45.31s
+12151: test result: ok. 65 passed; 0 failed; 0 ignored; 0 measured; 479 filtered out; finished in 492.85s
+12173: test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 538 filtered out; finished in 44.74s
+12282: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 543 filtered out; finished in 13.07s
+CHECK ok   head and base fail on the same single test: validator_loop::tests::race::fastpay_settlement::fastpay_proxy_settlement
+CHECK ok   main e37fe961: same race suite 65 passed 0 failed, fastpay_proxy_settlement panics=0, no failures list
+
+## 5. test-node-root (new in #921)
+245: test-node-root: 1824 tests: cargo test -p postfiat-node --features new-devnet-accounts --locked --no-fail-fast -- --skip orchard --skip transport_batch_payload_tests::a_peer_refusing_past_the_retry_budget_is_asked_until_the_deadline_and_the_round_certifie
+246: test-node-root: 2 tests: cargo test -p postfiat-node --features new-devnet-accounts --locked -- --exact --test-threads=1 transport_batch_payload_tests::a_peer_refusing_past_the_retry_budget_is_asked_until_the_deadline_and_the_round_certifies transport_bat
+651: thread 'tests::fastpay_account_epoch::six_member_replay_and_restart_recovery' (12134) has overflowed its stack
+652: fatal runtime error: stack overflow, aborting
+653: [1m[91merror[0m: test failed, to rerun pass `-p postfiat-node --lib`
+2095: ##[error]Process completed with exit code 101.
+CHECK ok   head test-node-root aborts on a stack overflow in tests::fastpay_account_epoch::six_member_replay_and_restart_recovery (debug build)
+CHECK ok   exactly one overflowing test thread in the head log (1)
+
+RESULT fails=0
