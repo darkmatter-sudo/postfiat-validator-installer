@@ -24,7 +24,6 @@ import functools
 import json
 import os
 import re
-import shlex
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -46,8 +45,15 @@ PREFIXES = {"sudo", "env", "exec", "nice", "nohup", "time", "command", "timeout"
 INTERPRETERS = {"bash", "sh", "python3", "python"}
 # Env vars every program may read; never drift.
 COMMON_ENV = {"PATH", "HOME", "LC_ALL", "LANG", "TZ", "TMPDIR", "PYTHONPATH", "USER", "TERM", "NO_COLOR"}
-OPS = {"|", "||", "&&", ";", "&", "(", ")", "|&", ";;"}
+# Shell operators. A redirection never ends a command and its target word (file, fd, here-string, heredoc
+# delimiter) is never an argument; a control operator ends the command (pipeline stages are checked one by one).
+REDIRS = ("<<<", "<<-", "&>>", "<<", ">>", "<&", ">&", "<>", ">|", "&>", "<", ">")
+CONTROLS = ("||", "&&", ";;", "|&", "|", "&", ";", "(", ")")
+SHELL_OPS = sorted(REDIRS + CONTROLS, key=len, reverse=True)
+# README placeholder `<name>` (no whitespace inside): part of a word, not two redirections.
+PLACEHOLDER_RE = re.compile(r"<[^\s<>]+>")
 STATS = {"invocations": 0, "flags": 0}
+STRAY_QUOTES: list[dict] = []
 # Column-0 `case` statements on these variables are command dispatch; other cases (state, url, ...) are not.
 DISPATCH_CASE = r"^case\s+\"?\$\{?(?:cmd|CMD|mode|MODE|sub|SUB|role|ROLE|PHASE|action|1)\b"
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".venv", "logs", "node_modules"}
@@ -190,6 +196,7 @@ def fenced_lines(text: str) -> list[tuple[int, str]]:
     fence: str | None = None
     skip = False
     pending: tuple[int, str] | None = None
+    body: list[str] = []  # open heredoc delimiters: their body lines are data, not commands
     for no, line in enumerate(text.splitlines(), 1):
         m = re.match(r"^\s*(`{3,}|~{3,})\s*([A-Za-z0-9_+-]*)", line)
         if m and (fence is None or m.group(1).startswith(fence)):
@@ -197,9 +204,13 @@ def fenced_lines(text: str) -> list[tuple[int, str]]:
                 skip = m.group(2).lower() not in ("", "sh", "bash", "shell", "console", "text")
                 fence = m.group(1)
             else:
-                fence, pending = None, None
+                fence, pending, body = None, None, []
             continue
         if fence is None or skip:
+            continue
+        if body:
+            if line.strip() == body[0]:
+                body.pop(0)
             continue
         line = re.sub(r"^\s*[$#]\s+(?=\S)", "", line) if re.match(r"^\s*\$\s", line) else line
         if pending:
@@ -210,6 +221,7 @@ def fenced_lines(text: str) -> list[tuple[int, str]]:
             pending = (pending[0], pending[1][:-1].rstrip())
             continue
         out.append(pending)
+        body = heredoc_delims(pending[1])
         pending = None
     return out
 
@@ -224,7 +236,10 @@ def inline_spans(text: str) -> list[tuple[int, str]]:
             fence = None if fence and m.group(1).startswith(fence) else (fence or m.group(1))
             continue
         if fence is None:
+            table = line.lstrip().startswith("|")
             for span in re.findall(r"(?<!`)`([^`]+)`(?!`)", line):
+                # In a table cell `\|` is markdown's escape for a literal `|`: the shell sees a pipe.
+                span = span.replace("\\|", "|") if table else span
                 words = span.split()
                 # Skip lone paths (references) and KEY=value lists (quoted tool output, not a command).
                 if len(words) >= 2 and not all(ENV_RE.match(w) for w in words):
@@ -232,22 +247,94 @@ def inline_spans(text: str) -> list[tuple[int, str]]:
     return out
 
 
+def shell_tokens(line: str) -> tuple[list[tuple[str, str]], bool]:
+    """(tokens, stray): (kind, text) tokens of one shell line; kind is word, fd, redir or op. Quotes are removed,
+    `#` starts a comment only at the start of a word, and digits glued to a redirection (`2>&1`, `0<in`) are an fd.
+    A quote with no closing partner is an apostrophe in prose (`the sentry's textfile` in a usage table): it is
+    kept as a literal character and stray is True, so the line is still checked instead of skipped."""
+    toks: list[tuple[str, str]] = []
+    stray = False
+    i, n = 0, len(line)
+
+    def op_at(j: int) -> str | None:
+        if PLACEHOLDER_RE.match(line, j):
+            return None
+        return next((o for o in SHELL_OPS if line.startswith(o, j)), None)
+
+    while i < n:
+        if line[i] in " \t":
+            i += 1
+            continue
+        if line[i] == "#":
+            break
+        op = op_at(i)
+        if op:
+            toks.append(("redir" if op in REDIRS else "op", op))
+            i += len(op)
+            continue
+        word: list[str] = []
+        quoted = False
+        while i < n and line[i] not in " \t" and not op_at(i):
+            c = line[i]
+            ph = PLACEHOLDER_RE.match(line, i)
+            if ph:
+                word.append(ph.group())
+                i = ph.end()
+            elif c == "\\":
+                word.append(line[i + 1 : i + 2])
+                i += 2
+            elif c == "'" and line.find("'", i + 1) >= 0:
+                end = line.find("'", i + 1)
+                word.append(line[i + 1 : end])
+                i, quoted = end + 1, True
+            elif c == '"' and re.search(r'(?<!\\)"', line[i + 1 :]):
+                j = i + 1
+                while line[j] != '"':
+                    esc = line[j] == "\\" and line[j + 1] in '"\\$`'
+                    word.append(line[j + 1] if esc else line[j])
+                    j += 2 if esc else 1
+                i, quoted = j + 1, True
+            elif c in "'\"":
+                word.append(c)
+                i, stray = i + 1, True
+            else:
+                word.append(c)
+                i += 1
+        text = "".join(word)
+        fd = text.isdigit() and not quoted and line.startswith(REDIRS, i)
+        toks.append(("fd" if fd else "word", text))
+    return toks, stray
+
+
+def heredoc_delims(line: str) -> list[str]:
+    """Delimiters of the heredocs a command line opens (`<<EOF`, `<<-'EOF'`), in body order."""
+    toks = shell_tokens(line)[0]
+    return [
+        b[1]
+        for a, b in zip(toks, toks[1:], strict=False)
+        if a == ("redir", "<<") or a == ("redir", "<<-")
+        if b[0] == "word"
+    ]
+
+
 def split_commands(line: str) -> list[list[str]]:
-    lex = shlex.shlex(line, posix=True, punctuation_chars=True)
-    lex.whitespace_split = True
-    lex.commenters = "#"
-    try:
-        toks = list(lex)
-    except ValueError:
-        return []
-    cmds, cur = [], []
-    for t in toks:
-        if t in OPS or set(t) <= set("|&;()<>"):
+    """argv of each command on the line: split at control operators; fds, redirections and their targets dropped."""
+    cmds: list[list[str]] = []
+    cur: list[str] = []
+    target = False
+    for kind, text in shell_tokens(line)[0]:
+        if kind == "word" and target:
+            target = False
+            continue
+        target = False
+        if kind == "op":
             if cur:
                 cmds.append(cur)
             cur = []
-        else:
-            cur.append(t)
+        elif kind == "redir":
+            target = True
+        elif kind == "word":
+            cur.append(text)
     if cur:
         cmds.append(cur)
     return cmds
@@ -274,6 +361,8 @@ def check_readme(root: Path, readme: Path, tools: dict[str, Tool], ftext: dict[s
     text = read(readme)
     for no, line in fenced_lines(text) + inline_spans(text):
         cwd = folder
+        if shell_tokens(line)[1]:
+            STRAY_QUOTES.append({"readme": rel, "line": no, "text": line})
         for argv in split_commands(line):
             if argv[0] == "cd" and len(argv) == 2:
                 for base in (cwd, ""):
@@ -425,6 +514,7 @@ def run(root: Path, allow: Path | None, only: list[str]) -> tuple[list[Finding],
     if not root.is_dir():
         raise UsageError(f"not a directory: {root}")
     STATS.update(invocations=0, flags=0)
+    STRAY_QUOTES.clear()
     tools = build_tools(root)
     readmes = [root / "README.md"] if (root / "README.md").is_file() else []
     readmes += sorted(p for p in root.glob("*/README.md") if p.parent.name not in SKIP_DIRS)
@@ -479,12 +569,20 @@ def main(argv: list[str] | None = None) -> int:
         "flags": STATS["flags"],
         "open": len(open_f),
         "allowed": len(findings) - len(open_f),
+        "stray_quotes": len(STRAY_QUOTES),
         "by_kind": {k: sum(1 for f in open_f if f.kind == k) for k in KINDS},
         "result": "DRIFT" if open_f else "CLEAN",
     }
     if a.json:
         json.dump(
-            {"summary": summary, "per_readme": per, "findings": [asdict(f) for f in findings]}, sys.stdout, indent=1
+            {
+                "summary": summary,
+                "per_readme": per,
+                "findings": [asdict(f) for f in findings],
+                "stray_quotes": STRAY_QUOTES,
+            },
+            sys.stdout,
+            indent=1,
         )
         print()
     else:
@@ -501,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"RESULT {summary['result']}: {summary['readmes']} READMEs, {summary['tools']} tools, "
             f"{summary['invocations']} invocations, {summary['flags']} flags, "
-            f"open={summary['open']} allowed={summary['allowed']} "
+            f"open={summary['open']} allowed={summary['allowed']} stray_quotes={summary['stray_quotes']} "
             + " ".join(f"{k}={v}" for k, v in summary["by_kind"].items() if v)
         )
     return 1 if open_f else 0

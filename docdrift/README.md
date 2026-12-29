@@ -14,6 +14,8 @@ else. It never runs a `pft-*` tool, never contacts a host or the network, and ne
 | `tests/test_docdrift.py` | pytest suite: clean fixture, one mutation per mismatch kind, allowlist rules, exit codes, mutation tests |
 | `tests/fixtures/clean/` | a three-README fixture repo with a shell tool, an argparse tool behind a wrapper, an installer and units |
 | `record.sh` | recorder for the published logs (header, raw scan, allowlisted scan, JSON summary, optional tests + ruff) |
+| `redgreen.sh` | base-versus-fix verification of the shell-syntax fix: base red, fix green, corpus, per-rule mutants, lint |
+| `fresh-clone.sh` | anonymous fresh clone of a published commit, then log checksums, `redgreen.sh` and a corpus scan |
 | `logs/` | recorded runs (see [Results](#results)) |
 
 ## Usage
@@ -30,15 +32,16 @@ bash docdrift/record.sh 02-final --tests                     # recorded run: sca
 Text output: one `DRIFT` (or `ALLOW`) line per finding, `README:line`, kind, tool, token, a
 `did you mean` suggestion when a close match exists, and the offending line. Then one `SUMMARY` line per
 README with findings, and a final `RESULT CLEAN|DRIFT` line with the counts. `--json` returns `summary`,
-`per_readme` and `findings` (each with `readme`, `line`, `kind`, `tool`, `token`, `text`, `suggestion`,
-`allowed`, `reason`).
+`per_readme`, `findings` (each with `readme`, `line`, `kind`, `tool`, `token`, `text`, `suggestion`,
+`allowed`, `reason`) and `stray_quotes` (see [Supported shell syntax](#supported-shell-syntax)).
 
 ## What it checks
 
 It reads the root `README.md` and every `*/README.md`. It takes the command lines from fenced blocks that
 are shell or plain (```` ``` ````, `bash`, `sh`, `shell`, `console`, `text`) and from inline `` `code` ``
-spans of two or more words. It joins `\` continuations and splits lines at `|`, `&&`, `;` and `#`. It skips
-`sudo`/`env`/`timeout` prefixes and follows `cd DIR &&` within the line. A tool invocation is any of:
+spans of two or more words. It joins `\` continuations and splits each line into commands as described in
+[Supported shell syntax](#supported-shell-syntax). It skips `sudo`/`env`/`timeout` prefixes and follows
+`cd DIR &&` within the line. A tool invocation is any of:
 
 - an installed name `pft-NAME` / `postfiat-NAME` (or `/usr/local/bin/pft-NAME`): it maps to `NAME/pft-NAME.sh`,
   `pft-NAME`, `pft-NAME.py` or `pft_NAME.py` in any folder, and same-folder files a wrapper names join it;
@@ -59,6 +62,31 @@ It skips tokens that are placeholders (`<...>`, `$VAR`, `[...]`, `{...}`, `...`,
 skips lone inline paths (references, not commands), inline `KEY=value` lists (quoted output) and
 non-shell fences (`yaml`, `json`, `promql`, ...).
 
+### Supported shell syntax
+
+Each command line goes through a small shell tokenizer (`shell_tokens` in `check_docdrift.py`), not a full shell
+parser. Every command of a list or pipeline is checked on its own.
+
+| Syntax | Example | How it is read |
+|---|---|---|
+| control operators | `a; b`, `a && b`, `a \|\| b`, `a & b`, `a \| b`, `a \|& b`, `( )` | end the command; the next word starts a new one, so every pipeline stage that names a tool is checked |
+| redirections | `>` `>>` `<` `<>` `>\|` `&>` `&>>` `>&` `<&` | never end a command; the operator and its target word (file, fd, `-`) are dropped, also when glued (`audit>out`) or placed before the arguments (`pft-x >out audit`) |
+| fd numbers | `2>&1`, `2>/dev/null`, `0<in`, `3<&0`, `2>&-` | digits glued to a redirection are a file descriptor, not an argument; `audit 2 > out` keeps `2` as an argument |
+| here-strings | `tool <<< "text"`, `tool <<<word` | the string is the redirection's target, never an argument or a command |
+| heredocs | `tool <<EOF`, `<<-'EOF'`, `<<"EOF"`, two on one line | the command line is checked; the body lines up to each delimiter line (compared after trimming whitespace) are data and are skipped; the fence's end also ends a body |
+| quotes and escapes | `'2>&1'`, `"a\|b"`, `\|` | quoted or escaped operators are ordinary characters of a word |
+| comments | `tool audit   # 2>&1 \| note` | `#` at the start of a word ends the line |
+| table cells | `` `pft-x check \| jq .` `` in a `\| ... \|` row | markdown's `\|` escape inside a table row is a pipe |
+| placeholders | `<host>`, `pft-bundle-<label>.tar.gz` | `<word>` without whitespace inside is part of a word (then skipped as a placeholder), not two redirections |
+| prose apostrophes | `pft-x pull    copy the sentry's textfile` | a quote with no closing partner is a literal character; the line is still checked and counted in `stray_quotes` |
+
+Before this tokenizer (up to `ef5f650`) the checker used `shlex` with punctuation splitting: `2>&1` became the
+arguments `2` and `1` (the `diskio/README.md:238` false positive, `unknown-subcommand '2'`), redirection targets
+became commands, heredoc bodies were checked as commands, and lines with a prose apostrophe raised `ValueError`
+and were skipped without a trace (43 lines at `ef5f650`). Not supported: `$(...)` and backtick command
+substitution, process substitution `<(...)`, `{fd}>` named descriptors, and `case`/`if` blocks written inside a
+README; such words are read as ordinary words.
+
 ### Allowlist
 
 `allow.tsv` has one entry per line: `README<TAB>kind<TAB>token<TAB>reason`. Lines starting with `#` are
@@ -74,7 +102,7 @@ statically:
 
 ### Limits
 
-This is static text matching, not a shell parser. It can't follow arguments that a wrapper forwards to
+This is static text matching with a small tokenizer, not a shell. It can't follow arguments that a wrapper forwards to
 another tool (hence the `patch` entry), and it checks that a flag *occurs* in the code, not that the
 subcommand you named accepts it. Fenced blocks that show output instead of commands are read as commands.
 In this repo that gives no false findings, but other repos may need allowlist entries.
