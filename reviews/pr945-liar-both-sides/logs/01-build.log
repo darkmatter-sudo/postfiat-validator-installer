@@ -1,0 +1,53 @@
+pr945 build stage - 2026-12-30T02:13:30Z
+head 126c2baee4f6f71135a5aaf09ca1ecb86272764f
+base aaa15af82bbce0e9f02fb5654bd9f1205ae5339e
+bundle: build.sh=8653d7afd5ac0b9d
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69
+build container: --memory 4500m --memory-swap 4500m --cpus 3, CARGO_BUILD_JOBS=1, debuginfo 0, --network none
+
+## 1. pins and workspaces
+CHECK ok   both pins present in the clone
+CHECK ok   merge-base(head, base) = base
+changed files: crates/node/tests/cobalt_v2_six_process.rs
+CHECK ok   base..head changes exactly crates/node/tests/cobalt_v2_six_process.rs
+base workspace: aaa15af82bbce0e9f02fb5654bd9f1205ae5339e 2026-12-29T15:12:12-05:00 Retire unused EVM bridge tooling and keep legacy withdrawals (#943)
+head workspace: 126c2baee4f6f71135a5aaf09ca1ecb86272764f 2026-12-30T01:02:30+00:00 test(cobalt-v2): hold slot tick until liar delivers both sides
+CHECK ok   Cargo.lock identical at base and head
+  toolchain file | [toolchain]
+  toolchain file | channel = "1.95.0"
+  toolchain file | profile = "minimal"
+  toolchain file | components = ["clippy", "rustfmt"]
+
+## 2. toolchain install + cargo fetch --locked (network, head workspace)
+fetch rc=0 (408 lines)
+CHECK ok   cargo fetch --locked
+  rustc 1.95.0 (59807616e 2026-04-14)
+  binary: rustc
+  commit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860
+  commit-date: 2026-04-14
+  host: x86_64-unknown-linux-gnu
+  release: 1.95.0
+  LLVM version: 22.1.2
+  cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+  clippy 0.1.95 (59807616e1 2026-04-14)
+  rustfmt 1.9.0-stable (59807616e1 2026-04-14)
+CHECK ok   offline toolchain has clippy and rustfmt
+
+## build head: cargo test -p postfiat-node --test cobalt_v2_six_process --locked --offline --no-run
+build head: rc=0 wall=1113s compiled=335
+CHECK ok   head test binary built
+CHECK ok   head build compiled postfiat-node (test crate not served stale)
+CHECK ok   head test binary copied
+
+## build base: cargo test -p postfiat-node --test cobalt_v2_six_process --locked --offline --no-run
+build base: rc=0 wall=13s compiled=1
+CHECK ok   base test binary built
+CHECK ok   base build compiled postfiat-node (test crate not served stale)
+CHECK ok   base test binary copied
+
+## 3. binary hashes
+  a9fdc13cd3e639b2bc54451c45e367a91c63e9dc51a264cff57b48242615cb37  ./base-cobalt_v2_six_process
+  c638c08b7d3bb5cc7d0532ab5a1ff968956c5aae4362d89b751f273a9d29c5c9  ./head-cobalt_v2_six_process
+CHECK ok   base and head test binaries differ
+
+RESULT fails=0

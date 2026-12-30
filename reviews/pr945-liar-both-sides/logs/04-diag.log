@@ -1,0 +1,71 @@
+pr945 diag stage - 2026-12-30T04:41:03Z
+head 126c2baee4f6f71135a5aaf09ca1ecb86272764f
+bundle: diag.sh=81f7d42ea1a7e300 diag.patch=3a89b0df6f437172
+host: 4 cpus, load 1.23 3.73 6.31
+
+## 1. diag workspace = head + diag.patch
+CHECK ok   head workspace copied
+CHECK ok   diag.patch applies to head
+  diff head..diag: 15 changed lines
+
+## 2. build diag: cargo test -p postfiat-node --test cobalt_v2_six_process --locked --offline --no-run
+build diag: rc=0 wall=14s
+CHECK ok   diag test binary built
+CHECK ok   diag build compiled postfiat-node (not served stale)
+CHECK ok   diag test binary copied
+  b3ba65a3d959ffb088820b4da4fd67663c929abee9777a5bd28692d29f3f9391  ./diag-cobalt_v2_six_process
+CHECK ok   diag binary contains the diag.patch strings
+
+## 3. 3 unconstrained diag runs (cobalt_v2_six_process --exact six_processes_stagger_views_survive_external_kills_and_bootstrap_a_seventh --test-threads 1 --nocapture)
+RUN diag 1 PASS wall=435s 
+  killed validator 4 during sync at slot 1
+  killed validator 3 during discovery at slot 3
+  killed validator 0 during ratifying at slot 5
+  killed validator 2 during pruning at slot 7
+  killed validator 1 during approving at slot 9
+  slot  1 delivered to 1 3 2 0 4 | side_false true side_true true
+  slot  2 delivered to 3 1 2 0 4 | side_false true side_true true
+  slot  3 delivered to 1 4 0 2 3 | side_false true side_true true
+  slot  4 delivered to 4 1 2 3 0 | side_false true side_true true
+  slot  5 delivered to 4 3 0 1 2 0 | side_false true side_true true
+  slot  6 delivered to 2 0 4 1 3 | side_false true side_true true
+  slot  7 delivered to 4 2 3 1 0 | side_false true side_true true
+  slot  8 delivered to 4 0 3 1 2 | side_false true side_true true
+  slot  9 delivered to 0 2 3 4 1 | side_false true side_true true
+  slot 10 delivered to 0 4 2 3 1 | side_false true side_true true
+CHECK ok   diag 1 produced a test result line
+RUN diag 2 FAIL wall=417s thread 'six_processes_stagger_views_survive_external_kills_and_bootstrap_a_seventh' (7) panicked at crates/node/tests/cobalt_v2_six_process.rs:1455:13: catch-up stalled Traffic { sent: {5: 9, 7: 7, 8:
+  killed validator 4 during sync at slot 1
+  killed validator 3 during discovery at slot 3
+  killed validator 0 during ratifying at slot 5
+  killed validator 2 during pruning at slot 7
+  killed validator 1 during approving at slot 9
+  slot  1 delivered to 1 3 2 0 4 | side_false true side_true true
+  slot  2 delivered to 3 1 0 2 4 | side_false true side_true true
+  slot  3 delivered to 1 4 0 2 3 | side_false true side_true true
+  slot  4 delivered to 4 2 0 1 3 | side_false true side_true true
+  slot  5 delivered to 4 0 3 1 2 0 | side_false true side_true true
+  slot  6 delivered to 4 3 0 2 1 | side_false true side_true true
+  slot  7 delivered to 4 0 2 1 3 | side_false true side_true true
+  slot  8 delivered to 2 0 1 4 3 | side_false true side_true true
+  slot  9 delivered to 4 2 0 3 1 | side_false true side_true true
+  slot 10 delivered to 2 0 3 4 1 | side_false true side_true true
+CHECK ok   diag 2 produced a test result line
+RUN diag 3 FAIL wall=587s thread 'six_processes_stagger_views_survive_external_kills_and_bootstrap_a_seventh' (8) panicked at crates/node/tests/cobalt_v2_six_process.rs:1113:17: validator 0 applied 8 pending 1 coins []/[] conn
+  killed validator 4 during sync at slot 1
+  killed validator 3 during discovery at slot 3
+  killed validator 0 during ratifying at slot 5
+  killed validator 2 during pruning at slot 7
+  killed validator 1 during approving at slot 9
+  slot  1 delivered to 3 1 0 2 4 | side_false true side_true true
+  slot  2 delivered to 3 1 2 0 4 | side_false true side_true true
+  slot  3 delivered to 1 4 2 3 0 | side_false true side_true true
+  slot  4 delivered to 4 1 3 0 2 | side_false true side_true true
+  slot  5 delivered to 4 3 1 0 2 0 | side_false true side_true true
+  slot  6 delivered to 2 1 4 3 0 | side_false true side_true true
+  slot  7 delivered to 3 4 0 2 1 | side_false true side_true true
+  slot  8 delivered to 4 1 0 3 2 | side_false true side_true true
+  slot  9 delivered to 0 4 1 | side_false true side_true false
+CHECK ok   diag 3 produced a test result line
+
+2026-12-30T05:05:29Z RESULT fails=0
