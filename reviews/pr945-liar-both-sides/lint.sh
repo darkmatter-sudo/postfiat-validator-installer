@@ -50,6 +50,9 @@ head -20 "$OUT/fmt.txt" | sed 's/^/  /'
 check "$rc" "cargo fmt --check clean at head"
 
 echo; echo "## cargo clippy -p postfiat-node --test $TEST --locked --offline -- -D warnings"
+# A clippy result cached by an earlier lint run would print nothing for postfiat-node: touch the target test file so
+# the test target is always re-checked (the build stage's binaries are already copied out, so this cannot affect them).
+touch "$SCR/head/crates/node/tests/$TEST.rs"
 t0=$(date +%s)
 box cargo clippy -p postfiat-node --test "$TEST" --locked --offline -- -D warnings > "$OUT/clippy.raw" 2>&1; rc=$?
 red < "$OUT/clippy.raw" > "$OUT/clippy.txt" && rm -f "$OUT/clippy.raw"
@@ -57,7 +60,8 @@ echo "clippy rc=$rc wall=$(( $(date +%s) - t0 ))s warnings=$(grep -c '^warning' 
 grep -E '^(warning|error)' "$OUT/clippy.txt" | head -10 | sed 's/^/  /'
 tail -2 "$OUT/clippy.txt" | sed 's/^/  /'
 check "$rc" "clippy -D warnings clean at head"
-grep -q "Checking postfiat-node " "$OUT/clippy.txt"; check $? "clippy actually checked postfiat-node"
+# cargo prints one line per package: "Compiling" when it also runs the build script, otherwise "Checking".
+grep -Eq '^ *(Checking|Compiling) postfiat-node v' "$OUT/clippy.txt"; check $? "clippy actually checked postfiat-node"
 
 echo
 echo "$(date -u +%FT%TZ) RESULT fails=$fails"
