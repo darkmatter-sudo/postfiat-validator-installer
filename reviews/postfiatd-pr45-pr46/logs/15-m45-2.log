@@ -1,0 +1,83 @@
+$ review-run.sh <worktree> <conan-cache> m45-2  # installer 0eb226a870b37793d5a26e0cb0417a75787d44d0
+== 2026-12-29T23:50:20Z review-run variant=m45-2
+worktree_head=0085a1ff885d6a446369cf73a4430f75af22be55
+swapped src/xrpld/app/main/Main.cpp -> refs/review/merge45
+patching file src/xrpld/app/main/Main.cpp
+applied mutant m45-2-skip-empty.patch sha256=5e8a293c46f11f2acafc19a00651ce5a42f73389a07721d199fa9453f321e581
+== tree state (tracked diff vs HEAD, untracked review files)
+ src/xrpld/app/main/Main.cpp | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
+?? src/test/main/force_ledger_present_range_cli_test.py
+?? src/test/rpc/GrpcPortReview_test.cpp
+9de242f1b0f5fd8565913ea64b194bc9fa50fe5b11518444d1d71942e6179d66  src/xrpld/app/main/Main.cpp
+aa998c0d81b58a718cefed5495dc18d30162b19971254a9861e1ae69f0ac8322  src/test/main/force_ledger_present_range_cli_test.py
+8df8c9b26ae6cc2d17ca6a50cd23d589c3068a22f4a72c57664b6e61f74067c9  src/xrpld/app/main/GRPCServer.cpp
+35d1a18218029c5897d3c60ca496e18badc271d583992a07c9ca0b88e0e34c51  src/test/rpc/ServerInfo_test.cpp
+e9371e5abdd813f9a50b4f0f073a13dcb3f98ee503ed7743c96f5c748eeb9e64  src/test/rpc/GrpcPortReview_test.cpp
+== checks
+pr45-cli-test	fail	python3 /src/src/test/main/force_ledger_present_range_cli_test.py ./postfiatd
+cases45	fail	bash /review/cases45.sh ./postfiatd head
+== variant=m45-2 src_head=0085a1ff885d6a446369cf73a4430f75af22be55
+== incremental build (target postfiatd, -j 1)
+[  0%] Built target ed25519
+[  3%] Built target xrpl.libpb
+[  3%] Built target secp256k1_precomputed
+[  4%] Built target secp256k1
+[  6%] Built target xrpl.libxrpl.beast
+[  7%] Built target xrpl.libxrpl.basics
+[  8%] Built target xrpl.libxrpl.json
+[  9%] Built target xrpl.libxrpl.crypto
+[ 17%] Built target xrpl.libxrpl.protocol
+[ 18%] Built target xrpl.libxrpl.resource
+[ 18%] Built target xrpl.libxrpl.net
+[ 18%] Built target xrpl.libxrpl.server
+[ 20%] Built target xrpl.libxrpl.ledger
+[ 21%] Built target xrpl.libxrpl
+[ 22%] Building CXX object CMakeFiles/postfiatd.dir/src/xrpld/app/main/Main.cpp.o
+[ 22%] Linking CXX executable postfiatd
+[100%] Built target postfiatd
+build_rc=0 build_seconds=103
+326974ddc5d3ce8b228ae8d87461dcf044d6c1842a173a4dd9d3319f55a96618  postfiatd
+== check pr45-cli-test (expect fail)
+$ python3 /src/src/test/main/force_ledger_present_range_cli_test.py ./postfiatd
+F.
+======================================================================
+FAIL: test_invalid_range_is_rejected_before_later_guard (__main__.ForcedLedgerRangeCliTest.test_invalid_range_is_rejected_before_later_guard) (value='1,,2')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/src/src/test/main/force_ledger_present_range_cli_test.py", line 53, in test_invalid_range_is_rejected_before_later_guard
+    self.assertIn("invalid 'force_ledger_present_range' parameter", output)
+AssertionError: "invalid 'force_ledger_present_range' parameter" not found in 'Loading: "/tmp/postfiatd-range-_ngkx0zl/postfiatd.cfg"\nCannot use trap option without replay option\n'
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.490s
+
+FAILED (failures=1)
+CHECK	m45-2	pr45-cli-test	expect=fail	got=fail	rc=1	seconds=1	MATCH
+== check cases45 (expect fail)
+$ bash /review/cases45.sh ./postfiatd head
+label	value	expected	observed	rc	result
+head	[1,2]	ACCEPT	ACCEPT	255	OK
+head	[1junk,2]	REJECT	REJECT	255	OK
+head	[-1,-1]	REJECT	REJECT	255	OK
+head	[1,,2]	REJECT	ACCEPT	255	MISMATCH
+head	[1,]	REJECT	REJECT	255	OK
+head	[,2]	REJECT	REJECT	255	OK
+head	[ 1 , 2 ]	ACCEPT	ACCEPT	255	OK
+head	[+1,2]	REJECT	REJECT	255	OK
+head	[0x10,20]	REJECT	REJECT	255	OK
+head	[1e3,2000]	REJECT	REJECT	255	OK
+head	[]	REJECT	REJECT	255	OK
+head	[,]	REJECT	REJECT	255	OK
+head	[1,2,3]	REJECT	REJECT	255	OK
+head	[2,1]	REJECT	REJECT	255	OK
+head	[0,0]	ACCEPT	ACCEPT	255	OK
+head	[-0,0]	REJECT	REJECT	255	OK
+head	[4294967295,4294967295]	ACCEPT	ACCEPT	255	OK
+head	[4294967296,4294967296]	REJECT	REJECT	255	OK
+head	[1\t,2]	ACCEPT	ACCEPT	255	OK
+SUMMARY label=head cases=19 mismatches=1
+CHECK	m45-2	cases45	expect=fail	got=fail	rc=1	seconds=1	MATCH
+RESULT variant=m45-2 PASS checks_matched=2 mismatched=0
+== 2026-12-29T23:52:08Z review-run end variant=m45-2 rc=0
+rc=0

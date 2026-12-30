@@ -1,0 +1,95 @@
+$ review-run.sh <worktree> <conan-cache> m46-2  # installer 0eb226a870b37793d5a26e0cb0417a75787d44d0
+== 2026-12-29T23:57:52Z review-run variant=m46-2
+worktree_head=0085a1ff885d6a446369cf73a4430f75af22be55
+swapped src/xrpld/app/main/GRPCServer.cpp -> refs/review/merge46
+patching file src/xrpld/app/main/GRPCServer.cpp
+applied mutant m46-2-stoi.patch sha256=6a99150de6ddb3695456d52c7a9885d0526d5a8029b46e5a87241a75ceee75bb
+== tree state (tracked diff vs HEAD, untracked review files)
+ src/test/rpc/ServerInfo_test.cpp  | 28 +++++++++++++++++++++++++---
+ src/xrpld/app/main/GRPCServer.cpp |  4 +++-
+ 2 files changed, 28 insertions(+), 4 deletions(-)
+?? src/test/rpc/GrpcPortReview_test.cpp
+deff106f7437d4452d0bc32f8c6b78d4e8acc97bd73a77f58c5a1661fcfa535f  src/xrpld/app/main/Main.cpp
+6c7d851731a4c77e39f96f5c3462d5875e9fbdcca8e9e34d75f5746b8c157624  src/xrpld/app/main/GRPCServer.cpp
+4989eceec038c747fa71fc70735daca78700be1f2676c409fbfde63946e8143a  src/test/rpc/ServerInfo_test.cpp
+e9371e5abdd813f9a50b4f0f073a13dcb3f98ee503ed7743c96f5c748eeb9e64  src/test/rpc/GrpcPortReview_test.cpp
+== checks
+pr46-serverinfo-test	fail	timeout -k 10 1800 ./postfiatd --unittest-jobs 1 --unittest=ServerInfo
+grpcport-review	fail	PR46_REVIEW_LABEL=head timeout -k 10 1800 ./postfiatd --unittest-jobs 1 --unittest=GrpcPortReview
+== variant=m46-2 src_head=0085a1ff885d6a446369cf73a4430f75af22be55
+== incremental build (target postfiatd, -j 1)
+[  0%] Built target ed25519
+[  3%] Built target xrpl.libpb
+[  3%] Built target secp256k1_precomputed
+[  4%] Built target secp256k1
+[  6%] Built target xrpl.libxrpl.beast
+[  7%] Built target xrpl.libxrpl.basics
+[  8%] Built target xrpl.libxrpl.json
+[  9%] Built target xrpl.libxrpl.crypto
+[ 17%] Built target xrpl.libxrpl.protocol
+[ 18%] Built target xrpl.libxrpl.resource
+[ 18%] Built target xrpl.libxrpl.net
+[ 18%] Built target xrpl.libxrpl.server
+[ 20%] Built target xrpl.libxrpl.ledger
+[ 21%] Built target xrpl.libxrpl
+[ 21%] Building CXX object CMakeFiles/postfiatd.dir/src/xrpld/app/main/GRPCServer.cpp.o
+[ 21%] Linking CXX executable postfiatd
+[100%] Built target postfiatd
+build_rc=0 build_seconds=94
+81dbd18f781e73914c2e216085f18475f064209eb24d9bb1ba5470817514f901  postfiatd
+== check pr46-serverinfo-test (expect fail)
+$ timeout -k 10 1800 ./postfiatd --unittest-jobs 1 --unittest=ServerInfo
+ripple.rpc.ServerInfo server_info
+ripple.rpc.ServerInfo gRPC port validation
+#1 failed: ServerInfo_test.cpp(194)
+#2 failed: ServerInfo_test.cpp(194)
+#3 failed: ServerInfo_test.cpp(194)
+ripple.rpc.ServerInfo server_definitions
+failed: ripple.rpc.ServerInfo had 3 failures.
+Longest suite times:
+    1.6s ripple.rpc.ServerInfo
+1.6s, 1 suite, 3 cases, 82 tests total, 3 failures
+CHECK	m46-2	pr46-serverinfo-test	expect=fail	got=fail	rc=1	seconds=2	MATCH
+== check grpcport-review (expect fail)
+$ PR46_REVIEW_LABEL=head timeout -k 10 1800 ./postfiatd --unittest-jobs 1 --unittest=GrpcPortReview
+ripple.rpc.GrpcPortReview
+ripple.rpc.GrpcPortReview gRPC port parse table (head)
+ROW	head	[port = 50051junk]	expected=REJECT	observed=50051	MISMATCH
+#1 failed: port = 50051junk -> 50051: GrpcPortReview_test.cpp(129)
+ROW	head	[port = -1]	expected=REJECT	observed=65535	MISMATCH
+#2 failed: port = -1 -> 65535: GrpcPortReview_test.cpp(129)
+ROW	head	[port = 65536]	expected=REJECT	observed=41891	MISMATCH
+#3 failed: port = 65536 -> 41891: GrpcPortReview_test.cpp(129)
+ROW	head	[port = 50051]	expected=50051	observed=50051	OK
+ROW	head	[port = 65535]	expected=65535	observed=65535	OK
+ROW	head	[port = 0]	expected=EPHEMERAL	observed=EPHEMERAL(36067)	OK
+ROW	head	[port = 050051]	expected=050051	observed=050051	OK
+ROW	head	[port = +50051]	expected=+50051	observed=+50051	OK
+ERR:gRPC Server Error setting grpc server address
+ROW	head	[port = ++50051]	expected=REJECT	observed=REJECT	OK
+ROW	head	[port = 0x1f]	expected=REJECT	observed=35723	MISMATCH
+#10 failed: port = 0x1f -> 35723: GrpcPortReview_test.cpp(129)
+ROW	head	[port = 1e4]	expected=REJECT	observed=1	MISMATCH
+#11 failed: port = 1e4 -> 1: GrpcPortReview_test.cpp(129)
+ROW	head	[port = -0]	expected=REJECT	observed=40377	MISMATCH
+#12 failed: port = -0 -> 40377: GrpcPortReview_test.cpp(129)
+ERR:gRPC Server Error setting grpc server address
+ROW	head	[port = abc]	expected=REJECT	observed=REJECT	OK
+ERR:gRPC Server Error setting grpc server address
+ROW	head	[port = 99999999999]	expected=REJECT	observed=REJECT	OK
+ROW	head	[port = 131073]	expected=REJECT	observed=1	MISMATCH
+#15 failed: port = 131073 -> 1: GrpcPortReview_test.cpp(129)
+ROW	head	[port =    50051   ]	expected=50051	observed=50051	OK
+ROW	head	[port = 50051 # comment]	expected=50051	observed=50051	OK
+ROW	head	[port = 50 051]	expected=REJECT	observed=50	MISMATCH
+#18 failed: port = 50 051 -> 50: GrpcPortReview_test.cpp(129)
+ROW	head	[port =]	expected=NOGRPC	observed=NOGRPC	OK
+SUMMARY	head	cases=19	mismatches=8
+failed: ripple.rpc.GrpcPortReview had 8 failures.
+Longest suite times:
+    3.4s ripple.rpc.GrpcPortReview
+3.4s, 1 suite, 2 cases, 20 tests total, 8 failures
+CHECK	m46-2	grpcport-review	expect=fail	got=fail	rc=1	seconds=4	MATCH
+RESULT variant=m46-2 PASS checks_matched=2 mismatched=0
+== 2026-12-29T23:59:34Z review-run end variant=m46-2 rc=0
+rc=0
