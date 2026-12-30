@@ -1,0 +1,198 @@
+pr945 fresh clone - 2026-12-30T06:09:12Z - https://github.com/darkmatter-sudo/postfiat-validator-installer.git @ 4cc8313a516090f53b612b71d6b91bad9e3a229f
+## A. anonymous clone of the review repo, checksums, per-run table
+$ git clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git <tmp>/pvi && git -C <tmp>/pvi checkout -q 4cc8313a516090f53b612b71d6b91bad9e3a229f
+CHECK ok   HEAD = 4cc8313a516090f53b612b71d6b91bad9e3a229f
+$ (cd reviews/pr945-liar-both-sides && sha256sum -c SHA256SUMS)
+README.md: OK
+build.sh: OK
+diag.patch: OK
+diag.sh: OK
+fresh-clone.sh: OK
+lint.sh: OK
+logs/01-build.log: OK
+logs/02-run01.log: OK
+logs/03-lint.log: OK
+logs/04-diag.log: OK
+logs/05-run02.log: OK
+logs/build/build-base.txt: OK
+logs/build/build-diag.txt: OK
+logs/build/build-head.txt: OK
+logs/build/fetch.txt: OK
+logs/lint/clippy.txt: OK
+logs/lint/fmt.txt: OK
+logs/results.tsv: OK
+logs/runs/diag-1.txt: OK
+logs/runs/diag-2.txt: OK
+logs/runs/diag-3.txt: OK
+logs/runs/run01-constrained-1-base.txt: OK
+logs/runs/run01-constrained-1-head.txt: OK
+logs/runs/run01-constrained-2-base.txt: OK
+logs/runs/run01-constrained-2-head.txt: OK
+logs/runs/run01-constrained-3-base.txt: OK
+logs/runs/run01-constrained-3-head.txt: OK
+logs/runs/run01-constrained-4-base.txt: OK
+logs/runs/run01-constrained-4-head.txt: OK
+logs/runs/run01-constrained-5-base.txt: OK
+logs/runs/run01-constrained-5-head.txt: OK
+logs/runs/run01-unconstrained-1-base.txt: OK
+logs/runs/run01-unconstrained-1-head.txt: OK
+logs/runs/run01-unconstrained-2-base.txt: OK
+logs/runs/run01-unconstrained-2-head.txt: OK
+logs/runs/run01-unconstrained-3-base.txt: OK
+logs/runs/run01-unconstrained-3-head.txt: OK
+logs/runs/run02-unconstrained-1-base.txt: OK
+logs/runs/run02-unconstrained-1-head.txt: OK
+logs/runs/run02-unconstrained-2-base.txt: OK
+logs/runs/run02-unconstrained-2-head.txt: OK
+logs/runs/run02-unconstrained-3-base.txt: OK
+logs/runs/run02-unconstrained-3-head.txt: OK
+logs/runs/run02-unconstrained-4-base.txt: OK
+logs/runs/run02-unconstrained-4-head.txt: OK
+logs/runs/run02-unconstrained-5-base.txt: OK
+logs/runs/run02-unconstrained-5-head.txt: OK
+run.sh: OK
+CHECK ok   sha256sum -c SHA256SUMS exit 0
+CHECK ok   SHA256SUMS lists every other file of the folder
+$ per pin/mode: runs, passes, failures (from logs/runs/*.txt test result lines)
+  base constrained runs=5 pass=0 fail=5
+  base unconstrained runs=8 pass=0 fail=8
+  head constrained runs=5 pass=0 fail=5
+  head unconstrained runs=8 pass=0 fail=8
+CHECK ok   results.tsv has one row per run transcript
+## B. anonymous postfiatl1v2 clone: pins, diff, cited head lines
+$ git clone -q --filter=blob:none https://github.com/postfiatorg/postfiatl1v2.git <tmp>/l1 && git fetch -q origin pull/945/head:pr945
+CHECK ok   commit aaa15af82bbce0e9f02fb5654bd9f1205ae5339e present
+CHECK ok   commit 126c2baee4f6f71135a5aaf09ca1ecb86272764f present
+CHECK ok   merge-base(head, base) = base
+pr945 tip today=126c2baee4f6f71135a5aaf09ca1ecb86272764f pinned=126c2baee4f6f71135a5aaf09ca1ecb86272764f
+$ git diff --numstat aaa15af82bbce0e9f02fb5654bd9f1205ae5339e 126c2baee4f6f71135a5aaf09ca1ecb86272764f
+40	17	crates/node/tests/cobalt_v2_six_process.rs
+CHECK ok   base..head = crates/node/tests/cobalt_v2_six_process.rs only, +40 -17
+  sha256 crates/node/tests/cobalt_v2_six_process.rs at base 12ce3b7bf5d66e93c4686c2dd444de3d44095bb2b0fc0b766931e802282046d8
+  sha256 crates/node/tests/cobalt_v2_six_process.rs at head 7a29b645b1be443aa5f951869372fd1ed495a2f93ec9f6fb6ca5c2fc21a79866
+$ git show 126c2baee4f6f71135a5aaf09ca1ecb86272764f:crates/node/tests/cobalt_v2_six_process.rs | grep -n (lines cited in README)
+30:const WAIT: Duration = Duration::from_secs(60);
+31:const LIAR: usize = 5;
+56:const CHANGE: [u64; LIAR] = [7, 5, 6, 4, 3];
+57:const RESTORE: u64 = 9;
+218:const SLOTS: u64 = 10;
+391:            self.attack_connected |= connected;
+396:                .join(format!("attack-slot-{k}-done"));
+397:            if connected || !self.attack_connected || !done.exists() {
+594:    fn side_delivered(&self, side: bool) -> bool {
+658:                    fs::write(&self.done_marker, []).unwrap();
+664:        let both_waiting =
+812:                    .map(|k| Adversary::new(k, &signer, root.join(format!("attack-slot-{k}-done"))))
+830:                            a.side_delivered(side),
+1260:                panic!("never reached {}", phases[j]);
+CHECK ok   head line 30 as cited
+CHECK ok   head line 59 as cited
+CHECK ok   head line 382 as cited
+CHECK ok   head line 396 as cited
+CHECK ok   head line 657 as cited
+CHECK ok   head line 812 as cited
+CHECK ok   head line 958 as cited
+CHECK ok   head line 983 as cited
+CHECK ok   head line 56 as cited
+CHECK ok   head line 57 as cited
+CHECK ok   head line 218 as cited
+CHECK ok   head line 391 as cited
+CHECK ok   head line 397 as cited
+CHECK ok   head line 594 as cited
+CHECK ok   head line 658 as cited
+CHECK ok   head line 664 as cited
+CHECK ok   head line 830 as cited
+CHECK ok   head line 1092 as cited
+CHECK ok   head line 1106 as cited
+CHECK ok   head line 1252 as cited
+CHECK ok   head line 1260 as cited
+CHECK ok   base line 797 as cited
+CHECK ok   base line 798 as cited
+CHECK ok   base line 807 as cited
+CHECK ok   base line 1237 as cited
+$ side_delivered body (head L596-604) vs base VerifyAttack closure (L799-807), a. -> self.
+CHECK ok   head L596-604 = base L799-807 with a. -> self.
+## C. raw URLs pinned to 4cc8313a516090f53b612b71d6b91bad9e3a229f (unauthenticated)
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/README.md
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/SHA256SUMS
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/build.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/diag.patch
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/diag.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/fresh-clone.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/lint.sh
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/01-build.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/02-run01.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/03-lint.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/04-diag.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/05-run02.log
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/build/build-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/build/build-diag.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/build/build-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/build/fetch.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/lint/clippy.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/lint/fmt.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/results.tsv
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/diag-1.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/diag-2.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/diag-3.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-1-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-1-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-2-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-2-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-3-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-3-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-4-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-4-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-5-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-constrained-5-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-unconstrained-1-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-unconstrained-1-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-unconstrained-2-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-unconstrained-2-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-unconstrained-3-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run01-unconstrained-3-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-1-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-1-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-2-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-2-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-3-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-3-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-4-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-4-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-5-base.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/logs/runs/run02-unconstrained-5-head.txt
+200 identical https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides/run.sh
+# raw URLs checked: 49
+## D. PR #945 review 6556176630 (unauthenticated)
+200 https://github.com/postfiatorg/postfiatl1v2/pull/945#pullrequestreview-6556176630
+200 https://api.github.com/repos/postfiatorg/postfiatl1v2/pulls/945/reviews/6556176630
+review state=COMMENTED user=darkmatter-sudo commit_id=126c2baee4f6f71135a5aaf09ca1ecb86272764f submitted_at=2026-12-30T06:09:07Z
+review body L1: Independent Linux review of head `126c2baee4f6f71135a5aaf09ca1ecb86272764f` against base `aaa15af82bbce0e9f02fb5654bd9f1205ae5339e`. Scripts, raw logs, per-run transcripts and SHA256SUMS: https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/4cc8313a516090f53b612b71d6b91bad9e3a229f/reviews/pr945-liar-both-sides
+review body L2: 
+review body L3: **Setup.** Both test binaries built with `--locked`, `CARGO_BUILD_JOBS=1`, rustc 1.95.0, in `--memory 4500m` containers; every run `--network none`, `--exact six_processes_stagger_views_survive_external_kills_and_bootstrap_a_seventh`, base and head interleaved. The 4-vCPU host was busy throughout (load 4.6-16), so "no limit" below means no `--cpus` cap, not an idle machine.
+review body L4: 
+review body L5: **Counts (26 runs, 0 passes on either pin):**
+review body L6: 
+review body L7: | pin | mode | runs | pass | failures |
+review body L8: |---|---|---|---|---|
+review body L9: | base | `--cpus 2` | 5 | 0 | L1237 `never reached ratifying` x5 |
+review body L10: | head | `--cpus 2` | 5 | 0 | L1260 `never reached ratifying` x4, L382 `ConfirmViewChange` `InvalidView` x1 |
+review body L11: | base | no limit | 8 | 0 | L797 `slot k side X delivered` x5, L1237 `never reached` x3 |
+review body L12: | head | no limit | 8 | 0 | L1260 `never reached` x7, L1106 convergence deadline x1 |
+review body L13: 
+review body L14: So the L797 end-of-run failure this PR targets shows up in 5/8 unconstrained base runs and 0/8 head runs, which fits the description. But this is not a reproduction of a fix: head did not pass here, it fails earlier at the phase deadline, the same L1260 you saw on the GitHub runner. Under `--cpus 2` both pins fail 5/5 at the same phase deadline, so that stall exists before this PR.
+review body L15: 
+review body L16: **Diff notes (head line numbers):**
+review body L17: 
+review body L18: 1. Markers: no collision found. `attack-slot-{k}-done` lives in the per-test `tempdir()` root (L396, L812, L958), is written once (L657-658) and never removed.
+review body L19: 2. `side_delivered` (L594-605) is the old `VerifyAttack` closure moved as is (`a.` -> `self.`), and `VerifyAttack` calls it (L830). Equivalent.
+review body L20: 3. `both_waiting` (L664-668) checks sides by index (`i <= 1` / `i > 1`), but the marker that releases the tick needs a delivered validator that *trusts* `LIAR` for slot k. For slots 6-10 the only trusting side-`true` validator is 3. In one review-only diagnostic run (head plus two `eprintln!`s), slot 9 was delivered to 0, 4 and 1 and never to 3, so no `attack-slot-9-done` was written and the run ended at the L1106 convergence deadline (`logs/runs/diag-3.txt` L56-61). On base the same missing delivery is what L797 reports. I did not find out why validator 3 never finished that exchange.
+review body L21: 4. The hold in `Driver::drive` (L397) has no bound of its own; it ends only through the parent's `WAIT * 3` phase deadline (L1252/L1260) or the `WAIT * 5` convergence deadline (L1092/L1106). A failure then reads `never reached <phase>` instead of naming the undelivered slot and side.
+review body L22: 5. `cargo fmt --all -- --check` clean; `cargo clippy -p postfiat-node --test cobalt_v2_six_process --locked -- -D warnings` 0 warnings.
+review body L23: 
+review body L24: **Suggestions (non-blocking):** start sending only when a *trusting* validator of each side is waiting (same predicate as `side_delivered`), and bound the hold in `drive` with a panic that prints `k`, the missing side and `delivered`, so a stall on a slow runner points at the exact delivery.
+review body L25: 
+review body L26: This review was prepared by an AI coding agent (Claude) operated by @darkmatter-sudo; the numbers come from the linked logs.
+CHECK ok   PR #945 review is COMMENTED on 126c2baee4f6f71135a5aaf09ca1ecb86272764f
+
+FRESH CLONE 4cc8313a516090f53b612b71d6b91bad9e3a229f fails=0
