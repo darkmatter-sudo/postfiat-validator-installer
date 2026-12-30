@@ -1,0 +1,31 @@
+--- a/crates/node/tests/cobalt_v2_six_process.rs
++++ b/crates/node/tests/cobalt_v2_six_process.rs
+@@ -654,6 +654,13 @@
+                     .try_send(event.addr, &signed(self.signer, 0, corrupt))
+                     .unwrap();
+                 self.delivered.insert(i);
++                eprintln!(
++                    "DIAG adversary slot {} delivered to {i} -> {:?} side_false {} side_true {}",
++                    self.slot,
++                    self.delivered,
++                    self.side_delivered(false),
++                    self.side_delivered(true)
++                );
+                 if self.both_sides_delivered() && !self.done_marker.exists() {
+                     fs::write(&self.done_marker, []).unwrap();
+                 }
+@@ -1257,6 +1264,14 @@
+                     let s = c.call(peer, Control::Status(0));
+                     eprintln!("validator {peer} applied {} pending {} coins {:?}/{:?} peers {} traffic {:?}",s.slot_state.applied_through,s.pending,s.binary_coins,s.value_coins,s.connections,s.traffic);
+                 }
++                let root = c.configs[0].dir.parent().unwrap();
++                let mut markers: Vec<_> = fs::read_dir(root)
++                    .unwrap()
++                    .filter_map(|e| e.ok()?.file_name().into_string().ok())
++                    .filter(|n| n.starts_with("attack-slot-"))
++                    .collect();
++                markers.sort();
++                eprintln!("DIAG markers at stall: {markers:?}");
+                 panic!("never reached {}", phases[j]);
+             }
+             thread::sleep(Duration::from_millis(1));
