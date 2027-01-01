@@ -34,6 +34,7 @@ PROM=http://127.0.0.1:9090; AM=http://127.0.0.1:9093; RPC=http://127.0.0.1:5005
 ACC=/etc/pft-imagescan.accept; TF=/var/lib/pft-exporter/textfile
 ME="$(id -un)"; HN="$(hostname)"
 R() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@" </dev/null; }
+RI() { ssh -o LogLevel=ERROR -o BatchMode=yes relay "$@"; }   # stdin passed through (git archive | RI tar)
 RHN="$(R hostname 2>/dev/null)"; RHN="${RHN:-$HN}"; RME="$(R id -un 2>/dev/null)"; RME="${RME:-$ME}"
 rnd() { head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 TT="pft-drill-renew-$(rnd)"
@@ -101,7 +102,7 @@ check "Alertmanager silence created until $ends" "$(ok "$([ -n "$SIL" ] && echo 
 gate
 
 echo; echo "== 2. install: sentry (files = git archive HEAD imagescan/), then validator"
-x "git archive --format=tar HEAD imagescan | R 'rm -rf $SRC && mkdir -p $SRC && tar -xf - -C $SRC && cd $SRC/imagescan && sha256sum pft-imagescan.sh accept_renew.py imagescan_lib.py systemd/pft-imagescan-accept-renew.service systemd/pft-imagescan-accept-renew.timer' && (cd imagescan && sha256sum pft-imagescan.sh accept_renew.py imagescan_lib.py systemd/pft-imagescan-accept-renew.service systemd/pft-imagescan-accept-renew.timer)"
+x "git archive --format=tar HEAD imagescan | RI 'rm -rf $SRC && mkdir -p $SRC && tar -xf - -C $SRC && cd $SRC/imagescan && sha256sum pft-imagescan.sh accept_renew.py imagescan_lib.py systemd/pft-imagescan-accept-renew.service systemd/pft-imagescan-accept-renew.timer' && (cd imagescan && sha256sum pft-imagescan.sh accept_renew.py imagescan_lib.py systemd/pft-imagescan-accept-renew.service systemd/pft-imagescan-accept-renew.timer)"
 check "sentry source == HEAD (5 files)" "$(ok "$([ "$(sed -n 1,5p <<<"$XOUT")" = "$(sed -n 6,10p <<<"$XOUT")" ] && [ "$(wc -l <<<"$XOUT")" = 10 ] && echo 0)")"
 x "R 'sudo -n bash $SRC/imagescan/install.sh --host sentry'"
 check "sentry install.sh exit 0, first scan up 1, accept_renew.py installed" "$(ok "$([ "$XRC" = 0 ] && grep -q 'pft_imagescan_up{host="sentry"} 1' <<<"$XOUT" && grep -q 'installed /usr/local/lib/pft-imagescan/accept_renew.py' <<<"$XOUT" && echo 0)")"
