@@ -399,6 +399,35 @@ runs; the projection returns after `PROJ_MIN_RUNS` (10) runs since then.
 | `33-feedmem-equiv.log` | `drill/feedmem-equiv.sh` (committed after 32) | 1.1.0 (`git show cf1036b`) and installed 1.1.1 scan one snapshot with `PFT_IS_NOW` pinned | PASS: `last-scan.json` and textfile byte-identical on both hosts |
 | `34-mutate.log` | `tests/mutate.py` at efe5739 | 70 mutants incl. S11-S18 | 70/70 caught |
 
+## Results (task_6de792bd, 2027-01-01, guarded accept renewal, imagescan 1.2.0, validator + sentry)
+
+Code at bac4e400d80698317160d5545fccd5fd4378fed3; both recordings below ran at that commit. postfiatd was not
+stopped, restarted or reconfigured. The real `/etc/pft-imagescan.accept` files were only read (sha256 equal at start
+and end on both hosts); every write drill ran on window-shifted copies in a scratch directory. Published logs are
+`--public` output plus the recorders' redaction (user, home, hosts, IPs, topics), and `drill/renew-publish.sh`
+replaces the per-image scan result lines the installer prints (`pft_imagescan_fixable_high_critical{...}`: image
+label and count) and the state of the pre-existing `PFTImagescanFixableHighCritical` rule with `<redacted>`, in
+place, so line numbers match the raw recordings.
+
+| log | script | what | result |
+|---|---|---|---|
+| `45a-rollback-to-base.log` | private helper (output only) | both hosts back to base 822928ff (renewal units + `accept_renew.py` removed, base `install.sh`), integrity + schedaudit accepted | PASS 377 / 219, schedaudit 0 new/removed |
+| `45-renew-live.log` | `drill/renew-live-run.sh`, RUN=06 | install from base on the sentry (with a clean `--renew-timer --uninstall` and reinstall) and the validator; real files read-only (not due); guarded renewal on a shifted copy; forced refusal (`tag_current`, report copy says newer tag); throwaway-topic digest; rule reload; schedaudit/jobwatch/rulecheck/fleet/aptrust; integrity accept | 52 CHECK ok, `RESULT fails=0`; both nodes full, not restarted; 0 messages on the operator topics |
+| `46-renew-offline.log` | `drill/renew-offline.sh` | shellcheck (CI job), ruff, 38 renewal tests, all 123 imagescan tests, promtool (CI job `rules`), uninstcheck, fleet/docdrift/runbookcheck, 26 renewal mutants | 15 CHECK ok, `RESULT fails=0`; 26/26 killed (guard 10, window 2, cap 1, atomic 5, redact 3, exit 1, shell 4) |
+
+Four earlier live runs stopped on checks of the runner, not of the tool; each host was rolled back to the base and
+re-accepted before the next run, and the runner was fixed in its own commit:
+
+| log | failing check | cause -> fix |
+|---|---|---|
+| `40-renew-live-FAIL-runner-stdin.log` | 6 (sentry source copy and everything after it) | the ssh helper reads `/dev/null`, so `git archive \| ssh tar` got no archive -> stdin-passing helper `RI` (1379f2a) |
+| `41-renew-live-FAIL-preflight-unaccepted.log` | 1 (preflight: integrity not PASS) | run 40 had left the validator changed and unaccepted -> rolled back and accepted before the next run |
+| `42-renew-live-FAIL-runner-ls-count.log` | 1 (clean uninstall) | the uninstall worked; the check counted `ls`'s "cannot access" line as a unit file (80d77b2) |
+| `43-renew-live-FAIL-runner-sha-series.log` | 2 (dry-run sha, scratch series) | bare sha256 compared to `sha  file`; series read after the 0-due re-run had reset them (b94766c) |
+
+This change also fixed the `pytest (alertstats)` CI job, red since task_635e: `PFTDigestAckInvalid` was missing from
+the alertstats digest list (`46-renew-offline.log`, the alertstats check).
+
 ## Uninstall
 
 Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below are what the installer writes; files the tools create later at run time are not listed).

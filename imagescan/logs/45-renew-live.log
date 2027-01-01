@@ -1,0 +1,607 @@
+pft-imagescan guarded accept renewal live run 06 - 2027-01-01T10:13:49Z - HEAD bac4e400d80698317160d5545fccd5fd4378fed3
+
+== 0. preflight (read-only)
+$ git status --short | wc -l; git fetch -q origin main && git rev-parse HEAD origin/main
+  0
+  bac4e400d80698317160d5545fccd5fd4378fed3
+  bac4e400d80698317160d5545fccd5fd4378fed3
+  (exit 0)
+CHECK ok   tree clean, HEAD == origin/main
+CHECK ok   not within 05:00-06:45 UTC (scan 05:10 + 30 min, renew timer 06:20 + 10 min) (now 1013Z)
+$ state_v; sudo -n docker inspect -f '{{.State.StartedAt}}' postfiatd; R 'sudo -n docker exec postfiatd-sentry curl -s -m 10 -d "{\"method\":\"server_info\"}" http://127.0.0.1:5005 | jq -r .result.info.server_state; sudo -n docker inspect -f "{{.State.StartedAt}}" postfiatd-sentry'
+  full
+  2026-12-29T17:03:57.97455369Z
+  full
+  2026-12-29T17:08:14.879126057Z
+  (exit 0)
+CHECK ok   validator and sentry server_state full
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 377 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 219 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   integrity PASS on both hosts
+$ now=$(date -u +%s); for n in $(bash -c 'TZ=UTC systemctl show -p NextElapseUSecRealtime --value pft-integrity.timer | xargs -I{} date -u -d "{}" +%s 2>/dev/null || echo 0') $(R 'TZ=UTC systemctl show -p NextElapseUSecRealtime --value pft-integrity.timer | xargs -I{} date -u -d "{}" +%s 2>/dev/null || echo 0'); do echo $(( (n - now) / 60 )); done
+  48
+  45
+  (exit 0)
+CHECK ok   next pft-integrity run >= 40 min away on both hosts (the install is accepted before it)
+$ BOTH 'now=$(date -u +%s); s=$(sudo -n jq -r .generated_at /var/cache/pft-imagescan/last-scan.json); echo scan_age_h $(( (now - s) / 3600 )); u=$(sudo -n jq -r .generated_epoch /var/lib/pft-upstreamwatch/last-report.json); echo upstream_age_h $(( (now - u) / 3600 )); sudo -n jq -r "[.release] | flatten | .[] | .digest_state" /var/lib/pft-upstreamwatch/last-report.json | sort | uniq -c; sudo -n sha256sum /etc/pft-imagescan.accept | cut -c1-64; sudo -n grep -cE "^[0-9a-f]{12}" /etc/pft-imagescan.accept'
+  [validator]
+  scan_age_h 0
+  upstream_age_h 0
+        1 current
+  2eb3dd9ae4597dc07d524523e215be90dee2685289ba877cd3b51d0216ea034f
+  10
+  [sentry]
+  scan_age_h 0
+  upstream_age_h 0
+        1 current
+  2eb3dd9ae4597dc07d524523e215be90dee2685289ba877cd3b51d0216ea034f
+  10
+  (exit 0)
+CHECK ok   both hosts: upstream report < 26 h old, release digest_state current
+CHECK ok   real accept files read (sha256 recorded for the end check), 10 accept lines on the validator
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ pft-imagescan version; R 'pft-imagescan version'; grep -m1 '^VERSION=' imagescan/pft-imagescan.sh
+  grep: /etc/pft-imagescan.env: Permission denied
+  pft-imagescan 1.1.1 (extract e1)
+  pft-imagescan 1.1.1 (extract e1)
+  VERSION=1.2.0
+  (exit 0)
+
+== 1. rollout silence (digest-only monitors that see the new files, units and timer)
+CHECK ok   Alertmanager silence created until 2027-01-01T11:29:37Z
+
+== 2. install: sentry (files = git archive HEAD imagescan/), then validator
+$ git archive --format=tar HEAD imagescan | RI 'rm -rf /var/tmp/pft-imagescan-src-06 && mkdir -p /var/tmp/pft-imagescan-src-06 && tar -xf - -C /var/tmp/pft-imagescan-src-06 && cd /var/tmp/pft-imagescan-src-06/imagescan && sha256sum pft-imagescan.sh accept_renew.py imagescan_lib.py systemd/pft-imagescan-accept-renew.service systemd/pft-imagescan-accept-renew.timer' && (cd imagescan && sha256sum pft-imagescan.sh accept_renew.py imagescan_lib.py systemd/pft-imagescan-accept-renew.service systemd/pft-imagescan-accept-renew.timer)
+  7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd  pft-imagescan.sh
+  af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e  accept_renew.py
+  9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612  imagescan_lib.py
+  154982b370558a9f457a968564deb8741d2ad2ee83dbd152b2809b92a05c2c96  systemd/pft-imagescan-accept-renew.service
+  efb4542b178236205b587ef06bb1223294fc46e0e614ffe8f4a57bec8903070f  systemd/pft-imagescan-accept-renew.timer
+  7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd  pft-imagescan.sh
+  af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e  accept_renew.py
+  9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612  imagescan_lib.py
+  154982b370558a9f457a968564deb8741d2ad2ee83dbd152b2809b92a05c2c96  systemd/pft-imagescan-accept-renew.service
+  efb4542b178236205b587ef06bb1223294fc46e0e614ffe8f4a57bec8903070f  systemd/pft-imagescan-accept-renew.timer
+  (exit 0)
+CHECK ok   sentry source == HEAD (5 files)
+$ R 'sudo -n bash /var/tmp/pft-imagescan-src-06/imagescan/install.sh --host sentry'
+  2027-01-01T10:14:39Z installed /usr/local/bin/pft-imagescan (sha256 7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd)
+  2027-01-01T10:14:39Z installed /usr/local/lib/pft-imagescan/imagescan_lib.py (sha256 9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612)
+  2027-01-01T10:14:39Z installed /usr/local/lib/pft-imagescan/accept_renew.py (sha256 af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e)
+  2027-01-01T10:14:39Z first scan (through the sandboxed unit, HOST_LABEL=sentry):
+  pft_imagescan_up{host="sentry"} 1
+  pft_imagescan_last_run_timestamp_seconds{host="sentry"} 1798798480
+  pft_imagescan_fixable_high_critical{host="sentry",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="sentry",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="sentry",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_drift{host="sentry"} 0
+  2027-01-01T10:15:17Z enabled pft-imagescan.timer (daily 05:10 UTC + up to 30 min)
+  2027-01-01T10:15:17Z remember: sudo pft-integrity accept --reason 'pft-imagescan installed'
+  (exit 0)
+CHECK ok   sentry install.sh exit 0, first scan up 1, accept_renew.py installed
+$ R 'sudo -n bash /var/tmp/pft-imagescan-src-06/imagescan/install.sh --renew-timer'
+  2027-01-01T10:15:18Z installed /usr/local/bin/pft-imagescan (sha256 7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd)
+  2027-01-01T10:15:18Z installed /usr/local/lib/pft-imagescan/imagescan_lib.py (sha256 9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612)
+  2027-01-01T10:15:18Z installed /usr/local/lib/pft-imagescan/accept_renew.py (sha256 af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e)
+  2027-01-01T10:15:18Z dry run (no file written):
+  line   3 key=6e293c4bbd68 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   4 key=cb3582be77aa until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   5 key=7c58ff945fb4 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   6 key=072c9e3b8f0a until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   7 key=82c4448469d0 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   8 key=139e5eadfe62 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   9 key=ccaa66b7f9b6 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  10 key=5b4cbc1bab57 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  11 key=6d4bbdc8ffd1 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  12 key=e941a825fd26 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  RESULT: 0 due, 0 would renew, 0 refused (dry run, file unchanged) -> exit 0
+  Created symlink /etc/systemd/system/timers.target.wants/pft-imagescan-accept-renew.timer → /etc/systemd/system/pft-imagescan-accept-renew.timer.
+  2027-01-01T10:15:19Z enabled pft-imagescan-accept-renew.timer (daily 06:20 UTC + up to 10 min)
+  2027-01-01T10:15:19Z remember: sudo pft-integrity accept --reason 'pft-imagescan accept renewal timer installed'
+  (exit 0)
+CHECK ok   sentry --renew-timer: dry run exit 0/1, timer enabled
+$ R 'sudo -n bash /var/tmp/pft-imagescan-src-06/imagescan/install.sh --renew-timer --uninstall; ls /etc/systemd/system/pft-imagescan-accept-renew.* 2>/dev/null | wc -l; systemctl is-enabled pft-imagescan-accept-renew.timer 2>&1; sudo -n test -f /usr/local/lib/pft-imagescan/accept_renew.py && echo lib kept'
+  2027-01-01T10:15:24Z removed pft-imagescan-accept-renew.service/.timer (kept /var/lib/pft-imagescan)
+  0
+  Failed to get unit file state for pft-imagescan-accept-renew.timer: No such file or directory
+  lib kept
+  (exit 0)
+CHECK ok   sentry clean uninstall of the renewal units: 0 unit files, timer not found, library kept
+$ R 'sudo -n bash /var/tmp/pft-imagescan-src-06/imagescan/install.sh --renew-timer | tail -2; systemctl is-enabled pft-imagescan-accept-renew.timer; TZ=UTC systemctl list-timers pft-imagescan-accept-renew.timer --no-legend | cut -c1-40'
+  Created symlink /etc/systemd/system/timers.target.wants/pft-imagescan-accept-renew.timer → /etc/systemd/system/pft-imagescan-accept-renew.timer.
+  2027-01-01T10:15:27Z enabled pft-imagescan-accept-renew.timer (daily 06:20 UTC + up to 10 min)
+  2027-01-01T10:15:27Z remember: sudo pft-integrity accept --reason 'pft-imagescan accept renewal timer installed'
+  enabled
+  Sat 2027-01-02 06:25:11 UTC 20h left Fri
+  (exit 0)
+CHECK ok   sentry reinstall: timer enabled again
+$ sudo -n bash imagescan/install.sh
+  2027-01-01T10:15:27Z installed /usr/local/bin/pft-imagescan (sha256 7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd)
+  2027-01-01T10:15:27Z installed /usr/local/lib/pft-imagescan/imagescan_lib.py (sha256 9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612)
+  2027-01-01T10:15:27Z installed /usr/local/lib/pft-imagescan/accept_renew.py (sha256 af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e)
+  2027-01-01T10:15:28Z first scan (through the sandboxed unit, HOST_LABEL=validator):
+  pft_imagescan_up{host="validator"} 1
+  pft_imagescan_last_run_timestamp_seconds{host="validator"} 1798798528
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_fixable_high_critical{host="validator",image=<redacted>} <redacted: per-image finding count>
+  pft_imagescan_drift{host="validator"} 0
+  2027-01-01T10:16:29Z enabled pft-imagescan.timer (daily 05:10 UTC + up to 30 min)
+  2027-01-01T10:16:29Z remember: sudo pft-integrity accept --reason 'pft-imagescan installed'
+  (exit 0)
+CHECK ok   validator install.sh exit 0, first scan up 1, accept_renew.py installed
+$ sudo -n bash imagescan/install.sh --renew-timer
+  2027-01-01T10:16:29Z installed /usr/local/bin/pft-imagescan (sha256 7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd)
+  2027-01-01T10:16:29Z installed /usr/local/lib/pft-imagescan/imagescan_lib.py (sha256 9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612)
+  2027-01-01T10:16:29Z installed /usr/local/lib/pft-imagescan/accept_renew.py (sha256 af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e)
+  2027-01-01T10:16:29Z dry run (no file written):
+  line   3 key=12f8cb194d8f until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   4 key=8266ef6b08d0 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   5 key=d004b46fd18a until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   6 key=bed331bb39f5 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   7 key=2175cf3cc25a until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   8 key=6a794962ebe8 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   9 key=96d579b129be until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  10 key=b2a15d47d29d until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  11 key=f5f26cd2258f until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  12 key=e776c593d17e until 2027-01-22 days_left 21.57 not_due (guards ok)
+  RESULT: 0 due, 0 would renew, 0 refused (dry run, file unchanged) -> exit 0
+  Created symlink /etc/systemd/system/timers.target.wants/pft-imagescan-accept-renew.timer → /etc/systemd/system/pft-imagescan-accept-renew.timer.
+  2027-01-01T10:16:31Z enabled pft-imagescan-accept-renew.timer (daily 06:20 UTC + up to 10 min)
+  2027-01-01T10:16:31Z remember: sudo pft-integrity accept --reason 'pft-imagescan accept renewal timer installed'
+  (exit 0)
+CHECK ok   validator --renew-timer: dry run exit 0/1, timer enabled
+$ BOTH 'pft-imagescan version; sha256sum /usr/local/bin/pft-imagescan /usr/local/lib/pft-imagescan/accept_renew.py | cut -c1-64'; sha256sum imagescan/pft-imagescan.sh imagescan/accept_renew.py | cut -c1-64
+  [validator]
+  grep: /etc/pft-imagescan.env: Permission denied
+  pft-imagescan 1.2.0 (extract e1)
+  7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd
+  af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e
+  [sentry]
+  pft-imagescan 1.2.0 (extract e1)
+  7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd
+  af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e
+  7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd
+  af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e
+  (exit 0)
+CHECK ok   installed script + helper == HEAD on both hosts
+
+== 3. real accept files, read-only (nothing is due: not-due behaviour)
+$ BOTH 'sudo -n pft-imagescan accept status --public'
+  [validator]
+  line   3 key=12f8cb194d8f until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   4 key=8266ef6b08d0 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   5 key=d004b46fd18a until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   6 key=bed331bb39f5 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   7 key=2175cf3cc25a until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   8 key=6a794962ebe8 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   9 key=96d579b129be until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  10 key=b2a15d47d29d until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  11 key=f5f26cd2258f until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  12 key=e776c593d17e until 2027-01-22 days_left 21.57 not_due (guards ok)
+  RESULT: 10 line(s), 0 due (window 7 d) -> exit 0
+  [sentry]
+  line   3 key=6e293c4bbd68 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   4 key=cb3582be77aa until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   5 key=7c58ff945fb4 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   6 key=072c9e3b8f0a until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   7 key=82c4448469d0 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   8 key=139e5eadfe62 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line   9 key=ccaa66b7f9b6 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  10 key=5b4cbc1bab57 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  11 key=6d4bbdc8ffd1 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  line  12 key=e941a825fd26 until 2027-01-22 days_left 21.57 not_due (guards ok)
+  RESULT: 10 line(s), 0 due (window 7 d) -> exit 0
+  (exit 0)
+CHECK ok   status --public on both hosts: every line not_due, 0 due
+CHECK ok   status --public: no advisory ID or image ID printed
+$ BOTH 'sudo -n systemctl start pft-imagescan-accept-renew.service; TZ=UTC systemctl show -p Result -p ExecMainStatus pft-imagescan-accept-renew.service; sudo -n journalctl -u pft-imagescan-accept-renew.service -n 30 --no-pager -o cat | grep -E "^RESULT" | tail -1; sudo -n sha256sum /etc/pft-imagescan.accept | cut -c1-64; grep -E "^pft_imagescan_accept_(min_days_left|lines|renew_renewed|renew_refused)" /var/lib/pft-exporter/textfile/pft_imagescan_$(sudo -n sed -n "s/^HOST_LABEL=//p" /etc/pft-imagescan.env).prom'
+  [validator]
+  Result=success
+  ExecMainStatus=0
+  RESULT: 0 due, 0 renewed, 0 refused -> exit 0
+  2eb3dd9ae4597dc07d524523e215be90dee2685289ba877cd3b51d0216ea034f
+  pft_imagescan_accept_lines{host="validator"} 10
+  pft_imagescan_accept_min_days_left{host="validator"} 21.57
+  pft_imagescan_accept_renew_renewed{host="validator"} 0
+  pft_imagescan_accept_renew_refused{host="validator"} 0
+  [sentry]
+  Result=success
+  ExecMainStatus=0
+  RESULT: 0 due, 0 renewed, 0 refused -> exit 0
+  2eb3dd9ae4597dc07d524523e215be90dee2685289ba877cd3b51d0216ea034f
+  pft_imagescan_accept_lines{host="sentry"} 10
+  pft_imagescan_accept_min_days_left{host="sentry"} 21.57
+  pft_imagescan_accept_renew_renewed{host="sentry"} 0
+  pft_imagescan_accept_renew_refused{host="sentry"} 0
+  (exit 0)
+CHECK ok   real renew through the sandboxed unit on both hosts: Result=success, exit 0, 0 due
+CHECK ok   real accept files unchanged (sha256 == preflight)
+CHECK ok   textfiles: accept_lines + min_days_left > 7 + renew_renewed 0 + renew_refused 0 on both hosts
+
+== 4. guarded renewal on a window-shifted copy (every line due in 5 days), both hosts
+$ HB setup /var/lib/pft-imagescan-drill-06/ok 2027-01-06 ok
+  [validator]
+  sha256 2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  lines 10
+  lines dated 2027-01-06: 10
+  [sentry]
+  sha256 2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  lines 10
+  lines dated 2027-01-06: 10
+  (exit 0)
+CHECK ok   shifted copies made on both hosts (every line -> 2027-01-06)
+$ BOTH 'sudo -n env PFT_IS_CONF=/var/lib/pft-imagescan-drill-06/ok/env pft-imagescan accept status --public'
+  [validator]
+  line   3 key=12f8cb194d8f until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   4 key=8266ef6b08d0 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   5 key=d004b46fd18a until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   6 key=bed331bb39f5 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   7 key=2175cf3cc25a until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   8 key=6a794962ebe8 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   9 key=96d579b129be until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line  10 key=b2a15d47d29d until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line  11 key=f5f26cd2258f until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line  12 key=e776c593d17e until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  RESULT: 10 line(s), 10 due (window 7 d) -> exit 0
+  [sentry]
+  line   3 key=6e293c4bbd68 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   4 key=cb3582be77aa until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   5 key=7c58ff945fb4 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   6 key=072c9e3b8f0a until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   7 key=82c4448469d0 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   8 key=139e5eadfe62 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line   9 key=ccaa66b7f9b6 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line  10 key=5b4cbc1bab57 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line  11 key=6d4bbdc8ffd1 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  line  12 key=e941a825fd26 until 2027-01-06 days_left 5.57 due_renewable (guards ok)
+  RESULT: 10 line(s), 10 due (window 7 d) -> exit 0
+  (exit 0)
+CHECK ok   status: every line due_renewable with guards ok (both hosts)
+$ BOTH 'sudo -n env PFT_IS_CONF=/var/lib/pft-imagescan-drill-06/ok/env pft-imagescan accept renew --dry-run --public; sudo -n sha256sum /var/lib/pft-imagescan-drill-06/ok/accept | cut -c1-64; sudo -n test -d /var/lib/pft-imagescan-drill-06/ok/state/accept-backups && echo backup-dir || echo no-backup'
+  [validator]
+  line   3 key=12f8cb194d8f until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   4 key=8266ef6b08d0 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   5 key=d004b46fd18a until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   6 key=bed331bb39f5 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   7 key=2175cf3cc25a until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   8 key=6a794962ebe8 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   9 key=96d579b129be until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  10 key=b2a15d47d29d until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  11 key=f5f26cd2258f until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  12 key=e776c593d17e until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  RESULT: 10 due, 10 would renew, 0 refused (dry run, file unchanged) -> exit 0
+  2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  no-backup
+  [sentry]
+  line   3 key=6e293c4bbd68 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   4 key=cb3582be77aa until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   5 key=7c58ff945fb4 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   6 key=072c9e3b8f0a until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   7 key=82c4448469d0 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   8 key=139e5eadfe62 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   9 key=ccaa66b7f9b6 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  10 key=5b4cbc1bab57 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  11 key=6d4bbdc8ffd1 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  12 key=e941a825fd26 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  RESULT: 10 due, 10 would renew, 0 refused (dry run, file unchanged) -> exit 0
+  2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  no-backup
+  (exit 0)
+CHECK ok   dry run: would renew all, copy unchanged, no backup (both hosts)
+$ BOTH 'sudo -n env PFT_IS_CONF=/var/lib/pft-imagescan-drill-06/ok/env pft-imagescan accept renew --public'
+  [validator]
+  line   3 key=12f8cb194d8f until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   4 key=8266ef6b08d0 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   5 key=d004b46fd18a until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   6 key=bed331bb39f5 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   7 key=2175cf3cc25a until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   8 key=6a794962ebe8 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   9 key=96d579b129be until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  10 key=b2a15d47d29d until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  11 key=f5f26cd2258f until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  12 key=e776c593d17e until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  RESULT: 10 due, 10 renewed, 0 refused, backup kept -> exit 0
+  pft-push: digest imagescan: spooled for the next daily digest, nothing sent
+  [sentry]
+  line   3 key=6e293c4bbd68 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   4 key=cb3582be77aa until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   5 key=7c58ff945fb4 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   6 key=072c9e3b8f0a until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   7 key=82c4448469d0 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   8 key=139e5eadfe62 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line   9 key=ccaa66b7f9b6 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  10 key=5b4cbc1bab57 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  11 key=6d4bbdc8ffd1 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  line  12 key=e941a825fd26 until 2027-01-06 days_left 5.57 renew -> 2027-01-31 (guards ok)
+  RESULT: 10 due, 10 renewed, 0 refused, backup kept -> exit 0
+  pft-push: digest imagescan: spooled for the next daily digest, nothing sent
+  (exit 0)
+CHECK ok   renew: every due line renewed to 2027-01-31 with guards ok, exit 0, backup kept (both hosts)
+$ HB compare /var/lib/pft-imagescan-drill-06/ok 2027-01-31
+  [validator]
+  backup_sha256 2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  masked_equal yes
+  comment_and_blank_lines_equal yes
+  accept_lines 10
+  lines_dated_2027-01-31 10
+  changed_lines 10
+  modes 644 <user>:<user> / backup 600 <user>:<user>
+  temp_files 0
+  COMPARE ok
+  [sentry]
+  backup_sha256 2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  masked_equal yes
+  comment_and_blank_lines_equal yes
+  accept_lines 10
+  lines_dated_2027-01-31 10
+  changed_lines 10
+  modes 644 <user>:<user> / backup 600 <user>:<user>
+  temp_files 0
+  COMPARE ok
+  (exit 0)
+CHECK ok   only the date tokens changed, every line == 2027-01-31, backup == pre-renew copy, modes kept, no temp file (both hosts)
+$ HB records /var/lib/pft-imagescan-drill-06/ok
+  [validator]
+  {"dry_run":false,"decision":"renew","n":10,"all_guards_ok":true}
+  {"dry_run":true,"decision":"renew","n":10,"all_guards_ok":true}
+  {"line":12,"key":"e776c593d17e","until":"2027-01-06","new_until":"2027-01-31","decision":"renew","guards":{"finding_present":true,"image_in_use":true,"not_critical":true,"scan_fresh":true,"tag_current":true},"tag_current_why":"registry tag names this image"}
+  [sentry]
+  {"dry_run":false,"decision":"renew","n":10,"all_guards_ok":true}
+  {"dry_run":true,"decision":"renew","n":10,"all_guards_ok":true}
+  {"line":12,"key":"e941a825fd26","until":"2027-01-06","new_until":"2027-01-31","decision":"renew","guards":{"finding_present":true,"image_in_use":true,"not_critical":true,"scan_fresh":true,"tag_current":true},"tag_current_why":"registry tag names this image"}
+  (exit 0)
+CHECK ok   JSONL: dry-run and real renew records, all guards ok; no advisory/image IDs (both hosts)
+$ HB series /var/lib/pft-imagescan-drill-06/ok
+  [validator]
+  pft_imagescan_accept_lines{host="validator"} 10
+  pft_imagescan_accept_min_days_left{host="validator"} 30.57
+  pft_imagescan_accept_renew_renewed{host="validator"} 10
+  pft_imagescan_accept_renew_refused{host="validator"} 0
+  local	imagescan	imagescan accept renew (validator)	10 renewed, 0 refused (to today + 30 d; sudo pft-imagescan accept status)
+  [sentry]
+  pft_imagescan_accept_lines{host="sentry"} 10
+  pft_imagescan_accept_min_days_left{host="sentry"} 30.57
+  pft_imagescan_accept_renew_renewed{host="sentry"} 10
+  pft_imagescan_accept_renew_refused{host="sentry"} 0
+  local	imagescan	imagescan accept renew (sentry)	10 renewed, 0 refused (to today + 30 d; sudo pft-imagescan accept status)
+  (exit 0)
+CHECK ok   scratch textfile: renew_renewed == accept_lines, refused 0, min_days_left > 29; spool: one count-only line (both hosts)
+$ BOTH 'sudo -n env PFT_IS_CONF=/var/lib/pft-imagescan-drill-06/ok/env pft-imagescan accept renew --public | tail -1'
+  [validator]
+  RESULT: 0 due, 0 renewed, 0 refused -> exit 0
+  [sentry]
+  RESULT: 0 due, 0 renewed, 0 refused -> exit 0
+  (exit 0)
+CHECK ok   second renew: 0 due, exit 0 (both hosts)
+
+== 5. forced refusal: shifted copy + a report copy that says the registry tag names a newer image
+$ HB setup /var/lib/pft-imagescan-drill-06/bad 2027-01-06 newer
+  [validator]
+  report copy digest_state: newer
+  sha256 2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  lines 10
+  lines dated 2027-01-06: 10
+  [sentry]
+  report copy digest_state: newer
+  sha256 2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  lines 10
+  lines dated 2027-01-06: 10
+  (exit 0)
+CHECK ok   refusal copies + report copies (digest_state newer) on both hosts
+$ BOTH 'sudo -n env PFT_IS_CONF=/var/lib/pft-imagescan-drill-06/bad/env pft-imagescan accept renew --public; echo rc=$?; sudo -n sha256sum /var/lib/pft-imagescan-drill-06/bad/accept | cut -c1-64; sudo -n test -d /var/lib/pft-imagescan-drill-06/bad/state/accept-backups && echo backup-dir || echo no-backup'
+  [validator]
+  line   3 key=12f8cb194d8f until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   4 key=8266ef6b08d0 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   5 key=d004b46fd18a until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   6 key=bed331bb39f5 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   7 key=2175cf3cc25a until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   8 key=6a794962ebe8 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   9 key=96d579b129be until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line  10 key=b2a15d47d29d until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line  11 key=f5f26cd2258f until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line  12 key=e776c593d17e until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  RESULT: 10 due, 0 renewed, 10 refused -> exit 1
+  pft-push: digest imagescan: spooled for the next daily digest, nothing sent
+  rc=1
+  2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  no-backup
+  [sentry]
+  line   3 key=6e293c4bbd68 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   4 key=cb3582be77aa until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   5 key=7c58ff945fb4 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   6 key=072c9e3b8f0a until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   7 key=82c4448469d0 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   8 key=139e5eadfe62 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line   9 key=ccaa66b7f9b6 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line  10 key=5b4cbc1bab57 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line  11 key=6d4bbdc8ffd1 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  line  12 key=e941a825fd26 until 2027-01-06 days_left 5.57 refused (guards FAIL tag_current)
+  RESULT: 10 due, 0 renewed, 10 refused -> exit 1
+  pft-push: digest imagescan: spooled for the next daily digest, nothing sent
+  rc=1
+  2e637f53b1ee086653c0ae6a1b3bec74530a4b3ff0110758caf7e78002a4c2a9
+  no-backup
+  (exit 0)
+CHECK ok   refusal: every due line refused, only tag_current failing, exit 1, copy unchanged, no backup (both hosts)
+$ HB records /var/lib/pft-imagescan-drill-06/bad; HB series /var/lib/pft-imagescan-drill-06/bad
+  [validator]
+  {"dry_run":false,"decision":"refused","n":10,"all_guards_ok":false}
+  {"line":12,"key":"e776c593d17e","until":"2027-01-06","new_until":"","decision":"refused","guards":{"finding_present":true,"image_in_use":true,"not_critical":true,"scan_fresh":true,"tag_current":false},"tag_current_why":"digest_state newer"}
+  [sentry]
+  {"dry_run":false,"decision":"refused","n":10,"all_guards_ok":false}
+  {"line":12,"key":"e941a825fd26","until":"2027-01-06","new_until":"","decision":"refused","guards":{"finding_present":true,"image_in_use":true,"not_critical":true,"scan_fresh":true,"tag_current":false},"tag_current_why":"digest_state newer"}
+  [validator]
+  pft_imagescan_accept_lines{host="validator"} 10
+  pft_imagescan_accept_min_days_left{host="validator"} 5.57
+  pft_imagescan_accept_renew_renewed{host="validator"} 0
+  pft_imagescan_accept_renew_refused{host="validator"} 10
+  local	imagescan	imagescan accept renew (validator)	0 renewed, 10 refused (to today + 30 d; sudo pft-imagescan accept status)
+  [sentry]
+  pft_imagescan_accept_lines{host="sentry"} 10
+  pft_imagescan_accept_min_days_left{host="sentry"} 5.57
+  pft_imagescan_accept_renew_renewed{host="sentry"} 0
+  pft_imagescan_accept_renew_refused{host="sentry"} 10
+  local	imagescan	imagescan accept renew (sentry)	0 renewed, 10 refused (to today + 30 d; sudo pft-imagescan accept status)
+  (exit 0)
+CHECK ok   refusal record (only tag_current false: digest_state newer), renew_refused > 0, spool '0 renewed, N refused' (both hosts)
+
+== 6. throwaway digest (validator scratch spool with the two renewal lines; scratch state/textfile; throwaway topic)
+$ sudo -n sh -c 'cat /var/lib/pft-imagescan-drill-06/ok/push/spool.tsv /var/lib/pft-imagescan-drill-06/bad/push/spool.tsv > /var/lib/pft-imagescan-drill-06/push-all.tsv' && sudo -n install -d -m 700 /var/lib/pft-imagescan-drill-06/dig/state /var/lib/pft-imagescan-drill-06/dig/tf /var/lib/pft-imagescan-drill-06/dig/push && sudo -n cp /var/lib/pft-imagescan-drill-06/push-all.tsv /var/lib/pft-imagescan-drill-06/dig/push/spool.tsv && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-topic>' | sudo -n tee /var/lib/pft-imagescan-drill-06/dig/t.env >/dev/null && sudo -n chmod 600 /var/lib/pft-imagescan-drill-06/dig/t.env && sudo -n env NTFY_ENV=/var/lib/pft-imagescan-drill-06/dig/t.env STATE_DIR=/var/lib/pft-imagescan-drill-06/dig/state TEXTFILE_DIR=/var/lib/pft-imagescan-drill-06/dig/tf PFT_PUSH_STATE=/var/lib/pft-imagescan-drill-06/dig/push SPOOL_PULL_SSH= pft-digest send --force
+  digest: sent for 2027-01-01 (27 lines, 2101 bytes)
+  (exit 0)
+CHECK ok   throwaway digest send exit 0
+$ curl -s -m 20 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1798798429' | jq -r 'select(.event == "message") | "title: \(.title)\n\(.message)\n---"' | grep -E '^title: |imagescan accept renew'
+  title: Daily digest 2027-01-01
+    01-01 10:16Z local imagescan: imagescan accept renew (validator) - 10 renewed, 0 refused (to today + 30 d; sudo pft-imagescan accept status)
+    01-01 10:16Z local imagescan: imagescan accept renew (validator) - 0 renewed, 10 refused (to today + 30 d; sudo pft-imagescan accept status)
+  (exit 0)
+CHECK ok   throwaway topic: 1 message, both renewal lines in it, no advisory IDs
+$ sudo -n cat /var/lib/pft-push/spool.tsv 2>/dev/null | grep -c 'imagescan accept renew'; R 'sudo -n cat /var/lib/pft-push/spool.tsv 2>/dev/null | grep -c "imagescan accept renew"'; true
+  0
+  0
+  (exit 0)
+CHECK ok   real pft-push spools hold no drill line (both hosts)
+
+== 7. Prometheus reload (SIGHUP): rules loaded, accept series scraped
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r '.data.lastConfigTime'
+  2027-01-01T09:29:50Z
+  (exit 0)
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 8 && curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r '.data | "\(.reloadConfigSuccess) \(.lastConfigTime)"'
+  true 2027-01-01T10:16:53Z
+  (exit 0)
+CHECK ok   SIGHUP reload succeeded
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-imagescan") | .rules[] | "\(.name) health=\(.health) state=\(.state) notify=\(.labels.notify // "-")"'
+  PFTImagescanFailing health=ok state=inactive notify=-
+  PFTImagescanNotRunning health=ok state=inactive notify=-
+  PFTImagescanFeedStale health=ok state=inactive notify=-
+  PFTImagescanFixableHighCritical health=ok state=<redacted> notify=-
+  PFTImagescanDrift health=ok state=inactive notify=-
+  PFTImagescanAcceptExpired health=ok state=inactive notify=-
+  PFTImagescanAcceptExpiring health=ok state=inactive notify=digest
+  PFTImagescanAcceptRenewRefused health=ok state=inactive notify=digest
+  (exit 0)
+CHECK ok   8 imagescan rules health ok; the 2 new ones inactive, notify=digest
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-alertstats") | .rules[] | select(.name == "PFTAlertFlapping") | "health=\(.health)", .query' | grep -oE 'health=[a-z]+|PFTDigestAckInvalid|PFTImagescanAcceptExpiring|PFTImagescanAcceptRenewRefused' | sort -u
+  PFTDigestAckInvalid
+  PFTImagescanAcceptExpiring
+  PFTImagescanAcceptRenewRefused
+  health=ok
+  (exit 0)
+CHECK ok   PFTAlertFlapping loaded (health ok) with the 3 added digest-only names
+$ sudo -n systemctl start pft-imagescan-pull.service; sleep 40; prom_q 'pft_imagescan_accept_min_days_left'; prom_q 'pft_imagescan_accept_renew_refused'; prom_q 'count by (host) (pft_imagescan_accept_days_left)'
+  validator 21.57
+  sentry 21.57
+  validator 0
+  sentry 0
+  validator 10
+  sentry 10
+  (exit 0)
+CHECK ok   scraped for validator and sentry: min_days_left > 7, renew_refused 0, one days_left series per line
+
+== 8. schedaudit, jobwatch, rulecheck, fleet, aptrust, integrity
+$ sudo -n pft-schedaudit audit | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160; R 'sudo -n pft-schedaudit audit' | grep -E '^(NEW|REMOVED|SUMMARY)' | cut -c1-160
+  NEW	-	timer/pft-imagescan-accept-renew.timer@8ec7e4edab	-	not in the accepted entry set
+  SUMMARY entries=143 enabled=127 findings=1 allowed=1 unexpected_findings=0 new=1 removed=0 baseline=yes unused_allow=0
+  NEW	-	timer/pft-imagescan-accept-renew.timer@8ec7e4edab	-	not in the accepted entry set
+  SUMMARY entries=90 enabled=77 findings=0 allowed=0 unexpected_findings=0 new=1 removed=0 baseline=yes unused_allow=0
+  (exit 1)
+$ sudo -n pft-schedaudit accept --reason 'task_6de792bd7bde80df2cee59866b2bf556: pft-imagescan-accept-renew.timer installed' | tail -1; sudo -n pft-schedaudit collect | tail -1; R "sudo -n pft-schedaudit accept --reason 'task_6de792bd7bde80df2cee59866b2bf556: pft-imagescan-accept-renew.timer installed' | tail -1; sudo -n pft-schedaudit collect | tail -1"
+  accepted 143 entries (+1 -0): task_6de792bd7bde80df2cee59866b2bf556: pft-imagescan-accept-renew.timer installed
+  accepted 90 entries (+1 -0): task_6de792bd7bde80df2cee59866b2bf556: pft-imagescan-accept-renew.timer installed
+  (exit 0)
+$ sudo -n pft-schedaudit audit | grep -E '^SUMMARY'; R 'sudo -n pft-schedaudit audit' | grep -E '^SUMMARY'
+  SUMMARY entries=143 enabled=127 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  SUMMARY entries=90 enabled=77 findings=0 allowed=0 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+CHECK ok   schedaudit on both hosts: 0 unexpected, 0 new/removed
+$ sudo -n systemctl start pft-schedaudit-pull.service; grep -h '^pft_schedaudit_unexpected' /var/lib/pft-exporter/textfile/pft_schedaudit_*.prom | grep -vc ' 0$'
+  0
+  (exit 1)
+CHECK ok   schedaudit textfiles: every pft_schedaudit_unexpected series 0
+$ sudo -n pft-jobwatch inventory 2>&1 | grep -E 'accept-renew|SUMMARY' | cut -c1-200; R 'sudo -n pft-jobwatch inventory 2>&1' | grep -E 'accept-renew|SUMMARY' | cut -c1-200
+  pft-imagescan-accept-renew.timer	calendar	86400	0	0	0	0	1	OnCalendar=*-*-* 06:20:00 UTC
+  pft-imagescan-accept-renew.timer	calendar	86400	0	0	0	0	1	OnCalendar=*-*-* 06:20:00 UTC
+  (exit 0)
+CHECK ok   jobwatch learns 86400 s for pft-imagescan-accept-renew.timer on both hosts
+$ sudo -n pft-fleet skew | grep -E ' imagescan |^ *SUMMARY'
+  sentry     imagescan   CURRENT    
+  validator  imagescan   CURRENT    
+  SUMMARY CURRENT=121 BEHIND=3 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  (exit 1)
+CHECK ok   pft-fleet skew: imagescan CURRENT on both hosts
+$ sudo -n pft-rulecheck check | grep -E 'Imagescan|^RESULT'; R 'sudo -n pft-rulecheck check | grep -E "^RESULT"'
+  LIVE     pft-imagescan/PFTImagescanFailing                              1/1         
+  LIVE     pft-imagescan/PFTImagescanNotRunning                           1/1         
+  LIVE     pft-imagescan/PFTImagescanFeedStale                            1/1         
+  LIVE     pft-imagescan/PFTImagescanFixableHighCritical                  1/1         
+  LIVE     pft-imagescan/PFTImagescanDrift                                1/1         
+  LIVE     pft-imagescan/PFTImagescanAcceptExpired                        1/1         
+  LIVE     pft-imagescan/PFTImagescanAcceptExpiring                       1/1         
+  LIVE     pft-imagescan/PFTImagescanAcceptRenewRefused                   1/1         
+  RESULT OK - rules: LIVE 211 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 1 | textfiles: FRESH 95 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  RESULT OK - rules: skipped | textfiles: FRESH 44 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   rulecheck: no imagescan rule DEAD, RESULT ok on both hosts
+$ sudo -n pft-aptrust audit | grep -E '^(WARN|FAIL) |^RESULT'; R 'sudo -n pft-aptrust audit' | grep -E '^(WARN|FAIL) |^RESULT'
+  RESULT: PASS - 11 sources, 4 keys, 4 containers; 8 pass, 18 info, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 10 sources, 2 keys, 1 containers; 4 pass, 16 info, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   aptrust audit on both hosts: 0 warn, 0 fail
+$ sudo -n pft-integrity verify | grep -E '^(WARN|FAIL) ' | sed -E 's/ +sha256.*//' | cut -c1-140; R 'sudo -n pft-integrity verify' | grep -E '^(WARN|FAIL) ' | sed -E 's/ +sha256.*//' | cut -c1-140; true
+  
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_6de792bd7bde80df2cee59866b2bf556: imagescan 1.2.0 (accept_renew.py, pft-imagescan, accept-renew unit+timer, sched items)' | tail -1; R "sudo -n pft-integrity accept --reason 'task_6de792bd7bde80df2cee59866b2bf556: imagescan 1.2.0 (accept_renew.py, pft-imagescan, accept-renew unit+timer, sched items)' | tail -1"
+  manifest sha256: 9d57929c1c73837050ef39d1916489eb9dbe71b555e433f9e627d2eeadd4e1ca -> a32695672c3f67111652a5a81c9bd7f201aed8b07b384b5f272a3bad9e6c0347 (logged to accept.log)
+  manifest sha256: 8fab6ae19ba192e8317dd5979c7d8bd3d03c6d2138c8bf5ecff31c4508eb3a83 -> 7d3ba9ff093490f487b1547c0b0ea807ac1fa3c7e12c8daad4416bb94fe69dfa (logged to accept.log)
+  (exit 0)
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 379 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 221 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   integrity accepted + PASS on both hosts
+
+== 9. end
+$ state_v; sudo -n docker inspect -f '{{.State.StartedAt}}' postfiatd; R 'sudo -n docker exec postfiatd-sentry curl -s -m 10 -d "{\"method\":\"server_info\"}" http://127.0.0.1:5005 | jq -r .result.info.server_state; sudo -n docker inspect -f "{{.State.StartedAt}}" postfiatd-sentry'
+  full
+  2026-12-29T17:03:57.97455369Z
+  full
+  2026-12-29T17:08:14.879126057Z
+  (exit 0)
+CHECK ok   both nodes full, postfiatd containers not restarted
+$ sudo -n sha256sum /etc/pft-imagescan.accept | cut -c1-64; R 'sudo -n sha256sum /etc/pft-imagescan.accept | cut -c1-64'
+  2eb3dd9ae4597dc07d524523e215be90dee2685289ba877cd3b51d0216ea034f
+  2eb3dd9ae4597dc07d524523e215be90dee2685289ba877cd3b51d0216ea034f
+  (exit 0)
+CHECK ok   real accept files unchanged since the preflight (both hosts)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.state == "firing") | .labels.alertname' | sort -u | grep -Fxf <(grep -v '^#' quiet-alerts/page-set.txt) | sed 's/^/page-set alert firing: /'
+  
+  (exit 1)
+CHECK ok   no page-set alert firing
+CHECK ok   operator topics got no message during the run (2 topic(s), 0 message(s))
+silence expired
+$ sudo -n test -e /var/lib/pft-imagescan-drill-06 && echo left || echo gone; R 'test -e /var/lib/pft-imagescan-drill-06 || test -e /var/tmp/pft-imagescan-src-06 && echo left || echo gone'
+  gone
+  gone
+  (exit 0)
+CHECK ok   scratch removed on both hosts, silence expired
+HEAD bac4e400d80698317160d5545fccd5fd4378fed3
+
+RESULT fails=0

@@ -1,0 +1,114 @@
+imagescan accept renewal offline record - 2027-01-01T10:22:25Z - HEAD bac4e400d80698317160d5545fccd5fd4378fed3
+$ git status --short | wc -l
+  0
+  (exit 0)
+CHECK ok   clean tree
+$ python3 --version; python3 -m pytest --version; ruff --version
+  Python 3.10.12
+  pytest 9.1.1
+  ruff 0.17.1
+  (exit 0)
+$ cd imagescan && sha256sum accept_renew.py pft-imagescan.sh imagescan_lib.py install.sh systemd/pft-imagescan-accept-renew.service systemd/pft-imagescan-accept-renew.timer tests/test_accept_renew.py tests/mutate_renew.py ../alerts/imagescan.rules.yml ../alerts/imagescan.tests.yml ../alerts/alertstats.rules.yml
+  af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e  accept_renew.py
+  7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd  pft-imagescan.sh
+  9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612  imagescan_lib.py
+  0f40be42ec3973fb93c63aab3b3367b7b93f563249f71ab0d6f8afb2ef08a001  install.sh
+  154982b370558a9f457a968564deb8741d2ad2ee83dbd152b2809b92a05c2c96  systemd/pft-imagescan-accept-renew.service
+  efb4542b178236205b587ef06bb1223294fc46e0e614ffe8f4a57bec8903070f  systemd/pft-imagescan-accept-renew.timer
+  651bba4c133bcca8b877e125fbc528576767c92912417c8d5d25ad570a8250e2  tests/test_accept_renew.py
+  91d4be57903bf3212851f589f0e3d7262a178d41a66632dafe9ccdcdf268f95b  tests/mutate_renew.py
+  406ed622fb446c32f3f46f85bca72ace01db1173dc2310c2ff9990f6d1992259  ../alerts/imagescan.rules.yml
+  4cc3212bccca7d151c0e94f247d8c695ceffa82ef44df07999d5bb7e497c8b92  ../alerts/imagescan.tests.yml
+  6040ed2c8e8cd1ab516dfd72a927b04ba4554df737cab5e9586b360c60ebb8d5  ../alerts/alertstats.rules.yml
+  (exit 0)
+
+== 1. lint
+$ ci/run-local.sh shell | tail -3
+  findings: 0
+  CHECK ok   shellcheck 808 files
+  RESULT: fails=0 checks=1
+  (exit 0)
+CHECK ok   shellcheck (CI job 'shell': every shell file in the repo, koalaman/shellcheck v0.8.0 pinned)
+$ cd imagescan && ruff check accept_renew.py imagescan_lib.py tests/test_accept_renew.py tests/mutate_renew.py tests/test_imagescan.py
+  All checks passed!
+  (exit 0)
+CHECK ok   ruff check (imagescan/ruff.toml) on the new and the touched Python files
+
+== 2. tests
+$ cd imagescan && python3 -m pytest -q -p no:cacheprovider tests/test_accept_renew.py
+  ......................................                                   [100%]
+  38 passed in 1.73s
+  (exit 0)
+CHECK ok   accept renewal tests: 38 passed
+$ cd imagescan && python3 -m pytest -q -p no:cacheprovider tests
+  ........................................................................ [ 58%]
+  ...................................................                      [100%]
+  123 passed in 30.88s
+  (exit 0)
+CHECK ok   every imagescan test: 123 passed (85 existing + 38 new)
+$ cd alertstats && python3 -m pytest -q -p no:cacheprovider tests/test_digest_list.py
+  .                                                                        [100%]
+  1 passed in 0.04s
+  (exit 0)
+CHECK ok   alertstats digest list == rules with notify: digest (red on main before this change)
+$ ci/run-local.sh rules | grep -E 'imagescan|alertstats|^RESULT'
+  Checking alerts/alertstats.rules.yml
+  Checking alerts/imagescan.rules.yml
+  Processing test file: alertstats.tests.yml
+  CHECK ok   promtool test rules alerts/alertstats.tests.yml
+  Processing test file: imagescan.tests.yml
+  CHECK ok   promtool test rules alerts/imagescan.tests.yml
+  RESULT: fails=0 checks=57
+  (exit 0)
+CHECK ok   CI job 'rules': promtool check + test for every rule file (imagescan + alertstats included)
+$ ci/run-local.sh uninst | tail -2
+  CHECK ok   uninstcheck open=0
+  RESULT: fails=0 checks=1
+  (exit 0)
+CHECK ok   CI job 'uninst': uninstcheck open=0 (renewal units documented)
+$ for d in fleet docdrift runbookcheck; do ci/run-local.sh pytest $d | tail -1; done
+  RESULT: fails=0 checks=1
+  RESULT: fails=0 checks=1
+  RESULT: fails=0 checks=1
+  (exit 0)
+CHECK ok   CI pytest (fleet) + (docdrift) + (runbookcheck): manifest rows, README commands, alert runbook sections
+
+== 3. mutants (accept_renew.py + the accept part of pft-imagescan.sh; a mutant is killed when the suite fails)
+$ cd imagescan && python3 -u tests/mutate_renew.py
+  CONTROL unmutated suite: rc=0 38 passed in 2.23s
+  R01 CAUGHT [guard] G1 scan age not checked: rc=1 1 failed, 13 passed in 0.45s | killed by tests/test_accept_renew.py::test_g1_stale_scan
+  R02 CAUGHT [guard] G1 age limit off by one (exactly 26 h refused): rc=1 1 failed, 14 passed in 0.67s | killed by tests/test_accept_renew.py::test_g1_fresh_at_limit
+  R03 CAUGHT [guard] G2 image in use not checked: rc=1 1 failed, 18 passed in 0.52s | killed by tests/test_accept_renew.py::test_g2_image_not_in_use
+  R04 CAUGHT [guard] G2 ambiguous prefix takes the first image: rc=1 1 failed, 19 passed in 0.56s | killed by tests/test_accept_renew.py::test_g2_ambiguous_prefix
+  R05 CAUGHT [guard] G3 finding presence always passes: rc=1 1 failed, 16 passed in 0.47s | killed by tests/test_accept_renew.py::test_g1_missing_scan_fails_closed
+  R06 CAUGHT [guard] G4 critical never detected: rc=1 1 failed, 22 passed in 0.59s | killed by tests/test_accept_renew.py::test_g4_critical
+  R07 CAUGHT [guard] G5 any 'current' release is enough: rc=1 1 failed, 24 passed in 1.77s | killed by tests/test_accept_renew.py::test_g5_list_form_and_mixed_states
+  R08 CAUGHT [guard] G5 report age not checked: rc=1 1 failed, 26 passed in 0.94s | killed by tests/test_accept_renew.py::test_g5_stale_report
+  R09 CAUGHT [guard] G5 release not matched to the image: rc=1 1 failed, 25 passed in 0.64s | killed by tests/test_accept_renew.py::test_g5_other_image
+  R10 CAUGHT [guard] renew when ANY guard passes: rc=1 1 failed, 13 passed in 0.51s | killed by tests/test_accept_renew.py::test_g1_stale_scan
+  R11 CAUGHT [window] window boundary exclusive: rc=1 1 failed, 4 passed in 0.32s | killed by tests/test_accept_renew.py::test_window_boundary
+  R12 CAUGHT [window] renewal may shorten a line: rc=1 1 failed, 6 passed in 0.36s | killed by tests/test_accept_renew.py::test_never_shortens
+  R13 CAUGHT [cap] no upper limit on --days: rc=1 1 failed, 5 passed in 0.44s | killed by tests/test_accept_renew.py::test_days_cap_and_ranges
+  R14 CAUGHT [atomic] rewritten file not re-checked: rc=1 1 failed, 10 passed in 0.45s | killed by tests/test_accept_renew.py::test_rewrite_rechecks_the_result
+  R15 CAUGHT [atomic] temp file left behind on failure: rc=1 1 failed, 9 passed in 0.43s | killed by tests/test_accept_renew.py::test_failed_replace_keeps_original_and_no_temp
+  R16 CAUGHT [atomic] file mode not kept: rc=1 1 failed in 0.29s | killed by tests/test_accept_renew.py::test_renews_due_line_only_and_keeps_every_other_byte
+  R17 CAUGHT [atomic] backup holds the new content, not the old: rc=1 1 failed in 0.28s | killed by tests/test_accept_renew.py::test_renews_due_line_only_and_keeps_every_other_byte
+  R18 CAUGHT [atomic] dry run writes the file: rc=1 1 failed, 7 passed in 0.44s | killed by tests/test_accept_renew.py::test_dry_run_writes_nothing_but_records
+  R19 CAUGHT [redact] --public row leaks the finding ID: rc=1 1 failed, 30 passed in 0.61s | killed by tests/test_accept_renew.py::test_public_output_records_and_metrics_carry_no_ids
+  R20 CAUGHT [redact] JSONL record carries the finding ID: rc=1 1 failed, 30 passed in 0.69s | killed by tests/test_accept_renew.py::test_public_output_records_and_metrics_carry_no_ids
+  R21 CAUGHT [redact] line key not keyed with the host secret: rc=1 1 failed, 31 passed in 0.59s | killed by tests/test_accept_renew.py::test_key_depends_on_secret
+  R22 CAUGHT [exit] refusal exits 0: rc=1 1 failed, 13 passed in 0.44s | killed by tests/test_accept_renew.py::test_g1_stale_scan
+  R23 CAUGHT [sh] stale accept series kept in the textfile: rc=1 1 failed, 34 passed in 1.13s | killed by tests/test_accept_renew.py::test_sh_renew_splices_series_and_keeps_others
+  R24 CAUGHT [sh] shell swallows the refusal exit: rc=1 1 failed, 35 passed in 1.43s | killed by tests/test_accept_renew.py::test_sh_refusal_exit_1_and_config_days
+  R25 CAUGHT [sh] RENEW_DAYS from the config ignored: rc=1 1 failed, 35 passed in 1.37s | killed by tests/test_accept_renew.py::test_sh_refusal_exit_1_and_config_days
+  R26 CAUGHT [sh] digest line also for a run that changed nothing: rc=1 1 failed, 34 passed in 1.14s | killed by tests/test_accept_renew.py::test_sh_renew_splices_series_and_keeps_others
+  RESULT: PASS - 26/26 mutants caught, 0 missed, 0 not applied
+  (exit 0)
+CHECK ok   renewal mutants: all killed, none missed, none unapplied
+CHECK ok   killed mutants in area 'guard': 10
+CHECK ok   killed mutants in area 'window': 2
+CHECK ok   killed mutants in area 'cap': 1
+CHECK ok   killed mutants in area 'atomic': 5
+CHECK ok   killed mutants in area 'redact': 3
+
+RESULT fails=0

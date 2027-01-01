@@ -1,0 +1,53 @@
+pft-imagescan guarded accept renewal live run 02 - 2027-01-01T09:08:24Z - HEAD 1379f2a516f7241ae94d1402ce0b6efb8925adb5
+
+== 0. preflight (read-only)
+$ git status --short | wc -l; git fetch -q origin main && git rev-parse HEAD origin/main
+  0
+  1379f2a516f7241ae94d1402ce0b6efb8925adb5
+  1379f2a516f7241ae94d1402ce0b6efb8925adb5
+  (exit 0)
+CHECK ok   tree clean, HEAD == origin/main
+CHECK ok   not within 05:00-06:45 UTC (scan 05:10 + 30 min, renew timer 06:20 + 10 min) (now 0908Z)
+$ state_v; sudo -n docker inspect -f '{{.State.StartedAt}}' postfiatd; R 'sudo -n docker exec postfiatd-sentry curl -s -m 10 -d "{\"method\":\"server_info\"}" http://127.0.0.1:5005 | jq -r .result.info.server_state; sudo -n docker inspect -f "{{.State.StartedAt}}" postfiatd-sentry'
+  full
+  2026-12-29T17:03:57.97455369Z
+  full
+  2026-12-29T17:08:14.879126057Z
+  (exit 0)
+CHECK ok   validator and sentry server_state full
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: FAIL - 373 unchanged, 5 warn, 1 fail -> exit 2
+  RESULT: PASS - 219 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK FAIL integrity PASS on both hosts
+$ now=$(date -u +%s); for n in $(bash -c 'TZ=UTC systemctl show -p NextElapseUSecRealtime --value pft-integrity.timer | xargs -I{} date -u -d "{}" +%s 2>/dev/null || echo 0') $(R 'TZ=UTC systemctl show -p NextElapseUSecRealtime --value pft-integrity.timer | xargs -I{} date -u -d "{}" +%s 2>/dev/null || echo 0'); do echo $(( (n - now) / 60 )); done
+  51
+  52
+  (exit 0)
+CHECK ok   next pft-integrity run >= 40 min away on both hosts (the install is accepted before it)
+$ BOTH 'now=$(date -u +%s); s=$(sudo -n jq -r .generated_at /var/cache/pft-imagescan/last-scan.json); echo scan_age_h $(( (now - s) / 3600 )); u=$(sudo -n jq -r .generated_epoch /var/lib/pft-upstreamwatch/last-report.json); echo upstream_age_h $(( (now - u) / 3600 )); sudo -n jq -r "[.release] | flatten | .[] | .digest_state" /var/lib/pft-upstreamwatch/last-report.json | sort | uniq -c; sudo -n sha256sum /etc/pft-imagescan.accept | cut -c1-64; sudo -n grep -cE "^[0-9a-f]{12}" /etc/pft-imagescan.accept'
+  [validator]
+  scan_age_h 0
+  upstream_age_h 0
+        1 current
+  2eb3dd9ae4597dc07d524523e215be90dee2685289ba877cd3b51d0216ea034f
+  10
+  [sentry]
+  scan_age_h 3
+  upstream_age_h 0
+        1 current
+  2eb3dd9ae4597dc07d524523e215be90dee2685289ba877cd3b51d0216ea034f
+  10
+  (exit 0)
+CHECK ok   both hosts: upstream report < 26 h old, release digest_state current
+CHECK ok   real accept files read (sha256 recorded for the end check), 10 accept lines on the validator
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ pft-imagescan version; R 'pft-imagescan version'; grep -m1 '^VERSION=' imagescan/pft-imagescan.sh
+  grep: /etc/pft-imagescan.env: Permission denied
+  pft-imagescan 1.2.0 (extract e1)
+  pft-imagescan 1.1.1 (extract e1)
+  VERSION=1.2.0
+  (exit 0)
+a step failed - stopping
+RESULT fails=1
