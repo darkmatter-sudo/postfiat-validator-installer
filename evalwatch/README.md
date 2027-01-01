@@ -51,7 +51,27 @@ python3 -m pytest -q evalwatch/tests          # offline, 22 tests
 python3 -I evalwatch/baseline_summary.py DIR  # DIR = a fetch-baseline.sh output folder
 ```
 
-Thresholds, rules and their promtool tests are derived from the committed baseline in the next step.
+## Step 3: thresholds (deriver shipped, rules after the window)
+
+`derive_thresholds.py` turns a baseline folder into the thresholds and renders the rule file from them, so every
+number in the rules traces to committed baseline data and CI can re-derive the rule file byte-identically:
+
+| Command | Output |
+|---|---|
+| `python3 -I evalwatch/derive_thresholds.py DIR` | Markdown table: alert, baseline input, margin, threshold |
+| `python3 -I evalwatch/derive_thresholds.py --rules DIR` | the `pft-evalwatch` rule group (5 digest-only alerts) |
+| `python3 -I evalwatch/derive_thresholds.py --check DIR FILE` | exit 0 if FILE equals `--rules DIR`, 1 if not, 2 on usage |
+
+| Alert | Threshold |
+|---|---|
+| `PFTRuleGroupSlow` | duration / interval > 20 x the fleet baseline max, floor 0.05, cap 0.5; for 15m |
+| `PFTRuleGroupMissedIterations` | increase over 1 h > the baseline missed iterations per hour (ceil; 0 if none); at once |
+| `PFTRuleGroupStale` | eval age > 2 x the baseline max age in intervals (ceil, floor 3) and the group has evaluated; for 10m |
+| `PFTScrapeSlow` | per job: duration > 2 x its baseline max (up to 0.01 s, cap 8 s of the 10 s timeout); for 15m |
+| `PFTScrapeSamplesHigh` | per job: samples > 1.5 x its baseline max (ceil); for 30m |
+
+Jobs that are not in the baseline are compared with the largest per-job threshold. The rule file and its promtool
+tests are committed once the 24 h window has been fetched.
 
 Uninstall: remove the `rule_group_(...)|` alternative from the keep-list regex in `alerts/prometheus.yml`, then
 `sudo docker kill -s HUP pft-prometheus`. The existing series go stale and age out with retention.
