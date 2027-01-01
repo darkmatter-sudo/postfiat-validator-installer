@@ -1,0 +1,380 @@
+pft-digest acknowledgements live run 02 - 2027-01-01T06:07:40Z - HEAD c9ad705decad816494dc285bb2bdaf26e871bf00
+
+== 0. preflight (read-only)
+$ git status --short | wc -l; git fetch -q origin main && git rev-parse HEAD origin/main
+  0
+  c9ad705decad816494dc285bb2bdaf26e871bf00
+  c9ad705decad816494dc285bb2bdaf26e871bf00
+  (exit 0)
+CHECK ok   tree clean, HEAD == origin/main
+CHECK ok   not within 06:40-07:20 UTC (the 07:00 digest) (now 0607Z)
+$ state_v; started
+  full
+  2026-12-29T17:03:57.97455369Z
+  (exit 0)
+CHECK ok   validator server_state full
+$ sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  RESULT: PASS - 377 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 219 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   integrity PASS on both hosts
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ pft-digest version; sudo -n test -e /etc/pft-digest/ack.tsv && echo ack.tsv present || echo ack.tsv absent
+  pft-digest 1
+  ack.tsv absent
+  (exit 0)
+
+== 1. BEFORE: installed pft-digest, send --dry-run
+$ sudo -n pft-digest send --dry-run > ~/.cache/digest-live.QSV8eI/before.txt; echo rc=$?; cat ~/.cache/digest-live.QSV8eI/before.txt
+  rc=0
+  Daily digest 2027-01-01
+  Digest-only alerts, last 24 h (episodes, minutes firing):
+  PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now
+  PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now
+  PFTUpstreamFeedQuiet on sentry: 1x, 1440 min, firing now
+  PFTUpstreamFeedQuiet on validator: 1x, 1440 min, firing now
+  PFTUpstreamFeedLagging on sentry: 2x, 540 min
+  PFTUpstreamFeedLagging on validator: 2x, 365 min
+  PFTDiskWillFillIn24h on 127.0.0.1:9877: 1x, 55 min
+  PFTSockwatchDrift on validator: 1x, 25 min
+  PFTNodeBriefFullExit on 127.0.0.1:9877: 1x, 9 min
+  [Upstream feeds/releases digest 2027-01-01]
+  Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+  FeedLagging debian on sentry: 360 min
+  FeedLagging ubuntu-jammy on sentry: 180 min
+  FeedLagging debian on validator: 241 min
+  FeedLagging ubuntu-jammy on validator: 124 min
+  FeedQuiet go on sentry: 1440 min
+  FeedQuiet go on validator: 1440 min
+  FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  (exit 0)
+CHECK ok   BEFORE dry run produced a digest
+
+== 2. install (validator)
+$ sudo -n bash digest/install.sh
+  2027-01-01T06:08:29Z installed /usr/local/bin/pft-digest (sha256 5d8f1fc680c1081260237fcd4bbe8709e4ca04e843b7739f41511669ea855177)
+  2027-01-01T06:08:29Z installed /etc/pft-digest/page-set.txt (16 page alertnames, never acknowledgeable)
+  2027-01-01T06:08:30Z created /etc/pft-digest/ack.tsv from ack.tsv.example (no entries)
+  2027-01-01T06:08:31Z digest dry run (nothing sent, no stamp):
+    Daily digest 2027-01-01
+    Digest-only alerts, last 24 h (episodes, minutes firing):
+    PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now
+    PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now
+    PFTUpstreamFeedQuiet on sentry: 1x, 1440 min, firing now
+    PFTUpstreamFeedQuiet on validator: 1x, 1440 min, firing now
+    PFTUpstreamFeedLagging on sentry: 2x, 540 min
+    PFTUpstreamFeedLagging on validator: 2x, 365 min
+    PFTDiskWillFillIn24h on 127.0.0.1:9877: 1x, 55 min
+    PFTSockwatchDrift on validator: 1x, 25 min
+    PFTNodeBriefFullExit on 127.0.0.1:9877: 1x, 9 min
+    [Upstream feeds/releases digest 2027-01-01]
+    Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+    FeedLagging debian on sentry: 360 min
+    FeedLagging ubuntu-jammy on sentry: 180 min
+    FeedLagging debian on validator: 241 min
+    FeedLagging ubuntu-jammy on validator: 124 min
+    FeedQuiet go on sentry: 1440 min
+    FeedQuiet go on validator: 1440 min
+    FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+    /etc/pft-digest/ack.tsv: OK (0 entries: 0 active, 0 expired)
+    metrics: ack file valid, 0 error(s)
+  2027-01-01T06:08:31Z added to /etc/pft-rulecheck.conf: textfile pft_digest_ack.prom     26h   pft_digest_ack_last_check_timestamp_seconds
+  2027-01-01T06:08:31Z added to /etc/pft-rulecheck.conf: require pft_digest_ack.prom
+  2027-01-01T06:08:32Z enabled pft-digest.timer (07:00 UTC; next Fri 2027-01-01 07:00:00 UTC)
+  2027-01-01T06:08:33Z disabled pft-authwatch-digest.timer (replaced by pft-digest): disabled/inactive
+  2027-01-01T06:08:35Z disabled pft-valwatch-digest.timer (replaced by pft-digest): disabled/inactive
+  2027-01-01T06:08:35Z disabled pft-upstreamwatch-digest.timer (replaced by pft-digest): disabled/inactive
+  (exit 0)
+CHECK ok   digest/install.sh
+$ pft-digest version; sha256sum digest/pft_digest.py | cut -c1-64; sha256sum /usr/local/bin/pft-digest | cut -c1-64; sudo -n stat -c '%a %U:%G %n' /etc/pft-digest /etc/pft-digest/page-set.txt /etc/pft-digest/ack.tsv /var/lib/pft-exporter/textfile/pft_digest_ack.prom; cmp quiet-alerts/page-set.txt /etc/pft-digest/page-set.txt && echo page set == repo
+  pft-digest 2
+  5d8f1fc680c1081260237fcd4bbe8709e4ca04e843b7739f41511669ea855177
+  5d8f1fc680c1081260237fcd4bbe8709e4ca04e843b7739f41511669ea855177
+  755 <user>:<user> /etc/pft-digest
+  644 <user>:<user> /etc/pft-digest/page-set.txt
+  644 <user>:<user> /etc/pft-digest/ack.tsv
+  644 <user>:<user> /var/lib/pft-exporter/textfile/pft_digest_ack.prom
+  page set == repo
+  (exit 0)
+CHECK ok   installed pft-digest == repo, page set == repo
+$ sudo -n pft-fleet skew 2>&1 | grep -E '(^| )digest |^SUMMARY' | head -8
+  validator  digest      CURRENT    
+  SUMMARY CURRENT=121 BEHIND=3 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  (exit 1)
+
+== 3. acknowledgements for the 4 chronic digest-only alerts
+$ sudo -n install -m 644 -o <user> -g <user> ~/.cache/digest-live.QSV8eI/ack.tsv /etc/pft-digest/ack.tsv && sudo -n cat -A /etc/pft-digest/ack.tsv | sed 's/\^I/<TAB>/g'
+  # task_635e1c4ed6362b2935de76bb778c99c0 live run 02: chronic digest-only alerts acknowledged (expiring)$
+  PFTUpstreamFeedQuiet<TAB>validator<TAB>2027-01-15T07:00Z<TAB>upstream go feed not republished; our copy is its latest$
+  PFTUpstreamFeedQuiet<TAB>sentry<TAB>2027-01-15T07:00Z<TAB>upstream go feed not republished; our copy is its latest$
+  PFTImagescanFixableHighCritical<TAB>validator<TAB>2027-01-22T07:00Z<TAB>upstream image, 30-day accept (operator decision), reported privately$
+  PFTImagescanFixableHighCritical<TAB>sentry<TAB>2027-01-22T07:00Z<TAB>upstream image, 30-day accept (operator decision), reported privately$
+  (exit 0)
+CHECK ok   ack.tsv written
+$ sudo -n pft-digest ack check
+  /etc/pft-digest/ack.tsv: OK (4 entries: 4 active, 0 expired)
+  (exit 0)
+CHECK ok   ack check (root): valid, 4 active
+$ sudo -n pft-digest ack list
+  active   PFTUpstreamFeedQuiet	sentry	2027-01-15T07:00Z	14.0 d	upstream go feed not republished; our copy is its latest
+  active   PFTUpstreamFeedQuiet	validator	2027-01-15T07:00Z	14.0 d	upstream go feed not republished; our copy is its latest
+  active   PFTImagescanFixableHighCritical	sentry	2027-01-22T07:00Z	21.0 d	upstream image, 30-day accept (operator decision), reported privately
+  active   PFTImagescanFixableHighCritical	validator	2027-01-22T07:00Z	21.0 d	upstream image, 30-day accept (operator decision), reported privately
+  /etc/pft-digest/ack.tsv: OK (4 entries: 4 active, 0 expired)
+  (exit 0)
+CHECK ok   ack list: 4 rows
+$ pft-digest ack check
+  ERROR ack file /etc/pft-digest/ack.tsv is not owned by uid 1001
+  /etc/pft-digest/ack.tsv: INVALID (1 error(s)); the digest applies NO acknowledgement until it is fixed
+  (exit 1)
+CHECK ok   ack check as non-root: root-owned file refused (owner check, fail-open)
+$ sudo -n pft-digest metrics && sudo -n cat /var/lib/pft-exporter/textfile/pft_digest_ack.prom
+  metrics: ack file valid, 0 error(s)
+  # HELP pft_digest_ack_file_valid 1 if the ack file parsed cleanly or is absent, 0 if rejected (no ack applied).
+  # TYPE pft_digest_ack_file_valid gauge
+  pft_digest_ack_file_valid 1
+  # HELP pft_digest_ack_file_present 1 if the ack file exists.
+  # TYPE pft_digest_ack_file_present gauge
+  pft_digest_ack_file_present 1
+  # HELP pft_digest_ack_errors Problems found in the ack file by the last check.
+  # TYPE pft_digest_ack_errors gauge
+  pft_digest_ack_errors 0
+  # HELP pft_digest_ack_entries Acknowledgements by state (0 while the file is rejected).
+  # TYPE pft_digest_ack_entries gauge
+  pft_digest_ack_entries{state="active"} 4
+  pft_digest_ack_entries{state="expired"} 0
+  # HELP pft_digest_ack_last_check_timestamp_seconds When the ack file was last checked.
+  # TYPE pft_digest_ack_last_check_timestamp_seconds gauge
+  pft_digest_ack_last_check_timestamp_seconds 1798783757
+  (exit 0)
+CHECK ok   textfile: valid 1, 4 active
+
+== 4. AFTER: send --dry-run with the acks; diff BEFORE AFTER
+$ sudo -n pft-digest send --dry-run > ~/.cache/digest-live.QSV8eI/after.txt; echo rc=$?; cat ~/.cache/digest-live.QSV8eI/after.txt
+  rc=0
+  Daily digest 2027-01-01
+  Digest-only alerts, last 24 h (episodes, minutes firing):
+  PFTUpstreamFeedLagging on sentry: 2x, 540 min
+  PFTUpstreamFeedLagging on validator: 2x, 365 min
+  PFTDiskWillFillIn24h on 127.0.0.1:9877: 1x, 55 min
+  PFTSockwatchDrift on validator: 1x, 25 min
+  PFTNodeBriefFullExit on 127.0.0.1:9877: 1x, 9 min
+  [Upstream feeds/releases digest 2027-01-01]
+  Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+  FeedLagging debian on sentry: 360 min
+  FeedLagging ubuntu-jammy on sentry: 180 min
+  FeedLagging debian on validator: 241 min
+  FeedLagging ubuntu-jammy on validator: 124 min
+  FeedQuiet go on sentry: 1440 min
+  FeedQuiet go on validator: 1440 min
+  FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  Acknowledged chronic alerts (4, not listed above; ack.tsv):
+  PFTUpstreamFeedQuiet on sentry: 1x, 1440 min, firing now - ack until 2027-01-15T07:00Z (14.0 d): upstream go feed not republished; our copy is its latest
+  PFTUpstreamFeedQuiet on validator: 1x, 1440 min, firing now - ack until 2027-01-15T07:00Z (14.0 d): upstream go feed not republished; our copy is its latest
+  PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now - ack until 2027-01-22T07:00Z (21.0 d): upstream image, 30-day accept (operator decision), reported privately
+  PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now - ack until 2027-01-22T07:00Z (21.0 d): upstream image, 30-day accept (operator decision), reported privately
+  (exit 0)
+$ diff -u --label before --label after ~/.cache/digest-live.QSV8eI/before.txt ~/.cache/digest-live.QSV8eI/after.txt
+  --- before
+  +++ after
+  @@ -1,9 +1,5 @@
+   Daily digest 2027-01-01
+   Digest-only alerts, last 24 h (episodes, minutes firing):
+  -PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now
+  -PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now
+  -PFTUpstreamFeedQuiet on sentry: 1x, 1440 min, firing now
+  -PFTUpstreamFeedQuiet on validator: 1x, 1440 min, firing now
+   PFTUpstreamFeedLagging on sentry: 2x, 540 min
+   PFTUpstreamFeedLagging on validator: 2x, 365 min
+   PFTDiskWillFillIn24h on 127.0.0.1:9877: 1x, 55 min
+  @@ -18,3 +14,8 @@
+   FeedQuiet go on sentry: 1440 min
+   FeedQuiet go on validator: 1440 min
+   FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  +Acknowledged chronic alerts (4, not listed above; ack.tsv):
+  +PFTUpstreamFeedQuiet on sentry: 1x, 1440 min, firing now - ack until 2027-01-15T07:00Z (14.0 d): upstream go feed not republished; our copy is its latest
+  +PFTUpstreamFeedQuiet on validator: 1x, 1440 min, firing now - ack until 2027-01-15T07:00Z (14.0 d): upstream go feed not republished; our copy is its latest
+  +PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now - ack until 2027-01-22T07:00Z (21.0 d): upstream image, 30-day accept (operator decision), reported privately
+  +PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now - ack until 2027-01-22T07:00Z (21.0 d): upstream image, 30-day accept (operator decision), reported privately
+  (exit 1)
+CHECK ok   the digest changed
+  acked: PFTUpstreamFeedQuiet on sentry: 1x, 1440 min, firing now - ack until 2027-01-15T07:00Z (14.0 d): upstream go feed not republished; our copy is its latest
+  acked: PFTUpstreamFeedQuiet on validator: 1x, 1440 min, firing now - ack until 2027-01-15T07:00Z (14.0 d): upstream go feed not republished; our copy is its latest
+  acked: PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now - ack until 2027-01-22T07:00Z (21.0 d): upstream image, 30-day accept (operator decision), reported privately
+  acked: PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now - ack until 2027-01-22T07:00Z (21.0 d): upstream image, 30-day accept (operator decision), reported privately
+CHECK ok   4 acked lines, one per ack
+CHECK ok   no acked alert above the Acknowledged section
+CHECK ok   the acked alerts were in section 1 BEFORE
+$ echo 'paged BEFORE:'; cat ~/.cache/digest-live.QSV8eI/pb; echo 'paged AFTER:'; cat ~/.cache/digest-live.QSV8eI/pa; diff ~/.cache/digest-live.QSV8eI/pb ~/.cache/digest-live.QSV8eI/pa && echo paged section identical
+  paged BEFORE:
+  paged AFTER:
+  paged section identical
+  (exit 0)
+CHECK ok   paged section unchanged by the acks
+$ body ~/.cache/digest-live.QSV8eI/after.txt | wc -c
+  1595
+  (exit 0)
+CHECK ok   AFTER body <= MAX_BYTES 3800
+$ sudo -n env MAX_BYTES=1015 pft-digest send --dry-run > ~/.cache/digest-live.QSV8eI/cap.txt; echo rc=$?; cat ~/.cache/digest-live.QSV8eI/cap.txt; body ~/.cache/digest-live.QSV8eI/cap.txt | wc -c
+  rc=0
+  Daily digest 2027-01-01
+  Digest-only alerts, last 24 h (episodes, minutes firing):
+  PFTUpstreamFeedLagging on sentry: 2x, 540 min
+  PFTUpstreamFeedLagging on validator: 2x, 365 min
+  PFTDiskWillFillIn24h on 127.0.0.1:9877: 1x, 55 min
+  PFTSockwatchDrift on validator: 1x, 25 min
+  PFTNodeBriefFullExit on 127.0.0.1:9877: 1x, 9 min
+  [Upstream feeds/releases digest 2027-01-01]
+  Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+  FeedLagging debian on sentry: 360 min
+  FeedLagging ubuntu-jammy on sentry: 180 min
+  FeedLagging debian on validator: 241 min
+  FeedLagging ubuntu-jammy on validator: 124 min
+  FeedQuiet go on sentry: 1440 min
+  FeedQuiet go on validator: 1440 min
+  FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  Acknowledged chronic alerts (4, not listed above; ack.tsv):
+  ... 4 more line(s) cut (limit 1015 bytes)
+  967
+  (exit 0)
+CHECK ok   MAX_BYTES=1015 (lead 865 bytes + 150): body <= 1015 bytes, cut marker last (967 bytes)
+CHECK ok   MAX_BYTES=1015: lead kept line for line, only ack-section lines cut
+
+== 5. fail-open: a scratch ack file with one page-set line (the real /etc/pft-digest/ack.tsv is not touched)
+$ sudo -n install -d -m 700 /var/lib/pft-digest-drill-02 && { sudo -n cat /etc/pft-digest/ack.tsv; printf 'PFTNodeNotFull\tvalidator\t%s\tpage alert: must be refused\n' '2027-01-15T07:00Z'; } | sudo -n tee /var/lib/pft-digest-drill-02/bad.tsv >/dev/null && sudo -n chmod 644 /var/lib/pft-digest-drill-02/bad.tsv && sudo -n env ACK_FILE=/var/lib/pft-digest-drill-02/bad.tsv pft-digest ack check
+  ERROR line 6: PFTNodeNotFull is in the page set: page alerts cannot be acknowledged
+  /var/lib/pft-digest-drill-02/bad.tsv: INVALID (1 error(s)); the digest applies NO acknowledgement until it is fixed
+  (exit 1)
+CHECK ok   bad file: check exit 1, page-set line refused
+$ sudo -n env ACK_FILE=/var/lib/pft-digest-drill-02/bad.tsv pft-digest send --dry-run > ~/.cache/digest-live.QSV8eI/bad.txt; echo rc=$?; cat ~/.cache/digest-live.QSV8eI/bad.txt
+  rc=0
+  Daily digest 2027-01-01
+  Acknowledgements IGNORED, ack file invalid (line 6: PFTNodeNotFull is in the page set: page alerts cannot be acknowledged): every alert is listed in full; see `pft-digest ack check`
+  Digest-only alerts, last 24 h (episodes, minutes firing):
+  PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now
+  PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now
+  PFTUpstreamFeedQuiet on sentry: 1x, 1440 min, firing now
+  PFTUpstreamFeedQuiet on validator: 1x, 1440 min, firing now
+  PFTUpstreamFeedLagging on sentry: 2x, 540 min
+  PFTUpstreamFeedLagging on validator: 2x, 365 min
+  PFTDiskWillFillIn24h on 127.0.0.1:9877: 1x, 55 min
+  PFTSockwatchDrift on validator: 1x, 25 min
+  PFTNodeBriefFullExit on 127.0.0.1:9877: 1x, 9 min
+  [Upstream feeds/releases digest 2027-01-01]
+  Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+  FeedLagging debian on sentry: 360 min
+  FeedLagging ubuntu-jammy on sentry: 180 min
+  FeedLagging debian on validator: 241 min
+  FeedLagging ubuntu-jammy on validator: 124 min
+  FeedQuiet go on sentry: 1440 min
+  FeedQuiet go on validator: 1440 min
+  FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  (exit 0)
+CHECK ok   bad file: first body line is the IGNORED notice
+CHECK ok   bad file: no ack applied, the 4 chronic alerts listed in section 1
+$ sudo -n env ACK_FILE=/var/lib/pft-digest-drill-02/bad.tsv pft-digest metrics --stdout | grep -E '^pft_digest_ack_(file_valid|errors|entries)'
+  pft_digest_ack_file_valid 0
+  pft_digest_ack_errors 1
+  pft_digest_ack_entries{state="active"} 0
+  pft_digest_ack_entries{state="expired"} 0
+  (exit 0)
+CHECK ok   bad file: metrics valid 0, 1 error, 0 active
+$ sudo -n cat /var/lib/pft-exporter/textfile/pft_digest_ack.prom | grep -E '^pft_digest_ack_file_valid'
+  pft_digest_ack_file_valid 1
+  (exit 0)
+CHECK ok   real textfile untouched by the fail-open drill
+
+== 6. throwaway send (scratch env/stamp/textfile/pft-push state, no peer spool)
+$ sudo -n cat /var/lib/pft-digest/digest-last
+  2026-12-31
+  (exit 0)
+$ sudo -n install -d -m 700 /var/lib/pft-digest-drill-02/state /var/lib/pft-digest-drill-02/tf /var/lib/pft-digest-drill-02/push && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-topic>' | sudo -n tee /var/lib/pft-digest-drill-02/t.env >/dev/null && sudo -n chmod 600 /var/lib/pft-digest-drill-02/t.env && sudo -n env NTFY_ENV=/var/lib/pft-digest-drill-02/t.env STATE_DIR=/var/lib/pft-digest-drill-02/state TEXTFILE_DIR=/var/lib/pft-digest-drill-02/tf PFT_PUSH_STATE=/var/lib/pft-digest-drill-02/push SPOOL_PULL_SSH= pft-digest send --force
+  digest: sent for 2027-01-01 (20 lines, 1594 bytes)
+  (exit 0)
+CHECK ok   throwaway send exit 0
+$ curl -s -m 20 'https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1798783660' | jq -r 'select(.event == "message") | "title: \(.title)\npriority: \(.priority)\ntags: \(.tags | join(","))\n\(.message)\n---"'
+  title: Daily digest 2027-01-01
+  priority: 2
+  tags: newspaper
+  Digest-only alerts, last 24 h (episodes, minutes firing):
+  PFTUpstreamFeedLagging on sentry: 2x, 540 min
+  PFTUpstreamFeedLagging on validator: 2x, 365 min
+  PFTDiskWillFillIn24h on 127.0.0.1:9877: 1x, 55 min
+  PFTSockwatchDrift on validator: 1x, 25 min
+  PFTNodeBriefFullExit on 127.0.0.1:9877: 1x, 9 min
+  [Upstream feeds/releases digest 2027-01-01]
+  Digest-only upstreamwatch alerts in the last 24 h, minutes firing (not paged):
+  FeedLagging debian on sentry: 360 min
+  FeedLagging ubuntu-jammy on sentry: 180 min
+  FeedLagging debian on validator: 241 min
+  FeedLagging ubuntu-jammy on validator: 124 min
+  FeedQuiet go on sentry: 1440 min
+  FeedQuiet go on validator: 1440 min
+  FeedQuiet = upstream has not republished; our copy is its latest. FeedLagging = our copy lags upstream within the grace period (bounded heal). Local faults page as PFTUpstreamFeedLocalStale / FetchFailing.
+  Acknowledged chronic alerts (4, not listed above; ack.tsv):
+  PFTUpstreamFeedQuiet on sentry: 1x, 1440 min, firing now - ack until 2027-01-15T07:00Z (14.0 d): upstream go feed not republished; our copy is its latest
+  PFTUpstreamFeedQuiet on validator: 1x, 1440 min, firing now - ack until 2027-01-15T07:00Z (14.0 d): upstream go feed not republished; our copy is its latest
+  PFTImagescanFixableHighCritical on sentry: 1x, 1440 min, firing now - ack until 2027-01-22T07:00Z (21.0 d): upstream image, 30-day accept (operator decision), reported privately
+  PFTImagescanFixableHighCritical on validator: 1x, 1440 min, firing now - ack until 2027-01-22T07:00Z (21.0 d): upstream image, 30-day accept (operator decision), reported privately
+  ---
+  (exit 0)
+CHECK ok   throwaway topic: exactly 1 message, today's title, 4 acked lines
+$ sudo -n cat /var/lib/pft-digest/digest-last
+  2026-12-31
+  (exit 0)
+CHECK ok   real day stamp unchanged
+
+== 7. Prometheus reload (SIGHUP): rule loaded, metrics scraped
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r '.data.lastConfigTime'
+  2027-01-01T06:03:17Z
+  (exit 0)
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 8 && curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r '.data | "\(.reloadConfigSuccess) \(.lastConfigTime)"'
+  true 2027-01-01T06:09:28Z
+  (exit 0)
+CHECK ok   SIGHUP reload succeeded
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-digest") | .rules[] | "\(.name) health=\(.health) state=\(.state) labels=\(.labels | tojson)"'
+  PFTDigestAckInvalid health=ok state=inactive labels={"notify":"digest","severity":"warning"}
+  (exit 0)
+CHECK ok   PFTDigestAckInvalid loaded, health ok, inactive, no page label
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/query --data-urlencode 'query={__name__=~"pft_digest_ack_file_valid|pft_digest_ack_entries"}' | jq -r '.data.result[] | "\(.metric.__name__){state=\(.metric.state // "-")} \(.value[1])"'
+  pft_digest_ack_file_valid{state=-} 1
+  pft_digest_ack_entries{state=active} 4
+  pft_digest_ack_entries{state=expired} 0
+  (exit 0)
+CHECK ok   scraped: valid 1, 4 active
+
+== 8. rulecheck + integrity
+$ sudo -n pft-rulecheck check | grep -E 'digest|^RESULT'; R 'sudo -n pft-rulecheck check | grep -E "^RESULT"'
+  LIVE     pft-digest/PFTDigestAckInvalid                                 1/1         
+  FRESH         pft_digest_ack.prom                               19s    1d02h  pft_digest_ack_last_check_timestamp_seconds
+  RESULT OK - rules: LIVE 209 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 1 | textfiles: FRESH 95 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  RESULT OK - rules: skipped | textfiles: FRESH 44 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   rulecheck: PFTDigestAckInvalid not dead, RESULT ok on both hosts
+$ sudo -n pft-integrity verify | grep -E '\[(WARN|FAIL)\]'; R 'sudo -n pft-integrity verify | grep -E "\[(WARN|FAIL)\]"'; true
+    [FAIL] bin:pft-digest                               changed  mtime, sha256
+    [FAIL] unit:pft-digest.service                      changed  mtime, sha256
+    [WARN] unit:pft-digest.timer                        changed  mtime
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_635e1c4ed6362b2935de76bb778c99c0: pft-digest acknowledgements (pft-digest, pft-digest.service, /etc/pft-digest)' | tail -1; sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'
+  manifest sha256: 2be0fb9c84906916b776012c033975237549d3821a5159d4987a37fc8454852c -> c74fae845bdf2e343bdc86c4a192777d130470fe99bb7aea0c348b4de141bf25 (logged to accept.log)
+  RESULT: PASS - 377 unchanged, 0 warn, 0 fail -> exit 0
+  RESULT: PASS - 219 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   integrity accepted (validator) + PASS on both hosts
+
+== 9. end
+$ state_v; started
+  full
+  2026-12-29T17:03:57.97455369Z
+  (exit 0)
+CHECK ok   validator full, postfiatd not restarted
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.state == "firing") | .labels.alertname' | sort -u | grep -Fxf <(grep -v '^#' quiet-alerts/page-set.txt) | sed 's/^/page-set alert firing: /'
+  
+  (exit 1)
+CHECK ok   no page-set alert firing
+CHECK ok   operator topics got no message during the run (2 topic(s), 0 message(s))
+scratch /var/lib/pft-digest-drill-02 removed
+
+RESULT fails=0

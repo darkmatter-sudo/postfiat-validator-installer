@@ -154,3 +154,19 @@ bad ack settings. The ack file owner check needs a second uid, so it is proven o
 a non-root `pft-digest ack check`). `mutate.py` holds 19 base mutants (D06, D10, D14, D15 and D18 re-targeted at
 the current code: on the base commit e265aedf each matched 0 or 4 times, so `mutate.py` exited 1 there) and 15 ack
 mutants (A01-A15).
+
+## Evidence (task_635e)
+
+Code freeze: `f1e3da4e9a4abd4e41d179d43f64bcfc0e92b60b` (code, tests, rule, install, README) +
+`c9ad705decad816494dc285bb2bdaf26e871bf00` (live-run.sh only: wait for the first rule evaluation before reading its
+health). The evidence commit adds `logs/` and this section. `logs/SHA256SUMS` covers every log.
+
+| log | what | key lines |
+|---|---|---|
+| `logs/01-offline.log` | `tests/record.sh` at c9ad705: ruff, shellcheck, 47 unit tests, 34 mutants, promtool check + test, RED (ack tests vs e265aedf must fail), legacy guards + RED, fleet tests | mutants L125, RED L409, RESULT L457 |
+| `logs/02-live.log` | `drill/live-run.sh` RUN=02 on the validator, from the base pft-digest (e265aedf) | before/after diff L178, MAX_BYTES L241, fail-open L274, throwaway send L322, rulecheck L354, integrity L365, operator topics 0 L377, RESULT L380 |
+
+Run 01 of the live runner stopped at one CHECK FAIL (it read the new rule's health 8 s after the reload, before its
+first evaluation: `unknown`); the runner was fixed in c9ad705, the host rolled back to e265aedf (integrity accepted)
+and run 02 recorded from that base. A fresh public-clone transcript (`drill/fresh-clone.sh`) is added as
+`logs/03-fresh-clone.log` in the commit after this one.
