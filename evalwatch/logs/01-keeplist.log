@@ -1,0 +1,108 @@
+evalwatch keep-list rollout - 2027-01-01T18:16:53Z - Ubuntu 22.04.5 LTS - repo HEAD f0b8a311d2a4cd2e5db3207dc62281cb1012201a (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum alerts/prometheus.yml evalwatch/drill/keeplist-run.sh; sudo -n docker exec pft-prometheus sha256sum /etc/pft-alerts/prometheus.yml
+  d00015b643b17967d0eda8a72cccadf0fe02c174b6e474ea0778d02a28c4903a  alerts/prometheus.yml
+  3a9ebc04cac55d1613a16e42c9afe715065bcca745d6991196b505aeea998fc1  evalwatch/drill/keeplist-run.sh
+  d00015b643b17967d0eda8a72cccadf0fe02c174b6e474ea0778d02a28c4903a  /etc/pft-alerts/prometheus.yml
+  (exit 0)
+CHECK ok   the mounted prometheus.yml is HEAD's file
+$ grep -cE 'rule_group_\(last_duration_seconds\|interval_seconds\|iterations_missed_total\|last_evaluation_timestamp_seconds\)' alerts/prometheus.yml
+  1
+  (exit 0)
+CHECK ok   HEAD's pft-prometheus keep-list names the four rule-group metrics
+$ sudo -n pft-integrity verify | tail -1
+  RESULT: PASS - 379 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS before the rollout
+$ curl -s -m 10 -d '{"method":"server_info"}' http://127.0.0.1:5005 | jq -r .result.info.server_state
+  full
+  (exit 0)
+CHECK ok   validator full
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/series --data-urlencode 'match[]={__name__=~"prometheus_rule_group_(last_duration_seconds|interval_seconds|iterations_missed_total|last_evaluation_timestamp_seconds)"}' --data-urlencode start=$(( $(date +%s) - 86400 )) | jq -r '.data | length'
+  0
+  (exit 0)
+CHECK ok   the four metrics have no series in the last 24 h (dropped by the old keep-list)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups | length'
+  60
+  (exit 0)
+CHECK ok   rule groups loaded (60)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/status/tsdb | jq -r .data.headStats.numSeries; curl -s -m 10 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r '.data | "\(.reloadConfigSuccess) \(.lastConfigTime)"'
+  7096
+  true 2027-01-01T15:51:35Z
+  (exit 0)
+$ alerts_now
+        1 PFTAlertPipelineWatchdog firing
+        2 PFTImagescanFixableHighCritical firing
+        2 PFTUpstreamFeedLagging pending
+        2 PFTUpstreamFeedQuiet firing
+  (exit 0)
+$ node_snap
+  postfiatd: c28f9e6ae717 started=2026-12-29T17:03:57.97455369Z restarts=0 status=running image=cc139becfe50
+  (exit 0)
+CHECK ok   BEFORE snapshot (postfiatd running)
+CHECK ok   operator topics found (2 topic(s), not printed)
+
+== 1. promtool check config (inside pft-prometheus)
+$ sudo -n docker exec pft-prometheus promtool check config --syntax-only /etc/pft-alerts/prometheus.yml
+  Checking /etc/pft-alerts/prometheus.yml
+   SUCCESS: /etc/pft-alerts/prometheus.yml is valid prometheus config file syntax
+  (exit 0)
+CHECK ok   promtool check config SUCCESS
+
+== 2. reload (SIGHUP; Prometheus keeps running)
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null; for i in $(seq 1 30); do sleep 2; r=$(curl -s -m 5 http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r '.data | "\(.reloadConfigSuccess) \(.lastConfigTime)"'); [ "$r" != 'true 2027-01-01T15:51:35Z' ] && break; done; echo "$r"
+  true 2027-01-01T18:17:30Z
+  (exit 0)
+CHECK ok   reloadConfigSuccess true with a new lastConfigTime
+
+== 3. ingestion: one series per rule group and name, job=pft-prometheus only
+$ sleep 75; for n in last_duration_seconds interval_seconds iterations_missed_total last_evaluation_timestamp_seconds; do echo "$n $(pq "count(prometheus_rule_group_$n)" | awk '{print $NF}')"; done; pq 'count by (job) ({__name__=~"prometheus_rule_group_(last_duration_seconds|interval_seconds|iterations_missed_total|last_evaluation_timestamp_seconds)"})'
+  last_duration_seconds 60
+  interval_seconds 60
+  iterations_missed_total 60
+  last_evaluation_timestamp_seconds 60
+  job=pft-prometheus 240
+  (exit 0)
+CHECK ok   each metric has exactly 60 series (one per loaded group); all 240 from job=pft-prometheus
+$ pq 'max by (rule_group) (prometheus_rule_group_last_duration_seconds)' | sort -k2 -g | tail -3; pq 'sum(prometheus_rule_group_iterations_missed_total)'; pq 'time() - min(prometheus_rule_group_last_evaluation_timestamp_seconds)'
+  rule_group=/etc/pft-alerts/kmod.rules.yml;pft-kmod 0.032422695
+  rule_group=/etc/pft-alerts/dockerdisk.rules.yml;pft-dockerdisk 0.054039043
+  rule_group=/etc/pft-slo/slo.rules.yml;pft-slo-budget 0.068793813
+   0
+   56.45181226730347
+  (exit 0)
+CHECK ok   values readable (slowest groups, missed total, oldest evaluation age)
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/status/tsdb | jq -r .data.headStats.numSeries
+  7336
+  (exit 0)
+head series: before 7096, after 7336, delta 240 (the keep-list adds 240; other series churn with scrapes)
+CHECK ok   head series grew by at most 4 x groups + 5 % of the before count
+
+== 4. no new alert, integrity
+$ alerts_now
+        1 PFTAlertPipelineWatchdog firing
+        2 PFTImagescanFixableHighCritical firing
+        2 PFTUpstreamFeedLagging pending
+        2 PFTUpstreamFeedQuiet firing
+  (exit 0)
+CHECK ok   no alert name pending/firing that was not already pending/firing BEFORE (state changes of known ones allowed) (none new)
+$ sudo -n pft-integrity verify | tail -1
+  RESULT: PASS - 379 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS (the keep-list lives in the checkout, not in the integrity baseline)
+
+== 5. AFTER = BEFORE, operator topics
+$ node_snap
+  postfiatd: c28f9e6ae717 started=2026-12-29T17:03:57.97455369Z restarts=0 status=running image=cc139becfe50
+  (exit 0)
+CHECK ok   postfiatd id/StartedAt/RestartCount/image identical to BEFORE
+$ curl -s -m 10 -d '{"method":"server_info"}' http://127.0.0.1:5005 | jq -r .result.info.server_state
+  full
+  (exit 0)
+CHECK ok   validator full after the rollout
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the run (2 topic(s), 0 with messages)
+
+keeplist-run done 2027-01-01T18:19:17Z: RESULT PASS fails=0
