@@ -456,6 +456,19 @@ sudo bash divergence/install.sh --sources "validator=docker:postfiatd public=htt
 sudo pft-divergence --json
 ```
 
+## Consensus participation add-on
+
+[`consensus/`](consensus/README.md): the exporter also serves `pft_last_close_proposers` and
+`pft_validation_quorum` from `server_info` (omitted when absent or invalid, never defaulted). `sampler.py` is a
+read-only baseline sampler; the published 2.25 h two-node baseline sets the thresholds of the three digest-only
+alerts in `alerts/consensus.rules.yml`: `PFTConsensusProposersLow`, `PFTConsensusConvergeSlow` and
+`PFTConsensusMetricsAbsent`. postfiatd is not touched.
+
+```bash
+python3 -m pytest -q consensus/tests
+consensus/record-summary.sh                      # baseline min/p50/p90/p99/max from consensus/logs/
+```
+
 ## Systemd sandboxing for the add-on units (unitguard)
 
 [`unitguard/`](unitguard/README.md): `pft-unitguard.sh` audits the add-on units with `systemd-analyze security`

@@ -1,0 +1,49 @@
+# Alerts for consensus participation (../consensus). The pft exporter reads server_info and serves
+# pft_last_close_proposers (last_close.proposers) and pft_validation_quorum (validation_quorum); each is omitted
+# when server_info does not report a valid value (quorum is UINT32 max until the UNL is loaded). All rules here are
+# digest-only (notify="digest"): they never page. Tests: consensus.tests.yml (promtool test rules consensus.tests.yml).
+groups:
+  - name: pft-consensus
+    rules:
+      - alert: PFTConsensusProposersLow
+        # fewer than 3 trusted proposers above the validation quorum for 10 min while this node is full or better
+        # (pft_server_state >= 4); baseline (consensus/README.md#thresholds): margin min 7, p50 8
+        expr: |
+          (pft_last_close_proposers{job="postfiat"} - on (job, instance) pft_validation_quorum{job="postfiat"}) < 3
+          and on (job, instance) pft_server_state{job="postfiat"} >= 4
+        for: 10m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "consensus proposers near quorum on {{ $labels.instance }}"
+          description: "Only {{ $value }} trusted proposers above the validation quorum for 10 min (baseline margin 7-8). Fewer proposers means a few more offline validators would stall validation. Compare last_close.proposers and validation_quorum in server_info and check the UNL validators' status."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/consensus/README.md#alerts"
+      - alert: PFTConsensusConvergeSlow
+        # every converge time sample in the last 10 min above 4 s while full or better; baseline max 3.282 s, p99 3.004 s
+        expr: |
+          min_over_time(pft_last_close_converge_seconds{job="postfiat"}[10m]) > 4
+          and on (job, instance) pft_server_state{job="postfiat"} >= 4
+        for: 5m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "consensus converge time slow on {{ $labels.instance }}"
+          description: "last_close.converge_time_s stayed above 4 s for 15 min (lowest recent value {{ $value }} s; baseline p99 3.004 s, max 3.282 s). Rounds are taking longer to agree: check peers, proposers and validator load."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/consensus/README.md#alerts"
+      - alert: PFTConsensusMetricsAbsent
+        # the exporter is up (pft_up 1) but at least one of the two consensus series is missing; 30 min covers the
+        # unset quorum after a restart (UNL not loaded yet), so only a lasting gap (older postfiatd, schema change) fires
+        expr: |
+          (pft_up{job="postfiat"} == 1 unless on (job, instance) pft_last_close_proposers{job="postfiat"})
+          or
+          (pft_up{job="postfiat"} == 1 unless on (job, instance) pft_validation_quorum{job="postfiat"})
+        for: 30m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "consensus metrics missing on {{ $labels.instance }}"
+          description: "server_info is being read (pft_up 1) but pft_last_close_proposers or pft_validation_quorum has been absent for 30 min, so PFTConsensusProposersLow cannot fire. Check `server_info` for last_close.proposers and validation_quorum (a quorum of 4294967295 means the UNL is not loaded)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/consensus/README.md#alerts"

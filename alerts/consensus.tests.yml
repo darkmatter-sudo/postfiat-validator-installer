@@ -1,0 +1,222 @@
+# promtool unit tests for consensus.rules.yml (1m sample interval).
+# Run: promtool test rules consensus.tests.yml
+rule_files:
+  - consensus.rules.yml
+evaluation_interval: 1m
+tests:
+  - name: PFTConsensusProposersLow stays quiet at the baseline (25 proposers, quorum 17)
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_proposers{job="postfiat", instance="node:9877"}'
+        values: "25x60"
+      - series: 'pft_validation_quorum{job="postfiat", instance="node:9877"}'
+        values: "17x60"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusProposersLow
+        exp_alerts: []
+  - name: PFTConsensusProposersLow stays quiet at the exact boundary (margin 3)
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_proposers{job="postfiat", instance="node:9877"}'
+        values: "20x60"
+      - series: 'pft_validation_quorum{job="postfiat", instance="node:9877"}'
+        values: "17x60"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusProposersLow
+        exp_alerts: []
+  - name: PFTConsensusProposersLow fires after 10m at margin 2, not at 9m
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_proposers{job="postfiat", instance="node:9877"}'
+        values: "19x60"
+      - series: 'pft_validation_quorum{job="postfiat", instance="node:9877"}'
+        values: "17x60"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PFTConsensusProposersLow
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: PFTConsensusProposersLow
+        exp_alerts:
+          - exp_labels: {job: postfiat, instance: "node:9877", severity: warning, notify: digest}
+            exp_annotations:
+              summary: "consensus proposers near quorum on node:9877"
+              description: "Only 2 trusted proposers above the validation quorum for 10 min (baseline margin 7-8). Fewer proposers means a few more offline validators would stall validation. Compare last_close.proposers and validation_quorum in server_info and check the UNL validators' status."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/consensus/README.md#alerts"
+  - name: PFTConsensusProposersLow stays quiet while the node is not full (syncing)
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_proposers{job="postfiat", instance="node:9877"}'
+        values: "10x60"
+      - series: 'pft_validation_quorum{job="postfiat", instance="node:9877"}'
+        values: "17x60"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="syncing"}'
+        values: "2x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusProposersLow
+        exp_alerts: []
+  - name: PFTConsensusProposersLow stays quiet when the proposers series is absent (MetricsAbsent covers it)
+    interval: 1m
+    input_series:
+      - series: 'pft_validation_quorum{job="postfiat", instance="node:9877"}'
+        values: "17x60"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusProposersLow
+        exp_alerts: []
+  - name: PFTConsensusConvergeSlow stays quiet at the baseline (2 s)
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_converge_seconds{job="postfiat", instance="node:9877"}'
+        values: "2x60"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusConvergeSlow
+        exp_alerts: []
+  - name: PFTConsensusConvergeSlow stays quiet at the exact boundary (4 s)
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_converge_seconds{job="postfiat", instance="node:9877"}'
+        values: "4x60"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusConvergeSlow
+        exp_alerts: []
+  - name: PFTConsensusConvergeSlow fires 5m after 10m of values above 4 s, not before
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_converge_seconds{job="postfiat", instance="node:9877"}'
+        values: "2x10 4.5x50"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 24m
+        alertname: PFTConsensusConvergeSlow
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: PFTConsensusConvergeSlow
+        exp_alerts:
+          - exp_labels: {job: postfiat, instance: "node:9877", severity: warning, notify: digest}
+            exp_annotations:
+              summary: "consensus converge time slow on node:9877"
+              description: "last_close.converge_time_s stayed above 4 s for 15 min (lowest recent value 4.5 s; baseline p99 3.004 s, max 3.282 s). Rounds are taking longer to agree: check peers, proposers and validator load."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/consensus/README.md#alerts"
+  - name: PFTConsensusConvergeSlow stays quiet when one sample in each 10m window is below 4 s
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_converge_seconds{job="postfiat", instance="node:9877"}'
+        values: "4.5 4.5 4.5 4.5 4.5 4.5 4.5 4.5 3 4.5 4.5 4.5 4.5 4.5 4.5 4.5 4.5 3 4.5 4.5 4.5 4.5 4.5 4.5 4.5 4.5 3 4.5 4.5 4.5 4.5 4.5 4.5 4.5 4.5 3 4.5 4.5 4.5 4.5"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 39m
+        alertname: PFTConsensusConvergeSlow
+        exp_alerts: []
+  - name: PFTConsensusConvergeSlow stays quiet while the node is not full (syncing)
+    interval: 1m
+    input_series:
+      - series: 'pft_last_close_converge_seconds{job="postfiat", instance="node:9877"}'
+        values: "9x60"
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="syncing"}'
+        values: "2x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusConvergeSlow
+        exp_alerts: []
+  - name: PFTConsensusConvergeSlow stays quiet when the converge series is absent
+    interval: 1m
+    input_series:
+      - series: 'pft_server_state{job="postfiat", instance="node:9877", state="full"}'
+        values: "4x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusConvergeSlow
+        exp_alerts: []
+  - name: PFTConsensusMetricsAbsent stays quiet while both series are present
+    interval: 1m
+    input_series:
+      - series: 'pft_up{job="postfiat", instance="node:9877"}'
+        values: "1x60"
+      - series: 'pft_last_close_proposers{job="postfiat", instance="node:9877"}'
+        values: "25x60"
+      - series: 'pft_validation_quorum{job="postfiat", instance="node:9877"}'
+        values: "17x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusMetricsAbsent
+        exp_alerts: []
+  - name: PFTConsensusMetricsAbsent fires after 30m without quorum, not at 29m
+    interval: 1m
+    input_series:
+      - series: 'pft_up{job="postfiat", instance="node:9877"}'
+        values: "1x60"
+      - series: 'pft_last_close_proposers{job="postfiat", instance="node:9877"}'
+        values: "25x60"
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: PFTConsensusMetricsAbsent
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: PFTConsensusMetricsAbsent
+        exp_alerts:
+          - exp_labels: {job: postfiat, instance: "node:9877", severity: warning, notify: digest}
+            exp_annotations:
+              summary: "consensus metrics missing on node:9877"
+              description: "server_info is being read (pft_up 1) but pft_last_close_proposers or pft_validation_quorum has been absent for 30 min, so PFTConsensusProposersLow cannot fire. Check `server_info` for last_close.proposers and validation_quorum (a quorum of 4294967295 means the UNL is not loaded)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/consensus/README.md#alerts"
+  - name: PFTConsensusMetricsAbsent fires when only proposers is missing
+    interval: 1m
+    input_series:
+      - series: 'pft_up{job="postfiat", instance="node:9877"}'
+        values: "1x60"
+      - series: 'pft_validation_quorum{job="postfiat", instance="node:9877"}'
+        values: "17x60"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PFTConsensusMetricsAbsent
+        exp_alerts:
+          - exp_labels: {job: postfiat, instance: "node:9877", severity: warning, notify: digest}
+            exp_annotations:
+              summary: "consensus metrics missing on node:9877"
+              description: "server_info is being read (pft_up 1) but pft_last_close_proposers or pft_validation_quorum has been absent for 30 min, so PFTConsensusProposersLow cannot fire. Check `server_info` for last_close.proposers and validation_quorum (a quorum of 4294967295 means the UNL is not loaded)."
+              runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/consensus/README.md#alerts"
+  - name: PFTConsensusMetricsAbsent stays quiet when the exporter cannot read server_info (pft_up 0)
+    interval: 1m
+    input_series:
+      - series: 'pft_up{job="postfiat", instance="node:9877"}'
+        values: "0x60"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: PFTConsensusMetricsAbsent
+        exp_alerts: []
+  - name: PFTConsensusMetricsAbsent stays quiet for an unset quorum that recovers within 30m (restart)
+    interval: 1m
+    input_series:
+      - series: 'pft_up{job="postfiat", instance="node:9877"}'
+        values: "1x60"
+      - series: 'pft_last_close_proposers{job="postfiat", instance="node:9877"}'
+        values: "25x60"
+      - series: 'pft_validation_quorum{job="postfiat", instance="node:9877"}'
+        values: "17 17 _x25 17x33"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PFTConsensusMetricsAbsent
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: PFTConsensusMetricsAbsent
+        exp_alerts: []

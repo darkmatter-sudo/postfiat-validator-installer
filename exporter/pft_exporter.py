@@ -16,6 +16,7 @@ MAINT_FLAG = os.environ.get("PFT_MAINT_FLAG", "/var/lib/pft-maint/flag.json")
 MAINT_MAX_TTL = int(os.environ.get("PFT_MAINT_MAX_TTL", "14400"))
 TEXTFILE_DIR = os.environ.get("PFT_TEXTFILE_DIR", "/var/lib/pft-exporter/textfile")
 SAMPLE_RE = re.compile(r"^[a-zA-Z_:][a-zA-Z0-9_:]*(\{[^{}]*\})? [-+0-9.eE]+$|^[a-zA-Z_:][a-zA-Z0-9_:]* [-+]?(Inf|NaN)$")
+QUORUM_UNSET = 4294967295  # validation_quorum is UINT32 max while the UNL is not loaded yet
 STATES = ["disconnected", "connected", "syncing", "tracking", "full", "validating", "proposing"]
 
 
@@ -106,6 +107,28 @@ def textfile_lines(d=None):
         "# TYPE pft_textfile_errors gauge", "pft_textfile_errors %d" % errors]
 
 
+def int_field(v, hi=None):
+    """v as int when it is a non-negative integer (<= hi), else None; bool, null, strings and floats are rejected."""
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0 or (hi is not None and v > hi):
+        return None
+    return v
+
+
+def consensus_lines(info):
+    """pft_last_close_proposers / pft_validation_quorum; each is omitted when absent or invalid (never defaulted)."""
+    lc = info.get("last_close") if isinstance(info.get("last_close"), dict) else {}
+    out = []
+    proposers = int_field(lc.get("proposers"))
+    if proposers is not None:
+        out += ["# HELP pft_last_close_proposers Trusted validators that proposed in the last consensus round",
+                "# TYPE pft_last_close_proposers gauge", "pft_last_close_proposers %d" % proposers]
+    quorum = int_field(info.get("validation_quorum"), hi=QUORUM_UNSET - 1)
+    if quorum is not None:
+        out += ["# HELP pft_validation_quorum Validations needed to fully validate a ledger (server_info)",
+                "# TYPE pft_validation_quorum gauge", "pft_validation_quorum %d" % quorum]
+    return out
+
+
 def render():
     out = disk_lines() + maint_lines() + textfile_lines()
     try:
@@ -148,6 +171,7 @@ def render():
             "# HELP pft_validator_configured 1 if a validator key is loaded (pubkey_validator set)",
             "# TYPE pft_validator_configured gauge",
             "pft_validator_configured %d" % (info.get("pubkey_validator", "none") not in ("", "none"))]
+    out += consensus_lines(info)
     vl = info.get("validated_ledger")
     if vl:
         out += ["# HELP pft_validated_ledger_age_seconds Age of newest validated ledger",
