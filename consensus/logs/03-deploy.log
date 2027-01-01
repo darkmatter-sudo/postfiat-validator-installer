@@ -1,0 +1,274 @@
+consensus validator deploy - 2027-01-01T15:47:08Z - Ubuntu 22.04.5 LTS - repo HEAD baeef20d7d7518d54bcde14136dcdfe4521f4371 (clean: yes)
+
+== 0. preflight (read-only)
+$ sha256sum exporter/pft_exporter.py alerts/consensus.rules.yml alerts/consensus.tests.yml alerts/prometheus.yml consensus/drill/deploy-run.sh; sudo -n sha256sum /opt/pft-exporter/pft_exporter.py
+  e62a795a83584194a2acd41dc882b75df210cac66061ebbc3769fd0bee619ae2  exporter/pft_exporter.py
+  dbe9c29bcb8747748ca14a1b89f22d6603e42f25f3e2c35548423bf5266dc38c  alerts/consensus.rules.yml
+  177f245d5f98614d5d055a5be22d7ed4d6a0f80f66c6fd2a4577dcdbc84af2e3  alerts/consensus.tests.yml
+  082b96d3d7405a50702fe07793445ee39bc90641219c9476f277a0ceab65240d  alerts/prometheus.yml
+  4532c5e5cfc43d8d34e07ae81765fd153d1088f61dc227675d78c5ccb1f8ca79  consensus/drill/deploy-run.sh
+  9829e8d90f6729ca6e9d0af21e1406123b4f272de1755189b2a640e7e89ea67b  /opt/pft-exporter/pft_exporter.py
+  (exit 0)
+CHECK ok   installed exporter differs from HEAD's (the deploy changes it)
+$ sudo -n pft-integrity verify | tail -1
+  RESULT: PASS - 379 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS before the deploy
+$ rpc_vals
+  server_info state=full proposers=25 quorum=17
+  (exit 0)
+CHECK ok   validator full, proposers and quorum reported
+$ exp_vals http://127.0.0.1:9877
+  pft_up 1
+  (exit 0)
+CHECK ok   installed exporter up and serves no consensus series yet
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/rules | jq -r '[.data.groups[] | select(.name == "pft-consensus")] | length'
+  0
+  (exit 0)
+CHECK ok   live Prometheus has no pft-consensus rule group yet
+$ grep -c consensus.rules.yml alerts/prometheus.yml; grep -c '^exporter ' fleet/manifest.tsv; grep -c Consensus quiet-alerts/page-set.txt; grep -c 'notify: digest' alerts/consensus.rules.yml
+  1
+  2
+  0
+  3
+  (exit 0)
+CHECK ok   HEAD registers the rule file, 2 exporter manifest rows, no consensus alert in the page set, 3 digest labels
+$ PFT_EXPORTER_PORT=19877 PFT_TEXTFILE_DIR=<scratch> python3 -I exporter/pft_exporter.py &   (checkout's exporter, scratch port, read-only server_info)
+$ rpc_vals; exp_vals http://127.0.0.1:19877; rpc_vals
+  server_info state=full proposers=25 quorum=17
+  pft_up 1
+  pft_last_close_proposers 25
+  pft_validation_quorum 17
+  server_info state=full proposers=25 quorum=17
+  (exit 0)
+CHECK ok   checkout's exporter (scratch port) serves both gauges, equal to server_info
+operator topics to read back: 2 (not printed)
+CHECK ok   operator topics found
+$ curl -s -m 10 http://127.0.0.1:9090/api/v1/alerts | jq -r .status; curl -s -m 10 http://127.0.0.1:9093/api/v2/status | jq -r 'if (.uptime // "") != "" then "up" else "down" end'
+  success
+  up
+  (exit 0)
+CHECK ok   Prometheus and Alertmanager answer (alert gates below fail closed)
+$ curl -s http://127.0.0.1:9093/api/v2/silences | jq -r '[.[] | select(.status.state == "active")] | length'; curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.state)"' | sort | uniq -c
+  0
+        1 PFTAlertPipelineWatchdog firing
+        2 PFTImagescanFixableHighCritical firing
+        2 PFTUpstreamFeedQuiet firing
+  (exit 0)
+known pending/firing before the run (accepted by the preflight): PFTImagescanFixableHighCritical PFTUpstreamFeedQuiet
+CHECK ok   no active silence; only the pipeline watchdog (+ KNOWN_PENDING) pending/firing in Prometheus
+$ node_snap
+  postfiatd: c28f9e6ae717 started=2026-12-29T17:03:57.97455369Z restarts=0 status=running image=cc139becfe50
+  postfiatd config: 4dad22a0afea43eb
+  (exit 0)
+CHECK ok   BEFORE snapshot complete (postfiatd running, config hash)
+
+== 1. rollout silence (the 3 digest-only consensus rules only: no page rule, fewer than silencewatch BROAD_RULES; never the watchdog)
+$ curl -s -m 10 http://127.0.0.1:9093/api/v2/silence/270f3b10-2781-446d-8ba9-6c0104103f7c | jq -r '"\(.id[0:8]) \(.status.state) ends \(.endsAt)"'
+  270f3b10 active ends 2027-01-01T16:17:50.000Z
+  (exit 0)
+CHECK ok   Alertmanager silence created and active until 2027-01-01T16:17:50Z (read back; never the watchdog)
+$ sudo -n pft-silencewatch check | tail -3
+  silence   duration      left  rules  hides  findings / matchers / comment
+  270f3b10     0h30m     0h29m      0      0  ok  {alertname=~"PFTConsensus.*"}  "task_8e6c consensus deploy baeef20"
+  RESULT: 1 active silence(s), 0 with findings -> exit 0
+  (exit 0)
+CHECK ok   pft-silencewatch: the rollout silence has no finding (not PAGE, BROAD, LONG, WATCHDOG or HIDING)
+
+== 2. pft-maint window, [MAINT] messages to a throwaway topic (real file kept as $BK)
+real /etc/pft-maint/ntfy.env present before: 0
+$ { [ 0 = 0 ] || sudo -n cp -p /etc/pft-maint/ntfy.env /etc/pft-maint/ntfy.env.pre-consensus; } && printf 'NTFY_SERVER=https://ntfy.sh\nNTFY_TOPIC=%s\n' '<throwaway-topic>' | sudo -n tee /etc/pft-maint/ntfy.env >/dev/null && sudo -n chmod 600 /etc/pft-maint/ntfy.env && sudo -n stat -c '%a %U' /etc/pft-maint/ntfy.env
+  600 root
+  (exit 0)
+CHECK ok   throwaway target installed
+$ sudo -n pft-maint start --ttl 30m --reason 'task_8e6c consensus deploy'
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window started: id m1798818471-1188601 until 2027-01-01T16:17:51Z | sentry copy: pushed
+  (exit 0)
+CHECK ok   pft-maint window open
+
+== 3. pft-fleet: manifest copies (fleet, aptrust; BEHIND before the run), then the exporter
+$ sudo -n pft-fleet sync --addon fleet --to baeef20d7d7518d54bcde14136dcdfe4521f4371 --apply --reason 'task_8e6c manifest copy to baeef20'
+  [2027-01-01T15:48:32Z] sync fleet to baeef20d7d7518d54bcde14136dcdfe4521f4371 (2027-01-01T15:41:48+00:00) REF main=baeef20d7d7518d54bcde14136dcdfe4521f4371
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /usr/local/sbin/pft-fleet 0755 CURRENT 61cafcfcdaa9 61cafcfcdaa9 keep
+  PLAN validator validator /usr/local/lib/pft-fleet/fleet_lib.py 0644 CURRENT dcb37d26f33f dcb37d26f33f keep
+  PLAN validator validator /usr/local/lib/pft-fleet/manifest.tsv 0644 CURRENT e053b2cb59ef e053b2cb59ef keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.service 0644 CURRENT 3105a2f0a144 3105a2f0a144 keep
+  PLAN validator validator /etc/systemd/system/pft-fleet.timer 0644 CURRENT 79839ee00a81 79839ee00a81 keep
+  [2027-01-01T15:48:32Z] order: sentry validator
+  [2027-01-01T15:48:32Z] sentry: every fleet file already at baeef20d7d75 - nothing to do
+  [2027-01-01T15:48:32Z] validator: every fleet file already at baeef20d7d75 - nothing to do
+  [2027-01-01T15:48:32Z] sync complete
+  (exit 0)
+CHECK ok   fleet manifest sync exit 0
+$ sudo -n pft-fleet sync --addon aptrust --to baeef20d7d7518d54bcde14136dcdfe4521f4371 --apply --reason 'task_8e6c aptrust allowlist copy to baeef20'
+  [2027-01-01T15:49:11Z] sync aptrust to baeef20d7d7518d54bcde14136dcdfe4521f4371 (2027-01-01T15:41:48+00:00) REF main=baeef20d7d7518d54bcde14136dcdfe4521f4371
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN sentry sentry /usr/local/bin/pft-aptrust 0755 CURRENT 03984f8d084e 03984f8d084e keep
+  PLAN sentry sentry /usr/local/lib/pft-aptrust/manifest.tsv 0644 CURRENT e053b2cb59ef e053b2cb59ef keep
+  PLAN sentry sentry /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN sentry sentry /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /usr/local/bin/pft-aptrust 0755 CURRENT 03984f8d084e 03984f8d084e keep
+  PLAN validator validator /usr/local/lib/pft-aptrust/manifest.tsv 0644 CURRENT e053b2cb59ef e053b2cb59ef keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.service 0644 CURRENT 4dfc8751acb0 4dfc8751acb0 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust.timer 0644 CURRENT 1f6d67e56237 1f6d67e56237 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.service 0644 CURRENT 25f018e00e72 25f018e00e72 keep
+  PLAN validator validator /etc/systemd/system/pft-aptrust-pull.timer 0644 CURRENT edf767945c09 edf767945c09 keep
+  [2027-01-01T15:49:11Z] order: sentry validator
+  [2027-01-01T15:49:11Z] sentry: every aptrust file already at baeef20d7d75 - nothing to do
+  [2027-01-01T15:49:11Z] validator: every aptrust file already at baeef20d7d75 - nothing to do
+  [2027-01-01T15:49:11Z] sync complete
+  (exit 0)
+CHECK ok   aptrust sync exit 0
+$ sudo -n pft-fleet sync --addon exporter --to baeef20d7d7518d54bcde14136dcdfe4521f4371 --apply --reason 'task_8e6c consensus gauges'
+  [2027-01-01T15:49:52Z] sync exporter to baeef20d7d7518d54bcde14136dcdfe4521f4371 (2027-01-01T15:41:48+00:00) REF main=baeef20d7d7518d54bcde14136dcdfe4521f4371
+  PLAN HOST ROLE PATH MODE CURRENT_STATE CURRENT_SHA TARGET_SHA ACTION
+  PLAN validator validator /opt/pft-exporter/pft_exporter.py 0644 BEHIND 9829e8d90f67 e62a795a8358 write
+  PLAN validator validator /etc/systemd/system/pft-exporter.service 0644 CURRENT 50c95b804809 50c95b804809 keep
+  [2027-01-01T15:49:52Z] order: sentry validator
+  [2027-01-01T15:49:52Z] sentry: every exporter file already at baeef20d7d75 - nothing to do
+  [2027-01-01T15:49:52Z] validator: 1 file(s) to write
+  PRE validator pft-maint window active PASS
+  PRE validator node server_state=full PASS
+  PRE validator pft-integrity PASS (0 findings, all on files this sync rewrites) PASS
+  BACKUP validator /opt/pft-exporter/pft_exporter.py sha256 9829e8d90f67 -> /var/lib/pft-fleet/backup/20270101T154952Z-exporter-validator
+  WRITE validator /opt/pft-exporter/pft_exporter.py 9829e8d90f67 -> e62a795a8358 mode 0644
+  GATE validator sha256 /opt/pft-exporter/pft_exporter.py = target e62a795a8358 PASS
+  GATE validator syntax /opt/pft-exporter/pft_exporter.py python PASS
+  GATE validator addon units failed=none PASS
+  GATE validator node server_state=full PASS
+  ACCEPT validator pft-integrity baseline updated: pft-fleet sync exporter@baeef20d7d75 (pft_exporter.py)
+  [2027-01-01T15:51:02Z] SYNCED validator exporter -> baeef20d7d75
+  [2027-01-01T15:51:02Z] sync complete
+  (exit 0)
+CHECK ok   exporter sync exit 0 (file written + integrity accepted by pft-fleet)
+$ sha256sum exporter/pft_exporter.py | cut -c1-64; sudo -n sha256sum /opt/pft-exporter/pft_exporter.py | cut -c1-64
+  e62a795a83584194a2acd41dc882b75df210cac66061ebbc3769fd0bee619ae2
+  e62a795a83584194a2acd41dc882b75df210cac66061ebbc3769fd0bee619ae2
+  (exit 0)
+CHECK ok   installed exporter = HEAD bytes
+
+== 4. restart pft-exporter (postfiatd untouched)
+$ sudo -n systemctl restart pft-exporter && for i in $(seq 1 30); do curl -s -m 2 http://127.0.0.1:9877/metrics >/dev/null && break; sleep 1; done; systemctl is-active pft-exporter
+  active
+  (exit 0)
+CHECK ok   pft-exporter active again
+$ rpc_vals; exp_vals http://127.0.0.1:9877; rpc_vals
+  server_info state=full proposers=25 quorum=17
+  pft_up 1
+  pft_last_close_proposers 25
+  pft_validation_quorum 17
+  server_info state=full proposers=25 quorum=17
+  (exit 0)
+CHECK ok   live exporter serves both gauges, equal to server_info
+
+== 5. load the rules (alerts/ is mounted at /etc/pft-alerts)
+$ sleep 30; curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode 'query=count(pft_last_close_proposers) + count(pft_validation_quorum)' | jq -r '.data.result[0].value[1]'
+  2
+  (exit 0)
+CHECK ok   Prometheus scraped both new series before the reload
+$ sudo -n docker kill -s HUP pft-prometheus >/dev/null && for i in $(seq 0 10 120); do sleep 10; s=$(curl -s http://127.0.0.1:9090/api/v1/rules | jq -r '.data.groups[] | select(.name == "pft-consensus") | .rules[] | [.name, .health, .state, .labels.notify, .labels.severity] | @tsv'); [ "$(grep -c '	ok	' <<<"$s")" = 3 ] && break; done; curl -s http://127.0.0.1:9090/api/v1/status/runtimeinfo | jq -r .data.reloadConfigSuccess; echo "$s"
+  true
+  PFTConsensusProposersLow	ok	inactive	digest	warning
+  PFTConsensusConvergeSlow	ok	inactive	digest	warning
+  PFTConsensusMetricsAbsent	ok	inactive	digest	warning
+  (exit 0)
+CHECK ok   config reload ok, 3 consensus rules health ok, inactive, notify=digest, severity=warning
+
+== 6. live queries of the new series
+$ for q in pft_last_close_proposers pft_validation_quorum 'pft_last_close_proposers - on (job, instance) pft_validation_quorum'; do curl -s http://127.0.0.1:9090/api/v1/query --data-urlencode "query=$q" | jq -r --arg q "$q" '.data.result[] | "\($q) job=\(.metric.job) \(.value[1])"'; done
+  pft_last_close_proposers job=postfiat 25
+  pft_validation_quorum job=postfiat 17
+  pft_last_close_proposers - on (job, instance) pft_validation_quorum job=postfiat 8
+  (exit 0)
+CHECK ok   Prometheus returns proposers, quorum and the margin for job=postfiat
+
+== 7. routing read-back in the live Alertmanager (all three digest, none page)
+$ sha256sum alerts/alertmanager.yml | cut -c1-64; sudo -n docker exec pft-alertmanager sha256sum /etc/pft-alerts/alertmanager.yml | cut -c1-64
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c
+  83a9fca18eee0b32cd7b139a92176ac628a8afa6b6473f982fddf362412e063c
+  (exit 0)
+CHECK ok   live Alertmanager config = repo alerts/alertmanager.yml
+$ for a in PFTConsensusProposersLow PFTConsensusConvergeSlow PFTConsensusMetricsAbsent; do sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=$a severity=warning notify=digest; done; sudo -n docker exec pft-alertmanager amtool config routes test --config.file=/etc/pft-alerts/alertmanager.yml alertname=PFTNodeNotFull severity=critical page=yes
+  digest
+  digest
+  digest
+  page
+  (exit 0)
+CHECK ok   routing: the 3 consensus alerts -> digest; control page=yes -> page
+
+== 8. schedaudit + integrity
+$ sudo -n pft-schedaudit audit | grep -E '^SUMMARY'
+  SUMMARY entries=143 enabled=127 findings=1 allowed=1 unexpected_findings=0 new=0 removed=0 baseline=yes unused_allow=0
+  (exit 0)
+CHECK ok   schedaudit: 0 unexpected, 0 new/removed (no unit or timer changed)
+$ sudo -n pft-schedaudit accept --reason 'task_8e6c: consensus deploy baeef20 (no schedule change)' | tail -2; sudo -n pft-schedaudit collect | tail -1
+  accepted 143 entries (+0 -0): task_8e6c: consensus deploy baeef20 (no schedule change)
+  (exit 0)
+$ sudo -n pft-integrity verify | grep -E '^RESULT|\[(WARN|FAIL)\]' | sed -E 's/ +sha256.*//' | cut -c1-140 | head -20
+  RESULT: PASS - 379 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+$ sudo -n pft-integrity accept --reason 'task_8e6c: consensus gauges in pft_exporter.py baeef20 + manifest copies' | tail -2; sudo -n pft-integrity verify | tail -1
+  pft-integrity accept - 2027-01-01T15:52:55Z: re-baselined 379 items by <user>
+  manifest sha256: 145bf4df51daad75dc619db13acdfbe6879ba978cedf5030c2f7e3601725d6a6 -> 204ecabeada86f9ca1b4069382b82fad94c7f399e019d3cf069e0e9455582159 (logged to accept.log)
+  RESULT: PASS - 379 unchanged, 0 warn, 0 fail -> exit 0
+  (exit 0)
+CHECK ok   pft-integrity PASS after accept
+
+== 9. fleet skew, rulecheck
+$ sudo -n pft-fleet skew | grep -E '^ *validator +(exporter|fleet|aptrust) |^ *sentry +aptrust |SUMMARY'
+  sentry     aptrust     CURRENT    
+  validator  aptrust     CURRENT    
+  validator  exporter    CURRENT    
+  validator  fleet       CURRENT    
+  SUMMARY CURRENT=124 BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0
+  (exit 0)
+CHECK ok   exporter, fleet, aptrust CURRENT; nothing BEHIND/MODIFIED/MISSING/UNEXPECTED/DIVERGED
+$ s=$(date +%s); sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since @$s --no-pager -o cat | grep -E '^RESULT |[Cc]onsensus'
+  LIVE     pft-consensus/PFTConsensusProposersLow                         3/3
+  LIVE     pft-consensus/PFTConsensusConvergeSlow                         2/2
+  LIVE     pft-consensus/PFTConsensusMetricsAbsent                        3/3
+  RESULT OK - rules: LIVE 214 PARTIAL 0 DEAD 0 ERROR 0 IGNORED 1 | textfiles: FRESH 95 STALE 0 MISSING 0 LEFTOVER 0 UNCONFIGURED 0 -> exit 0
+  (exit 0)
+CHECK ok   pft-rulecheck RESULT OK (no dead consensus rule)
+
+== 10. AFTER snapshot = BEFORE: postfiatd not restarted, not reconfigured
+$ node_snap
+  postfiatd: c28f9e6ae717 started=2026-12-29T17:03:57.97455369Z restarts=0 status=running image=cc139becfe50
+  postfiatd config: 4dad22a0afea43eb
+  (exit 0)
+CHECK ok   AFTER postfiatd id/StartedAt/RestartCount/image and config hash identical to BEFORE
+$ rpc_vals
+  server_info state=full proposers=25 quorum=17
+  (exit 0)
+CHECK ok   validator full after the deploy
+
+== 11. end window, restore the real target, read back the throwaway and every operator topic
+$ sudo -n pft-maint end
+  pft-push: digest maint: spooled for the next daily digest, nothing sent
+  window ended (end): suppressed watchdog=0 monitor=0 integrity=0 | sentry copy: pushed
+$ sudo -n rm -f $NE   (no ntfy.env before: pft-maint falls back to the real monitor target again)
+CHECK ok   pft-maint target back to its pre-run state (/etc/pft-maint/ntfy.env: absent again)
+$ sudo -n systemctl start pft-keyescrow.service; grep -h '^pft_keyescrow_drift_items{node="validator"}' /var/lib/pft-exporter/textfile/pft_keyescrow.prom
+  pft_keyescrow_drift_items{node="validator"} 0
+  (exit 0)
+CHECK ok   pft-keyescrow re-run after the ntfy.env restore: validator drift_items 0
+$ sleep 5; curl -s -m 15 "https://ntfy.sh/<throwaway-topic>/json?poll=1&since=1798818428" | jq -c 'select(.event == "message")' | wc -l
+  0
+  (exit 0)
+CHECK ok   the throwaway topic received no message
+$ curl -s http://127.0.0.1:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname | test("Consensus|Fleet|Aptrust|Integrity|RuleDead|TextfileStale|Rulecheck|ExporterDown")) | "\(.labels.alertname) \(.state)"' | wc -l
+  0
+  (exit 0)
+CHECK ok   no consensus/fleet/aptrust/integrity/rulecheck/exporter alert pending or firing (silence left to run out)
+$ systemctl list-units --all --no-legend 'run-u*.service' 'run-u*.timer' | wc -l
+  0
+  (exit 0)
+CHECK ok   no transient run-u services/timers
+operator topic read-back waits 90 s (>= group_interval + 30 s after the last change)
+  operator #1 topic: 0 message(s)
+  operator #2 topic: 0 message(s)
+CHECK ok   operator topics received nothing during the run (2 topic(s), 0 with messages)
+
+deploy-run done 2027-01-01T15:55:56Z: 0 check(s) failed -> PASS fails=0
