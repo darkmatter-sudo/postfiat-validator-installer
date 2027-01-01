@@ -159,6 +159,11 @@ x "curl -s -m 10 $PROM/api/v1/status/runtimeinfo | jq -r '.data.lastConfigTime'"
 T0="$XOUT"
 x "sudo -n docker kill -s HUP pft-prometheus >/dev/null && sleep 8 && curl -s -m 10 $PROM/api/v1/status/runtimeinfo | jq -r '.data | \"\\(.reloadConfigSuccess) \\(.lastConfigTime)\"'"
 check "SIGHUP reload succeeded" "$(ok "$(grep -q '^true ' <<<"$XOUT" && [ "${XOUT#true }" != "$T0" ] && echo 0)")"
+# a rule reports health "unknown" until its group is evaluated once after the reload: wait for that (max 120 s)
+for _ in $(seq 24); do
+  h="$(curl -s -m 10 "$PROM/api/v1/rules" | jq -r '.data.groups[] | select(.name == "pft-digest") | .rules[0].health')"
+  [ -n "$h" ] && [ "$h" != unknown ] && break; sleep 5
+done
 x "curl -s -m 10 $PROM/api/v1/rules | jq -r '.data.groups[] | select(.name == \"pft-digest\") | .rules[] | \"\\(.name) health=\\(.health) state=\\(.state) labels=\\(.labels | tojson)\"'"
 check "PFTDigestAckInvalid loaded, health ok, inactive, no page label" "$(ok "$(grep -q '^PFTDigestAckInvalid health=ok state=inactive ' <<<"$XOUT" && ! grep -q '"page"' <<<"$XOUT" && echo 0)")"
 for _ in $(seq 12); do
