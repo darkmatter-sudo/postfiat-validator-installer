@@ -67,13 +67,14 @@ scrape_configs:
       - targets: ["127.0.0.1:9877"]
   # ../metamon: the alerting pipeline's own metrics. Both listeners already exist on loopback (run-stack.sh
   # verify_loopback); these jobs open nothing new. Only the series metamon.rules.yml and pft-metamon read are kept
-  # (up and scrape_* are not affected by metric_relabel_configs).
+  # (up and scrape_* are not affected by metric_relabel_configs). ../evalwatch adds the four per-rule-group gauges/counters
+  # (one series per rule group and name, label rule_group only: bounded by the number of loaded groups).
   - job_name: pft-prometheus
     static_configs:
       - targets: ["127.0.0.1:9090"]
     metric_relabel_configs: &metamon_keep
       - source_labels: [__name__]
-        regex: "prometheus_(rule_evaluation_failures_total|config_last_reload_successful|config_last_reload_success_timestamp_seconds|notifications_(dropped|errors)_total|notifications_alertmanagers_discovered|notifications_queue_(length|capacity)|tsdb_(compactions_failed|wal_corruptions|wal_writes_failed|wal_truncations_failed|head_truncations_failed|checkpoint_creations_failed|checkpoint_deletions_failed)_total|tsdb_reloads_failures_total)|alertmanager_(config_last_reload_successful|config_last_reload_success_timestamp_seconds|notifications_failed_total|notifications_total)"
+        regex: "prometheus_(rule_evaluation_failures_total|rule_group_(last_duration_seconds|interval_seconds|iterations_missed_total|last_evaluation_timestamp_seconds)|config_last_reload_successful|config_last_reload_success_timestamp_seconds|notifications_(dropped|errors)_total|notifications_alertmanagers_discovered|notifications_queue_(length|capacity)|tsdb_(compactions_failed|wal_corruptions|wal_writes_failed|wal_truncations_failed|head_truncations_failed|checkpoint_creations_failed|checkpoint_deletions_failed)_total|tsdb_reloads_failures_total)|alertmanager_(config_last_reload_successful|config_last_reload_success_timestamp_seconds|notifications_failed_total|notifications_total)"
         action: keep
   - job_name: pft-alertmanager
     static_configs:
