@@ -1,0 +1,184 @@
+OS: Ubuntu 22.04.5 LTS | 2027-01-01T06:41:21Z | digest acknowledgements fresh-clone verification at 10ed4136ac4199c6f067f3e44f07551083aaa862
+tools: shellcheck 0.8.0 | Python 3.10.12 | ruff 0.17.1
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q 'https://github.com/darkmatter-sudo/postfiat-validator-installer.git' repo
+(exit 0)
+$ git checkout -q 10ed4136ac4199c6f067f3e44f07551083aaa862 && git rev-parse HEAD && git rev-parse origin/main
+10ed4136ac4199c6f067f3e44f07551083aaa862
+10ed4136ac4199c6f067f3e44f07551083aaa862
+(exit 0)
+$ git merge-base --is-ancestor 10ed4136ac4199c6f067f3e44f07551083aaa862 origin/main && echo 'pin is on origin/main'
+pin is on origin/main
+(exit 0)
+$ test "$(git status --short | wc -l)" = 0 && echo 'clean tree'
+clean tree
+(exit 0)
+
+== 1. changed files and logs
+$ git diff --stat e265aedf4dfdac763c9d3dfce550c0b2da6f10a6 10ed4136ac4199c6f067f3e44f07551083aaa862 -- digest alerts/digest.rules.yml alerts/digest.tests.yml alerts/prometheus.yml fleet/manifest.tsv rulecheck/pft-rulecheck.conf.example | tail -n 30
+ alerts/digest.rules.yml              |  17 ++
+ alerts/digest.tests.yml              |  54 +++++
+ alerts/prometheus.yml                |   1 +
+ digest/README.md                     | 110 ++++++++-
+ digest/ack.tsv.example               |  12 +
+ digest/drill/fresh-clone.sh          |  70 ++++++
+ digest/drill/live-run.sh             | 197 +++++++++++++++
+ digest/install.sh                    |  37 ++-
+ digest/logs/01-offline.log           | 458 +++++++++++++++++++++++++++++++++++
+ digest/logs/02-live.log              | 380 +++++++++++++++++++++++++++++
+ digest/logs/SHA256SUMS               |   2 +
+ digest/pft_digest.py                 | 342 ++++++++++++++++++++++++--
+ digest/systemd/pft-digest.service    |   4 +-
+ digest/tests/mutate.py               |  67 ++++-
+ digest/tests/record.sh               |  21 +-
+ digest/tests/test_digest.py          | 302 +++++++++++++++++++++++
+ fleet/manifest.tsv                   |   1 +
+ rulecheck/pft-rulecheck.conf.example |   3 +
+ 18 files changed, 2031 insertions(+), 47 deletions(-)
+(exit 0)
+$ sha256sum digest/pft_digest.py digest/install.sh digest/ack.tsv.example digest/systemd/pft-digest.service digest/tests/test_digest.py digest/tests/mutate.py digest/tests/record.sh digest/drill/live-run.sh alerts/digest.rules.yml alerts/digest.tests.yml
+5d8f1fc680c1081260237fcd4bbe8709e4ca04e843b7739f41511669ea855177  digest/pft_digest.py
+7c9a1b25d84020fc6c73250c74a2969ebea94808de948d09d1f45faa1c0f58cb  digest/install.sh
+4bd368da084ee5222dc388f701e9f5ec22d922ab952461c443482356276c1bab  digest/ack.tsv.example
+06498ab8412c2f46bd11a110f9c1690ece16e1f9708d9b31a4d976a65275f9e3  digest/systemd/pft-digest.service
+e79114eb161661b8bb611f7d0f21104f1802a362a62c50e64682bedec98c9995  digest/tests/test_digest.py
+c67ab06b0b1dbb93243147d8571cd8361029f604a49a71736e2df632f9390bb9  digest/tests/mutate.py
+df056b9568f0183bb0bdd09e0916d66e383bcde0ddee247d23c70ae95246044a  digest/tests/record.sh
+9cafdb670c94c49ffaf55161716951029469c54fb117b4cd1f6a0c96d9ea22a6  digest/drill/live-run.sh
+a7ab684ab74e56c3b02fb130559dc6fea421d6e9fbaec0dda26dac7db6c6b544  alerts/digest.rules.yml
+7aef43af2782d913dbd36399269ab39aae7fb3dd1f4e460ee13690157f610ae5  alerts/digest.tests.yml
+(exit 0)
+$ cd digest/logs && sha256sum -c --strict SHA256SUMS && echo "$(wc -l < SHA256SUMS) log files verified"
+01-offline.log: OK
+02-live.log: OK
+2 log files verified
+(exit 0)
+
+== 2. offline checks from the clone
+$ ruff format --check --no-cache --config digest/ruff.toml digest && ruff check --no-cache --config digest/ruff.toml digest
+4 files already formatted
+All checks passed!
+(exit 0)
+$ shellcheck digest/install.sh digest/tests/record.sh digest/tests/test-legacy-guards.sh digest/drill/live-run.sh digest/drill/fresh-clone.sh && echo 'shellcheck: 5 files OK'
+shellcheck: 5 files OK
+(exit 0)
+$ python3 -B -m unittest -v digest/tests/test_digest.py 2>&1 | grep -E '^(test_|Ran |OK|FAILED)' | sed -E 's/ \(digest\.tests\.test_digest\.DigestTest[^)]*\)//'
+test_ack_check_and_list_are_read_only ... ok
+test_ack_expiry_boundaries ... ok
+test_ack_file_level_rejections_fail_open ... ok
+test_ack_hides_chronic_alert_and_lists_it_last ... ok
+test_ack_matches_alertname_and_host_exactly ... ok
+test_ack_on_alert_that_started_again_keeps_it_in_the_lead ... ok
+test_ack_rejections_each_fail_open ... ok
+test_alert_firing_all_window_counts_one_episode ... ok
+test_bad_ack_settings ... ok
+test_bad_args_and_settings ... ok
+test_cap ... ok
+test_dry_run_needs_no_env ... ok
+test_dry_run_sections_order_and_no_side_effects ... ok
+test_env_missing_or_incomplete ... ok
+test_env_not_owned_refused ... ok
+test_host_falls_back_to_instance_then_dash ... ok
+test_invalid_ack_file_still_sends_everything_and_sets_metric ... ok
+test_max_bytes_cuts_ack_sections_first ... ok
+test_metrics_subcommand_and_send_write_textfile ... ok
+test_missing_sub_digest_alone_is_ok ... ok
+test_no_cap_marker_when_it_fits ... ok
+test_no_token_no_auth_header ... ok
+test_nothing_to_report_still_one_line ... ok
+test_ntfy_failure_no_stamp ... ok
+test_once_per_day_force_and_rollover ... ok
+test_page_alerts_are_never_acknowledged ... ok
+test_peer_spool_unavailable_still_sends_and_exits_1 ... ok
+test_pft_push_missing_is_a_send_failure ... ok
+test_prometheus_data_not_an_object ... ok
+test_prometheus_down ... ok
+test_prometheus_down_keeps_expired_and_claims_no_stale ... ok
+test_prometheus_empty_body ... ok
+test_prometheus_error_status ... ok
+test_prometheus_error_status_with_data ... ok
+test_prometheus_http_500 ... ok
+test_prometheus_malformed_sample ... ok
+test_prometheus_matrix_or_bad_sample ... ok
+test_prometheus_nan_or_negative_value ... ok
+test_prometheus_not_json ... ok
+test_queries_exclude_heartbeat_and_use_24h ... ok
+test_real_post_headers_and_token ... ok
+test_spool_dry_run_shows_and_keeps ... ok
+test_spool_kept_when_send_fails ... ok
+test_spool_section_both_hosts_sorted_then_trimmed ... ok
+test_sub_digest_failure_missing_and_timeout ... ok
+test_sub_digests ... ok
+test_utc_day_boundary ... ok
+Ran 47 tests in 46.304s
+OK
+(exit 0)
+$ promtool check rules digest.rules.yml
+Checking digest.rules.yml
+  SUCCESS: 1 rules found
+
+(exit 0)
+$ promtool test rules digest.tests.yml
+Processing test file: digest.tests.yml
+  SUCCESS
+
+(exit 0)
+RED: the ack tests against pft_digest.py at e265aedf4dfdac763c9d3dfce550c0b2da6f10a6 (before acknowledgements) must FAIL
+$ DIGEST_SCRIPT=~/.cache/tmp.RkP5MbK9ca/base_digest.py python3 -B -m unittest -k ack digest/tests/test_digest.py 2>&1 | grep -E '^(FAIL|ERROR):|^Ran |^OK|^FAILED' | sed -E 's/ \(digest\.tests\.test_digest\.DigestTest[^)]*\)//'
+ERROR: test_ack_check_and_list_are_read_only
+FAIL: test_ack_expiry_boundaries
+FAIL: test_ack_file_level_rejections_fail_open
+FAIL: test_ack_hides_chronic_alert_and_lists_it_last
+FAIL: test_ack_matches_alertname_and_host_exactly
+FAIL: test_ack_rejections_each_fail_open [3 fields]
+FAIL: test_ack_rejections_each_fail_open [5 fields]
+FAIL: test_ack_rejections_each_fail_open [spaces not tabs]
+FAIL: test_ack_rejections_each_fail_open [bad alertname]
+FAIL: test_ack_rejections_each_fail_open [regex alertname]
+FAIL: test_ack_rejections_each_fail_open [page-set alertname]
+FAIL: test_ack_rejections_each_fail_open [heartbeat]
+FAIL: test_ack_rejections_each_fail_open [wildcard host]
+FAIL: test_ack_rejections_each_fail_open [glob host]
+FAIL: test_ack_rejections_each_fail_open [empty host]
+FAIL: test_ack_rejections_each_fail_open [date only]
+FAIL: test_ack_rejections_each_fail_open [impossible date]
+FAIL: test_ack_rejections_each_fail_open [no Z suffix]
+FAIL: test_ack_rejections_each_fail_open [over 30 days]
+FAIL: test_ack_rejections_each_fail_open [empty reason]
+FAIL: test_ack_rejections_each_fail_open [padded reason]
+FAIL: test_ack_rejections_each_fail_open [long reason]
+FAIL: test_ack_rejections_each_fail_open [control char]
+FAIL: test_ack_rejections_each_fail_open [CRLF line]
+FAIL: test_ack_rejections_each_fail_open [duplicate]
+FAIL: test_bad_ack_settings
+FAIL: test_invalid_ack_file_still_sends_everything_and_sets_metric
+FAIL: test_max_bytes_cuts_ack_sections_first
+FAIL: test_page_alerts_are_never_acknowledged
+Ran 12 tests in 9.394s
+FAILED (failures=28, errors=1)
+(exit 1)
+(failed as required)
+$ bash digest/tests/test-legacy-guards.sh 2>&1 | tail -n 3
+ok   upstreamwatch --digest --uninstall still disables the old timer
+ok   authwatch: the only digest-timer enable sits under LEGACY_DIGEST=1
+RESULT fails=0
+(exit 0)
+$ python3 -B -m pytest -q -p no:cacheprovider fleet/tests 2>&1 | tail -n 1
+9 passed in 0.10s
+(exit 0)
+
+== 3. live, read-only
+$ cmp digest/pft_digest.py /usr/local/bin/pft-digest && echo 'installed pft-digest == clone'
+installed pft-digest == clone
+(exit 0)
+$ cmp quiet-alerts/page-set.txt /etc/pft-digest/page-set.txt && echo 'installed page set == clone'
+installed page set == clone
+(exit 0)
+$ sudo -n pft-digest ack check
+/etc/pft-digest/ack.tsv: OK (4 entries: 4 active, 0 expired)
+(exit 0)
+$ sudo -n pft-integrity verify | tail -n 1; R 'sudo -n pft-integrity verify | tail -n 1'
+RESULT: PASS - 377 unchanged, 0 warn, 0 fail -> exit 0
+RESULT: PASS - 219 unchanged, 0 warn, 0 fail -> exit 0
+(exit 0)
+
+FRESH CLONE fails=0
