@@ -1,0 +1,162 @@
+consensus fresh-clone check at 4e75dcb2451044df1a0628031781e52e30319efa - 2027-01-01T16:27:38Z - Ubuntu 22.04.5 LTS | Python 3.10.12 | ruff 0.17.1 | shellcheck 0.8.0
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo && cd repo && git checkout -q 4e75dcb2451044df1a0628031781e52e30319efa && git rev-parse HEAD && git status --short | wc -l
+  4e75dcb2451044df1a0628031781e52e30319efa
+  0
+  (exit 0)
+CHECK ok   anonymous clone at PIN, clean tree
+$ sha256sum consensus/sampler.py exporter/pft_exporter.py consensus/baseline_margin.py alerts/consensus.rules.yml alerts/consensus.tests.yml
+  741f3271c69e31087a3e7cfc68b03a9e7fe7c3255759bc63799de92293f7187c  consensus/sampler.py
+  e62a795a83584194a2acd41dc882b75df210cac66061ebbc3769fd0bee619ae2  exporter/pft_exporter.py
+  80deea3049d327e87438fbb1094b434839e294157975d6d7a61a7dd9337ecc19  consensus/baseline_margin.py
+  dbe9c29bcb8747748ca14a1b89f22d6603e42f25f3e2c35548423bf5266dc38c  alerts/consensus.rules.yml
+  177f245d5f98614d5d055a5be22d7ed4d6a0f80f66c6fd2a4577dcdbc84af2e3  alerts/consensus.tests.yml
+  (exit 0)
+$ grep -c '741f3271c69e31087a3e7cfc68b03a9e7fe7c3255759bc63799de92293f7187c' consensus/logs/01-baseline-start.log consensus/logs/02-baseline-summary.log; grep -cx '  e62a795a83584194a2acd41dc882b75df210cac66061ebbc3769fd0bee619ae2' consensus/logs/03-deploy.log
+  consensus/logs/01-baseline-start.log:2
+  consensus/logs/02-baseline-summary.log:1
+  2
+  (exit 0)
+CHECK ok   clone bytes = recorded bytes: sampler.py sha256 in logs 01 + 02, exporter sha256 = installed exporter in log 03 (HEAD and /opt copy)
+$ tail -1 consensus/logs/02-baseline-summary.log; tail -1 consensus/logs/03-deploy.log; grep -c '^CHECK ok' consensus/logs/03-deploy.log; grep -c 'CHECK FAIL' consensus/logs/0[123]-*.log
+  RESULT fails=0
+  deploy-run done 2027-01-01T15:55:56Z: 0 check(s) failed -> PASS fails=0
+  38
+  consensus/logs/01-baseline-start.log:0
+  consensus/logs/02-baseline-summary.log:0
+  consensus/logs/03-deploy.log:0
+  (exit 1)
+CHECK ok   log 02 RESULT fails=0, log 03 PASS fails=0, no CHECK FAIL in any published log
+$ python3 -I -c 'import json,sys
+from datetime import datetime as d
+for f in sys.argv[1:]:
+    r=[json.loads(l) for l in open(f)]; t=[d.strptime(x["ts"],"%Y-%m-%dT%H:%M:%SZ") for x in r]
+    print(f, "samples", len(r), "hosts", sorted({x["host"] for x in r}), "failed", sum(not x["ok"] for x in r), "first", min(t).isoformat()+"Z", "last", max(t).isoformat()+"Z", "hours %.3f" % ((max(t)-min(t)).total_seconds()/3600))' consensus/logs/baseline-validator.jsonl consensus/logs/baseline-sentry.jsonl
+  consensus/logs/baseline-validator.jsonl samples 2696 hosts ['validator'] failed 0 first 2027-01-01T12:10:35Z last 2027-01-01T14:25:33Z hours 2.249
+  consensus/logs/baseline-sentry.jsonl samples 2693 hosts ['sentry'] failed 0 first 2027-01-01T12:10:37Z last 2027-01-01T14:25:35Z hours 2.249
+  (exit 0)
+CHECK ok   both nodes sampled >= 2 h, one host per file, 0 failed samples
+$ grep -nE '([0-9]{1,3}\.){3}[0-9]{1,3}' consensus/logs/* | grep -vE '\b(127\.0\.0\.1|0\.0\.0\.0)\b' | grep -cE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b'; grep -cE '/home/|/root/|<host>|<relay>|ntfy\.sh/[a-z]|<user>|\+0[12]:?00' consensus/logs/* | grep -v ':0$' | wc -l
+  0
+  0
+  (exit 1)
+CHECK ok   published logs redacted: no IPv4 other than loopback/any, no home paths, host names, user, ntfy topic, local-TZ stamps
+$ shellcheck -S warning -x consensus/record-summary.sh consensus/drill/deploy-run.sh && ruff check --config consensus/ruff.toml consensus/sampler.py consensus/baseline_margin.py consensus/tests/test_consensus.py && ruff check --isolated --select E4,E7,E9,F,W exporter/pft_exporter.py && echo lint-clean
+  All checks passed!
+  All checks passed!
+  lint-clean
+  (exit 0)
+CHECK ok   shellcheck + ruff clean (consensus/ruff.toml on the new Python; ruff default rules E4,E7,E9,F + W on the exporter, which has no ruff config of its own)
+$ python3 -m pytest -q -p no:cacheprovider consensus/tests | tail -1
+  33 passed in 0.21s
+  (exit 0)
+CHECK ok   consensus unit tests (exporter gauges valid/missing/null/non-numeric, sampler, margin): 33 passed
+$ bash quiet-alerts/tests/run-promtool.sh | grep -E 'files with SUCCESS|FAILED|page set|^RESULT'; echo; docker run --rm --network none --entrypoint promtool -v "$PWD/alerts":/w:ro -w /w prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 test rules consensus.tests.yml
+    files with SUCCESS: 53
+  == page set: alertnames that can carry page="yes" (rules files) vs quiet-alerts/page-set.txt
+    page set matches quiet-alerts/page-set.txt (16 alertnames)
+  RESULT: PASS (exit 0)
+  
+  Processing test file: consensus.tests.yml
+    SUCCESS
+  (exit 0)
+CHECK ok   promtool: every rules file checked + tested SUCCESS, page set = page-set.txt (no consensus alert pages), consensus.tests.yml SUCCESS
+$ python3 -I alertcov/check_alertcov.py --rows | grep -E '^PFTConsensus|^open='
+  PFTConsensusProposersLow	alerts/consensus.rules.yml:8	600	1 firing	5 quiet	held	2 set(s) ok	alerts/consensus.tests.yml
+  PFTConsensusConvergeSlow	alerts/consensus.rules.yml:22	300	1 firing	6 quiet	held	2 set(s) ok	alerts/consensus.tests.yml
+  PFTConsensusMetricsAbsent	alerts/consensus.rules.yml:35	1800	2 firing	5 quiet	held	2 set(s) ok	alerts/consensus.tests.yml
+  open=0 allowed=1
+  (exit 0)
+CHECK ok   alertcov: 3 consensus rows (firing, quiet, held, routing ok), open=0
+$ grep -c 'notify: digest' alerts/consensus.rules.yml; grep -cE '^ *page:' alerts/consensus.rules.yml; grep -c PFTConsensus quiet-alerts/page-set.txt
+  3
+  0
+  0
+  (exit 1)
+CHECK ok   digest-only: 3 notify=digest labels, no page label, not in the page set
+$ curl -s 'https://api.github.com/repos/darkmatter-sudo/postfiat-validator-installer/commits/4e75dcb2451044df1a0628031781e52e30319efa/check-runs?per_page=100' | jq -r '.check_runs[] | [.name, .status, .conclusion] | @tsv' | sort
+  list	completed	success
+  pytest (alertcov)	completed	success
+  pytest (alerts)	completed	success
+  pytest (alertstats)	completed	success
+  pytest (amendments)	completed	success
+  pytest (backfill)	completed	success
+  pytest (backupwatch)	completed	success
+  pytest (budget)	completed	success
+  pytest (bundle)	completed	success
+  pytest (consensus)	completed	success
+  pytest (digest)	completed	success
+  pytest (diskio)	completed	success
+  pytest (divergence)	completed	success
+  pytest (docdrift)	completed	success
+  pytest (dockerdisk)	completed	success
+  pytest (feewatch)	completed	success
+  pytest (fleet)	completed	success
+  pytest (fswatch)	completed	success
+  pytest (fwaudit)	completed	success
+  pytest (histarchive)	completed	success
+  pytest (imagescan)	completed	success
+  pytest (internals)	completed	success
+  pytest (jobwatch)	completed	success
+  pytest (journalcap)	completed	success
+  pytest (kernwatch)	completed	success
+  pytest (limitwatch)	completed	success
+  pytest (logscan)	completed	success
+  pytest (memtrend)	completed	success
+  pytest (metamon)	completed	success
+  pytest (netwatch)	completed	success
+  pytest (ntfyaudit)	completed	success
+  pytest (peers)	completed	success
+  pytest (peertls)	completed	success
+  pytest (peerwatch)	completed	success
+  pytest (privesc)	completed	success
+  pytest (pubscan)	completed	success
+  pytest (quiet-alerts)	completed	success
+  pytest (rebuild)	completed	success
+  pytest (repoguard)	completed	success
+  pytest (resources)	completed	success
+  pytest (rollbackgc)	completed	success
+  pytest (roundwatch)	completed	success
+  pytest (rpcauthz)	completed	success
+  pytest (rpcbudget)	completed	success
+  pytest (runbookcheck)	completed	success
+  pytest (schedaudit)	completed	success
+  pytest (seccomp)	completed	success
+  pytest (selfheal)	completed	success
+  pytest (silencewatch)	completed	success
+  pytest (slo)	completed	success
+  pytest (sockwatch)	completed	success
+  pytest (specdrill)	completed	success
+  pytest (statewatch)	completed	success
+  pytest (sysattr)	completed	success
+  pytest (uninstcheck)	completed	success
+  pytest (uninstfix)	completed	success
+  pytest (upgradewatch)	completed	success
+  pytest (upstreamwatch)	completed	success
+  pytest (valwatch)	completed	success
+  rules	completed	success
+  shellcheck	completed	success
+  uninstcheck	completed	success
+  (exit 0)
+CHECK ok   GitHub CI at PIN: every check run completed success
+$ for p in exporter/pft_exporter.py consensus/sampler.py consensus/baseline_margin.py consensus/record-summary.sh consensus/drill/deploy-run.sh consensus/tests/test_consensus.py consensus/README.md alerts/consensus.rules.yml alerts/consensus.tests.yml alerts/prometheus.yml quiet-alerts/page-set.txt consensus/logs/01-baseline-start.log consensus/logs/02-baseline-summary.log consensus/logs/03-deploy.log consensus/logs/baseline-validator.jsonl consensus/logs/baseline-sentry.jsonl; do printf '%s %s\n' $(curl -s -o /dev/null -w '%{http_code}' https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/4e75dcb2451044df1a0628031781e52e30319efa/$p) $p; done; printf '%s commit\n' $(curl -s -o /dev/null -w '%{http_code}' https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/4e75dcb2451044df1a0628031781e52e30319efa)
+  200 exporter/pft_exporter.py
+  200 consensus/sampler.py
+  200 consensus/baseline_margin.py
+  200 consensus/record-summary.sh
+  200 consensus/drill/deploy-run.sh
+  200 consensus/tests/test_consensus.py
+  200 consensus/README.md
+  200 alerts/consensus.rules.yml
+  200 alerts/consensus.tests.yml
+  200 alerts/prometheus.yml
+  200 quiet-alerts/page-set.txt
+  200 consensus/logs/01-baseline-start.log
+  200 consensus/logs/02-baseline-summary.log
+  200 consensus/logs/03-deploy.log
+  200 consensus/logs/baseline-validator.jsonl
+  200 consensus/logs/baseline-sentry.jsonl
+  200 commit
+  (exit 0)
+CHECK ok   anonymous HTTP 200 for every cited URL (17)
+
+RESULT fails=0
