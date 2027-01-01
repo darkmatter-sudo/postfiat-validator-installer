@@ -62,3 +62,25 @@ groups:
           summary: "{{ $labels.host }}: {{ $value }} expired line(s) in /etc/pft-imagescan.accept"
           description: "An accepted finding passed its review date and counts again. Re-decide: remove the line once the image is fixed, or extend it with a new date and reason."
           runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/imagescan/README.md#alerts"
+      # digest-only: the guarded renewal (pft-imagescan accept renew, optional daily timer) extends due lines inside
+      # RENEW_WINDOW_DAYS (7); a line still under 6 days left has missed at least one renewal run
+      - alert: PFTImagescanAcceptExpiring
+        expr: pft_imagescan_accept_min_days_left < 6 and pft_imagescan_accept_min_days_left > 0
+        for: 1h
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: an accept line lapses in {{ $value }} day(s)"
+          description: "A line in /etc/pft-imagescan.accept is close to its review date and was not renewed. Run `sudo pft-imagescan accept status` (guard results per line): renew with `sudo pft-imagescan accept renew` when all five guards pass, otherwise re-decide by hand (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/imagescan/README.md#renewing-accept-lines"
+      - alert: PFTImagescanAcceptRenewRefused
+        expr: pft_imagescan_accept_renew_refused > 0
+        for: 10m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "{{ $labels.host }}: the last accept renewal refused {{ $value }} due line(s)"
+          description: "pft-imagescan accept renew left a due line unchanged because a guard failed (stale scan or upstream report, image not in use, finding gone, critical finding, or a newer registry tag). Read `sudo pft-imagescan accept status` and the last records in /var/lib/pft-imagescan/accept-decisions.jsonl; a critical finding or a newer tag is an operator decision (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/imagescan/README.md#renewing-accept-lines"

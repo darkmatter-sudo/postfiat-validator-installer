@@ -30,6 +30,9 @@ pft-imagescan fetch                                                   refresh th
 pft-imagescan report --bundle DIR [--public] [--before SCAN.json] [--withheld FILE]
                                                                       rebuild a report offline (no docker, no network)
 sudo pft-imagescan pull                                               validator: copy the sentry's textfile
+pft-imagescan accept status [--public]                                read-only: days left + guard results per accept line
+sudo pft-imagescan accept renew [--dry-run] [--public] [--days N] [--window-days W]
+                                                                      guarded renewal of due accept lines
 pft-imagescan validate FILE HOST                                      check a textfile before it is served
 ```
 
@@ -84,6 +87,58 @@ maintainer can fix. Record the decision in `/etc/pft-imagescan.accept` (see `pft
 one finding per line. Accepted findings stay in the report (`ACCEPTED`) and in
 `pft_imagescan_findings{accepted="true"}` but leave `pft_imagescan_fixable_high_critical`. A new image ID or a new
 finding is never covered; an expired line is ignored and raises `PFTImagescanAcceptExpired`.
+
+## Renewing accept lines
+
+An accept line for an upstream image has to be re-decided every 30-90 days. If the image and its findings have not
+changed, that decision is mechanical, and a hand edit of a root-owned file is where mistakes happen (a typo in the
+image prefix silently stops covering the finding, a date 91 days ahead makes every scan refuse the file).
+`pft-imagescan accept renew` (`accept_renew.py`, stdlib only, no network) makes that one decision under guards and
+leaves everything else to the operator.
+
+A line is **due** when it has at most `RENEW_WINDOW_DAYS` (7) days left; lapsed lines are due too. A due line is
+renewed to today (UTC) + `RENEW_DAYS` (30, at most 90) only if **all five guards** pass. Missing or unreadable inputs
+fail the guard (fail closed):
+
+| guard | passes when |
+|---|---|
+| `scan_fresh` | `/var/cache/pft-imagescan/last-scan.json` is at most 26 h old (and not in the future) |
+| `image_in_use` | the line's image prefix matches exactly one scanned image, and a running container uses it |
+| `finding_present` | the scan still reports that finding ID on that image (gone: delete the line, do not renew it) |
+| `not_critical` | no finding with that ID on that image is rated critical |
+| `tag_current` | `../upstreamwatch`'s last report (`/var/lib/pft-upstreamwatch/last-report.json`, at most 26 h old) lists that image ID with `digest_state` `current` only: the registry tag names no newer image |
+
+A critical finding or a newer tag means a human decision, so the line is refused and left as it is.
+A renewal never shortens a line (`--days` shorter than the time left: `no_extension`).
+
+How the file is written: an exclusive lock (`/var/lib/pft-imagescan/accept-renew.lock`, a second run exits 2), a
+backup of the old file (`/var/lib/pft-imagescan/accept-backups/accept.<epoch>`, 0600), a temp file in the same
+directory in which only the 10-character date of each renewed line changes (comments, other lines, whitespace and
+line endings stay byte for byte), an fsync, a re-parse with the scanner's own `load_accept` (which also enforces the
+90-day limit) that must yield the same image/finding pairs, the old mode and owner, then `rename` over the original.
+A failure at any step leaves the original file and no temp file behind.
+
+Each due line gets one JSON record in `/var/lib/pft-imagescan/accept-decisions.jsonl` (time, host, dry_run, line
+number, key, old and new date, days left, decision, every guard with its reason). Records, metrics and `--public`
+output name a line only by `key`: an HMAC-SHA256 of image prefix + finding ID keyed with `/etc/machine-id`
+(`KEYFILE`), 12 hex characters, so they never carry an advisory ID, package or image ID and cannot be matched
+across hosts. `accept status` without `--public` names the lines for the operator.
+
+| exit | `accept renew` |
+|---|---|
+| 0 | no due line was refused (nothing due, renewed, or `no_extension`) |
+| 1 | at least one due line was refused (its guard results are in the output and the JSONL record) |
+| 2 | usage error, malformed accept file, missing keyfile, I/O error, or another run holds the lock |
+
+`--dry-run` evaluates and records (`dry_run: true`) but writes neither the file, a backup, the metrics result nor a
+digest line. A non-dry run that renewed or refused anything appends one count-only line to the daily digest spool
+(`pft-push digest --source imagescan`; `DIGEST_PUSH=` empty disables it). It never pushes to a phone.
+
+Optional daily timer: `sudo ./install.sh --renew-timer` installs `pft-imagescan-accept-renew.service/.timer`
+(06:20 UTC + up to 10 min, after the 05:10 scan), runs one `accept renew --dry-run --public` first and enables the
+timer. The unit has no network (`PrivateNetwork=yes`), no capabilities, and may write only `/etc` (the rename),
+`/var/lib/pft-imagescan`, the textfile dir and the pft-push spool. `sudo ./install.sh --renew-timer --uninstall`
+removes just these two units.
 
 ## Public reports
 
@@ -140,6 +195,8 @@ at most once per `HEAL_INTERVAL_HOURS`, never in a pft-maint window or while `pf
 | `pft_imagescan_provenance_flag{image,flag}` | `no_registry_digest`, `no_source_label`, `go_dirty_vcs`, `go_buildinfo_unreadable` |
 | `pft_imagescan_drift` | containers whose running image differs from their tag's image (or was not scanned) |
 | `pft_imagescan_accept_expired` | expired accept lines |
+| `pft_imagescan_accept_days_left{key}` / `_accept_min_days_left` / `_accept_lines` | days until each accept line lapses (negative: lapsed), the smallest, the line count; refreshed by every scan and every `accept renew` |
+| `pft_imagescan_accept_renew_renewed` / `_renew_refused` / `_renew_last_run_timestamp_seconds` | result of the last non-dry `accept renew` (absent before the first) |
 | `pft_imagescan_feed_timestamp_seconds{feed}` / `_feed_fetched_timestamp_seconds{feed}` | the two feed clocks |
 | `pft_imagescan_feed_fetch_outcome{feed,outcome=fresh\|retried_fresh\|still_behind}` | last fetch outcome (one-hot; absent for entries fetched before 1.1.0) |
 | `pft_imagescan_feed_upstream_timestamp_seconds{feed}` / `_feed_outcome_timestamp_seconds{feed}` | upstream clock seen by the last fetch (0 = unreadable) / when the outcome was recorded |
@@ -149,7 +206,10 @@ at most once per `HEAL_INTERVAL_HOURS`, never in a pft-maint window or while `pf
 `../alerts/imagescan.rules.yml` (unit tests: `../alerts/imagescan.tests.yml`, `promtool test rules`):
 `PFTImagescanFailing` (up 0 for 10m), `PFTImagescanNotRunning` (no run for 2 days), `PFTImagescanFeedStale` (a feed
 not downloaded for 3 days, 4 days before scans refuse it), `PFTImagescanFixableHighCritical` (an in-use image with a
-fixable high/critical finding for 1h; idle images never page), `PFTImagescanDrift` (2h), `PFTImagescanAcceptExpired`.
+fixable high/critical finding for 1h; idle images never page), `PFTImagescanDrift` (2h), `PFTImagescanAcceptExpired`,
+and two digest-only rules (`notify: digest`, never a page): `PFTImagescanAcceptExpiring` (an accept line has less
+than 6 days left, so it missed at least one renewal run, for 1h) and `PFTImagescanAcceptRenewRefused` (the last
+renewal refused a due line, for 10m).
 
 ## Install
 
@@ -157,6 +217,7 @@ fixable high/critical finding for 1h; idle images never page), `PFTImagescanDrif
 sudo ./install.sh                  # validator (HOST_LABEL=validator)
 sudo ./install.sh --host sentry    # sentry
 sudo ./install.sh --pull           # validator: pull the sentry's textfile every 15 min (PULL_SSH in the env file)
+sudo ./install.sh --renew-timer    # optional, after the install: daily guarded accept renewal (see above)
 ```
 
 `install.sh` appends the `textfile pft_imagescan_*.prom 36h ...` line and `require pft_imagescan_<host>.prom` to
@@ -339,9 +400,11 @@ Checked against `install.sh` by [`uninstcheck`](../uninstcheck/) (paths below ar
 ```
 sudo ./install.sh --uninstall | --pull --uninstall   disables the timer and removes that host's textfile (keeps
     the feed + inventory cache and the script).
+sudo ./install.sh --renew-timer --uninstall          removes only the renewal units (a plain --uninstall removes
+    them too); backups and decisions in /var/lib/pft-imagescan stay.
 ```
 
-- **Removed by the uninstall:** `/etc/systemd/system/pft-imagescan-heal.service`
+- **Removed by the uninstall:** `/etc/systemd/system/pft-imagescan-heal.service`, `/etc/systemd/system/pft-imagescan-accept-renew.service`, `/etc/systemd/system/pft-imagescan-accept-renew.timer`
 - **Disabled but kept (unit files):** `/etc/systemd/system/pft-imagescan-pull.service`, `/etc/systemd/system/pft-imagescan-pull.timer`, `/etc/systemd/system/pft-imagescan.service`, `/etc/systemd/system/pft-imagescan.timer`
 - **Kept (settings):** `/etc/pft-imagescan.env` - settings/secrets, so a reinstall keeps its configuration
 - **Kept (code):** `/usr/local/bin/pft-imagescan`, `/usr/local/lib/pft-imagescan/` - the uninstall only stops the add-on; a reinstall overwrites them

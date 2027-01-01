@@ -42,18 +42,27 @@
 #  accept /etc/pft-imagescan.accept: "IMAGE_ID_PREFIX(>=12 hex) FINDING_ID YYYY-MM-DD reason..." per line, at most 90
 #         days ahead. Accepted findings stay in the report and in pft_imagescan_findings but leave
 #         pft_imagescan_fixable_high_critical (the alert input); expired lines count in pft_imagescan_accept_expired.
+#  accept status [--public] | accept renew [--dry-run] [--days N] [--window-days W]
+#         accept_renew.py (same dir as the helper): status is read-only; renew extends each due line (days left <=
+#         RENEW_WINDOW_DAYS, lapsed included) to today + RENEW_DAYS only if its five guards pass (fresh scan, image in
+#         use, finding still present, not critical, pft-upstreamwatch reports the registry tag current), else refuses
+#         it (exit 1). Backups + JSONL decisions in ACCEPT_STATE_DIR. Both refresh the pft_imagescan_accept_* series
+#         in this host's textfile; a scan refreshes them too. A renew that renewed or refused a line appends one
+#         count-only line to the daily digest spool (DIGEST_PUSH digest --source imagescan; never a push).
 #
 # Config: /etc/pft-imagescan.env (KEY=VALUE, root-owned; PFT_IS_CONF overrides): HOST_LABEL (validator), PEER_LABEL
 #   (sentry), FEEDS ("ubuntu-jammy ubuntu-noble debian go"), MAX_FEED_AGE_DAYS (7), MAX_CONTENT_AGE_DAYS (30),
 #   CACHE_DIR (/var/cache/pft-imagescan), TEXTFILE_DIR / REMOTE_DIR (/var/lib/pft-exporter/textfile), FETCH_TIMEOUT
 #   (300), SAVE_TIMEOUT (1800), PULL_SSH, PULL_TIMEOUT (30), ACCEPT_FILE (/etc/pft-imagescan.accept),
-#   CONTENT_TOLERANCE_SECONDS (21600, as ../upstreamwatch).
+#   CONTENT_TOLERANCE_SECONDS (21600, as ../upstreamwatch), ACCEPT_STATE_DIR (/var/lib/pft-imagescan),
+#   UPSTREAM_REPORT (/var/lib/pft-upstreamwatch/last-report.json), KEYFILE (/etc/machine-id), RENEW_DAYS (30),
+#   RENEW_WINDOW_DAYS (7), DIGEST_PUSH (/usr/local/bin/pft-push; empty = no digest line).
 # Test hooks: PFT_IS_DOCKER PFT_IS_CURL PFT_IS_LIB (commands/paths), PFT_IS_NOW (epoch), PFT_IS_UBUNTU_BASE
 #   PFT_IS_DEBIAN_URL PFT_IS_GO_BASE (fixture HTTP servers).
 # shellcheck disable=SC2016
 set -uo pipefail
 umask 022
-VERSION=1.1.1
+VERSION=1.2.0
 EXTRACT_VERSION=e1
 
 HOST_LABEL=validator; PEER_LABEL=sentry; FEEDS="ubuntu-jammy ubuntu-noble debian go"
@@ -61,6 +70,8 @@ MAX_FEED_AGE_DAYS=7; MAX_CONTENT_AGE_DAYS=30; CACHE_DIR=/var/cache/pft-imagescan
 TEXTFILE_DIR=/var/lib/pft-exporter/textfile; REMOTE_DIR=/var/lib/pft-exporter/textfile
 FETCH_TIMEOUT=300; SAVE_TIMEOUT=1800; PULL_SSH=""; PULL_TIMEOUT=30; ACCEPT_FILE=/etc/pft-imagescan.accept
 CONTENT_TOLERANCE_SECONDS=21600
+ACCEPT_STATE_DIR=/var/lib/pft-imagescan; UPSTREAM_REPORT=/var/lib/pft-upstreamwatch/last-report.json
+KEYFILE=/etc/machine-id; RENEW_DAYS=30; RENEW_WINDOW_DAYS=7; DIGEST_PUSH=/usr/local/bin/pft-push
 MAX_BYTES=262144
 
 die() { printf 'pft-imagescan: %s\n' "$1" >&2; exit "${2:-2}"; }
@@ -73,17 +84,19 @@ if [ -f "$CONF" ]; then
   while IFS='=' read -r k v; do
     case "$k" in
       HOST_LABEL|PEER_LABEL|FEEDS|MAX_FEED_AGE_DAYS|MAX_CONTENT_AGE_DAYS|CACHE_DIR|TEXTFILE_DIR|REMOTE_DIR|FETCH_TIMEOUT|SAVE_TIMEOUT|PULL_SSH|PULL_TIMEOUT|ACCEPT_FILE|\
-CONTENT_TOLERANCE_SECONDS)
+CONTENT_TOLERANCE_SECONDS|ACCEPT_STATE_DIR|UPSTREAM_REPORT|KEYFILE|RENEW_DAYS|RENEW_WINDOW_DAYS|DIGEST_PUSH)
         v="${v%\"}"; v="${v#\"}"; printf -v "$k" '%s' "$v" ;;
     esac
   done < <(grep -E '^[A-Z_]+=' "$CONF")
 fi
-for n in MAX_FEED_AGE_DAYS MAX_CONTENT_AGE_DAYS FETCH_TIMEOUT SAVE_TIMEOUT PULL_TIMEOUT CONTENT_TOLERANCE_SECONDS; do
+for n in MAX_FEED_AGE_DAYS MAX_CONTENT_AGE_DAYS FETCH_TIMEOUT SAVE_TIMEOUT PULL_TIMEOUT CONTENT_TOLERANCE_SECONDS RENEW_DAYS; do
   [[ "${!n}" =~ ^[1-9][0-9]{0,6}$ ]] || die "$n must be a positive whole number (got: ${!n})"
 done
+[[ "$RENEW_WINDOW_DAYS" =~ ^[0-9]{1,2}$ ]] || die "RENEW_WINDOW_DAYS must be a whole number 0..99 (got: $RENEW_WINDOW_DAYS)"
 DOCKER="${PFT_IS_DOCKER:-docker}"
 CURL="${PFT_IS_CURL:-curl}"
 LIB="${PFT_IS_LIB:-/usr/local/lib/pft-imagescan/imagescan_lib.py}"
+ACCEPT_LIB="$(dirname "$LIB")/accept_renew.py"
 UBUNTU_BASE="${PFT_IS_UBUNTU_BASE:-https://security-metadata.canonical.com/oval}"
 DEBIAN_URL="${PFT_IS_DEBIAN_URL:-https://security-tracker.debian.org/tracker/data/json}"
 GO_BASE="${PFT_IS_GO_BASE:-https://vuln.go.dev}"
@@ -272,6 +285,62 @@ fetch_textfile() {
   echo "textfile: fetch outcome series updated in $f"
 }
 
+# accept_textfile: replace the pft_imagescan_accept_* series of accept_renew.py in this host's textfile (other
+# series untouched, pft_imagescan_accept_expired belongs to the scan). No textfile yet = nothing to do.
+ACCEPT_SERIES='pft_imagescan_accept_(days_left|lines|min_days_left|renew_renewed|renew_refused|renew_last_run_timestamp_seconds)'
+accept_textfile() {
+  local f="$TEXTFILE_DIR/pft_imagescan_$HOST_LABEL.prom" body why t
+  [ -f "$f" ] || { echo "accept textfile: $f absent (written by the first scan)"; return 0; }
+  body="$(grep -v -E "^(# (HELP|TYPE) )?${ACCEPT_SERIES}[{ ]" "$f"
+          accept_py metrics)" || { echo "accept textfile: metrics failed"; return 1; }
+  t="$(mktemp "$TEXTFILE_DIR/.pft_imagescan_$HOST_LABEL.prom.XXXXXX")" || { echo "accept textfile: cannot write $TEXTFILE_DIR"; return 1; }
+  printf '%s\n' "$body" > "$t" || { rm -f "$t"; echo "accept textfile: cannot write $t"; return 1; }
+  if ! why="$(validate "$t" "$HOST_LABEL")"; then rm -f "$t"; echo "accept textfile: invalid ($why)"; return 1; fi
+  if ! { chmod 644 "$t" && mv -f "$t" "$f"; }; then rm -f "$t"; echo "accept textfile: rename failed"; return 1; fi
+}
+
+accept_py() {
+  python3 -I "$ACCEPT_LIB" "$1" --accept "$ACCEPT_FILE" --scan "$CACHE_DIR/last-scan.json" \
+    --upstream "$UPSTREAM_REPORT" --state "$ACCEPT_STATE_DIR" --keyfile "$KEYFILE" --host "$HOST_LABEL" \
+    ${PFT_IS_NOW:+--now "$PFT_IS_NOW"} "${@:2}"
+}
+
+accept_cmd() {
+  local sub="${1:-}" rc why out res args=()
+  [ $# -gt 0 ] && shift
+  valid_label "$HOST_LABEL" || die "bad HOST_LABEL"
+  [ -r "$ACCEPT_LIB" ] || die "helper $ACCEPT_LIB missing"
+  case "$sub" in
+    status)
+      while [ $# -gt 0 ]; do
+        case "$1" in --public) args+=(--public) ;; *) die "usage: pft-imagescan accept status [--public]" ;; esac
+        shift
+      done
+      accept_py status "${args[@]}"; exit $? ;;
+    renew)
+      args=(--days "$RENEW_DAYS" --window-days "$RENEW_WINDOW_DAYS")
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --dry-run|--public) args+=("$1") ;;
+          --days|--window-days) [ $# -ge 2 ] || die "$1 needs a value"; args+=("$1" "$2"); shift ;;
+          *) die "usage: pft-imagescan accept renew [--dry-run] [--public] [--days N] [--window-days W]" ;;
+        esac
+        shift
+      done
+      out="$(accept_py renew "${args[@]}")"; rc=$?
+      printf '%s\n' "$out"
+      [ "$rc" -le 1 ] || exit "$rc"
+      res="$(sed -n 's/^RESULT: [0-9]* due, \([0-9]*\) renewed, \([0-9]*\) refused.*/\1 renewed, \2 refused/p' <<<"$out")"
+      if [ -n "$res" ] && [ "$res" != "0 renewed, 0 refused" ] && [ -n "$DIGEST_PUSH" ]; then
+        "$DIGEST_PUSH" digest --source imagescan "imagescan accept renew ($HOST_LABEL)" \
+          "$res (to today + $RENEW_DAYS d; sudo pft-imagescan accept status)" || echo "digest: $DIGEST_PUSH failed"
+      fi
+      why="$(accept_textfile)" || { echo "$why"; exit 2; }
+      exit "$rc" ;;
+    *) die "usage: pft-imagescan accept status|renew (see the header of this script)" ;;
+  esac
+}
+
 # inventory WORK -> WORK/containers.json + WORK/inv/*.json; rc 1 + reason on stdout
 inventory() {
   local w="$1" id ref n=0 cid crun key f tab=$'\t'
@@ -395,6 +464,8 @@ scan() {
   write_atomic "$TEXTFILE_DIR" "pft_imagescan_$HOST_LABEL.prom" \
     "$(base_metrics 1 "$t0" $(($(now) - t0)); cat "$w/m.prom")"$'\n' || fail "cannot write $TEXTFILE_DIR"
   cp -f "$w/scan.json" "$CACHE_DIR/last-scan.json.tmp" && mv -f "$CACHE_DIR/last-scan.json.tmp" "$CACHE_DIR/last-scan.json"
+  # the accept series are best effort: a missing helper or keyfile never fails the scan
+  if [ -r "$ACCEPT_LIB" ]; then why="$(accept_textfile)" || printf '%s\n' "$why"; fi
   if [ -n "$bundle" ]; then
     mkdir -p "$bundle/inv" "$bundle/feeds" || fail "cannot create bundle $bundle"
     if ! { { [ "${#invs[@]}" = 0 ] || cp -f "${invs[@]}" "$bundle/inv/"; } && cp -f "$w/containers.json" "$bundle/" && echo "$t0" > "$bundle/now" \
@@ -482,8 +553,9 @@ case "$cmd" in
          exit $(( rc == 0 ? 0 : 1 )) ;;
   report) report "$@" ;;
   pull) pull "$@" ;;
+  accept) accept_cmd "$@" ;;
   validate) [ $# -eq 2 ] || die "usage: pft-imagescan validate FILE HOST"; valid_label "$2" || die "bad host label"
             why="$(validate "$1" "$2")" && exit 0; echo "$why"; exit 2 ;;
   version) echo "pft-imagescan $VERSION (extract $EXTRACT_VERSION)" ;;
-  *) die "usage: pft-imagescan scan|fetch|report|pull|validate|version (see the header of this script)" ;;
+  *) die "usage: pft-imagescan scan|fetch|report|pull|accept|validate|version (see the header of this script)" ;;
 esac

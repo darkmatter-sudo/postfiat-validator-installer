@@ -177,3 +177,51 @@ tests:
         summary: 'validator: 2 expired line(s) in /etc/pft-imagescan.accept'
         description: 'An accepted finding passed its review date and counts again. Re-decide: remove the line once the image is fixed, or extend it with a new date and reason.'
         runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/imagescan/README.md#alerts
+- name: accept line expiring (digest-only) fires after 1h below 6 days, never at 6, 0 or lapsed
+  interval: 1m
+  input_series:
+  - series: pft_imagescan_accept_min_days_left{host="validator"}
+    values: 5.5x80
+  - series: pft_imagescan_accept_min_days_left{host="sentry"}
+    values: 6x80
+  - series: pft_imagescan_accept_min_days_left{host="other"}
+    values: 0x80
+  - series: pft_imagescan_accept_min_days_left{host="lapsed"}
+    values: -3x80
+  alert_rule_test:
+  - eval_time: 59m
+    alertname: PFTImagescanAcceptExpiring
+    exp_alerts: []
+  - eval_time: 60m
+    alertname: PFTImagescanAcceptExpiring
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        notify: digest
+        host: validator
+      exp_annotations:
+        summary: 'validator: an accept line lapses in 5.5 day(s)'
+        description: 'A line in /etc/pft-imagescan.accept is close to its review date and was not renewed. Run `sudo pft-imagescan accept status` (guard results per line): renew with `sudo pft-imagescan accept renew` when all five guards pass, otherwise re-decide by hand (daily digest only).'
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/imagescan/README.md#renewing-accept-lines
+- name: accept renewal refusal (digest-only) fires after 10m, a clean run does not
+  interval: 1m
+  input_series:
+  - series: pft_imagescan_accept_renew_refused{host="validator"}
+    values: 0x4 1x30
+  - series: pft_imagescan_accept_renew_refused{host="sentry"}
+    values: 0x40
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: PFTImagescanAcceptRenewRefused
+    exp_alerts: []
+  - eval_time: 15m
+    alertname: PFTImagescanAcceptRenewRefused
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        notify: digest
+        host: validator
+      exp_annotations:
+        summary: 'validator: the last accept renewal refused 1 due line(s)'
+        description: 'pft-imagescan accept renew left a due line unchanged because a guard failed (stale scan or upstream report, image not in use, finding gone, critical finding, or a newer registry tag). Read `sudo pft-imagescan accept status` and the last records in /var/lib/pft-imagescan/accept-decisions.jsonl; a critical finding or a newer tag is an operator decision (daily digest only).'
+        runbook_url: https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/imagescan/README.md#renewing-accept-lines

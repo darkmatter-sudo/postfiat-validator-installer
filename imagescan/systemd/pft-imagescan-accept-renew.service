@@ -1,0 +1,44 @@
+[Unit]
+Description=pft-imagescan: guarded renewal of due /etc/pft-imagescan.accept lines (five guards, backup, JSONL audit)
+Documentation=https://github.com/darkmatter-sudo/postfiat-validator-installer/tree/main/imagescan#renewing-accept-lines
+After=pft-imagescan.service
+
+[Service]
+Type=oneshot
+# exit 1 = a due line was refused (pft_imagescan_accept_renew_refused, digest-only rule), not a unit failure;
+# exit 2 (bad accept file, missing keyfile, I/O error, lock busy) fails the unit
+SuccessExitStatus=1
+ExecStart=/usr/local/bin/pft-imagescan accept renew
+# reads /var/cache/pft-imagescan/last-scan.json and /var/lib/pft-upstreamwatch/last-report.json; writes the accept
+# file (temp file + rename in /etc), backups + decisions in /var/lib/pft-imagescan, the textfile and one pft-push
+# digest spool line (no push). No network.
+StateDirectory=pft-imagescan
+StateDirectoryMode=0700
+ReadWritePaths=/etc /var/lib/pft-exporter/textfile -/var/lib/pft-push
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# root owns /etc, the accept file, the state and textfile dirs: no capability needed (chown to the same root:root
+# owner needs none)
+CapabilityBoundingSet=
+MemoryMax=128M
+Nice=10
+UMask=0077
+TimeoutStartSec=5min
