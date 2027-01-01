@@ -140,6 +140,12 @@ timer. The unit has no network (`PrivateNetwork=yes`), no capabilities, and may 
 `/var/lib/pft-imagescan`, the textfile dir and the pft-push spool. `sudo ./install.sh --renew-timer --uninstall`
 removes just these two units.
 
+Alerts that link here (both digest-only, never a page): `PFTImagescanAcceptExpiring` (a line has less than 6 days
+left, so at least one renewal run missed it: read `sudo pft-imagescan accept status` for the failing guard) and
+`PFTImagescanAcceptRenewRefused` (the last renew refused a due line: the guard reasons are in the status output
+and the last records of `accept-decisions.jsonl`; a critical finding or a newer tag needs an operator decision,
+everything else clears once its input is fresh again).
+
 ## Public reports
 
 `report --public` prints feeds, containers, drift, provenance, per-image counts by source / severity / fixable /
