@@ -105,9 +105,14 @@ while IFS='|' read -r kind filter; do
     wall=$(( $(date +%s) - t0 ))
     red < "$OUT/runs/.raw" > "$log" && rm -f "$OUT/runs/.raw"
     echo "# wall ${wall}s" >> "$log"
-    summary=$(grep -m1 '^test result:' "$log")
+    # some tests re-run this binary as a child process (--exact NAME), whose own "test result:" lines come first;
+    # the run's own summary is the last one
+    summary=$(grep '^test result:' "$log" | tail -1)
     echo "  $pin: exit=$(sed -n 's/^# exit //p' "$log" | tail -1) wall=${wall}s ${summary:-NO RESULT LINE} (runs/$g-$pin.txt)"
     [ -n "$summary" ]; check $? "$g $pin produced a 'test result:' line"
+    done_n=$(echo "$summary" | awk '{for (i = 1; i <= NF; i++) if ($(i + 1) ~ /^(passed|failed);$/) n += $i} END {print n + 0}')
+    [ "$done_n" -eq "$(wc -l < "$OUT/lists/$g-$pin.run")" ]
+    check $? "$g $pin: summary passed+failed ($done_n) = runnable listed tests ($(wc -l < "$OUT/lists/$g-$pin.run"))"
     # per-test result lines; tests that print their own output may split "... ok" onto a later line, so take the
     # name/status pair from "test NAME ... STATUS" where present and from "---- NAME stdout ----" for failures
     sed -nE 's/^test ([^ ]+) \.\.\. (ok|FAILED|ignored)$/\1\t\2/p' "$log" | sort -u > "$OUT/lists/$g-$pin.status"

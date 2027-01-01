@@ -1,0 +1,343 @@
+--- a/crates/node/src/tests/fits_block.rs
++++ b/crates/node/src/tests/fits_block.rs
+@@ -1648,3 +1648,262 @@
+     admit_fastlane_primary_to_mempool(&chain.dir, tx.clone()).unwrap();
+     assert_eq!(chain.commit(1).fastlane_primary_transactions, [tx]);
+ }
++
++// ---- Review edge checks for PR #971 (independent review by darkmatter-sudo's AI agent; not part of the PR) ----
++// Each test prints "EDGE <id> expected=<...> actual=<...>" lines that the review's edge.sh grades.
++mod review_edge_pr971 {
++    use super::super::genesis_external_lane_tests::{
++        lane_genesis, release_path::lock_proof_with_extra_log,
++    };
++    use super::*;
++    use postfiat_crypto_provider::signature::keygen;
++    use postfiat_rpc_sdk::root_accounts::sign_spending_guard;
++    use postfiat_types::validator_profile::ACTIVE;
++
++    const LIMIT: usize = MAX_VALIDATOR_LOOP_BLOCK_BYTES;
++
++    fn single(tx: &SignedAssetTransaction) -> TransactionBatch {
++        let mut batch = TransactionBatch::new("0".repeat(96), vec![]);
++        batch.asset_transactions.push(tx.clone());
++        batch
++    }
++
++    // The written form independently: the pretty block text plus newline, as one JSON string.
++    fn written(batch: &TransactionBatch) -> usize {
++        serde_json::to_vec(&format!("{}\n", serde_json::to_string_pretty(batch).unwrap()))
++            .unwrap()
++            .len()
++    }
++
++    fn outcome<T>(result: &io::Result<T>) -> String {
++        match result {
++            Ok(_) => "admitted".into(),
++            Err(error) => format!("refused({error})"),
++        }
++    }
++
++    fn size_refusal<T>(result: &io::Result<T>) -> bool {
++        matches!(result, Err(e) if e.to_string() == "exceeds_block_limits")
++    }
++
++    // E1: a single asset transaction whose written form is exactly the block byte limit, then one byte more.
++    #[test]
++    fn e1_written_bytes_exact_and_plus_one() {
++        let mut genesis = lane_genesis("edge-bytes", 1);
++        genesis.root_account_hash = Some(ChainHash::Sha3_384);
++        let chain = Chain::with_genesis(genesis);
++        let genesis = NodeStore::new(&chain.dir).read_genesis().unwrap();
++        let key = keygen(ACTIVE).unwrap();
++        let mut committee = FastSwapCommitteeV1 {
++            domain: FastSwapCommitteeDomainV1 {
++                chain: FastSwapChainDomainV1 {
++                    chain_id: genesis.chain_id.clone(),
++                    genesis_hash: FastSwapOpaqueHashV1(chain.domain.genesis),
++                    protocol_version: genesis.protocol_version,
++                },
++                fastswap_schema_version: FASTSWAP_SCHEMA_VERSION_ML_DSA_87,
++                committee_epoch: 1,
++                committee_root: FastSwapCommitteeRootV1::ZERO,
++                validator_count: 1,
++                quorum: 1,
++            },
++            validators: vec![FastSwapValidatorV1 {
++                validator_id: "validator-00".into(),
++                public_key: key.public_key.clone(),
++            }],
++        };
++        committee.domain.committee_root = committee.computed_root().unwrap();
++        let owner = chain.root.address.to_string();
++        let recipient = root_accounts::RootAddress([32; 32]).to_string();
++        let make = |extra: usize| {
++            let proof =
++                lock_proof_with_extra_log(&genesis, &recipient, &committee, 1, 100_000, extra);
++            let mut tx = chain.appointment();
++            tx.unsigned.operation =
++                AssetTransactionOperation::ExternalLaneReleaseV1(ExternalLaneReleaseOperationV1 {
++                    finality: None,
++                    submitter: owner.clone(),
++                    lane_id: "base-erc20".into(),
++                    source_chain_id: 8453,
++                    lock_contract_address: genesis.external_lanes()[0]
++                        .policy
++                        .lock_contract_address
++                        .clone(),
++                    lock_nonce: 1,
++                    amount_atoms: 100_000,
++                    recipient: recipient.clone(),
++                    proof,
++                });
++            tx.unsigned.transaction_kind = tx.unsigned.operation.transaction_kind().into();
++            tx
++        };
++        // Largest extra log length whose written form is still <= LIMIT (written grows with extra).
++        let (mut lo, mut hi) = (0usize, 200_000usize);
++        assert!(written(&single(&make(lo))) <= LIMIT);
++        assert!(written(&single(&make(hi))) > LIMIT);
++        while hi - lo > 1 {
++            let mid = (lo + hi) / 2;
++            if written(&single(&make(mid))) <= LIMIT {
++                lo = mid;
++            } else {
++                hi = mid;
++            }
++        }
++        let mut tx = make(lo);
++        let gap = LIMIT - written(&single(&tx));
++        // Each hex character appended to the signature adds one byte to both forms.
++        tx.signature_hex.push_str(&"a".repeat(gap));
++        let exact = single(&tx);
++        let compact = serde_json::to_vec(&exact).unwrap().len();
++        let counted = crate::consensus_artifacts::written_batch_bytes(&exact, LIMIT).unwrap();
++        eprintln!(
++            "EDGE E1 setup extra_log={lo} pad={gap} written={} counted={counted} compact={compact} limit={LIMIT} work={}",
++            written(&exact),
++            postfiat_mempool_dag::account_verification_units(&exact)
++        );
++        assert_eq!(written(&exact), LIMIT);
++        assert_eq!(counted, LIMIT);
++        postfiat_crypto_provider::take_signature_verifications();
++        let at = chain.asset(&tx);
++        eprintln!(
++            "EDGE E1a written=LIMIT expected=not-refused-for-size actual={} sig_checks={}",
++            outcome(&at),
++            postfiat_crypto_provider::take_signature_verifications()
++        );
++        assert!(!size_refusal(&at));
++        tx.signature_hex.push('a');
++        let over = single(&tx);
++        let counted = crate::consensus_artifacts::written_batch_bytes(&over, LIMIT).unwrap();
++        assert_eq!(written(&over), LIMIT + 1);
++        postfiat_crypto_provider::take_signature_verifications();
++        let above = chain.asset(&tx);
++        let checks = postfiat_crypto_provider::take_signature_verifications();
++        eprintln!(
++            "EDGE E1b written=LIMIT+1 counted={counted} expected=refused(exceeds_block_limits),sig_checks=0 actual={},sig_checks={checks}",
++            outcome(&above)
++        );
++        assert!(size_refusal(&above));
++        assert!(counted > LIMIT);
++        assert_eq!(checks, 0);
++        assert!(NodeStore::new(&chain.dir).read_mempool().unwrap().is_empty());
++    }
++
++    // E2: the smallest account-work room in which the block check fits an appointment, derived from the block's own
++    // budget function; admission must refuse at room-1 and admit at room and room+1, and a block must carry it at room.
++    #[test]
++    fn e2_work_exact_boundary_matches_block() {
++        use postfiat_mempool_dag as dag;
++        let probe = Chain::new(3072, 1);
++        let tx = probe.appointment();
++        let batch = single(&tx);
++        let mut genesis = NodeStore::new(&probe.dir).read_genesis().unwrap();
++        let block_fits = |genesis: &mut Genesis, room: u64, eligible: bool| {
++            genesis.account_verification_units =
++                std::num::NonZeroU32::new((8 * ROOT_VERIFY_FEE + room) as u32);
++            let domain = mempool_batch_domain(genesis);
++            dag::check_pre_execution_budget(&batch).is_ok()
++                && dag::check_account_budget_with_external_work(&domain, &batch, |_| eligible, 0)
++                    .is_ok()
++        };
++        let room = (1..=3072)
++            .find(|&room| block_fits(&mut genesis, room, false))
++            .expect("appointment fits some room");
++        let room_eligible = (1..=3072)
++            .find(|&room| block_fits(&mut genesis, room, true))
++            .unwrap();
++        eprintln!(
++            "EDGE E2 setup work={} boundary_room={room} boundary_room_if_prepaid={room_eligible} pr_constant_APPOINT_WORK={APPOINT_WORK}",
++            dag::account_verification_units(&batch)
++        );
++        drop(probe);
++        for (r, expect_admit) in [(room - 1, false), (room, true), (room + 1, true)] {
++            let chain = Chain::new(r, 1);
++            let tx = chain.appointment();
++            let result = chain.asset(&tx);
++            eprintln!(
++                "EDGE E2 room={r} expected={} actual={}",
++                if expect_admit { "admitted" } else { "refused(exceeds_block_limits)" },
++                outcome(&result)
++            );
++            if expect_admit {
++                result.unwrap();
++                let block = chain.commit(1);
++                eprintln!("EDGE E2 room={r} block expected=carries-it actual={}", if block.asset_transactions == [tx.clone()] { "carries-it" } else { "missing" });
++                assert_eq!(block.asset_transactions, [tx]);
++            } else {
++                assert!(size_refusal(&result));
++                // The block side agrees: forced into the list, it is never selected.
++                let mut pool = MempoolState::empty();
++                let id = asset_transaction_tx_id(&tx);
++                pool.pending_asset_transactions
++                    .push(MempoolAssetTransactionEntry::new(id.clone(), tx));
++                let store = NodeStore::new(&chain.dir);
++                store.write_mempool(&pool).unwrap();
++                let made = create_mempool_batch(chain.options(1));
++                let selected = made
++                    .as_ref()
++                    .map(|b| b.asset_transactions.len())
++                    .unwrap_or(0);
++                let left = store.read_mempool().unwrap().len();
++                eprintln!(
++                    "EDGE E2 room={r} forced-into-list expected=not-selected actual={} selected={selected} left_in_list={left}",
++                    match &made { Ok(_) => "batch-ok".to_string(), Err(e) => format!("batch-err({e})") }
++                );
++                assert_eq!(selected, 0);
++            }
++        }
++        assert_eq!(room, APPOINT_WORK);
++    }
++
++    // E4: a queued spending-limit edit that fits only on the prepaid (protective edit) budget becomes unfit when the
++    // account's limit drops below it, and the after-block prune removes it with the size/work reason.
++    #[test]
++    fn e4_spending_limit_change_makes_queued_edit_unfit() {
++        if check_removal_log(1) {
++            return;
++        }
++        let chain = Chain::new(1, 1);
++        chain.seed();
++        let store = NodeStore::new(&chain.dir);
++        store.write_mempool(&MempoolState::empty()).unwrap();
++        let guard = |epoch: u64, limit: u64, fee: u64| -> SignedAssetTransaction {
++            serde_json::from_slice(
++                &sign_spending_guard(&chain.root, &chain.domain, epoch, epoch + 1, true, Some(limit), fee)
++                    .unwrap(),
++            )
++            .unwrap()
++        };
++        let first = guard(1, 1000, 5000);
++        chain.asset(&first).unwrap();
++        assert_eq!(chain.commit(1).asset_transactions, [first]);
++        let lower = guard(2, 500, 0);
++        let id = asset_transaction_tx_id(&lower);
++        let admitted = chain.asset(&lower);
++        eprintln!("EDGE E4a lower 1000->500 fee 0 at room 1 expected=admitted actual={}", outcome(&admitted));
++        admitted.unwrap();
++        let queued = store.read_mempool().unwrap();
++        let kept = prune_unexecutable_mempool_entries(&chain.dir).unwrap();
++        eprintln!("EDGE E4b control, limit unchanged: prune expected=0 actual={kept}");
++        assert_eq!(kept, 0);
++        assert_eq!(store.read_mempool().unwrap(), queued);
++        // What a block that sets the limit to 400 leaves in the ledger (written directly; see the review README).
++        let mut ledger = store.read_ledger().unwrap();
++        let account = ledger.ensure_account(&chain.root.address.to_string());
++        account.root_authority.as_mut().unwrap().spending.limit = Some(400);
++        store.write_ledger(&ledger).unwrap();
++        let eligible = store
++            .read_ledger()
++            .unwrap()
++            .account(&chain.root.address.to_string())
++            .is_some_and(|a| lower.unsigned.operation.can_use_prepaid_edit(a));
++        eprintln!("spending expected {id}");
++        let removed = prune_unexecutable_mempool_entries(&chain.dir).unwrap();
++        let left = store.read_mempool().unwrap().len();
++        eprintln!(
++            "EDGE E4c limit now 400, queued edit 500 (prepaid-eligible={eligible}): prune expected=1,list-empty actual={removed},left={left}"
++        );
++        assert!(!eligible);
++        assert_eq!(removed, 1);
++        assert_eq!(left, 0);
++    }
++}
+--- a/crates/node/src/validator_loop_session_share_tests.rs
++++ b/crates/node/src/validator_loop_session_share_tests.rs
+@@ -1797,4 +1797,75 @@
+             );
+         }
+     }
++
++    // ---- Review edge check for PR #971 (independent review by darkmatter-sudo's AI agent; not part of the PR) ----
++    mod review_edge_pr971 {
++        use super::*;
++
++        // E3: an oversized entry relayed by another validator is refused for size with zero signature checks on the
++        // admitting thread; the control (the valid entry through the same path) costs at least one.
++        #[test]
++        fn e3_oversized_peer_entry_refused_before_signature_check() {
++            use postfiat_types::{MempoolAssetTransactionEntry, SignedAssetTransaction};
++            let mut net = ProfileNet::create("edge-peer", 2);
++            let day = EverydayBackup::generate().unwrap();
++            let domain = Domain {
++                chain_id: net.genesis.chain_id.clone(),
++                chain_hash: ChainHash::Sha3_384,
++                genesis: hex_to_bytes(&postfiat_execution::genesis_hash(&net.genesis))
++                    .unwrap()
++                    .try_into()
++                    .unwrap(),
++                protocol_version: net.genesis.protocol_version,
++            };
++            let consent = day.consent(&domain, net.payer.0.address, 2).unwrap();
++            let raw =
++                sign_control(&net.payer.0, &domain, Operation::Replace(consent), 3, 2, 5000).unwrap();
++            let valid: SignedAssetTransaction = serde_json::from_slice(&raw).unwrap();
++            let mut large = valid.clone();
++            large.signature_hex = "a".repeat(postfiat_mempool_dag::MAX_BATCH_PAYLOAD_BYTES);
++            let _ = net.payment();
++            let store = NodeStore::new(&net.data_dirs[1]);
++            let mut tip = store.read_chain_tip().unwrap();
++            tip.height = 2;
++            store.write_chain_tip(&tip).unwrap();
++            let only = |tx: &SignedAssetTransaction| {
++                let mut shared = postfiat_types::MempoolState::empty();
++                shared
++                    .pending_asset_transactions
++                    .push(MempoolAssetTransactionEntry::new(
++                        postfiat_execution::asset_transaction_tx_id(tx),
++                        tx.clone(),
++                    ));
++                shared
++            };
++            let id = postfiat_execution::asset_transaction_tx_id(&large);
++            postfiat_crypto_provider::take_signature_verifications();
++            let mut ack = ValidatorLoopAck::default();
++            admit_shared_entries(&net.data_dirs[1], &only(&large), &mut ack);
++            let large_checks = postfiat_crypto_provider::take_signature_verifications();
++            eprintln!(
++                "EDGE E3a oversized peer entry ({} signature hex chars) expected=refused(exceeds_block_limits),sig_checks=0 actual=refused={},admitted={},detail={:?},sig_checks={large_checks}",
++                large.signature_hex.len(),
++                ack.refused,
++                ack.admitted,
++                ack.detail
++            );
++            assert_eq!(ack.refused, 1);
++            assert_eq!(ack.admitted, 0);
++            assert_eq!(ack.detail, [format!("{id}: exceeds_block_limits")]);
++            assert_eq!(large_checks, 0);
++            let mut ack = ValidatorLoopAck::default();
++            admit_shared_entries(&net.data_dirs[1], &only(&valid), &mut ack);
++            let valid_checks = postfiat_crypto_provider::take_signature_verifications();
++            eprintln!(
++                "EDGE E3b control: valid peer entry, same path expected=admitted,sig_checks>=1 actual=admitted={},refused={},detail={:?},sig_checks={valid_checks}",
++                ack.admitted,
++                ack.refused,
++                ack.detail
++            );
++            assert_eq!(ack.admitted, 1, "{:?}", ack.detail);
++            assert!(valid_checks >= 1);
++        }
++    }
+ }
