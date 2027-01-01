@@ -93,7 +93,9 @@ x "pft-imagescan version; R 'pft-imagescan version'; grep -m1 '^VERSION=' images
 gate
 [ "${PREFLIGHT_ONLY:-0}" = 1 ] && { cleanup; echo "PREFLIGHT_ONLY: stop"; echo "RESULT fails=$FAILS"; exit 0; }
 
-if [ "${SKIP_INSTALL:-0}" = 1 ]; then echo "DEV: steps 1-2 skipped (SKIP_INSTALL=1)"; else
+if [ "${SKIP_INSTALL:-0}" = 1 ]; then echo "DEV: steps 1-2 skipped (SKIP_INSTALL=1); sentry source copy only"
+  x "git archive --format=tar HEAD imagescan | RI 'rm -rf $SRC && mkdir -p $SRC && tar -xf - -C $SRC && ls $SRC/imagescan/drill/renew-scratch.sh'"
+else
 echo; echo "== 1. rollout silence (digest-only monitors that see the new files, units and timer)"
 ends="$(date -u -d '+75 min' +%FT%TZ)"
 SBODY="$(jq -nc --arg s "$(date -u +%FT%TZ)" --arg e "$ends" --arg c "$TASK accept renewal rollout" \
