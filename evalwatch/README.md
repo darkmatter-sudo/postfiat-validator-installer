@@ -36,5 +36,22 @@ bash evalwatch/drill/keeplist-run.sh 2>&1 | tee LOG        # reload, ingestion, 
 
 The recorded run is in [`logs/01-keeplist.log`](logs/).
 
+## Step 2: baseline (collecting)
+
+The keep-list went live at 2027-01-01T18:17:30Z (logs/01-keeplist.log), so a full 24 h rule-group window is
+available from 2027-01-02T18:18Z. Two tools, both read-only:
+
+| File | What it does |
+|---|---|
+| `fetch-baseline.sh START END STEP OUTDIR` | `query_range` against the local Prometheus for the four rule-group metrics (the eval age as `time() - last_evaluation_timestamp`) plus `scrape_duration_seconds` and `scrape_samples_scraped`; writes the raw JSON (`jq -S -c`), one file per query, and `query.tsv` (the exact PromQL, start, end, step); exit 2 on bad usage or a missing tool, 1 if a query does not succeed |
+| `baseline_summary.py DIR` | offline, stdlib only: per rule group interval, duration p50/p99/max, max/interval, missed iterations (sum of positive counter steps, resets add nothing) and eval-age p99/max; per scrape job duration and samples p50/p99/max. Nearest-rank percentiles; deterministic Markdown, so a fresh clone reproduces it byte-identically from the committed JSON |
+
+```bash
+python3 -m pytest -q evalwatch/tests          # offline, 22 tests
+python3 -I evalwatch/baseline_summary.py DIR  # DIR = a fetch-baseline.sh output folder
+```
+
+Thresholds, rules and their promtool tests are derived from the committed baseline in the next step.
+
 Uninstall: remove the `rule_group_(...)|` alternative from the keep-list regex in `alerts/prometheus.yml`, then
 `sudo docker kill -s HUP pft-prometheus`. The existing series go stale and age out with retention.

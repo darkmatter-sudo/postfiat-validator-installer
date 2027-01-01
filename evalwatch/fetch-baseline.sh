@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Read-only: fetch the evalwatch baseline from the local Prometheus as raw query_range JSON (one file per query).
+#   bash evalwatch/fetch-baseline.sh START END STEP OUTDIR      (START/END: RFC 3339 or unix seconds; STEP e.g. 60s)
+# Writes OUTDIR/{rule_duration,rule_interval,rule_missed,rule_age,scrape_duration,scrape_samples}.json and
+# OUTDIR/query.tsv (name, PromQL, start, end, step), then prints sha256 + series/point counts. Exit 2 on bad usage,
+# 1 when Prometheus returns anything but success.
+set -euo pipefail
+[ $# -eq 4 ] || { echo "usage: $0 START END STEP OUTDIR" >&2; exit 2; }
+START="$1"; END="$2"; STEP="$3"; OUT="$4"
+PROM="${PROM_URL:-http://127.0.0.1:9090}"
+for t in curl jq sha256sum; do command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 2; }; done
+mkdir -p "$OUT"
+queries=(
+  "rule_duration	prometheus_rule_group_last_duration_seconds"
+  "rule_interval	prometheus_rule_group_interval_seconds"
+  "rule_missed	prometheus_rule_group_iterations_missed_total"
+  "rule_age	time() - prometheus_rule_group_last_evaluation_timestamp_seconds"
+  "scrape_duration	scrape_duration_seconds"
+  "scrape_samples	scrape_samples_scraped"
+)
+printf 'name\tquery\tstart\tend\tstep\n' > "$OUT/query.tsv"
+rc=0
+for q in "${queries[@]}"; do
+  name="${q%%	*}"; expr="${q#*	}"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$expr" "$START" "$END" "$STEP" >> "$OUT/query.tsv"
+  curl -sf -m 60 "$PROM/api/v1/query_range" --data-urlencode "query=$expr" --data-urlencode "start=$START" \
+    --data-urlencode "end=$END" --data-urlencode "step=$STEP" | jq -S -c . > "$OUT/$name.json"
+  st="$(jq -r .status "$OUT/$name.json")"
+  [ "$st" = success ] || { echo "$name: status $st" >&2; rc=1; }
+  echo "$(sha256sum "$OUT/$name.json" | cut -c1-64)  $name.json  series=$(jq '.data.result | length' "$OUT/$name.json") points=$(jq '[.data.result[].values | length] | add // 0' "$OUT/$name.json")"
+done
+exit "$rc"
