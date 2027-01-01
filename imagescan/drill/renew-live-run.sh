@@ -24,7 +24,8 @@
 #   9. end: both nodes full (postfiatd StartedAt unchanged), real accept files unchanged, silence expired, no page-set
 #      alert firing, operator topics read back: 0 messages since the start; scratch removed on both hosts.
 #   RUN=01 bash imagescan/drill/renew-live-run.sh 2>&1 | tee LOG     (repo root, live checkout at the pushed commit)
-#   PREFLIGHT_ONLY=1 stops after step 0.
+#   PREFLIGHT_ONLY=1 stops after step 0. SKIP_INSTALL=1 (dev only: RESULT says DEV) skips steps 1-2 and the integrity
+#   window check and runs 3-9 against what is installed.
 set -uo pipefail
 export TZ=UTC
 cd "$(git rev-parse --show-toplevel)" || exit 3
@@ -76,7 +77,7 @@ check "validator and sentry server_state full" "$(ok "$([ "$(sed -n 1p <<<"$XOUT
 x "sudo -n pft-integrity verify | tail -1; R 'sudo -n pft-integrity verify | tail -1'"
 check "integrity PASS on both hosts" "$(ok "$([ "$(grep -c 'RESULT: PASS' <<<"$XOUT")" = 2 ] && echo 0)")"
 x "now=\$(date -u +%s); for n in \$(bash -c '$NEXT') \$(R '$NEXT'); do echo \$(( (n - now) / 60 )); done"
-check "next pft-integrity run >= 40 min away on both hosts (the install is accepted before it)" "$(ok "$([ "$(awk '$1 >= 40' <<<"$XOUT" | wc -l)" = 2 ] && echo 0)")"
+[ "${SKIP_INSTALL:-0}" = 1 ] || check "next pft-integrity run >= 40 min away on both hosts (the install is accepted before it)" "$(ok "$([ "$(awk '$1 >= 40' <<<"$XOUT" | wc -l)" = 2 ] && echo 0)")"
 x "BOTH 'now=\$(date -u +%s); s=\$(sudo -n jq -r .generated_at /var/cache/pft-imagescan/last-scan.json); echo scan_age_h \$(( (now - s) / 3600 )); u=\$(sudo -n jq -r .generated_epoch /var/lib/pft-upstreamwatch/last-report.json); echo upstream_age_h \$(( (now - u) / 3600 )); sudo -n jq -r \"[.release] | flatten | .[] | .digest_state\" /var/lib/pft-upstreamwatch/last-report.json | sort | uniq -c; sudo -n sha256sum $ACC | cut -c1-64; sudo -n grep -cE \"^[0-9a-f]{12}\" $ACC'"
 check "both hosts: upstream report < 26 h old, release digest_state current" "$(ok "$([ "$(grep -c '^upstream_age_h [0-9]$\|^upstream_age_h 1[0-9]$\|^upstream_age_h 2[0-5]$' <<<"$XOUT")" = 2 ] && [ "$(grep -cE '^ +[0-9]+ current$' <<<"$XOUT")" = 2 ] && echo 0)")"
 ACCV0="$(sed -n '/^\[validator\]/,/^\[sentry\]/p' <<<"$XOUT" | grep -xE '[0-9a-f]{64}')"; ACCS0="$(sed -n '/^\[sentry\]/,$p' <<<"$XOUT" | grep -xE '[0-9a-f]{64}')"
@@ -92,6 +93,7 @@ x "pft-imagescan version; R 'pft-imagescan version'; grep -m1 '^VERSION=' images
 gate
 [ "${PREFLIGHT_ONLY:-0}" = 1 ] && { cleanup; echo "PREFLIGHT_ONLY: stop"; echo "RESULT fails=$FAILS"; exit 0; }
 
+if [ "${SKIP_INSTALL:-0}" = 1 ]; then echo "DEV: steps 1-2 skipped (SKIP_INSTALL=1)"; else
 echo; echo "== 1. rollout silence (digest-only monitors that see the new files, units and timer)"
 ends="$(date -u -d '+75 min' +%FT%TZ)"
 SBODY="$(jq -nc --arg s "$(date -u +%FT%TZ)" --arg e "$ends" --arg c "$TASK accept renewal rollout" \
@@ -116,6 +118,7 @@ x "sudo -n bash imagescan/install.sh"
 check "validator install.sh exit 0, first scan up 1, accept_renew.py installed" "$(ok "$([ "$XRC" = 0 ] && grep -q 'pft_imagescan_up{host="validator"} 1' <<<"$XOUT" && grep -q 'installed /usr/local/lib/pft-imagescan/accept_renew.py' <<<"$XOUT" && echo 0)")"
 x "sudo -n bash imagescan/install.sh --renew-timer"
 check "validator --renew-timer: dry run exit 0/1, timer enabled" "$(ok "$([ "$XRC" = 0 ] && grep -q '^RESULT: .* (dry run, file unchanged) -> exit [01]$' <<<"$XOUT" && grep -q 'enabled pft-imagescan-accept-renew.timer' <<<"$XOUT" && echo 0)")"
+fi
 x "BOTH 'pft-imagescan version; sha256sum /usr/local/bin/pft-imagescan /usr/local/lib/pft-imagescan/accept_renew.py | cut -c1-64'; sha256sum imagescan/pft-imagescan.sh imagescan/accept_renew.py | cut -c1-64"
 check "installed script + helper == HEAD on both hosts" "$(ok "$([ "$(grep -cxF "$(sed -n 1p <(sha256sum imagescan/pft-imagescan.sh | cut -c1-64))" <<<"$XOUT")" = 3 ] && [ "$(grep -cxF "$(sha256sum imagescan/accept_renew.py | cut -c1-64)" <<<"$XOUT")" = 3 ] && echo 0)")"
 gate
@@ -147,17 +150,17 @@ SHA_OKV="$(part validator | sed -n 's/^sha256 //p')"; SHA_OKS="$(part sentry | s
 x "BOTH '$(IS "$DD/ok" 'status --public')'"
 check "status: every line due_renewable with guards ok (both hosts)" "$(ok "$([ "$(grep -c ' due_renewable (guards ok)$' <<<"$XOUT")" -ge 2 ] && ! grep -qE ' (not_due|refused|no_extension) ' <<<"$XOUT" && [ "$(grep -cE 'RESULT: ([0-9]+) line\(s\), \1 due \(window 7 d\) -> exit 0' <<<"$XOUT")" = 2 ] && echo 0)")"
 x "BOTH '$(IS "$DD/ok" 'renew --dry-run --public'); sudo -n sha256sum $DD/ok/accept | cut -c1-64; sudo -n test -d $DD/ok/state/accept-backups && echo backup-dir || echo no-backup'"
-check "dry run: would renew all, copy unchanged, no backup (both hosts)" "$(ok "$([ "$(grep -cE '^RESULT: ([0-9]+) due, \1 would renew, 0 refused \(dry run, file unchanged\) -> exit 0$' <<<"$XOUT")" = 2 ] && grep -q "^$SHA_OKV " <<<"$XOUT" && grep -q "^$SHA_OKS " <<<"$XOUT" && [ "$(grep -cx no-backup <<<"$XOUT")" = 2 ] && echo 0)")"
+check "dry run: would renew all, copy unchanged, no backup (both hosts)" "$(ok "$([ "$(grep -cE '^RESULT: ([0-9]+) due, \1 would renew, 0 refused \(dry run, file unchanged\) -> exit 0$' <<<"$XOUT")" = 2 ] && grep -qx "$SHA_OKV" <<<"$XOUT" && grep -qx "$SHA_OKS" <<<"$XOUT" && [ "$(grep -cx no-backup <<<"$XOUT")" = 2 ] && echo 0)")"
 x "BOTH '$(IS "$DD/ok" 'renew --public')'"
 check "renew: every due line renewed to $D30 with guards ok, exit 0, backup kept (both hosts)" "$(ok "$([ "$XRC" = 0 ] && [ "$(grep -cE '^RESULT: ([0-9]+) due, \1 renewed, 0 refused, backup kept -> exit 0$' <<<"$XOUT")" = 2 ] && [ "$(grep -c ' renew -> ' <<<"$XOUT")" = "$(grep -c " renew -> $D30 (guards ok)$" <<<"$XOUT")" ] && [ "$(grep -c " renew -> $D30 (guards ok)$" <<<"$XOUT")" -ge 2 ] && echo 0)")"
 x "HB compare $DD/ok $D30"
 check "only the date tokens changed, every line == $D30, backup == pre-renew copy, modes kept, no temp file (both hosts)" "$(ok "$([ "$XRC" = 0 ] && [ "$(grep -cx 'COMPARE ok' <<<"$XOUT")" = 2 ] && [ "$(part validator | sed -n 's/^backup_sha256 //p')" = "$SHA_OKV" ] && [ "$(part sentry | sed -n 's/^backup_sha256 //p')" = "$SHA_OKS" ] && echo 0)")"
-x "BOTH '$(IS "$DD/ok" 'renew --public') | tail -1'"
-check "second renew: 0 due, exit 0 (both hosts)" "$(ok "$([ "$(grep -cx 'RESULT: 0 due, 0 renewed, 0 refused -> exit 0' <<<"$XOUT")" = 2 ] && echo 0)")"
 x "HB records $DD/ok"
 check "JSONL: dry-run and real renew records, all guards ok; no advisory/image IDs (both hosts)" "$(ok "$([ "$(grep -c '"decision":"renew","dry_run":false,"n":[0-9]*,"all_guards_ok":true\|"dry_run":false,"decision":"renew","n":[0-9]*,"all_guards_ok":true' <<<"$XOUT")" = 2 ] && [ "$(grep -c '"dry_run":true,"decision":"renew","n":[0-9]*,"all_guards_ok":true' <<<"$XOUT")" = 2 ] && ! grep -qE 'USN-|CVE-|GHSA-|DSA-|sha256:|\b[0-9a-f]{16,}\b' <<<"$XOUT" && echo 0)")"
 x "HB series $DD/ok"
 check "scratch textfile: renew_renewed == accept_lines, refused 0, min_days_left > 29; spool: one count-only line (both hosts)" "$(ok "$(for h in validator sentry; do part $h | awk '/^pft_imagescan_accept_lines\{/ { L = $2 } /^pft_imagescan_accept_renew_renewed\{/ { R = $2 } /^pft_imagescan_accept_renew_refused\{/ { F = $2 } /^pft_imagescan_accept_min_days_left\{/ { M = $2 } END { print (L > 0 && L == R && F == 0 && M > 29) ? "ok" : "bad" }'; done | grep -cx ok | grep -qx 2 && [ "$(grep -cE 'imagescan accept renew \((validator|sentry)\).*[0-9]+ renewed, 0 refused \(to today \+ 30 d' <<<"$XOUT")" = 2 ] && ! grep -qE 'USN-|CVE-' <<<"$XOUT" && echo 0)")"
+x "BOTH '$(IS "$DD/ok" 'renew --public') | tail -1'"
+check "second renew: 0 due, exit 0 (both hosts)" "$(ok "$([ "$(grep -cx 'RESULT: 0 due, 0 renewed, 0 refused -> exit 0' <<<"$XOUT")" = 2 ] && echo 0)")"
 gate
 
 echo; echo "== 5. forced refusal: shifted copy + a report copy that says the registry tag names a newer image"
@@ -165,7 +168,7 @@ x "HB setup $DD/bad $D5 newer"
 check "refusal copies + report copies (digest_state newer) on both hosts" "$(ok "$([ "$XRC" = 0 ] && [ "$(grep -cx 'report copy digest_state: newer' <<<"$XOUT")" = 2 ] && echo 0)")"
 SHA_BV="$(part validator | sed -n 's/^sha256 //p')"; SHA_BS="$(part sentry | sed -n 's/^sha256 //p')"
 x "BOTH '$(IS "$DD/bad" 'renew --public'); echo rc=\$?; sudo -n sha256sum $DD/bad/accept | cut -c1-64; sudo -n test -d $DD/bad/state/accept-backups && echo backup-dir || echo no-backup'"
-check "refusal: every due line refused, only tag_current failing, exit 1, copy unchanged, no backup (both hosts)" "$(ok "$([ "$(grep -cx 'rc=1' <<<"$XOUT")" = 2 ] && [ "$(grep -cE '^RESULT: ([0-9]+) due, 0 renewed, \1 refused -> exit 1$' <<<"$XOUT")" = 2 ] && [ "$(grep -c ' refused (' <<<"$XOUT")" = "$(grep -c ' refused (guards FAIL tag_current)$' <<<"$XOUT")" ] && grep -q "^$SHA_BV " <<<"$XOUT" && grep -q "^$SHA_BS " <<<"$XOUT" && [ "$(grep -cx no-backup <<<"$XOUT")" = 2 ] && echo 0)")"
+check "refusal: every due line refused, only tag_current failing, exit 1, copy unchanged, no backup (both hosts)" "$(ok "$([ "$(grep -cx 'rc=1' <<<"$XOUT")" = 2 ] && [ "$(grep -cE '^RESULT: ([0-9]+) due, 0 renewed, \1 refused -> exit 1$' <<<"$XOUT")" = 2 ] && [ "$(grep -c ' refused (' <<<"$XOUT")" = "$(grep -c ' refused (guards FAIL tag_current)$' <<<"$XOUT")" ] && grep -qx "$SHA_BV" <<<"$XOUT" && grep -qx "$SHA_BS" <<<"$XOUT" && [ "$(grep -cx no-backup <<<"$XOUT")" = 2 ] && echo 0)")"
 x "HB records $DD/bad; HB series $DD/bad"
 check "refusal record (only tag_current false: digest_state newer), renew_refused > 0, spool '0 renewed, N refused' (both hosts)" "$(ok "$([ "$(grep -c '"guards":{"finding_present":true,"image_in_use":true,"not_critical":true,"scan_fresh":true,"tag_current":false},"tag_current_why":"digest_state newer"' <<<"$XOUT")" = 2 ] && [ "$(grep -cE '^pft_imagescan_accept_renew_refused\{.*\} [1-9][0-9]*$' <<<"$XOUT")" = 2 ] && [ "$(grep -cE '0 renewed, [1-9][0-9]* refused \(to today \+ 30 d' <<<"$XOUT")" = 2 ] && echo 0)")"
 gate
@@ -233,5 +236,5 @@ cleanup
 x "sudo -n test -e $DD && echo left || echo gone; R 'test -e $DD || test -e $SRC && echo left || echo gone'"
 check "scratch removed on both hosts, silence expired" "$(ok "$([ "$(grep -cx gone <<<"$XOUT")" = 2 ] && echo 0)")"
 echo "HEAD $HEADSHA"
-echo; echo "RESULT fails=$FAILS"
+echo; echo "RESULT${SKIP_INSTALL:+ DEV} fails=$FAILS"
 [ "$FAILS" = 0 ]
