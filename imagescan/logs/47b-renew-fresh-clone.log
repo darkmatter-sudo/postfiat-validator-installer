@@ -1,0 +1,78 @@
+imagescan accept renewal fresh-clone check at 41521ab5f741b0489b5761d05b940e036b5d8429 - 2027-01-01T10:41:25Z - Ubuntu 22.04.5 LTS | Python 3.10.12 | ruff 0.17.1 | shellcheck 0.8.0
+$ env -u GH_TOKEN -u GITHUB_TOKEN GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone -q https://github.com/darkmatter-sudo/postfiat-validator-installer.git repo && cd repo && git checkout -q 41521ab5f741b0489b5761d05b940e036b5d8429 && git rev-parse HEAD && git status --short | wc -l
+  41521ab5f741b0489b5761d05b940e036b5d8429
+  0
+  (exit 0)
+CHECK ok   anonymous clone at PIN, clean tree
+$ cd logs && sha256sum -c SHA256SUMS-task_6de7
+  40-renew-live-FAIL-runner-stdin.log: OK
+  41-renew-live-FAIL-preflight-unaccepted.log: OK
+  42-renew-live-FAIL-runner-ls-count.log: OK
+  43-renew-live-FAIL-runner-sha-series.log: OK
+  45a-rollback-to-base.log: OK
+  45-renew-live.log: OK
+  46-renew-offline.log: OK
+  (exit 0)
+CHECK ok   SHA256SUMS-task_6de7: every log OK
+$ grep -oE 'installed /usr/local/(bin|lib/pft-imagescan)/[a-z_.-]+ \(sha256 [0-9a-f]{64}\)' logs/45-renew-live.log | sort | uniq -c; sha256sum pft-imagescan.sh imagescan_lib.py accept_renew.py
+        4 installed /usr/local/bin/pft-imagescan (sha256 7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd)
+        4 installed /usr/local/lib/pft-imagescan/accept_renew.py (sha256 af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e)
+        4 installed /usr/local/lib/pft-imagescan/imagescan_lib.py (sha256 9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612)
+  7f9a4e9f41ceedb9bbaff797d4d58d58a924977773c1851df87d4784d54225cd  pft-imagescan.sh
+  9e81c51341c4e6afaa3dc1490c2b0ba962075c6cf947f576ea4495bbb84f2612  imagescan_lib.py
+  af94a3c3750d4612a6ceb1a4b4e61740a7a42ffd3d3724c53448c0dd639f6b8e  accept_renew.py
+  (exit 0)
+  pft-imagescan.sh: install lines 4, with the clone's sha256 4
+  imagescan_lib.py: install lines 4, with the clone's sha256 4
+  accept_renew.py: install lines 4, with the clone's sha256 4
+CHECK ok   clone == installed on both hosts: every install line of the 3 files in log 45 has the clone's sha256
+$ tail -1 logs/45-renew-live.log; tail -1 logs/46-renew-offline.log; grep -c '^CHECK ok' logs/45-renew-live.log; grep -c '^CHECK FAIL' logs/45-renew-live.log logs/46-renew-offline.log
+  RESULT fails=0
+  RESULT fails=0
+  52
+  logs/45-renew-live.log:0
+  logs/46-renew-offline.log:0
+  (exit 1)
+CHECK ok   logs 45 + 46 end in RESULT fails=0, no CHECK FAIL
+$ grep -cE '(CVE|DSA|DLA|GHSA|USN|OSV)-[0-9]' logs/4[0-6]*.log | grep -v ':0$' | wc -l; grep -c 'image="' logs/4[0-6]*.log | grep -v ':0$' | wc -l
+  0
+  0
+  (exit 1)
+CHECK ok   published logs: no advisory IDs, no per-image scan lines
+$ shellcheck -S warning -x pft-imagescan.sh install.sh drill/renew-live-run.sh drill/renew-offline.sh drill/renew-scratch.sh drill/renew-publish.sh && ruff check accept_renew.py imagescan_lib.py tests/test_accept_renew.py tests/mutate_renew.py && echo lint-clean
+  All checks passed!
+  lint-clean
+  (exit 0)
+CHECK ok   shellcheck + ruff clean
+$ python3 -m pytest -q -p no:cacheprovider tests/test_accept_renew.py | tail -1; python3 -m pytest -q -p no:cacheprovider tests | tail -1
+  38 passed in 2.13s
+  123 passed in 36.38s
+  (exit 0)
+CHECK ok   renewal tests 38 passed, every imagescan test 123 passed
+$ python3 -u tests/mutate_renew.py | grep -E 'CONTROL|^RESULT'
+  CONTROL unmutated suite: rc=0 38 passed in 2.03s
+  RESULT: PASS - 26/26 mutants caught, 0 missed, 0 not applied
+  (exit 0)
+CHECK ok   renewal mutants: all caught
+$ cd ../alerts && docker run --rm --network none --entrypoint promtool -v "$PWD":/w:ro -w /w prom/prometheus:v3.5.0 check rules imagescan.rules.yml && docker run --rm --network none --entrypoint promtool -v "$PWD":/w:ro -w /w prom/prometheus:v3.5.0 test rules imagescan.tests.yml
+  Checking imagescan.rules.yml
+    SUCCESS: 8 rules found
+  
+    SUCCESS
+  (exit 0)
+CHECK ok   promtool check + test imagescan rules
+$ for p in imagescan/accept_renew.py imagescan/README.md alerts/imagescan.rules.yml alerts/imagescan.tests.yml imagescan/tests/test_accept_renew.py imagescan/tests/mutate_renew.py imagescan/logs/45-renew-live.log imagescan/logs/46-renew-offline.log imagescan/logs/SHA256SUMS-task_6de7; do printf '%s %s\n' $(curl -s -o /dev/null -w '%{http_code}' https://raw.githubusercontent.com/darkmatter-sudo/postfiat-validator-installer/41521ab5f741b0489b5761d05b940e036b5d8429/$p) $p; done; printf '%s commit\n' $(curl -s -o /dev/null -w '%{http_code}' https://github.com/darkmatter-sudo/postfiat-validator-installer/commit/41521ab5f741b0489b5761d05b940e036b5d8429)
+  200 imagescan/accept_renew.py
+  200 imagescan/README.md
+  200 alerts/imagescan.rules.yml
+  200 alerts/imagescan.tests.yml
+  200 imagescan/tests/test_accept_renew.py
+  200 imagescan/tests/mutate_renew.py
+  200 imagescan/logs/45-renew-live.log
+  200 imagescan/logs/46-renew-offline.log
+  200 imagescan/logs/SHA256SUMS-task_6de7
+  200 commit
+  (exit 0)
+CHECK ok   anonymous HTTP 200 for every cited URL (10)
+
+RESULT fails=0
