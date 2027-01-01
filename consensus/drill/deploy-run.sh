@@ -7,7 +7,7 @@
 #   0. preflight (read-only): clean pushed HEAD in the live checkout, integrity PASS, node full, the installed exporter
 #      serves no consensus series yet, Prometheus has no pft-consensus group, the checkout's exporter run on a scratch
 #      port serves both gauges equal to server_info, alerts and silences, BEFORE snapshot.
-#   1. rollout silence (consensus/fleet/aptrust/integrity/rulecheck alerts only, never the pipeline watchdog).
+#   1. rollout silence on PFTConsensus.* only (3 digest rules: covers no page rule, not BROAD for pft-silencewatch).
 #   2. pft-maint window, [MAINT] target moved to a throwaway topic.
 #   3. pft-fleet sync of the exporter (and of the fleet/aptrust manifest copies, BEHIND since 2027-01-01T06:21Z).
 #   4. restart pft-exporter (not postfiatd); both gauges served and equal to server_info.
@@ -107,14 +107,16 @@ check "BEFORE snapshot complete (postfiatd running, config hash)" "$(grep -q 'st
 [ "$FAILS" = 0 ] || { echo "preflight failed - stopping before any change"; exit 3; }
 [ "${PREFLIGHT_ONLY:-0}" = 1 ] && { echo "PREFLIGHT_ONLY: stopping before any change ($FAILS failed)"; exit 0; }
 
-echo; echo "== 1. rollout silence (consensus/fleet/aptrust/integrity/rulecheck only; never the watchdog)"
-ends="$(date -u -d '+45 min' +%FT%TZ)"
+echo; echo "== 1. rollout silence (the 3 digest-only consensus rules only: no page rule, fewer than silencewatch BROAD_RULES; never the watchdog)"
+ends="$(date -u -d '+30 min' +%FT%TZ)"
 SBODY="$(jq -nc --arg s "$(date -u +%FT%TZ)" --arg e "$ends" --arg c "$TASK consensus deploy $SHORT" \
-  '{matchers: [{name: "alertname", value: "PFTConsensus.*|PFTFleet.*|PFTAptrust.*|PFTIntegrity.*|PFTRuleDead|PFTTextfileStale|PFTRulecheck.*", isRegex: true, isEqual: true}],
+  '{matchers: [{name: "alertname", value: "PFTConsensus.*", isRegex: true, isEqual: true}],
     startsAt: $s, endsAt: $e, createdBy: "consensus-deploy", comment: $c}')"
 SIL="$(curl -s -m 10 -H 'Content-Type: application/json' -X POST "$AM/api/v2/silences" -d "$SBODY" | jq -r '.silenceID // empty')"
 x "curl -s -m 10 $AM/api/v2/silence/$SIL | jq -r '\"\(.id[0:8]) \(.status.state) ends \(.endsAt)\"'"
 check "Alertmanager silence created and active until $ends (read back; never the watchdog)" "$(grep -q ' active ends ' <<<"$XOUT" && echo 0 || echo 1)"
+x "sudo -n pft-silencewatch check | tail -3"
+check "pft-silencewatch: the rollout silence has no finding (not PAGE, BROAD, LONG, WATCHDOG or HIDING)" "$(grep -qE '^RESULT: 1 active silence\(s\), 0 with findings' <<<"$XOUT" && echo 0 || echo 1)"
 
 echo; echo "== 2. pft-maint window, [MAINT] messages to a throwaway topic (real file kept as \$BK)"
 ORIG_SHA=absent
