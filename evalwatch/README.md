@@ -1,7 +1,7 @@
 # evalwatch - rule-evaluation and scrape-headroom monitoring
 
-Status: **in progress** (task_f34f). Only step 1 has shipped: the keep-list change below. The alert rules, tests and
-thresholds come later, once at least 24 h of baseline data exist.
+Status: **in progress** (task_f34f). Shipped: the keep-list (step 1), the baseline tools (step 2), the threshold
+deriver (step 3) and the deploy runner (step 4). The rule file, its tests and the deploy follow the 24 h baseline window.
 
 ## Why
 
@@ -73,5 +73,31 @@ number in the rules traces to committed baseline data and CI can re-derive the r
 Jobs that are not in the baseline are compared with the largest per-job threshold. The rule file and its promtool
 tests are committed once the 24 h window has been fetched.
 
-Uninstall: remove the `rule_group_(...)|` alternative from the keep-list regex in `alerts/prometheus.yml`, then
-`sudo docker kill -s HUP pft-prometheus`. The existing series go stale and age out with retention.
+## Step 4: deploy (runner shipped, run after the window)
+
+`drill/deploy-run.sh` loads the rule group on the validator. Every run does a read-only dry-run phase first and stops
+before the reload if any check fails; `DRY_RUN=1` stops after it:
+
+| Phase | Checks |
+|---|---|
+| preflight | clean pushed HEAD in the live checkout; `derive_thresholds.py --check` (rule file = rendering of the committed baseline); `pft-prometheus` sees the same bytes; rule file registered once, 5 digest labels, no page label, no evalwatch alert in the page set; integrity PASS; node full; no `pft-evalwatch` group loaded; input series present |
+| dry run | `promtool check rules`, `check config`, `test rules` inside `pft-prometheus`; each alert expression as an instant query against live data (0 series = nothing would go pending on load); `amtool` routes the 5 label sets to `digest` (control `page=yes` to `page`) |
+| live | SIGHUP, reload success; 5 rules health ok (polled until evaluated), inactive, digest; the new group's own rule-group series ingested; no new alert; `pft-rulecheck` OK; `pft-integrity` verify + accept in the same run; postfiatd BEFORE = AFTER; every operator topic read back after 90 s (0 messages) |
+
+```bash
+DRY_RUN=1 bash evalwatch/drill/deploy-run.sh 2>&1 | tee LOG   # read-only
+bash evalwatch/drill/deploy-run.sh 2>&1 | tee LOG             # dry-run phase, then the reload
+```
+
+`fetch-baseline.sh` refuses an END in the future (exit 2): `query_range` past "now" repeats each last sample for the
+5 min lookback, so eval ages would ramp up by STEP per point and inflate the stale threshold.
+
+## Uninstall
+
+Remove the `evalwatch.rules.yml` line from `rule_files` in `../alerts/prometheus.yml` (and, to stop collecting the
+inputs, the `rule_group_(...)|` alternative from the keep-list regex), then reload Prometheus. The existing series go
+stale and age out with retention; nothing else is installed on the host.
+
+```bash
+sudo docker kill -s HUP pft-prometheus
+```

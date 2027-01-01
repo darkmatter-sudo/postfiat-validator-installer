@@ -2,13 +2,18 @@
 # Read-only: fetch the evalwatch baseline from the local Prometheus as raw query_range JSON (one file per query).
 #   bash evalwatch/fetch-baseline.sh START END STEP OUTDIR      (START/END: RFC 3339 or unix seconds; STEP e.g. 60s)
 # Writes OUTDIR/{rule_duration,rule_interval,rule_missed,rule_age,scrape_duration,scrape_samples}.json and
-# OUTDIR/query.tsv (name, PromQL, start, end, step), then prints sha256 + series/point counts. Exit 2 on bad usage,
-# 1 when Prometheus returns anything but success.
+# OUTDIR/query.tsv (name, PromQL, start, end, step), then prints sha256 + series/point counts. Exit 2 on bad usage
+# (including an END in the future or START >= END), 1 when Prometheus returns anything but success.
 set -euo pipefail
 [ $# -eq 4 ] || { echo "usage: $0 START END STEP OUTDIR" >&2; exit 2; }
 START="$1"; END="$2"; STEP="$3"; OUT="$4"
 PROM="${PROM_URL:-http://127.0.0.1:9090}"
 for t in curl jq sha256sum; do command -v "$t" >/dev/null || { echo "missing tool: $t" >&2; exit 2; }; done
+to_epoch() { case "$1" in *[!0-9.]*) date -u -d "$1" +%s ;; *) printf '%.0f\n' "$1" ;; esac; }
+if ! s_ep="$(to_epoch "$START")" || ! e_ep="$(to_epoch "$END")"; then echo "bad START/END" >&2; exit 2; fi
+# query_range past "now" repeats each last sample for the 5 min lookback: eval ages then ramp up by STEP per point
+[ "$e_ep" -le "$(date -u +%s)" ] || { echo "END is in the future: the window would hold lookback-extrapolated points" >&2; exit 2; }
+[ "$s_ep" -lt "$e_ep" ] || { echo "START must be before END" >&2; exit 2; }
 mkdir -p "$OUT"
 queries=(
   "rule_duration	prometheus_rule_group_last_duration_seconds"
