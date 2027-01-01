@@ -171,7 +171,7 @@ check "pft-integrity PASS after accept" "$(grep -q 'RESULT: PASS' <<<"$XOUT" && 
 
 echo; echo "== 9. fleet skew, rulecheck"
 x "sudo -n pft-fleet skew | grep -E '^ *validator +(exporter|fleet|aptrust) |^ *sentry +aptrust |SUMMARY'"
-check "exporter, fleet, aptrust CURRENT; nothing BEHIND/MODIFIED/MISSING/UNEXPECTED/DIVERGED" "$([ "$(grep -cE ' CURRENT' <<<"$XOUT")" = 4 ] && grep -qE 'SUMMARY CURRENT=[0-9]+ BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0' <<<"$XOUT" && echo 0 || echo 1)"
+check "exporter, fleet, aptrust CURRENT; nothing BEHIND/MODIFIED/MISSING/UNEXPECTED/DIVERGED" "$([ "$(grep -cE '^ *(validator|sentry) +[a-z]+ +CURRENT *$' <<<"$XOUT")" = 4 ] && grep -qE 'SUMMARY CURRENT=[0-9]+ BEHIND=0 MODIFIED=0 MISSING=0 UNEXPECTED=0 DIVERGED=0' <<<"$XOUT" && echo 0 || echo 1)"
 x "s=\$(date +%s); sudo -n systemctl start pft-rulecheck.service; sudo -n journalctl -u pft-rulecheck.service --since @\$s --no-pager -o cat | grep -E '^RESULT |[Cc]onsensus'"
 check "pft-rulecheck RESULT OK (no dead consensus rule)" "$(grep -q '^RESULT OK ' <<<"$XOUT" && echo 0 || echo 1)"
 
