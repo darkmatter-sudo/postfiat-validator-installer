@@ -1,0 +1,17 @@
+# Alert rule for pft-digest acknowledgements (../digest). `pft-digest send` (daily) and `pft-digest metrics` write
+# pft_digest_ack_* to the textfile dir; the pft exporter serves it. Fail-open: a rejected ack.tsv means NO ack is
+# applied (every alert is listed in full), so this is housekeeping, never a page: digest-only (notify="digest").
+# Tests: digest.tests.yml (promtool test rules digest.tests.yml), 1m sample interval.
+groups:
+  - name: pft-digest
+    rules:
+      - alert: PFTDigestAckInvalid
+        expr: max by (instance) (pft_digest_ack_file_valid) == 0
+        for: 5m
+        labels:
+          severity: warning
+          notify: digest
+        annotations:
+          summary: "pft-digest: ack.tsv rejected, no acknowledgement applied"
+          description: "pft-digest found {{ with query \"max(pft_digest_ack_errors)\" }}{{ . | first | value }}{{ end }} problem(s) in /etc/pft-digest/ack.tsv, so it applies no acknowledgement and lists every alert in full (fail-open). Run `sudo pft-digest ack check`, fix the lines, then `sudo pft-digest metrics` (daily digest only)."
+          runbook_url: "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/digest/README.md#acknowledgements"

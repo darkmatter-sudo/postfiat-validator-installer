@@ -19,6 +19,7 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.environ.get("DIGEST_SCRIPT") or os.path.join(os.path.dirname(HERE), "pft_digest.py")
 PFT_PUSH = os.path.join(os.path.dirname(os.path.dirname(HERE)), "quiet-alerts", "pft-push.sh")
+PAGE_SET = os.path.join(os.path.dirname(os.path.dirname(HERE)), "quiet-alerts", "page-set.txt")
 DAY1 = 1765522800  # 2025-12-12T07:00:00Z
 DAY1_S = "2025-12-12"
 DAY2 = DAY1 + 86400
@@ -84,6 +85,14 @@ class DigestTest(unittest.TestCase):
         self.outbox = os.path.join(self.tmp, "outbox")
         self.state = os.path.join(self.tmp, "state")
         self.argv_log = os.path.join(self.tmp, "argv")
+        self.ackf = os.path.join(self.tmp, "ack.tsv")
+        self.textdir = os.path.join(self.tmp, "textfile")
+        os.mkdir(self.textdir)
+        # the page set must be owned by the running uid and not group/other-writable (a checkout may be 664)
+        self.page_set = os.path.join(self.tmp, "page-set.real.txt")
+        with open(PAGE_SET) as src, open(self.page_set, "w") as dst:
+            dst.write(src.read())
+        os.chmod(self.page_set, 0o644)
 
     def tearDown(self):
         self.srv.shutdown()
@@ -105,6 +114,9 @@ class DigestTest(unittest.TestCase):
             "STATE_DIR": self.state,
             "SUBDIGESTS": subs,
             "DIGEST_NOW": str(now),
+            "ACK_FILE": self.ackf,
+            "PAGE_SET": self.page_set,
+            "TEXTFILE_DIR": self.textdir,
         }
         # every send goes through the repo's real pft-push to the stub ntfy (POST /<topic>), end to end;
         # outbox=True only keeps the old call signature
@@ -497,6 +509,296 @@ class DigestTest(unittest.TestCase):
         self.assertEqual(self.run_cli("send", "--dry-run", MAX_BYTES="x").returncode, 2)
         self.assertEqual(self.run_cli("send", "--dry-run", SUB_TIMEOUT="x").returncode, 2)
         self.assertEqual(self.sent(), [])
+
+    # --- acknowledgements (ack.tsv) -----------------------------------------------------------------------------
+    def ack(self, *rows, mode=0o644):
+        with open(self.ackf, "w") as fh:
+            fh.write("# alertname\thost\texpires\treason\n")
+            for r in rows:
+                fh.write(r if isinstance(r, str) else "\t".join(r))
+                fh.write("\n")
+        os.chmod(self.ackf, mode)
+
+    def chronic(self):
+        """PFTJobFailed fired the whole window (no start inside it), PFTDiskWillFillIn24h started twice, one page."""
+        self.st["prom"] = {
+            "minutes": vec(
+                (labels("PFTJobFailed", "validator"), 1440),
+                (labels("PFTJobFailed", "sentry"), 1440),
+                (labels("PFTDiskWillFillIn24h", "validator"), 95),
+                (labels("PFTNodeNotFull", "validator", "yes"), 40),
+            ),
+            "starts": vec(
+                (labels("PFTDiskWillFillIn24h", "validator"), 2),
+                (labels("PFTNodeNotFull", "validator", "yes"), 1),
+            ),
+            "now": vec((labels("PFTJobFailed", "validator"), 1), (labels("PFTJobFailed", "sentry"), 1)),
+        }
+
+    def textfile(self):
+        try:
+            with open(os.path.join(self.textdir, "pft_digest_ack.prom")) as fh:
+                return fh.read()
+        except FileNotFoundError:
+            return None
+
+    def test_ack_hides_chronic_alert_and_lists_it_last(self):
+        self.chronic()
+        self.ack(("PFTJobFailed", "validator", "2025-12-22T07:00Z", "known: upstream feed job, fix pending"))
+        p = self.run_cli("send", "--dry-run", subs=self.sub("pft-x", 'echo "[X digest]"; echo "x line"'))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(
+            p.stdout.splitlines()[1:],
+            [
+                "Digest-only alerts, last 24 h (episodes, minutes firing):",
+                "PFTJobFailed on sentry: 1x, 1440 min, firing now",
+                "PFTDiskWillFillIn24h on validator: 2x, 95 min",
+                "Paged alerts, last 24 h (already pushed):",
+                "PFTNodeNotFull on validator: 1x, 40 min",
+                "[[X digest]]",
+                "x line",
+                "Acknowledged chronic alerts (1, not listed above; ack.tsv):",
+                (
+                    "PFTJobFailed on validator: 1x, 1440 min, firing now - ack until 2025-12-22T07:00Z (10.0 d):"
+                    " known: upstream feed job, fix pending"
+                ),
+            ],
+        )
+        self.assertIsNone(self.textfile())  # a dry run writes no textfile
+
+    def test_ack_on_alert_that_started_again_keeps_it_in_the_lead(self):
+        self.chronic()
+        self.ack(("PFTDiskWillFillIn24h", "validator", "2025-12-20T00:00Z", "r"))
+        out = self.run_cli("send", "--dry-run").stdout.splitlines()
+        self.assertEqual(out[4], "PFTDiskWillFillIn24h on validator: 2x, 95 min")
+        self.assertFalse([ln for ln in out if ln.startswith(("Acknowledged", "Stale"))], out)
+
+    def test_ack_matches_alertname_and_host_exactly(self):
+        self.chronic()
+        self.ack(
+            ("PFTJobFailed", "Validator", "2025-12-20T00:00Z", "case differs"),
+            ("PFTJobFaile", "sentry", "2025-12-20T00:00Z", "prefix of the name"),
+            ("PFTJobFailed", "sentr", "2025-12-20T00:00Z", "prefix of the host"),
+        )
+        out = self.run_cli("send", "--dry-run").stdout.splitlines()
+        self.assertEqual(
+            out[2:4],
+            ["PFTJobFailed on sentry: 1x, 1440 min, firing now", "PFTJobFailed on validator: 1x, 1440 min, firing now"],
+        )
+        self.assertIn("Stale acknowledgements (3; matched no alert in 24 h, remove them):", out)
+        self.assertNotIn("Acknowledged", "\n".join(out))
+
+    def test_ack_rejections_each_fail_open(self):
+        good = ("PFTJobFailed", "validator", "2025-12-20T00:00Z", "ok")
+        cases = {
+            "3 fields": "PFTJobFailed\tvalidator\t2025-12-20T00:00Z",
+            "5 fields": "PFTJobFailed\tvalidator\t2025-12-20T00:00Z\tr\textra",
+            "spaces not tabs": "PFTJobFailed validator 2025-12-20T00:00Z reason",
+            "bad alertname": ("PFTJob Failed", "sentry", "2025-12-20T00:00Z", "r"),
+            "regex alertname": ("PFTJob.*", "sentry", "2025-12-20T00:00Z", "r"),
+            "page-set alertname": ("PFTNodeNotFull", "validator", "2025-12-20T00:00Z", "r"),
+            "heartbeat": ("PFTAlertPipelineWatchdog", "validator", "2025-12-20T00:00Z", "r"),
+            "wildcard host": ("PFTJobFailed", "*", "2025-12-20T00:00Z", "r"),
+            "glob host": ("PFTJobFailed", "valid*", "2025-12-20T00:00Z", "r"),
+            "empty host": ("PFTJobFailed", "", "2025-12-20T00:00Z", "r"),
+            "date only": ("PFTJobFailed", "sentry", "2025-12-20", "r"),
+            "impossible date": ("PFTJobFailed", "sentry", "2025-02-30T00:00Z", "r"),
+            "no Z suffix": ("PFTJobFailed", "sentry", "2025-12-20T00:00", "r"),
+            "over 30 days": ("PFTJobFailed", "sentry", "2026-01-11T07:01Z", "r"),
+            "empty reason": ("PFTJobFailed", "sentry", "2025-12-20T00:00Z", ""),
+            "padded reason": ("PFTJobFailed", "sentry", "2025-12-20T00:00Z", " r"),
+            "long reason": ("PFTJobFailed", "sentry", "2025-12-20T00:00Z", "r" * 121),
+            "control char": ("PFTJobFailed", "sentry", "2025-12-20T00:00Z", "r\x1b[2J"),
+            "CRLF line": "PFTJobFailed\tsentry\t2025-12-20T00:00Z\treason\r",
+            "duplicate": good,
+        }
+        for what, bad in cases.items():
+            with self.subTest(what):
+                self.chronic()
+                self.ack(good, bad)
+                c = self.run_cli("ack", "check")
+                self.assertEqual(c.returncode, 1, c.stdout)
+                self.assertIn("line 3:", c.stdout)
+                self.assertIn("INVALID (1 error(s))", c.stdout)
+                out = self.run_cli("send", "--dry-run").stdout.splitlines()
+                self.assertTrue(out[1].startswith("Acknowledgements IGNORED, ack file invalid (line 3: "), out[1])
+                self.assertIn("PFTJobFailed on validator: 1x, 1440 min, firing now", out[3:5])
+                self.assertNotIn("Acknowledged", "\n".join(out))
+
+    def test_ack_file_level_rejections_fail_open(self):
+        self.chronic()
+        good = ("PFTJobFailed", "validator", "2025-12-20T00:00Z", "ok")
+        self.ack(good, mode=0o666)
+        self.assertIn("writable by group or other", self.run_cli("ack", "check").stdout)
+        self.ack(good)
+        link = os.path.join(self.tmp, "link.tsv")
+        os.symlink(self.ackf, link)
+        self.assertEqual(self.run_cli("ack", "check", ACK_FILE=link).returncode, 1)
+        p = self.run_cli("ack", "check", PAGE_SET=os.path.join(self.tmp, "no-page-set"))
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("needed to keep page alerts out of acks", p.stdout)
+        with open(self.ackf, "wb") as fh:
+            fh.write(b"PFTJobFailed\tvalidator\t2025-12-20T00:00Z\t\xff\n")
+        self.assertIn("not UTF-8", self.run_cli("ack", "check").stdout)
+        with open(self.ackf, "w") as fh:
+            fh.write("#" * 70000 + "\n")
+        self.assertIn("larger than 65536 bytes", self.run_cli("ack", "check").stdout)
+        out = self.run_cli("send", "--dry-run").stdout.splitlines()
+        self.assertTrue(out[1].startswith("Acknowledgements IGNORED"))
+        self.assertIn("PFTJobFailed on validator: 1x, 1440 min, firing now", out)
+
+    def test_invalid_ack_file_still_sends_everything_and_sets_metric(self):
+        self.chronic()
+        self.ack(
+            ("PFTJobFailed", "validator", "2025-12-20T00:00Z", "ok"),
+            ("PFTNodeNotFull", "validator", "2025-12-20T00:00Z", "r"),
+        )
+        p = self.run_cli("send")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        body = self.sent()[0]["body"].splitlines()
+        self.assertEqual(body[0].split(" (")[0], "Acknowledgements IGNORED, ack file invalid")
+        self.assertIn("PFTNodeNotFull is in the page set", body[0])
+        self.assertIn("PFTJobFailed on validator: 1x, 1440 min, firing now", body)
+        self.assertIn("PFTNodeNotFull on validator: 1x, 40 min", body)
+        tf = self.textfile()
+        self.assertIn("pft_digest_ack_file_valid 0\n", tf)
+        self.assertIn("pft_digest_ack_errors 1\n", tf)
+        self.assertIn('pft_digest_ack_entries{state="active"} 0\n', tf)
+
+    def test_ack_expiry_boundaries(self):
+        self.chronic()
+        # exactly now = expired (shown in full again); one minute later = active
+        self.ack(
+            ("PFTJobFailed", "validator", "2025-12-12T07:00Z", "r1"),
+            ("PFTJobFailed", "sentry", "2025-12-12T07:01Z", "r2"),
+        )
+        out = self.run_cli("send", "--dry-run").stdout.splitlines()
+        self.assertIn("PFTJobFailed on validator: 1x, 1440 min, firing now", out[1:5])
+        self.assertNotIn("PFTJobFailed on sentry: 1x, 1440 min, firing now", out[1:5])
+        self.assertIn("PFTJobFailed on validator: expired 2025-12-12T07:00Z (r1)", out)
+        self.assertIn(
+            "PFTJobFailed on sentry: 1x, 1440 min, firing now - ack until 2025-12-12T07:01Z (0.0 d, EXPIRES SOON): r2",
+            out,
+        )
+        # the 30-day horizon: exactly 30 days ahead is accepted, one minute more is not
+        self.ack(("PFTJobFailed", "validator", "2026-01-11T07:00Z", "r"))
+        self.assertEqual(self.run_cli("ack", "check").returncode, 0)
+        self.ack(("PFTJobFailed", "validator", "2026-01-11T07:01Z", "r"))
+        self.assertEqual(self.run_cli("ack", "check").returncode, 1)
+        self.assertEqual(self.run_cli("ack", "check", ACK_MAX_DAYS="31").returncode, 0)
+        # EXPIRES SOON: within ACK_SOON_DAYS (3), not a minute beyond
+        self.ack(
+            ("PFTJobFailed", "validator", "2025-12-15T07:00Z", "a"),
+            ("PFTJobFailed", "sentry", "2025-12-15T07:01Z", "b"),
+        )
+        out = "\n".join(self.run_cli("send", "--dry-run").stdout.splitlines())
+        self.assertIn("until 2025-12-15T07:00Z (3.0 d, EXPIRES SOON): a", out)
+        self.assertIn("until 2025-12-15T07:01Z (3.0 d): b", out)
+
+    def test_page_alerts_are_never_acknowledged(self):
+        self.chronic()
+        # a page set that misses PFTNodeNotFull: the ack is accepted but still cannot hide the page="yes" row
+        ps = os.path.join(self.tmp, "page-set.txt")
+        with open(ps, "w") as fh:
+            fh.write("# test\nPFTExporterDown\n")
+        os.chmod(ps, 0o644)
+        self.ack(("PFTNodeNotFull", "validator", "2025-12-20T00:00Z", "r"))
+        out = self.run_cli("send", "--dry-run", PAGE_SET=ps).stdout.splitlines()
+        self.assertEqual(
+            out[5:7], ["Paged alerts, last 24 h (already pushed):", "PFTNodeNotFull on validator: 1x, 40 min"]
+        )
+        self.assertIn("Stale acknowledgements (1; matched no alert in 24 h, remove them):", out)
+        self.assertNotIn("Acknowledged", "\n".join(out))
+        # the real page set: every name in it is refused
+        with open(PAGE_SET) as fh:
+            names = [ln.strip() for ln in fh if ln.strip() and not ln.startswith("#")]
+        self.assertGreater(len(names), 10)
+        self.ack(*[(n, "validator", "2025-12-20T00:00Z", "r") for n in names])
+        c = self.run_cli("ack", "check")
+        self.assertEqual(c.returncode, 1)
+        self.assertEqual(c.stdout.count("is in the page set"), len(names))
+
+    def test_prometheus_down_keeps_expired_and_claims_no_stale(self):
+        self.st["prom"] = {"minutes": (500, b"")}
+        self.ack(
+            ("PFTJobFailed", "validator", "2025-12-10T00:00Z", "old"),
+            ("PFTJobFailed", "sentry", "2025-12-20T00:00Z", "new"),
+        )
+        p = self.run_cli("send", "--dry-run")
+        self.assertEqual(p.returncode, 1)
+        out = p.stdout.splitlines()
+        self.assertTrue(out[1].startswith("Alert history: UNAVAILABLE"))
+        self.assertIn("PFTJobFailed on validator: expired 2025-12-10T00:00Z (old)", out)
+        self.assertNotIn("Stale", p.stdout)
+
+    def test_max_bytes_cuts_ack_sections_first(self):
+        rows = [(labels(f"PFTNew{i:02d}", "validator"), 500 + i) for i in range(20)]
+        rows += [(labels(f"PFTOld{i:03d}", "validator"), 1440) for i in range(150)]
+        self.st["prom"] = {"minutes": vec(*rows)}
+        self.ack(*[(f"PFTOld{i:03d}", "validator", "2025-12-20T00:00Z", "chronic") for i in range(150)])
+        p = self.run_cli("send", MAX_BYTES="1500")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        body = self.sent()[0]["body"]
+        self.assertLessEqual(len(body.encode()), 1500)
+        lines = body.splitlines()
+        self.assertEqual(len([ln for ln in lines if ln.startswith("PFTNew")]), 20)  # every new alert kept
+        self.assertRegex(lines[-1], r"^\.\.\. \d+ more line\(s\) cut \(limit 1500 bytes\)$")
+        kept_old = len([ln for ln in lines if ln.startswith("PFTOld")])
+        self.assertEqual(kept_old + int(lines[-1].split()[1]), 150)
+        self.assertLess(kept_old, 150)
+
+    def test_ack_check_and_list_are_read_only(self):
+        self.ack(
+            ("PFTJobFailed", "validator", "2025-12-20T00:00Z", "a"),
+            ("PFTJobFailed", "sentry", "2025-12-13T00:00Z", "b"),
+            ("PFTDiskWillFillIn24h", "validator", "2025-12-01T00:00Z", "c"),
+        )
+        before = sorted(os.listdir(self.tmp))
+        c = self.run_cli("ack", "check")
+        self.assertEqual(
+            (c.returncode, c.stdout.strip().splitlines()[-1]), (0, f"{self.ackf}: OK (3 entries: 2 active, 1 expired)")
+        )
+        li = self.run_cli("ack", "list")
+        self.assertEqual(li.returncode, 0)
+        self.assertEqual(
+            [ln.split("\t")[0] for ln in li.stdout.splitlines()[:3]],
+            ["expired  PFTDiskWillFillIn24h", "expiring PFTJobFailed", "active   PFTJobFailed"],
+        )
+        self.assertEqual(sorted(os.listdir(self.tmp)), before)
+        self.assertEqual(os.listdir(self.textdir), [])
+        self.assertEqual(self.st["queries"], [])
+        os.unlink(self.ackf)
+        self.assertEqual(self.run_cli("ack", "check").returncode, 0)
+        self.assertEqual(self.run_cli("ack", "nope").returncode, 2)
+
+    def test_metrics_subcommand_and_send_write_textfile(self):
+        self.ack(
+            ("PFTJobFailed", "validator", "2025-12-20T00:00Z", "a"),
+            ("PFTJobFailed", "sentry", "2025-12-01T00:00Z", "b"),
+        )
+        p = self.run_cli("metrics", "--stdout")
+        self.assertEqual(p.returncode, 0)
+        self.assertIn("pft_digest_ack_file_valid 1\n", p.stdout)
+        self.assertIn('pft_digest_ack_entries{state="active"} 1\n', p.stdout)
+        self.assertIn('pft_digest_ack_entries{state="expired"} 1\n', p.stdout)
+        self.assertIn(f"pft_digest_ack_last_check_timestamp_seconds {DAY1}\n", p.stdout)
+        self.assertIsNone(self.textfile())
+        self.assertEqual(self.run_cli("metrics").returncode, 0)
+        self.assertEqual(self.textfile(), p.stdout)
+        self.assertEqual(os.listdir(self.textdir), ["pft_digest_ack.prom"])  # no temp file left
+        os.unlink(os.path.join(self.textdir, "pft_digest_ack.prom"))
+        self.chronic()
+        self.assertEqual(self.run_cli("send").returncode, 0)
+        self.assertIn("pft_digest_ack_file_present 1\n", self.textfile())
+        p = self.run_cli("send", "--force", TEXTFILE_DIR=os.path.join(self.tmp, "missing"))
+        self.assertEqual(p.returncode, 1)  # sent, but the textfile could not be written
+        self.assertEqual(len(self.sent()), 2)
+
+    def test_bad_ack_settings(self):
+        self.assertEqual(self.run_cli("send", "--dry-run", ACK_MAX_DAYS="x").returncode, 2)
+        self.assertEqual(self.run_cli("send", "--dry-run", ACK_MAX_DAYS="0").returncode, 2)
+        self.assertEqual(self.run_cli("ack", "check", ACK_SOON_DAYS="nan").returncode, 2)
+        self.assertEqual(self.run_cli("metrics", "--bogus").returncode, 2)
 
 
 if __name__ == "__main__":
