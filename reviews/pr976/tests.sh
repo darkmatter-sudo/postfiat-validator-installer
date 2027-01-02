@@ -213,7 +213,10 @@ fi
 echo
 echo "## totals (class count)"
 awk -F'\t' 'NR > 1 {n[$5]++} END {for (c in n) printf "  %-12s %d\n", c, n[c]}' "$OUT/results.tsv" | sort
-echo "  #[ignore]d at head in the groups (not run there): $(cat "$OUT"/lists/*-head.ignored | wc -l); of these the xver stage ran $(wc -l < "$OUT/lists/xver-head.run" 2>/dev/null || echo 0) cross-version tests and the rest are child or measurement tests"
+ign_h=$(cat "$OUT"/lists/*-head.ignored | wc -l)
+ign_b=$(cat "$OUT"/lists/*-base.ignored | wc -l)
+xv=0; [ -f "$OUT/lists/xver-head.run" ] && xv=$(wc -l < "$OUT/lists/xver-head.run")
+echo "  #[ignore]d in the groups (not run there): head $ign_h, base $ign_b; the xver stage ran $xv of the head ones"
 echo "load at end $(cut -d' ' -f1-3 /proc/loadavg)"
 echo
 echo "$(date -u +%FT%TZ) RESULT fails=$fails"
