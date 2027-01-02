@@ -12,11 +12,13 @@
 #   lib | tests::atomic_swap_consensus::         helpers made pub(super)
 #   lib | tests::genesis_external_lane_tests::   helper gained an extra-log variant
 #   bin | validator_loop::tests::session_share:: 1 new peer test (too_large_is_refused)
-# Usage: tests.sh <bin dir> <out dir> [test threads, default 3]
+# Usage: tests.sh <bin dir> <out dir> <scratch dir> [test threads, default 3]
 #   <bin dir>  build.sh's <out dir>/bin after build-bin.sh (base/head-node-lib, base/head-node-bin)
 #   <out dir>  new or empty dir; receives one redacted transcript per (group, pin) in runs/ and results.tsv
+#   <scratch dir>  build.sh's <scratch dir>; its base/ and head/ git-archive workspaces are mounted read-only at /src
+#              (the path the binaries were built at), so tests that read crates/node/testdata find their files
 # Every run is a throwaway container of the local image rust:1.95.0-bookworm with --network none, --memory 4500m,
-# --cpus 3, the binary mounted read-only and a 3600 s timeout. #[ignore]d tests are not run (they need two node
+# --cpus 3, the binary and its pin's workspace mounted read-only and a 3600 s timeout. #[ignore]d tests are not run (they need two node
 # binaries or are measurements); they are counted from --list --ignored. No live node, key, wallet or RPC is touched.
 # PR971_GROUPS=<regex> limits the run to groups whose filter matches (development runs only; recorded runs run all).
 # Prints per-group counts and ends with "RESULT fails=N"; a fail is a harness problem (missing binary, timeout, no
@@ -38,7 +40,7 @@ if [ -n "${PR971_GROUPS:-}" ]; then
   GROUPS_SPEC=$(grep -E -- "$PR971_GROUPS" <<< "$GROUPS_SPEC") || { echo "PR971_GROUPS matches no group" >&2; exit 2; }
 fi
 
-if [ $# -lt 2 ] || [ $# -gt 3 ]; then echo "usage: $0 <bin dir> <out dir> [test threads]" >&2; exit 2; fi
+if [ $# -lt 3 ] || [ $# -gt 4 ]; then echo "usage: $0 <bin dir> <out dir> <scratch dir> [test threads]" >&2; exit 2; fi
 for tool in docker sha256sum awk sed grep sort comm timeout; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 2; }
 done
@@ -49,7 +51,11 @@ for b in head-node-lib base-node-lib head-node-bin base-node-bin; do
 done
 mkdir -p "$2" && OUT=$(cd "$2" && pwd) || exit 2
 [ -z "$(ls -A "$OUT")" ] || { echo "not empty: $OUT" >&2; exit 2; }
-THREADS=${3:-3}
+SCR=$(cd "$3" && pwd) || exit 2
+for pin in base head; do
+  [ -f "$SCR/$pin/Cargo.toml" ] || { echo "missing $SCR/$pin workspace (run build.sh)" >&2; exit 2; }
+done
+THREADS=${4:-3}
 case "$THREADS" in '' | *[!0-9]*) echo "test threads must be an integer" >&2; exit 2 ;; esac
 mkdir -p "$OUT/runs" "$OUT/lists" || exit 2
 
@@ -57,7 +63,7 @@ fails=0
 check() { # <0|1> <text>
   if [ "$1" -eq 0 ]; then echo "CHECK ok   $2"; else echo "CHECK FAIL $2"; fails=$((fails + 1)); fi
 }
-red() { sed -E "s#$BINDIR#<bin>#g; s#$OUT#<out>#g; s#(^|[ \"'=(:])$HOME/#\1<home>/#g"; }
+red() { sed -E "s#$BINDIR#<bin>#g; s#$OUT#<out>#g; s#$SCR#<scratch>#g; s#(^|[ \"'=(:])$HOME/#\1<home>/#g"; }
 box() { # <extra docker args...> -- <cmd...>
   local a=()
   while [ "$1" != -- ]; do a+=("$1"); shift; done
@@ -73,7 +79,7 @@ echo "pr971 tests stage - $(date -u +%FT%TZ)"
 echo "bundle: tests.sh=$(sha256sum "$0" | cut -c1-16)"
 echo "host: $(nproc) cpus, $(awk '/MemTotal/ {printf "%.1f GiB", $2/1048576}' /proc/meminfo), load $(cut -d' ' -f1-3 /proc/loadavg), image $IMG $(docker image inspect -f '{{.Id}}' "$IMG" | cut -c1-19)"
 [ -z "${PR971_GROUPS:-}" ] || echo "DEVELOPMENT RUN: groups limited by PR971_GROUPS='$PR971_GROUPS'"
-echo "runs: --network none --memory $MEM --cpus $CPUS --test-threads $THREADS, timeout ${TIMEOUT}s"
+echo "runs: --network none --memory $MEM --cpus $CPUS --test-threads $THREADS, timeout ${TIMEOUT}s, pin workspace ro at /src"
 (cd "$BINDIR" && sha256sum head-node-lib base-node-lib head-node-bin base-node-bin) | sed 's/^/  /'
 printf 'group\ttest\tbase\thead\tclass\n' > "$OUT/results.tsv"
 
@@ -98,7 +104,7 @@ while IFS='|' read -r kind filter; do
       echo "# $pin $kind $filter start $(date -u +%FT%TZ) load $(cut -d' ' -f1-3 /proc/loadavg)"
       echo "# \$ $pin-node-$kind '$filter' --test-threads $THREADS"
       timeout --kill-after 30 "$((TIMEOUT + 60))" docker run --rm --network none --memory "$MEM" --memory-swap "$MEM" \
-        --cpus "$CPUS" --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_BACKTRACE=0 -v "$BINDIR:/b:ro" "$IMG" \
+        --cpus "$CPUS" --user "$(id -u):$(id -g)" -e HOME=/tmp -e RUST_BACKTRACE=0 -v "$BINDIR:/b:ro" -v "$SCR/$pin:/src:ro" -w /src "$IMG" \
         timeout "$TIMEOUT" "/b/$pin-node-$kind" "$filter" --test-threads "$THREADS" 2>&1
       echo "# exit $?"
     } > "$OUT/runs/.raw" 2>&1
