@@ -79,11 +79,6 @@ def test_no_rule_groups_is_refused(tmp_path):
         derived(tmp_path, rule_duration=matrix([]), rule_interval=matrix([]))
 
 
-def test_re2_escape():
-    assert dt.re2_escape("a.b-c|d(e)") == r"a\.b-c\|d\(e\)"
-    assert dt.re2_escape("postfiat") == "postfiat"
-
-
 def test_rules_carry_every_threshold(tmp_path):
     t = derived(tmp_path)
     r = dt.render_rules(t)
@@ -99,7 +94,8 @@ def test_rules_carry_every_threshold(tmp_path):
     assert '/ prometheus_rule_group_interval_seconds{job="pft-prometheus"} > 0.5\n' in r
     assert "[1h]) > 60\n" in r
     assert 'scrape_duration_seconds{job="postfiat"} > 1.4\n' in r
-    assert 'scrape_samples_scraped{job!~"postfiat"} > 9962\n' in r
+    assert "\n          scrape_samples_scraped > 9962\n" in r
+    assert "job!~" not in r  # an empty catch-all selector would make pft-rulecheck report the rule PARTIAL
 
 
 def test_cli_table_rules_check(tmp_path):

@@ -36,7 +36,6 @@ STALE_FLOOR = 3
 SCRAPE_MARGIN = 2.0
 SCRAPE_CAP_S = 8.0  # 80 % of the 10 s scrape_timeout in alerts/prometheus.yml
 SAMPLES_MARGIN = 1.5
-RE2_META = set("\\.+*?()|[]{}^$")
 RUNBOOK = "https://github.com/darkmatter-sudo/postfiat-validator-installer/blob/main/evalwatch/README.md#alerts"
 
 
@@ -125,16 +124,16 @@ def render_table(t):
     return "\n".join(L) + "\n"
 
 
-def re2_escape(s):
-    """Escape RE2 metacharacters so a job name matches only itself inside job!~"..."."""
-    return "".join("\\" + c if c in RE2_META else c for c in s)
-
-
 def per_job(metric, jobs, key, default):
-    """PromQL: each known job against its own threshold, every other job against the default."""
-    known = "|".join(re2_escape(j["job"]) for j in jobs)
+    """PromQL: each known job against its own threshold, every other job against the default.
+
+    The default is the largest per-job threshold, so a plain "metric > default" catch-all fires for an unknown job
+    and adds nothing for a known one (above the default means above its own threshold too). A job!~"known" selector
+    would be empty while every job is in the baseline, and pft-rulecheck would grade the rule PARTIAL.
+    """
+    assert default == max(j[key] for j in jobs)
     lines = [f'{metric}{{job="{j["job"]}"}} > {num(j[key])}' for j in jobs]
-    lines.append(f'{metric}{{job!~"{known}"}} > {num(default)}')
+    lines.append(f"{metric} > {num(default)}")
     return "\n          or\n          ".join(lines)
 
 
@@ -181,7 +180,7 @@ def render_rules(t):
         'increase(prometheus_rule_group_iterations_missed_total{job="pft-prometheus"}[1h]) > ' + str(t["missed"]),
         "0m",
         "rule group {{ $labels.rule_group }} skipped evaluations",
-        f"{{{{ $value }}}} evaluations were skipped in the last hour (threshold {t['missed']}, baseline "
+        f'About {{{{ $value | printf \\"%.0f\\" }}}} evaluations were skipped in the last hour (threshold {t["missed"]}, baseline '
         f"{num(t['missed_total'])}). Alerts in this group were not evaluated on schedule.",
     )
     L += rule(

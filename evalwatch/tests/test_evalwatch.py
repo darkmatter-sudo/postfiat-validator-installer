@@ -148,3 +148,23 @@ def test_fetch_usage_exit_2():
         ["bash", os.path.join(ROOT, "fetch-baseline.sh"), "1", "2"], capture_output=True, text=True, check=False
     )
     assert r.returncode == 2 and "usage" in r.stderr
+
+
+@pytest.mark.parametrize(
+    "env,step,msg",
+    [
+        ({}, "60", "STEP must be a Prometheus duration"),
+        ({}, "0s", "STEP must be a Prometheus duration"),
+        ({}, "1m30s", "STEP must be a Prometheus duration"),
+        ({"FETCH_MODE": "raw"}, "60s", "FETCH_MODE must be max or instant"),
+    ],
+)
+def test_fetch_refuses_bad_step_and_mode(tmp_path, env, step, msg):
+    r = subprocess.run(
+        ["bash", os.path.join(ROOT, "fetch-baseline.sh"), "1", "2", step, str(tmp_path / "out")],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, **env},
+    )
+    assert r.returncode == 2 and msg in r.stderr and not (tmp_path / "out").exists()
