@@ -1,0 +1,72 @@
+# launched from git archive 8a4a4fed2e14ac2ab2480f0c5313ba9e91040245
+pr971 edge stage - 2027-01-01T23:58:04Z
+head f52f985e9e7ce1dddd76c88c0c73ded76e7e842a
+bundle: edge.sh=94a925998d79993e edge.patch=a78d372ecf51852b
+build container: --memory 4500m --memory-swap 4500m --cpus 3, CARGO_BUILD_JOBS=1, debuginfo 0, --network none
+
+## 1. edge workspace = head + edge.patch (review tests only)
+  numstat | 259	0	crates/node/src/tests/fits_block.rs
+  numstat | 71	0	crates/node/src/validator_loop_session_share_tests.rs
+CHECK ok   patch touches only the two test files (crates/node/src/tests/fits_block.rs crates/node/src/validator_loop_session_share_tests.rs)
+CHECK ok   patch only adds lines (deleted: 0)
+CHECK ok   git apply edge.patch on the head workspace
+CHECK ok   4 edge test functions in the patched files (4)
+
+## build edge/node-lib: cargo test -p postfiat-node --features new-devnet-accounts --lib --locked --offline --no-run
+build edge/node-lib: rc=0 wall=387s compiled=1
+CHECK ok   edge/node-lib test binary built
+CHECK ok   edge/node-lib build compiled postfiat-node (not served stale)
+CHECK ok   edge/node-lib test binary copied
+
+## build edge/node-bin: cargo test -p postfiat-node --features new-devnet-accounts --bin postfiat-node --locked --offline --no-run
+build edge/node-bin: rc=0 wall=361s compiled=1
+CHECK ok   edge/node-bin test binary built
+CHECK ok   edge/node-bin build compiled postfiat-node (not served stale)
+CHECK ok   edge/node-bin test binary copied
+  ba0c7529aed8a75fba9073fbe52978c8f7f2a1be6d7735885aef2997d19eade4  ./edge-node-bin
+  ed7fdafc8586688ea6feb6812170dda4bf15bb515df081964530a2dc21bf13c3  ./edge-node-lib
+
+## 2. run the edge tests one at a time (--exact, --test-threads 1, --nocapture)
+  e1: exit=0 wall=45s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1587 filtered out; finished in 43.80s (runs/e1.txt)
+    EDGE E1 setup extra_log=69173 pad=20 written=3000000 counted=3000000 compact=618944 limit=3000000 work=2
+    EDGE E1a written=LIMIT expected=not-refused-for-size actual=refused(external_lane_release_v1.submitter must be 40 lowercase hex characters) sig_checks=0
+    EDGE E1b written=LIMIT+1 counted=3000001 expected=refused(exceeds_block_limits),sig_checks=0 actual=refused(exceeds_block_limits),sig_checks=0
+CHECK ok   e1 passed (1 passed, 0 failed)
+  e2: exit=0 wall=27s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1587 filtered out; finished in 25.84s (runs/e2.txt)
+    EDGE E2 setup work=258 boundary_room=258 boundary_room_if_prepaid=258 pr_constant_APPOINT_WORK=258
+    EDGE E2 room=257 expected=refused(exceeds_block_limits) actual=refused(exceeds_block_limits)
+    EDGE E2 room=257 forced-into-list expected=not-selected actual=batch-err(mempool has no pending transactions) selected=0 left_in_list=0
+    EDGE E2 room=258 expected=admitted actual=admitted
+    EDGE E2 room=258 block expected=carries-it actual=carries-it
+    EDGE E2 room=259 expected=admitted actual=admitted
+    EDGE E2 room=259 block expected=carries-it actual=carries-it
+CHECK ok   e2 passed (1 passed, 0 failed)
+  e3: exit=0 wall=12s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 634 filtered out; finished in 10.42s (runs/e3.txt)
+    EDGE E3a oversized peer entry (1048576 signature hex chars) expected=refused(exceeds_block_limits),sig_checks=0 actual=refused=1,admitted=0,detail=["75431dbb9f0dcfaf4b4e99437ce5152a4d7800f76219fc854c86dd13d9c2a1bd8e59066c68eefa27dd468b0145c2d2d5: exceeds_block_limits"],sig_checks=0
+    EDGE E3b control: valid peer entry, same path expected=admitted,sig_checks>=1 actual=admitted=1,refused=0,detail=[],sig_checks=1
+CHECK ok   e3 passed (1 passed, 0 failed)
+  e4: exit=0 wall=10s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1587 filtered out; finished in 9.66s (runs/e4.txt)
+    EDGE E4a lower 1000->500 fee 0 at room 1 expected=admitted actual=admitted
+    EDGE E4b control, limit unchanged: prune expected=0 actual=0
+    EDGE E4c limit now 400, queued edit 500 (prepaid-eligible=false): prune expected=1,list-empty actual=1,left=0
+CHECK ok   e4 passed (1 passed, 0 failed)
+  control-pr-peer-test: exit=0 wall=11s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 634 filtered out; finished in 10.24s (runs/control-pr-peer-test.txt)
+CHECK ok   control-pr-peer-test passed (1 passed, 0 failed)
+CHECK ok   control: edge bin refuses the PR's oversized peer entry with exceeds_block_limits (head library linked)
+
+## 3. expected vs actual
+CHECK ok   E1a exactly 3,000,000 written bytes: not refused for size
+CHECK ok   E1b 3,000,001 written bytes: refused exceeds_block_limits, 0 signature checks
+CHECK ok   E2 room-1: admission refused exceeds_block_limits
+CHECK ok   E2 room-1: forced into the list, no block selects it
+CHECK ok   E2 room and room+1: admitted
+CHECK ok   E2 room and room+1: the next block carries it
+CHECK ok   E3a oversized peer entry: refused exceeds_block_limits, 0 signature checks
+CHECK ok   E3b control valid peer entry: admitted, >= 1 signature check (the counter sees this path)
+CHECK ok   E4a lowering edit admitted at room 1
+CHECK ok   E4b control: prune keeps it while the limit is unchanged
+CHECK ok   E4c limit lowered below it: prune removes it
+CHECK ok   E4c removal logged with reason exceeds_block_limits
+
+2027-01-02T00:12:34Z RESULT fails=0
+EXIT=0

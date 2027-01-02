@@ -1,0 +1,74 @@
+crates/crypto_provider/src/lib.rs:637	std::thread_local! { static WORK_COUNT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }; }
+crates/crypto_provider/src/lib.rs:640	pub fn take_signature_verifications() -> u64 {
+crates/crypto_provider/src/lib.rs:641	    WORK_COUNT.with(|n| n.replace(0))
+crates/node/src/consensus_artifacts.rs:2038	pub(super) fn write_batch_file(path: &Path, batch: &TransactionBatch) -> io::Result<()> {
+crates/node/src/consensus_artifacts.rs:2045	    serde_json::to_writer_pretty(&mut out, batch).map_err(invalid_data)?;
+crates/node/src/consensus_artifacts.rs:2051	pub(super) fn written_batch_bytes(batch: &TransactionBatch, limit: usize) -> io::Result<usize> {
+crates/node/src/mempool_pending_view.rs:918	        static EXECUTOR_RUNS: Cell<u64> = const { Cell::new(0) };
+crates/node/src/mempool_pending_view.rs:940	        EXECUTOR_RUNS.with(|runs| runs.replace(0))
+crates/node/src/mempool_proposals.rs:142	pub fn submit_signed_transfer_json_to_mempool(
+crates/node/src/mempool_proposals.rs:145	    if options.signed_transfer_json.len() > MAX_SIGNED_TRANSFER_JSON_BYTES {
+crates/node/src/mempool_proposals.rs:152	        serde_json::from_str(&options.signed_transfer_json).map_err(invalid_data)?;
+crates/node/src/mempool_proposals.rs:153	    admit_signed_transfer_to_mempool(&options.data_dir, signed)
+crates/node/src/mempool_proposals.rs:173	    check_asset_json_size(
+crates/node/src/mempool_proposals.rs:291	fn fits_block(
+crates/node/src/mempool_proposals.rs:299	fn over_limit() -> io::Error {
+crates/node/src/mempool_proposals.rs:303	fn check_block_limits(
+crates/node/src/mempool_proposals.rs:341	fn retain_fitting_entries(
+crates/node/src/mempool_proposals.rs:366	                if fits_block(&domain, &batch, eligible).is_ok() {
+crates/node/src/mempool_proposals.rs:385	fn admit_signed_transfer_to_mempool(
+crates/node/src/mempool_proposals.rs:389	    signed
+crates/node/src/mempool_proposals.rs:396	    fits_block(&domain, &singleton!(transactions, signed), true)?;
+crates/node/src/mempool_proposals.rs:442	    // The ledger this transfer executes on: the pending view after the pending
+crates/node/src/mempool_proposals.rs:444	    // verifies the signature, runs only for a transfer that passes them.
+crates/node/src/mempool_proposals.rs:529	fn admit_signed_payment_v2_to_mempool(
+crates/node/src/mempool_proposals.rs:540	    fits_block(&domain, &singleton!(payments_v2, signed), true)?;
+crates/node/src/mempool_proposals.rs:663	fn admit_signed_asset_transaction_to_mempool(
+crates/node/src/mempool_proposals.rs:670	    fits_block(&domain, &singleton!(asset_transactions, signed), true)?;
+crates/node/src/mempool_proposals.rs:1020	pub(super) fn admit_signed_atomic_swap_to_mempool(
+crates/node/src/mempool_proposals.rs:1038	    fits_block(&domain, &singleton!(atomic_swap_transactions, signed), true)?;
+crates/node/src/mempool_proposals.rs:1242	pub fn admit_fastlane_primary_to_mempool(
+crates/node/src/mempool_proposals.rs:1249	    // The cheap form check first: an inactive compact filing is refused
+crates/node/src/mempool_proposals.rs:1276	    fits_block(
+crates/node/src/mempool_proposals.rs:1423	fn admit_signed_escrow_transaction_to_mempool(
+crates/node/src/mempool_proposals.rs:1436	    fits_block(&domain, &singleton!(escrow_transactions, signed), true)?;
+crates/node/src/mempool_proposals.rs:1574	fn admit_signed_nft_transaction_to_mempool(
+crates/node/src/mempool_proposals.rs:1587	    fits_block(&domain, &singleton!(nft_transactions, signed), true)?;
+crates/node/src/mempool_proposals.rs:1682	fn admit_signed_offer_transaction_to_mempool(
+crates/node/src/mempool_proposals.rs:1692	    fits_block(&domain, &singleton!(offer_transactions, signed), true)?;
+crates/node/src/mempool_proposals.rs:2800	pub fn reconcile_terminal_mempool_entries(data_dir: &Path) -> io::Result<usize> {
+crates/node/src/mempool_proposals.rs:2813	    let unfit = retain_fitting_entries(
+crates/node/src/mempool_proposals.rs:4290	pub fn prune_unexecutable_mempool_entries(data_dir: &Path) -> io::Result<usize> {
+crates/node/src/mempool_proposals.rs:4340	            if fits_block(
+crates/node/src/mempool_proposals.rs:4542	pub fn create_mempool_batch_with_max_bytes_retaining_pending(
+crates/node/src/mempool_proposals.rs:4565	fn create_mempool_batch_with_max_bytes_inner(
+crates/node/src/mempool_proposals.rs:4571	    loop {
+crates/node/src/mempool_proposals.rs:5227	    if let Err(error) = check_block_limits(
+crates/node/src/mempool_proposals.rs:5239	        if selected_count < 2 {
+crates/node/src/mempool_proposals.rs:5240	            if fits_block(&batch_domain, &candidate, !reserved_edits.is_empty()).is_err() {
+crates/node/src/mempool_proposals.rs:5245	                return Ok(None);
+crates/node/src/mempool_proposals.rs:5252	            }
+crates/node/src/mempool_proposals.rs:5255	        // Nothing has been removed from the queue. Reconsider a smaller prefix so
+crates/node/src/mempool_proposals.rs:5263	            remove_selected,
+crates/node/src/tests/fits_block.rs:368	#[test]
+crates/node/src/tests/fits_block.rs:369	fn size_before_signature() {
+crates/node/src/tests/fits_block.rs:392	    postfiat_crypto_provider::take_signature_verifications();
+crates/node/src/tests/fits_block.rs:398	    assert_eq!(postfiat_crypto_provider::take_signature_verifications(), 0);
+crates/node/src/tests/fits_block.rs:402	    );
+crates/node/src/validator_loop.rs:1430	                let removed = postfiat_node::prune_unexecutable_mempool_entries(data_dir)?;
+crates/node/src/validator_loop.rs:1444	fn admit_one<T: serde::Serialize>(
+crates/node/src/validator_loop.rs:1465	fn log_block_refusal(id: &str) {
+crates/node/src/validator_loop.rs:1494	fn admit_shared_entries(
+crates/node/src/validator_loop.rs:1505	            if error.to_string() == "exceeds_block_limits" {
+crates/node/src/validator_loop.rs:1506	                log_block_refusal(tx_id);
+crates/node/src/validator_loop.rs:1531	        let result = admit_one(data_dir, &entry.transfer, |json| {
+crates/node/src/validator_loop.rs:1532	            postfiat_node::submit_signed_transfer_json_to_mempool(
+crates/node/src/validator_loop.rs:2417	    if let Err(error) = postfiat_node::reconcile_terminal_mempool_entries(&config.data_dir) {
+crates/node/src/validator_loop.rs:2693	    let pruned = postfiat_node::prune_unexecutable_mempool_entries(&runtime.config.data_dir)
+crates/node/src/validator_loop.rs:3525	        match postfiat_node::create_mempool_batch_with_max_bytes_retaining_pending(
+crates/node/src/validator_loop.rs:3614	        let pruned = postfiat_node::prune_unexecutable_mempool_entries(&runtime.config.data_dir);
+crates/node/src/validator_loop.rs:3752	                        postfiat_node::submit_signed_transfer_json_to_mempool(
+crates/types/src/transactions_mempool_receipts.rs:92	    pub fn validate(&self) -> Result<(), String> {
+crates/types/src/transactions_mempool_receipts.rs:111	        validate_lower_hex_max(
+crates/types/src/transactions_mempool_receipts.rs:4601	    pub fn is_key_edit(&self) -> bool {
+crates/types/src/transactions_mempool_receipts.rs:4609	    pub fn can_use_prepaid_edit(&self, source: &Account) -> bool {

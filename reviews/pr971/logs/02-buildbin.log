@@ -1,0 +1,30 @@
+# launched from git archive 61c69a9e5dcabb1d11356512a0ed4f60297da907
+pr971 build-bin stage - 2027-01-01T23:10:31Z
+head f52f985e9e7ce1dddd76c88c0c73ded76e7e842a
+base 93e93e8dcc896b219899cafc9d7a90d84625f772
+bundle: build-bin.sh=c5b0c823e9c1b708
+build container: --memory 4500m --memory-swap 4500m --cpus 3, CARGO_BUILD_JOBS=1, debuginfo 0, --network none
+
+## build head/node-bin: cargo test -p postfiat-node --features new-devnet-accounts --bin postfiat-node --locked --offline --no-run
+build head/node-bin: rc=0 wall=412s compiled=1
+CHECK ok   head/node-bin test binary built
+CHECK ok   head/node-bin build compiled postfiat-node (not served stale)
+CHECK ok   head/node-bin test binary copied
+
+## build base/node-bin: cargo test -p postfiat-node --features new-devnet-accounts --bin postfiat-node --locked --offline --no-run
+build base/node-bin: rc=0 wall=348s compiled=1
+CHECK ok   base/node-bin test binary built
+CHECK ok   base/node-bin build compiled postfiat-node (not served stale)
+CHECK ok   base/node-bin test binary copied
+
+## test lists
+  head-node-bin lists 634 tests in total, 17 under 'validator_loop::tests::session_share::'
+  base-node-bin lists 633 tests in total, 16 under 'validator_loop::tests::session_share::'
+CHECK ok   head lists validator_loop::tests::session_share::session::too_large_is_refused
+CHECK ok   base does not list it (new test)
+  b936b564d4c5efdd042baa241acb40866d2db7e9f79998803f18e5967110dbdc  ./base-node-bin
+  4c29f8459e608b85873f962ea4af61b644f40e40e4f015cf775a1270282f2868  ./head-node-bin
+CHECK ok   base and head node-bin binaries differ
+
+RESULT fails=0
+EXIT=0
