@@ -4,7 +4,7 @@
 # confirm both pins, the 9-file diff and every pinned-head line cited in the README (cited-lines.tsv), then RE-RUN the
 # edge checks from the clone: a new head-only workspace (git archive of the pinned head from the anonymous clone),
 # toolchain install + `cargo fetch --locked`, and the cloned edge.sh + edge.patch, whose EDGE expected/actual lines must
-# equal the ones in the committed logs/04-edge.log. Finally every published file of the folder must return HTTP 200 as a
+# equal the ones in the committed logs/04-edge.log (with E1 pad= and the E3a transaction id masked). Finally every published file of the folder must return HTTP 200 as a
 # raw URL pinned to the commit and be byte-identical to the clone, and (if given) the PR review must be a COMMENTED
 # review by darkmatter-sudo on the PR's merged head (the rebased pin, identical patch-id).
 # Usage: fresh-clone.sh <postfiat-validator-installer-commit-sha> [<review id>]   (stdout; tee it)
@@ -112,11 +112,12 @@ else
   red < "$WORK/edge.log" | sed 's/^/  | /'
   check "edge.sh exit 0 (rc=$rc)" [ "$rc" = 0 ]
   check "edge.sh ends with RESULT fails=0" grep -qE 'RESULT fails=0$' "$WORK/edge.log"
-  # EDGE lines without the indentation; E3a's detail=[...] carries a transaction id, kept as is (throwaway keys are fixed)
-  edge_lines() { grep -oE 'EDGE E[0-9][a-z]? .*' "$1"; }
+  # EDGE lines without the indentation. Two values depend on the throwaway keys each run generates and are masked:
+  # E1's pad= (filler that brings the written form to exactly 3,000,000 bytes) and E3a's transaction id (64+ hex).
+  edge_lines() { grep -oE 'EDGE E[0-9][a-z]? .*' "$1" | sed -E 's/ pad=[0-9]+ / pad=<n> /; s/[0-9a-f]{64,}/<id>/g'; }
   echo "\$ diff <(EDGE lines of committed logs/04-edge.log) <(EDGE lines of this run)"
   diff <(edge_lines "$D/logs/04-edge.log") <(edge_lines "$WORK/edge.log") | sed 's/^/  /'
-  check "EDGE lines identical to the committed logs/04-edge.log ($(edge_lines "$WORK/edge.log" | wc -l) lines)" \
+  check "EDGE lines identical to the committed logs/04-edge.log, pad/id masked ($(edge_lines "$WORK/edge.log" | wc -l) lines)" \
     diff -q <(edge_lines "$D/logs/04-edge.log") <(edge_lines "$WORK/edge.log")
 fi
 

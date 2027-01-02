@@ -40,7 +40,7 @@ Deviations, up front:
 | `tests.sh` | every test of the 5 groups the PR touches, at base and head, from the copied binaries (workspace mounted read-only at `/src`); per-test new-green / kept-green / new-red / kept-red |
 | `edge.sh`, `edge.patch` | review-only tests (never proposed to the PR) added to a copy of the head workspace: E1 bytes, E2 work, E3 peer relay before signature, E4 spending-limit unfit; each prints `EDGE <id> expected=... actual=...` |
 | `flake.sh` | the signature-counting test alone vs beside its module at 3 and 8 test threads, N runs each |
-| `fresh-clone.sh` | anonymous clone of this repo at a commit, `sha256sum -c`, anonymous postfiatl1v2 clone (pins, diff, every line in `cited-lines.tsv`), then re-runs `edge.sh` from the clone on a new head-only workspace and compares the EDGE lines with `logs/04-edge.log`; raw URLs 200 + byte-identical; review state |
+| `fresh-clone.sh` | anonymous clone of this repo at a commit, `sha256sum -c`, anonymous postfiatl1v2 clone (pins, diff, every line in `cited-lines.tsv`), then re-runs `edge.sh` from the clone on a new head-only workspace and compares the EDGE lines with `logs/04-edge.log` (E1 `pad=` and the E3a transaction id masked: both depend on the throwaway keys each run generates); raw URLs 200 + byte-identical; review state |
 | `cited-lines.tsv` | every pinned-head `path:line` cited below with the exact line text (checked by `fresh-clone.sh`) |
 | `SHA256SUMS` | checksums of every other file in this folder |
 | `logs/` | `00-pins.log`, `01-build.log`, `02-buildbin.log`, `03-tests.log` + `tests-runs/`, `04-edge.log` + `edge-runs/`, `05-flake.log` + `flake-runs/`, `06-fresh-clone.log` |
@@ -135,7 +135,7 @@ darkmatter-sudo and commit `ddd8edbe`. The review restates the results above and
 
 This folder, `SHA256SUMS` over every other file, and `logs/06-fresh-clone.log`: a fresh anonymous clone at the
 bundle commit that checks the checksums, the pins and every cited head line, then re-runs the edge stage from the
-clone on a new head-only workspace and requires the same EDGE lines as `logs/04-edge.log`. The transcript is committed
+clone on a new head-only workspace and requires the same EDGE lines as `logs/04-edge.log`, with the two key-dependent values masked. The transcript is committed
 in the next commit (its parent is the bundle commit it checks, and it adds only that log).
 
 ## Criterion map
