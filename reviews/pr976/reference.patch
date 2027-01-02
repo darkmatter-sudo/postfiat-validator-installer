@@ -1,0 +1,2039 @@
+diff --git a/crates/node/src/block_state_work.rs b/crates/node/src/block_state_work.rs
+index 092798e96..f5737b487 100644
+--- a/crates/node/src/block_state_work.rs
++++ b/crates/node/src/block_state_work.rs
+@@ -230,7 +230,7 @@ static MEASURED: std::sync::Mutex<Option<MeasuredState>> = std::sync::Mutex::new
+ 
+ #[cfg(test)]
+ thread_local! {
+-    static STATE_FILE_LIMIT: std::cell::Cell<u64> =
++    pub(crate) static STATE_FILE_LIMIT: std::cell::Cell<u64> =
+         const { std::cell::Cell::new(postfiat_storage::MAX_STATE_FILE_BYTES) };
+ }
+ 
+diff --git a/crates/node/src/lib_tests.rs b/crates/node/src/lib_tests.rs
+index 7175413ce..e2e4b6882 100644
+--- a/crates/node/src/lib_tests.rs
++++ b/crates/node/src/lib_tests.rs
+@@ -39,6 +39,8 @@ mod tests {
+     pub(crate) mod fastpay_account_epoch;
+     #[cfg(feature = "new-devnet-accounts")]
+     mod fits_block;
++    #[cfg(feature = "new-devnet-accounts")]
++    pub(crate) mod full_blocks;
+     mod fastpay_commitment_versions;
+     mod fastpay_committee_any_size;
+     mod fastpay_committee_rules_v1;
+diff --git a/crates/node/src/mempool_proposals.rs b/crates/node/src/mempool_proposals.rs
+index dc205c2be..0f2bd249c 100644
+--- a/crates/node/src/mempool_proposals.rs
++++ b/crates/node/src/mempool_proposals.rs
+@@ -4639,6 +4639,8 @@ fn select_mempool_batch(
+         } else {
+             0
+         };
++    #[cfg(all(test, feature = "new-devnet-accounts"))]
++    let external_work = crate::tests::full_blocks::work(external_work);
+     let mut dry_run_ledger = ledger;
+     let mut transactions = Vec::new();
+     let mut payments_v2 = Vec::new();
+@@ -5179,9 +5181,11 @@ fn select_mempool_batch(
+     // Checked for every batch, whatever the size of the finalized state: one
+     // batch can take a state from below the growth headroom past the bound,
+     // and `proposal_root` would then refuse it after selection.
+-    if let Some(reason) =
+-        crate::block_state_work::batch_state_size_refusal(finalized_state, &dry_run_ledger)?
+-    {
++    let refusal =
++        crate::block_state_work::batch_state_size_refusal(finalized_state, &dry_run_ledger)?;
++    #[cfg(all(test, feature = "new-devnet-accounts"))]
++    let refusal = refusal.or_else(crate::tests::full_blocks::growth_refusal);
++    if let Some(reason) = refusal {
+         if selected_count >= 2 {
+             // Nothing has been removed from the queue. A smaller prefix may
+             // fit, or hold only transactions that release state.
+@@ -5224,6 +5228,8 @@ fn select_mempool_batch(
+         offer_transactions,
+         heartbeat_height: None,
+     };
++    #[cfg(all(test, feature = "new-devnet-accounts"))]
++    let candidate = crate::tests::full_blocks::with_extra_bytes(candidate);
+     if let Err(error) = check_block_limits(
+         &batch_domain,
+         &candidate,
+diff --git a/crates/node/src/tests/atomic_swap_consensus.rs b/crates/node/src/tests/atomic_swap_consensus.rs
+index 46a6f6e6b..9d8ce5200 100644
+--- a/crates/node/src/tests/atomic_swap_consensus.rs
++++ b/crates/node/src/tests/atomic_swap_consensus.rs
+@@ -232,6 +232,33 @@ fn resign_atomic_node_transaction(
+ }
+ 
+ fn atomic_node_fixture() -> AtomicNodeFixture {
++    let fixture = atomic_node_fixture_for_issuers(None);
++    fixture.transaction.validate().unwrap();
++    fixture
++}
++
++#[cfg(feature = "new-devnet-accounts")]
++pub(super) fn install_root_swap_fixture(
++    store: &NodeStore,
++    issuers: [String; 2],
++) -> UnsignedAtomicSwapTransaction {
++    let fixture = atomic_node_fixture_for_issuers(Some(issuers));
++    let mut ledger = store.read_ledger().unwrap();
++    ledger.asset_definitions = fixture.ledger.asset_definitions;
++    ledger.nav_proof_profiles = fixture.ledger.nav_proof_profiles;
++    ledger.nav_assets = fixture.ledger.nav_assets;
++    ledger.market_ops_policies = fixture.ledger.market_ops_policies;
++    ledger.market_ops_envelopes = fixture.ledger.market_ops_envelopes;
++    store.write_ledger(&ledger).unwrap();
++    let mut governance = store.read_governance().unwrap();
++    governance.apply(atomic_node_activation_amendment(1));
++    store.write_governance(&governance).unwrap();
++    let mut swap = fixture.transaction.unsigned;
++    swap.genesis_hash = genesis_hash(&store.read_genesis().unwrap());
++    swap
++}
++
++fn atomic_node_fixture_for_issuers(issuers: Option<[String; 2]>) -> AtomicNodeFixture {
+     let genesis = Genesis::new("postfiat-local");
+     let owner_0_key = ml_dsa_65_keygen().expect("owner 0 key");
+     let owner_1_key = ml_dsa_65_keygen().expect("owner 1 key");
+@@ -241,8 +268,12 @@ fn atomic_node_fixture() -> AtomicNodeFixture {
+     let owner_0 = address_from_public_key(&owner_0_key.public_key);
+     let owner_1 = address_from_public_key(&owner_1_key.public_key);
+     let bystander = address_from_public_key(&bystander_key.public_key);
+-    let issuer_0 = address_from_public_key(&issuer_0_key.public_key);
+-    let issuer_1 = address_from_public_key(&issuer_1_key.public_key);
++    let [issuer_0, issuer_1] = issuers.unwrap_or_else(|| {
++        [
++            address_from_public_key(&issuer_0_key.public_key),
++            address_from_public_key(&issuer_1_key.public_key),
++        ]
++    });
+     let asset_a =
+         AssetDefinition::new(&genesis.chain_id, &issuer_0, "NODEA", 1, 6).expect("asset a");
+     let asset_b =
+@@ -414,7 +445,6 @@ fn atomic_node_fixture() -> AtomicNodeFixture {
+     transaction.authorization_1.signature_hex = bytes_to_hex(
+         &ml_dsa_65_sign(&owner_1_key.private_key, &signing_bytes).expect("sign owner 1"),
+     );
+-    assert!(transaction.validate().is_ok());
+     AtomicNodeFixture {
+         genesis,
+         ledger,
+diff --git a/crates/node/src/tests/full_blocks.rs b/crates/node/src/tests/full_blocks.rs
+new file mode 100644
+index 000000000..c189bd942
+--- /dev/null
++++ b/crates/node/src/tests/full_blocks.rs
+@@ -0,0 +1,878 @@
++// Run the same signed lists against a separate test build of public main.
++use super::*;
++use postfiat_rpc_sdk::root_accounts::{
++    sign_control, sign_everyday_transaction_for_hash, Domain, EverydayBackup, Operation, RootBackup,
++};
++use postfiat_types::{
++    root_accounts::{ChainHash, EVERYDAY},
++    *,
++};
++use std::cell::Cell;
++
++type ExtraWitness = Box<dyn FnOnce(&mut TransactionBatch)>;
++thread_local! {
++    static WITNESS: Cell<Option<ExtraWitness>> = const { Cell::new(None) };
++    static CAP: Cell<Option<usize>> = const { Cell::new(None) };
++    static PADDING: Cell<usize> = const { Cell::new(0) };
++    static REFUSE_SECOND: Cell<Option<Refusal>> = const { Cell::new(None) };
++    static ATTEMPT: Cell<Option<usize>> = const { Cell::new(None) };
++}
++
++#[derive(Clone, Copy, PartialEq)]
++enum Refusal {
++    Budget,
++    Growth,
++    NoGain,
++}
++
++struct Reset;
++impl Drop for Reset {
++    fn drop(&mut self) {
++        REFUSE_SECOND.set(None);
++        ATTEMPT.set(None);
++        CAP.set(None);
++        PADDING.set(0);
++        WITNESS.set(None);
++    }
++}
++
++// Adjust only the input to the budget check, after the dry run. The
++// proposer always reselects from the original queue on the next attempt.
++pub(crate) fn with_extra_bytes(mut batch: TransactionBatch) -> TransactionBatch {
++    if let Some(insert) = WITNESS.take() {
++        let count = batch.transaction_count();
++        batch.transactions.pop().unwrap();
++        insert(&mut batch);
++        assert_eq!(batch.transaction_count(), count);
++        let size = serde_json::to_vec(&batch).unwrap().len();
++        assert!((786_433..=1_048_576).contains(&size));
++    }
++    batch.batch_id.push_str(&"0".repeat(PADDING.get()));
++    if REFUSE_SECOND.get() == Some(Refusal::NoGain) {
++        batch.batch_id.push_str(&"0".repeat(270_000));
++    }
++    batch
++}
++
++pub(crate) fn growth_refusal() -> Option<String> {
++    (REFUSE_SECOND.get() == Some(Refusal::Growth) && ATTEMPT.get() == Some(2))
++        .then(|| "test ledger growth refusal".into())
++}
++
++pub(crate) fn work(actual: u64) -> u64 {
++    let Some(previous) = ATTEMPT.get() else {
++        return actual;
++    };
++    let attempt = previous + 1;
++    ATTEMPT.set(Some(attempt));
++    if matches!(REFUSE_SECOND.get(), Some(Refusal::Budget | Refusal::NoGain)) && attempt == 2 {
++        u64::MAX
++    } else {
++        actual
++    }
++}
++
++fn fixture(n: usize, edit: bool) -> (tempfile::TempDir, MempoolState) {
++    chain(n, edit.then_some(Control::Replace), 0, None).0
++}
++
++#[derive(Debug, Copy, Clone, PartialEq)]
++enum Control {
++    Appoint,
++    Replace,
++    Guard,
++    Payment,
++    Business,
++    Recovery,
++}
++
++type Sender = (String, EverydayBackup, RootBackup);
++
++fn chain(
++    n: usize,
++    control: Option<Control>,
++    extra: usize,
++    limit: Option<u32>,
++) -> ((tempfile::TempDir, MempoolState), Vec<Sender>) {
++    let mut senders = Vec::new();
++    let dir = tempfile::tempdir().unwrap();
++    let mut genesis = Genesis::new("postfiat-local");
++    genesis.account_verification_units = limit.and_then(std::num::NonZeroU32::new);
++    genesis.root_account_hash = Some(ChainHash::Sha3_384);
++    super::fastpay_account_epoch::registrations::register(&mut genesis).unwrap();
++    crate::lifecycle_queries::init_with_genesis(
++        dir.path().into(),
++        "validator-0".into(),
++        genesis.clone(),
++    )
++    .unwrap();
++    let store = NodeStore::new(dir.path());
++    let mut ledger = store.read_ledger().unwrap();
++    let governance = store.read_governance().unwrap();
++    let hash = genesis_hash(&genesis);
++    let domain = Domain {
++        chain_hash: ChainHash::Sha3_384,
++        chain_id: genesis.chain_id.clone(),
++        genesis: hex_to_bytes(&hash).unwrap().try_into().unwrap(),
++        protocol_version: genesis.protocol_version,
++    };
++    let faucet: RootBackup =
++        serde_json::from_slice(&fs::read(dir.path().join(FAUCET_KEY_FILE)).unwrap()).unwrap();
++    let recipient = faucet.address.to_string();
++    let mut pool = MempoolState::empty();
++    for i in 0..(n.div_ceil(64) + usize::from(control.is_some()) + extra) {
++        let root = RootBackup::generate(&domain).unwrap();
++        let successor = control == Some(Control::Recovery) && i > 0;
++        let scheme = if successor {
++            root_accounts::SUCCESSOR
++        } else {
++            EVERYDAY
++        };
++        let key = EverydayBackup::generate_for(scheme.algorithm_id()).unwrap();
++        let from = root.address.to_string();
++        ledger.ensure_account(&from).balance = 10_000_000;
++        let consent = key.consent(&domain, root.address, 0).unwrap();
++        let signed: SignedAssetTransaction = serde_json::from_slice(
++            &sign_control(&root, &domain, Operation::Appoint(consent), 1, 0, 2000).unwrap(),
++        )
++        .unwrap();
++        let kind = control.filter(|_| i == 0);
++        if kind != Some(Control::Appoint) {
++            let receipt = postfiat_execution::execute_asset_transaction_with_compatibility(
++                &genesis,
++                &mut ledger,
++                &signed,
++                if successor { 4 } else { 1 },
++                asset_execution_compatibility_for_genesis_and_governance(&genesis, &governance),
++            );
++            assert!(receipt.accepted, "{}", receipt.code);
++        }
++        if let Some(kind) = kind {
++            use postfiat_rpc_sdk::root_accounts::{
++                approve_business, approve_payment, sign_fastpay_guard, sign_owned_recovery,
++                sign_root_payment, sign_root_unsigned,
++            };
++            let wire = match kind {
++                Control::Appoint => serde_json::to_vec(&signed).unwrap(),
++                Control::Replace => {
++                    let consent = EverydayBackup::generate()
++                        .unwrap()
++                        .consent(&domain, root.address, 1)
++                        .unwrap();
++                    sign_control(&root, &domain, Operation::Replace(consent), 2, 1, 2000).unwrap()
++                }
++                Control::Guard => sign_fastpay_guard(&root, &domain, 1, true, 2000).unwrap(),
++                Control::Payment => {
++                    let mut op = RootPayment {
++                        account: from.clone(),
++                        epoch: 1,
++                        recipient: recipient.clone(),
++                        amount: 10,
++                        memos: vec![],
++                        everyday_approval: None,
++                    };
++                    approve_payment(&key, &domain, &mut op, 2, 5000).unwrap();
++                    sign_root_payment(&root, &domain, op, 2, 5000).unwrap()
++                }
++                Control::Business => {
++                    let op = AssetTransactionOperation::AssetCreate(AssetCreateOperation {
++                        issuer: from.clone(),
++                        code: "FILL".into(),
++                        version: 1,
++                        precision: 2,
++                        display_name: "Full blocks".into(),
++                        max_supply: Some(1000),
++                        requires_authorization: false,
++                        freeze_enabled: false,
++                        clawback_enabled: false,
++                    });
++                    let mut tx = crate::storage_commit::quote_asset_for_scheme(
++                        &genesis, EVERYDAY, from, 10000, 2, op,
++                    )
++                    .unwrap()
++                    .unsigned;
++                    approve_business(&key, &mut tx, 1).unwrap();
++                    sign_root_unsigned(&root, &domain, tx).unwrap()
++                }
++                Control::Recovery => {
++                    ledger.everyday_retirement_height = Some(4);
++                    ledger.account_parameters = Some(root_accounts::ScheduledAccountParameters {
++                        nonce: 1,
++                        successor: root_accounts::EverydaySuccessor {
++                            scheme: root_accounts::SUCCESSOR.algorithm_id().into(),
++                            effective_height: 4,
++                        },
++                    });
++                    let id = "ac".repeat(32);
++                    ledger.owned_objects.push(OwnedObject {
++                        id: id.clone(),
++                        version: 1,
++                        owner_address: Some(from.clone()),
++                        owner_pubkey_hex: postfiat_crypto_provider::bytes_to_hex(
++                            &key.restore().unwrap().public_key,
++                        ),
++                        value: 100,
++                        asset: "PFT".into(),
++                    });
++                    let op = RecoverOwnedObject {
++                        account: from,
++                        epoch: 1,
++                        input: OwnedObjectRef { id, version: 1 },
++                        asset: "PFT".into(),
++                        amount: 100,
++                        rebind_descriptor: None,
++                    };
++                    sign_owned_recovery(&root, &domain, op, 2, 2000).unwrap()
++                }
++            };
++            let tx = serde_json::from_slice(&wire).unwrap();
++            pool.pending_asset_transactions
++                .push(MempoolAssetTransactionEntry::new(
++                    postfiat_execution::asset_transaction_tx_id(&tx),
++                    tx,
++                ));
++            continue;
++        }
++        if senders.len() < extra {
++            senders.push((from, key, root));
++            continue;
++        }
++        for sequence in 1..=64.min(n - pool.pending.len()) {
++            let u = UnsignedTransfer {
++                everyday_intent: None,
++                chain_id: genesis.chain_id.clone(),
++                genesis_hash: hash.clone(),
++                protocol_version: genesis.protocol_version,
++                address_namespace: ADDRESS_NAMESPACE.into(),
++                transaction_kind: TRANSFER_TRANSACTION_KIND.into(),
++                signature_algorithm_id: scheme.algorithm_id().into(),
++                from: from.clone(),
++                to: recipient.clone(),
++                amount: 10,
++                fee: if successor { 2000 } else { 100 },
++                sequence: sequence as u64,
++                orchard_deposit_binding: None,
++            };
++            let tx = serde_json::from_slice(
++                &sign_everyday_transaction_for_hash(
++                    &key,
++                    1,
++                    "transfer",
++                    &serde_json::to_vec(&u).unwrap(),
++                    domain.chain_hash,
++                )
++                .unwrap(),
++            )
++            .unwrap();
++            pool.pending.push(MempoolEntry::new(
++                postfiat_execution::transfer_tx_id(&tx),
++                tx,
++            ));
++        }
++    }
++    store.write_ledger(&ledger).unwrap();
++    let mut tip = reconstruct_chain_tip_for_genesis(&store, &genesis).unwrap();
++    tip.height = 3;
++    store.write_chain_tip(&tip).unwrap();
++    ((dir, pool), senders)
++}
++
++// Synthetic pending vote records exercise the actual anchored-work input on
++// both builds. The proposer counts votes here and does not authenticate them.
++fn set_work(dir: &Path, outside: u64) {
++    let store = NodeStore::new(dir);
++    let mut ledger = store.read_ledger().unwrap();
++    if outside == 0 && ledger.fastpay_version_fences.is_empty() {
++        return;
++    }
++    ledger.fastpay_version_fences.clear();
++    if outside > 0 {
++        let genesis = store.read_genesis().unwrap();
++        let lock_id = "ef".repeat(48);
++        let order = OwnedUnwrapOrderV3 {
++            domain: OwnedCertificateDomain {
++                schema: "test".into(),
++                chain_id: genesis.chain_id.clone(),
++                genesis_hash: genesis_hash(&genesis),
++                protocol_version: genesis.protocol_version,
++                registry_id: "ab".repeat(48),
++            },
++            recovery: FastPayOrderRecoveryV1 {
++                schema: FASTPAY_ORDER_RECOVERY_SCHEMA_V1.into(),
++                owner_key_epoch: Some(1),
++                committee_epoch: 1,
++                valid_from_height: 1,
++                expires_at_height: 3,
++                recovery_closes_at_height: 5,
++                lock_id: lock_id.clone(),
++            },
++            inputs: vec![OwnedObjectRef {
++                id: "aa".repeat(32),
++                version: 1,
++            }],
++            to_address: "test".into(),
++            amount: 1,
++            asset: "PFT".into(),
++            fee: 1,
++            nonce: 1,
++            memos: vec![],
++        };
++        let cert = FastPayCertificateV1::Unwrap(OwnedUnwrapCertificateV3 {
++            order,
++            owner_pubkey_hex: String::new(),
++            owner_signature_hex: String::new(),
++            votes: (1..outside)
++                .map(|i| OwnedUnwrapVote {
++                    validator_id: i.to_string(),
++                    signature_hex: String::new(),
++                })
++                .collect(),
++        });
++        ledger.fastpay_version_fences.push(FastPayVersionFenceV1 {
++            schema: FASTPAY_VERSION_FENCE_SCHEMA_V1.into(),
++            operation: cert.operation(),
++            origin: FastPayFenceOriginV1::Consensusless,
++            committee_epoch: 1,
++            registry_root: cert.domain().registry_id.clone(),
++            lock_id,
++            inputs: cert.inputs().to_vec(),
++            decision: FastPayRecoveryDecisionV1::Confirmed {
++                order_digest: "cd".repeat(48),
++                certificate_digest: "dc".repeat(48),
++            },
++            certificate: Some(cert),
++            decided_at_height: 1,
++            next_versions: vec![],
++        });
++        assert_eq!(
++            crate::account_block_budget::anchored_work(&ledger.fastpay_version_fences).unwrap(),
++            outside
++        );
++    }
++    store.write_ledger(&ledger).unwrap();
++}
++
++fn choose(
++    dir: &Path,
++    pool: &MempoolState,
++    outside: u64,
++    refusal: Option<Refusal>,
++) -> io::Result<TransactionBatch> {
++    let _reset = Reset;
++    NodeStore::new(dir).write_mempool(pool).unwrap();
++    ATTEMPT.set(Some(0));
++    set_work(dir, outside);
++    REFUSE_SECOND.set(refusal);
++    let opts = MempoolBatchOptions {
++        data_dir: dir.into(),
++        batch_file: dir.join("choice.json"),
++        max_transactions: CAP.get().unwrap_or(1024),
++    };
++    let batch = create_mempool_batch_with_max_bytes_retaining_pending(opts, Some(2_000_000))?;
++    if refusal.is_some() {
++        assert_eq!(ATTEMPT.get(), Some(3));
++    }
++    Ok(batch)
++}
++
++fn domain(dir: &Path) -> postfiat_mempool_dag::MempoolBatchDomain {
++    mempool_batch_domain(&NodeStore::new(dir).read_genesis().unwrap())
++}
++
++#[test]
++fn block_is_full_to_the_last_payment() {
++    let (tmp, mut list) = fixture(1000, false);
++    let dir = tmp.path();
++    for n in [1000, 69, 53] {
++        list.pending.truncate(n);
++        let mut b = choose(dir, &list, 0, None).unwrap();
++        assert_eq!(b.transaction_count(), 52);
++        assert_eq!(ATTEMPT.get(), None);
++        b.transactions.push(list.pending[52].transfer.clone());
++        assert!(
++            postfiat_mempool_dag::check_account_budget_with_external_work(
++                &domain(dir),
++                &b,
++                |_| false,
++                0
++            )
++            .is_err()
++        );
++    }
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn second_refusal_takes_half() {
++    let (tmp, list) = fixture(69, false);
++    let expected: TransactionBatch = old(tmp.path(), &list, "plain");
++    assert_eq!(expected.transaction_count(), 34);
++    // Either the search finds no gain, or work forces the first half.
++    // With 2,992 outside units 69 fails work and 34 passes work but still
++    // fails bytes. Searching again would give 26 instead of 17.
++    for outside in [0, 2992] {
++        PADDING.set(380_000);
++        let small = choose(tmp.path(), &list, outside, None).unwrap();
++        assert_eq!(small.transactions, expected.transactions[..17]);
++    }
++    // No gain above 34. A further refusal at 34 must take 17, never retry 34.
++    assert_eq!(
++        choose(tmp.path(), &list, 0, Some(Refusal::NoGain))
++            .unwrap()
++            .transaction_count(),
++        17
++    );
++    for reason in [Refusal::Budget, Refusal::Growth] {
++        assert_eq!(
++            choose(tmp.path(), &list, 0, Some(reason)).unwrap(),
++            expected
++        );
++        assert!(REFUSE_SECOND.get().is_none());
++    }
++}
++
++#[test]
++fn reserve_is_kept() {
++    let (tmp, mut list) = fixture(69, true);
++    let edits = std::mem::take(&mut list.pending_asset_transactions);
++    let full = choose(tmp.path(), &list, 0, None).unwrap();
++    assert_eq!(full.transaction_count(), 52);
++    list.pending.truncate(full.transaction_count());
++    list.pending_asset_transactions = edits;
++    let with_edit = choose(tmp.path(), &list, 0, None).unwrap();
++    assert_eq!(with_edit.asset_transactions.len(), 1);
++    assert_eq!(with_edit.transactions, full.transactions);
++    execute(tmp.path(), &with_edit);
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn only_bytes_start_the_search() {
++    use Control::*;
++    for kind in [Appoint, Replace, Guard, Payment, Business] {
++        eprintln!("root {kind:?}");
++        let n = 69;
++        let ((tmp, list), _) = chain(n, Some(kind), 0, None);
++        let b = choose(tmp.path(), &list, 0, None).unwrap();
++        assert_eq!(b.asset_transactions.len(), 1);
++        assert!(b.transactions.len() < 40);
++        let expected: TransactionBatch = old(tmp.path(), &list, "plain");
++        assert_eq!(b, expected);
++    }
++    for limit in [2048, 8192, 4096] {
++        let ((tmp, list), _) = chain(69, None, 0, Some(limit));
++        let b = choose(tmp.path(), &list, 0, None).unwrap();
++        if limit == 4096 {
++            assert_eq!(b.transaction_count(), 52);
++        } else {
++            let expected: TransactionBatch = old(tmp.path(), &list, "plain");
++            assert_eq!(b, expected);
++        }
++    }
++    let (tmp, list) = fixture(50, false);
++    let expected: TransactionBatch = old(tmp.path(), &list, "work");
++    assert_eq!(expected.transaction_count(), 25);
++    assert_eq!(choose(tmp.path(), &list, 2992, None).unwrap(), expected);
++    let (tmp, list) = fixture(53, false);
++    let expected: TransactionBatch = old(tmp.path(), &list, "edge");
++    assert_eq!(expected.transaction_count(), 26);
++    let b = choose(tmp.path(), &list, 2966, None).unwrap();
++    assert_eq!(b.transaction_count(), 52);
++    assert!(
++        postfiat_mempool_dag::check_account_budget_with_external_work(
++            &domain(tmp.path()),
++            &b,
++            |_| false,
++            2972
++        )
++        .is_err()
++    );
++    assert!(
++        postfiat_mempool_dag::check_account_budget_with_external_work(
++            &domain(tmp.path()),
++            &expected,
++            |_| false,
++            2972
++        )
++        .is_ok()
++    );
++}
++
++#[path = "full_blocks_kinds.rs"]
++mod kinds;
++
++fn execute(dir: &Path, batch: &TransactionBatch) -> LedgerState {
++    let store = NodeStore::new(dir);
++    let genesis = store.read_genesis().unwrap();
++    let governance = store.read_governance().unwrap();
++    let reference = postfiat_mempool_dag::reference_for_batch(&domain(dir), batch).unwrap();
++    postfiat_mempool_dag::verify_batch_payload(&domain(dir), batch, &reference).unwrap();
++    let mut ledger = store.read_ledger().unwrap();
++    let receipts = crate::execution_actions::execute_transparent_batch_with_limits(
++        &genesis,
++        &governance,
++        &mut ledger,
++        batch,
++        4,
++        asset_execution_compatibility_for_genesis_and_governance(&genesis, &governance),
++        &store.read_shielded().unwrap(),
++        &[],
++    )
++    .unwrap();
++    assert_eq!(receipts.len(), batch.transaction_count());
++    assert!(receipts.iter().all(|r| r.accepted));
++    ledger
++}
++
++fn invalid(list: &MempoolState, oversized: bool) -> MempoolEntry {
++    let mut tx = list
++        .pending
++        .iter()
++        .find(|e| e.transfer.unsigned.sequence == 1)
++        .unwrap()
++        .transfer
++        .clone();
++    tx.unsigned.from = tx.unsigned.to.clone();
++    tx.unsigned.sequence = 1;
++    if oversized {
++        tx.signature_hex.push_str(&"0".repeat(1_050_000));
++    }
++    MempoolEntry::new(postfiat_execution::transfer_tx_id(&tx), tx)
++}
++
++#[derive(serde::Serialize, serde::Deserialize)]
++struct Observation {
++    transfers: Vec<String>,
++    controls: Vec<String>,
++    retained: Vec<String>,
++}
++
++fn mixed(dir: &Path, seed: &MempoolState, i: usize) -> Observation {
++    let mut list = MempoolState::empty();
++    // Four base-six digits give distinct sender prefixes even after sorting.
++    // 300 distinct long lists cross the ordinary byte limit.
++    let lengths = if i < 300 {
++        [46 + i % 6, 1 + i / 6 % 5, 1 + i / 30 % 5, 5 + i / 150]
++    } else {
++        [1, 6, 36, 216].map(|place| 1 + (i / place) % 6)
++    };
++    for (sender, n) in lengths.into_iter().enumerate() {
++        let start = 64 * sender;
++        list.pending
++            .extend_from_slice(&seed.pending[start..start + n]);
++    }
++    let n = list.pending.len();
++    if i >= 300 && i % 3 == 1 {
++        list.pending_asset_transactions
++            .clone_from(&seed.pending_asset_transactions);
++    }
++    let outside = if i < 300 {
++        6 * (i % 5) as u64
++    } else if i % 3 == 1 {
++        0
++    } else if i % 50 == 2 {
++        3060
++    } else {
++        6
++    };
++    list.pending.rotate_left(i % n);
++    if i < 300 || i % 4 == 1 {
++        let bad = invalid(seed, i >= 300 && i % 100 == 1);
++        list.pending.insert(if i < 300 { 40 } else { 0 }, bad);
++    }
++    let b = choose(dir, &list, outside, None).unwrap();
++    let mut retained = NodeStore::new(dir).read_mempool().unwrap();
++    let ids = retained
++        .pending
++        .drain(..)
++        .map(|t| t.tx_id)
++        .chain(
++            retained
++                .pending_asset_transactions
++                .drain(..)
++                .map(|t| t.tx_id),
++        )
++        .collect();
++    Observation {
++        transfers: b
++            .transactions
++            .iter()
++            .map(postfiat_execution::transfer_tx_id)
++            .collect(),
++        controls: b
++            .asset_transactions
++            .iter()
++            .map(postfiat_execution::asset_transaction_tx_id)
++            .collect(),
++        retained: ids,
++    }
++}
++
++fn write(dir: &Path, name: &str, obj: &impl serde::Serialize) {
++    fs::write(dir.join(name), serde_json::to_vec(obj).unwrap()).unwrap();
++}
++fn read<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> T {
++    serde_json::from_slice(&fs::read(dir.join(name)).unwrap()).unwrap()
++}
++
++// The reference executable receives only this temporary test chain.
++fn old<T: serde::de::DeserializeOwned>(dir: &Path, list: &MempoolState, case: &str) -> T {
++    write(dir, "seed.json", list);
++    let bin = std::env::var_os("PF_FILL_OLD_TEST").expect("build the public main peer first");
++    if dir.join("reference.json").exists() {
++        fs::remove_file(dir.join("reference.json")).unwrap();
++    }
++    let result = std::process::Command::new(bin)
++        .args([
++            "--ignored",
++            "--exact",
++            "tests::full_blocks::historical_proposer",
++        ])
++        .env("PF_FILL_DIR", dir)
++        .env("PF_FILL_CASE", case)
++        .status()
++        .unwrap();
++    assert!(result.success());
++    read(dir, "reference.json")
++}
++
++#[test]
++#[ignore = "called by the signed cross-version tests on public main"]
++fn historical_proposer() {
++    assert_eq!(option_env!("PF_FILL_PEER"), Some("reference"));
++    let path = std::env::var_os("PF_FILL_DIR").unwrap();
++    let dir = Path::new(&path);
++    let mut list: MempoolState = read(dir, "seed.json");
++    match std::env::var("PF_FILL_CASE").unwrap().as_str() {
++        "wire" => {
++            execute(dir, &read(dir, "full.json"));
++            list.pending.truncate(52);
++            write(dir, "reference.json", &choose(dir, &list, 0, None).unwrap());
++        }
++        "mixed" => {
++            let cases: Vec<_> = (0..1000).map(|i| mixed(dir, &list, i)).collect();
++            // Independently check the invalid entry that only longer retries reach.
++            let bad = invalid(&list, false);
++            list.pending.truncate(1);
++            list.pending.insert(0, bad.clone());
++            choose(dir, &list, 0, None).unwrap();
++            assert!(!NodeStore::new(dir)
++                .read_mempool()
++                .unwrap()
++                .pending
++                .contains(&bad));
++            write(dir, "reference.json", &cases);
++        }
++        case @ ("work" | "plain" | "edge") => {
++            let outside = match case {
++                "work" => 2992,
++                "edge" => 2966,
++                _ => 0,
++            };
++            write(
++                dir,
++                "reference.json",
++                &choose(dir, &list, outside, None).unwrap(),
++            );
++        }
++        case @ ("recovery" | "recovery_half") => {
++            CAP.set(Some(if case == "recovery" { 11 } else { 5 }));
++            write(dir, "reference.json", &choose(dir, &list, 0, None).unwrap());
++        }
++        "alone" => write(dir, "reference.json", &alone(dir, &list)),
++        "growth" => write(dir, "reference.json", &growth(dir, &list)),
++        "oversized" => {
++            let b = choose(dir, &list, 0, None).unwrap();
++            write(
++                dir,
++                "reference.json",
++                &(b, NodeStore::new(dir).read_mempool().unwrap()),
++            );
++        }
++        _ => unreachable!(),
++    }
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn never_worse_than_before() {
++    let (tmp, list) = fixture(256, true);
++    let before: Vec<Observation> = old(tmp.path(), &list, "mixed");
++    assert_eq!(before.len(), 1000);
++    let mut gains = 0;
++    for (i, a) in before.into_iter().enumerate() {
++        let b = mixed(tmp.path(), &list, i);
++        assert!(b.transfers.starts_with(&a.transfers), "case {i}");
++        assert_eq!(b.controls, a.controls, "case {i}");
++        assert!(b.retained.iter().all(|id| a.retained.contains(id)));
++        for id in a.retained.iter().filter(|id| !b.retained.contains(id)) {
++            assert!(b.transfers.len() > a.transfers.len() && i < 300);
++            assert_eq!(*id, invalid(&list, false).tx_id);
++        }
++        gains += usize::from(b.transfers.len() > a.transfers.len());
++    }
++    eprintln!("longer choices in {gains} of 1000 cases");
++    assert!(gains >= 300);
++}
++
++fn alone(dir: &Path, list: &MempoolState) -> (String, MempoolState) {
++    // One work unit free, two needed even for the first signed transfer.
++    // A one-byte wire cap leaves only the first-entry exception.
++    NodeStore::new(dir).write_mempool(list).unwrap();
++    set_work(dir, 3071);
++    let opts = MempoolBatchOptions {
++        data_dir: dir.into(),
++        batch_file: dir.join("alone.json"),
++        max_transactions: 1024,
++    };
++    let err = create_mempool_batch_with_max_bytes_retaining_pending(opts, Some(1)).unwrap_err();
++    (err.to_string(), NodeStore::new(dir).read_mempool().unwrap())
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn valid_head_exceeds_remaining_work() {
++    let (tmp, list) = fixture(3, false);
++    let dir = tmp.path();
++    execute(dir, &choose(dir, &list, 0, None).unwrap());
++    // Only the head is eligible for this proposal. Its successors stay queued.
++    let expected: (String, MempoolState) = old(dir, &list, "alone");
++    assert!(expected.0.contains("payment work fills this batch"));
++    assert_eq!(expected.1, list);
++    assert_eq!(alone(dir, &list), expected);
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn one_that_never_fits_blocks_nobody_new() {
++    let (tmp, mut list) = fixture(3, false);
++    list.pending.insert(0, invalid(&list, true));
++    let (expected, remaining): (TransactionBatch, MempoolState) =
++        old(tmp.path(), &list, "oversized");
++    assert_eq!(expected.transaction_count(), 3);
++    assert_eq!(choose(tmp.path(), &list, 0, None).unwrap(), expected);
++    assert_eq!(
++        NodeStore::new(tmp.path()).read_mempool().unwrap(),
++        remaining
++    );
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn failed_round_is_as_before() {
++    let (tmp, list) = fixture(300, false);
++    let dir = tmp.path();
++    NodeStore::new(dir).write_mempool(&list).unwrap();
++    let run = |name| {
++        let status = std::process::Command::new(
++            std::env::var_os(name).expect("build both validator test binaries"),
++        )
++        .args([
++            "--ignored",
++            "--exact",
++            "validator_loop::tests::full_blocks_propose",
++        ])
++        .env("PF_FILL_DIR", dir)
++        .env("PF_FILL_BUILD", name)
++        .status()
++        .unwrap();
++        assert!(status.success());
++        read::<Vec<TransactionBatch>>(dir, name)
++    };
++    let before = run("PF_FILL_OLD_PROPOSE");
++    let after = run("PF_FILL_PROPOSE");
++    assert_eq!(before.len(), 10);
++    assert_eq!(before[0].transaction_count(), 34);
++    assert_eq!(after[0].transaction_count(), 52);
++    assert!(after[0].transactions.starts_with(&before[0].transactions));
++    assert_eq!(before[1].transaction_count(), 32);
++    assert_eq!(after[1..], before[1..]);
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn old_and_new_accept_each_other() {
++    let (tmp, list) = fixture(69, false);
++    let b = choose(tmp.path(), &list, 0, None).unwrap();
++    assert_eq!(b.transaction_count(), 52);
++    write(tmp.path(), "full.json", &b);
++    let other: TransactionBatch = old(tmp.path(), &list, "wire");
++    assert_eq!(other.transaction_count(), 52);
++    execute(tmp.path(), &other);
++}
++
++// Both binaries use the existing per-thread state-file ceiling. Only the
++// threshold changes. The selector must measure and refuse the actual ledger.
++fn growth(dir: &Path, list: &MempoolState) -> TransactionBatch {
++    use crate::block_state_work::STATE_FILE_LIMIT;
++    struct Restore(u64);
++    impl Drop for Restore {
++        fn drop(&mut self) {
++            STATE_FILE_LIMIT.set(self.0);
++        }
++    }
++    let limit: u64 = read(dir, "limit.json");
++    let _restore = Restore(STATE_FILE_LIMIT.replace(limit));
++    choose(dir, list, 0, None).unwrap()
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn first_ledger_growth_refusal_halves() {
++    let ((tmp, mut list), senders) = chain(1, None, 1, None);
++    let dir = tmp.path();
++    let mut tx = list.pending.pop().unwrap().transfer.unsigned;
++    tx.from.clone_from(&senders[0].0);
++    tx.amount = 10_000;
++    tx.fee = 1000;
++    for sequence in 1..=50 {
++        tx.sequence = sequence;
++        tx.to = root_accounts::RootAddress::derive(ChainHash::Sha3_384, &[sequence as u8; 64])
++            .to_string();
++        let transfer = kinds::signed(&senders[0].1, "transfer", &tx);
++        list.pending.push(MempoolEntry::new(
++            postfiat_execution::transfer_tx_id(&transfer),
++            transfer,
++        ));
++    }
++    let mut short = list.clone();
++    short.pending.truncate(25);
++    let size = |pool: &MempoolState| {
++        let batch = choose(dir, pool, 0, None).unwrap();
++        assert_eq!(batch.transaction_count(), pool.pending.len());
++        postfiat_storage::ledger_state_file_bytes(&execute(dir, &batch)).unwrap()
++    };
++    let half = size(&short);
++    let full = size(&list);
++    assert!(half < full - 1);
++    write(dir, "limit.json", &(full - 1));
++    let expected: TransactionBatch = old(dir, &list, "growth");
++    assert_eq!(expected.transaction_count(), 25);
++    assert_eq!(growth(dir, &list), expected);
++    // Growth retry must also keep halving if the half still exceeds bytes.
++    PADDING.set(470_000);
++    assert_eq!(growth(dir, &list).transaction_count(), 12);
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn recovery_with_payments_keeps_half() {
++    // After retirement payments need the successor. Twelve such witnesses
++    // exhaust ordinary work before ordinary bytes. Keep eleven entries and
++    // use the byte-heavy envelope to isolate the byte refusal.
++    let ((tmp, list), _) = chain(69, Some(Control::Recovery), 0, None);
++    assert_eq!(list.pending.len(), 69);
++    let dir = tmp.path();
++    let natural: TransactionBatch = old(dir, &list, "plain");
++    assert_eq!(choose(dir, &list, 0, None).unwrap(), natural);
++    let expected: TransactionBatch = old(dir, &list, "recovery_half");
++    let first: TransactionBatch = old(dir, &list, "recovery");
++    assert_eq!(first.transaction_count(), 11);
++    assert_eq!(first.asset_transactions.len(), 1);
++    execute(dir, &first);
++    CAP.set(Some(11));
++    PADDING.set(170_000);
++    let result = choose(dir, &list, 0, None).unwrap();
++    assert_eq!(result.transaction_count(), 5);
++    assert_eq!(result, expected);
++}
+diff --git a/crates/node/src/tests/full_blocks_kinds.rs b/crates/node/src/tests/full_blocks_kinds.rs
+new file mode 100644
+index 000000000..8aa1f500d
+--- /dev/null
++++ b/crates/node/src/tests/full_blocks_kinds.rs
+@@ -0,0 +1,941 @@
++use super::*;
++
++pub(super) fn signed<T: serde::de::DeserializeOwned>(
++    key: &EverydayBackup,
++    family: &str,
++    unsigned: &impl serde::Serialize,
++) -> T {
++    let bytes = sign_everyday_transaction_for_hash(
++        key,
++        1,
++        family,
++        &serde_json::to_vec(unsigned).unwrap(),
++        ChainHash::Sha3_384,
++    )
++    .unwrap_or_else(|message| panic!("{family} {message}"));
++    serde_json::from_slice(&bytes).unwrap()
++}
++
++// Reuse the final NAV and market records. The two appointed owners replace
++// the legacy holders of the issued balances and sign both legs anew.
++fn swaps(store: &NodeStore, senders: &[Sender]) -> UnsignedAtomicSwapTransaction {
++    let (a, b) = (&senders[0], &senders[1]);
++    let mut u = super::super::atomic_swap_consensus::install_root_swap_fixture(
++        store,
++        [senders[2].0.clone(), senders[3].0.clone()],
++    );
++    let mut ledger = store.read_ledger().unwrap();
++    let genesis = store.read_genesis().unwrap();
++    let members = genesis
++        .validator_profile
++        .as_ref()
++        .unwrap()
++        .validators
++        .iter()
++        .map(|v| (v.binding.validator_id.clone(), v.binding.vote_key.clone()))
++        .collect();
++    ledger.fastpay_recovery_policy = Some(FastPayRecoveryPolicyV1 {
++        schema: FASTPAY_RECOVERY_POLICY_SCHEMA_V1.into(),
++        activation_height: 2,
++        max_validity_blocks: 5,
++        max_recovery_blocks: 5,
++        retired_schemes: Default::default(),
++    });
++    ledger.fastpay_recovery_committees.push(
++        FastPayRecoveryCommitteeV1::from_public_keys_for_scheme(
++            genesis.chain_id.clone(),
++            genesis_hash(&genesis),
++            genesis.protocol_version,
++            1,
++            2,
++            100,
++            members,
++            validator_profile::ACTIVE,
++        )
++        .unwrap(),
++    );
++    ledger.trustlines.clear();
++    u.signature_algorithm_id = EVERYDAY.algorithm_id().into();
++    for (leg, owner, recipient) in [(&mut u.leg_0, &a.0, &b.0), (&mut u.leg_1, &b.0, &a.0)] {
++        for account in [owner, recipient] {
++            let mut line = TrustLine::new(
++                account,
++                &leg.issuer,
++                &leg.asset_id,
++                1_000_000,
++                TRUSTLINE_STATE_EXPANSION_FEE,
++            )
++            .unwrap();
++            line.authorized = true;
++            if account == owner {
++                line.balance = leg.amount;
++            }
++            ledger.trustlines.push(line);
++        }
++        leg.owner = owner.clone();
++        leg.recipient = recipient.clone();
++        leg.everyday_intent = Some(root_accounts::EverydayIntent {
++            chain_hash: ChainHash::Sha3_384,
++            epoch: 1,
++        });
++        leg.amount /= 5;
++    }
++    store.write_ledger(&ledger).unwrap();
++    u
++}
++
++fn families() -> (tempfile::TempDir, Vec<Sender>, [MempoolState; 8]) {
++    let ((tmp, seed), senders) = chain(69, None, 6, None);
++    let dir = tmp.path();
++    let store = NodeStore::new(dir);
++    let genesis = store.read_genesis().unwrap();
++
++    let to = &senders[1].0;
++    let mut swap = swaps(&store, &senders);
++    let hash = genesis_hash(&genesis);
++    let mut lists: [MempoolState; 8] = std::array::from_fn(|_| MempoolState::empty());
++    lists[0] = seed.clone();
++    for sequence in 1..=4 {
++        macro_rules! transaction {
++            ($sender:ident,$kind:ident,$name:ident,$op:expr) => {
++                $kind {
++                    everyday_intent: None,
++                    root_business: None,
++                    chain_id: genesis.chain_id.clone(),
++                    genesis_hash: hash.clone(),
++                    protocol_version: genesis.protocol_version,
++                    address_namespace: ADDRESS_NAMESPACE.into(),
++                    transaction_kind: $name.into(),
++                    signature_algorithm_id: EVERYDAY.algorithm_id().into(),
++                    source: $sender.clone(),
++                    fee: 10_000,
++                    sequence,
++                    operation: $op,
++                }
++            };
++        }
++        let (from, key, _) = &senders[4];
++        let payment = signed(
++            key,
++            "payment",
++            &UnsignedPaymentV2 {
++                everyday_intent: None,
++                chain_id: genesis.chain_id.clone(),
++                genesis_hash: hash.clone(),
++                protocol_version: genesis.protocol_version,
++                address_namespace: ADDRESS_NAMESPACE.into(),
++                transaction_kind: PAYMENT_V2_TRANSACTION_KIND.into(),
++                signature_algorithm_id: EVERYDAY.algorithm_id().into(),
++                from: from.clone(),
++                to: to.clone(),
++                amount: 10,
++                fee: 1000,
++                sequence,
++                memos: vec![],
++            },
++        );
++        lists[1].pending_payment_v2.push(MempoolPaymentV2Entry::new(
++            postfiat_execution::payment_v2_tx_id(&payment),
++            payment,
++        ));
++        let (from, key, _) = &senders[5];
++        let asset = signed(
++            key,
++            "asset",
++            &transaction!(
++                from,
++                UnsignedAssetTransaction,
++                ASSET_CREATE_TRANSACTION_KIND,
++                AssetTransactionOperation::AssetCreate(AssetCreateOperation {
++                    issuer: from.clone(),
++                    code: format!("FILL{sequence}"),
++                    version: 1,
++                    precision: 2,
++                    display_name: "Full blocks".into(),
++                    max_supply: Some(1000),
++                    requires_authorization: false,
++                    freeze_enabled: false,
++                    clawback_enabled: false,
++                })
++            ),
++        );
++        lists[2]
++            .pending_asset_transactions
++            .push(MempoolAssetTransactionEntry::new(
++                postfiat_execution::asset_transaction_tx_id(&asset),
++                asset,
++            ));
++        swap.leg_0.sequence = sequence;
++        swap.leg_1.sequence = sequence;
++        swap.swap_nonce = format!("{sequence:096x}");
++        let (_, key, _) = &senders[0];
++        let trade = SignedAtomicSwapTransaction {
++            authorization_0: signed(key, "swap-leg-0", &swap),
++            authorization_1: signed(&senders[1].1, "swap-leg-1", &swap),
++            unsigned: swap.clone(),
++        };
++        lists[3]
++            .pending_atomic_swaps
++            .push(MempoolAtomicSwapEntry::new(
++                postfiat_execution::atomic_swap_transaction_tx_id(&trade),
++                trade,
++            ));
++        let (from, key, _) = &senders[4];
++        let public = key.restore().unwrap().public_key.clone();
++        let deposit: FastLanePrimaryTransactionV1 = signed(
++            key,
++            "owned-deposit",
++            &OwnedDepositV1 {
++                everyday_intent: None,
++                domain: FastSwapChainDomainV1 {
++                    chain_id: genesis.chain_id.clone(),
++                    genesis_hash: FastSwapOpaqueHashV1(
++                        hex_to_bytes(&hash).unwrap().try_into().unwrap(),
++                    ),
++                    protocol_version: genesis.protocol_version,
++                },
++                source_address: from.clone(),
++                source_pubkey: public.clone(),
++                sequence,
++                fee_pft: 500,
++                destination_owner_pubkey: public,
++                asset: "PFT".into(),
++                amount_atoms: 40,
++                valid_through_height: 8,
++                nonce: [sequence as u8; 32],
++            },
++        );
++        if sequence == 1 {
++            let receipt = crate::execution_actions::execute_fastlane_primary_for_chain(
++                &genesis,
++                &mut store.read_ledger().unwrap(),
++                &deposit,
++                4,
++            );
++            assert!(receipt.accepted, "{} {}", receipt.code, receipt.message);
++        }
++        lists[4]
++            .pending_fastlane_primary
++            .push(MempoolFastLanePrimaryEntry::new(
++                postfiat_crypto_provider::bytes_to_hex(&deposit.tx_id().unwrap().0),
++                deposit,
++            ));
++        let (from, key, _) = &senders[5];
++        let escrow = signed(
++            key,
++            "escrow",
++            &transaction!(
++                from,
++                UnsignedEscrowTransaction,
++                ESCROW_CREATE_TRANSACTION_KIND,
++                EscrowTransactionOperation::EscrowCreate(EscrowCreateOperation {
++                    owner: from.clone(),
++                    recipient: to.clone(),
++                    asset_id: postfiat_execution::NATIVE_PFT_ESCROW_ASSET_ID.into(),
++                    amount: 10,
++                    condition: escrow_condition_hash(&format!("fill-{sequence}")).unwrap(),
++                    finish_after: 0,
++                    cancel_after: 1_000_000,
++                })
++            ),
++        );
++        lists[5]
++            .pending_escrow_transactions
++            .push(MempoolEscrowTransactionEntry::new(
++                postfiat_execution::escrow_transaction_tx_id(&escrow),
++                escrow,
++            ));
++        let (from, key, _) = &senders[4];
++        let nft = signed(
++            key,
++            "nft",
++            &transaction!(
++                from,
++                UnsignedNftTransaction,
++                NFT_MINT_TRANSACTION_KIND,
++                NftTransactionOperation::NftMint(NftMintOperation {
++                    issuer: from.clone(),
++                    collection_id: "NFT-003".into(),
++                    serial: sequence,
++                    owner: from.clone(),
++                    metadata_hash: "ab".repeat(32),
++                    metadata_uri: "ipfs://fill".into(),
++                    flags: NFT_FLAG_TRANSFERABLE,
++                    collection_flags: 0,
++                    issuer_transfer_fee: 0,
++                })
++            ),
++        );
++        lists[6]
++            .pending_nft_transactions
++            .push(MempoolNftTransactionEntry::new(
++                postfiat_execution::nft_transaction_tx_id(&nft),
++                nft,
++            ));
++        let (from, key, _) = &senders[0];
++        let offer = signed(
++            key,
++            "offer",
++            &transaction!(
++                from,
++                UnsignedOfferTransaction,
++                OFFER_CREATE_TRANSACTION_KIND,
++                OfferTransactionOperation::OfferCreate(OfferCreateOperation {
++                    owner: from.clone(),
++                    taker_gets_asset_id: "PFT".into(),
++                    taker_gets_amount: 60,
++                    taker_pays_asset_id: swap.leg_0.asset_id.clone(),
++                    taker_pays_amount: 30,
++                    expiration_height: 100,
++                })
++            ),
++        );
++        lists[7]
++            .pending_offer_transactions
++            .push(MempoolOfferTransactionEntry::new(
++                postfiat_execution::offer_transaction_tx_id(&offer),
++                offer,
++            ));
++    }
++    (tmp, senders, lists)
++}
++
++#[test]
++fn every_kind_can_be_cut() {
++    let (tmp, _, lists) = families();
++    let dir = tmp.path();
++    let seed = &lists[0];
++    assert!(domain(dir).root_accounts);
++    for (i, mut list) in lists.iter().cloned().enumerate() {
++        let kind = [
++            "transfer", "payment", "asset", "swap", "deposit", "escrow", "nft", "offer",
++        ][i];
++        eprintln!("testing {kind}");
++        if i != 0 {
++            let all = choose(dir, &list, 0, None).unwrap();
++            assert_eq!(all.transaction_count(), 4, "{kind}");
++            let avg = serde_json::to_vec(&all).unwrap().len() / 4;
++            // Include the whole preceding non-transfer family. Each adjacent
++            // pair has independent signers and shares the same byte limit.
++            let previous = match i {
++                2 => {
++                    list.pending_payment_v2
++                        .clone_from(&lists[1].pending_payment_v2);
++                    4
++                }
++                3 => {
++                    list.pending_asset_transactions
++                        .clone_from(&lists[2].pending_asset_transactions);
++                    4
++                }
++                4 => {
++                    list.pending_atomic_swaps
++                        .clone_from(&lists[3].pending_atomic_swaps);
++                    4
++                }
++                5 => {
++                    list.pending_fastlane_primary
++                        .clone_from(&lists[4].pending_fastlane_primary);
++                    4
++                }
++                6 => {
++                    list.pending_escrow_transactions
++                        .clone_from(&lists[5].pending_escrow_transactions);
++                    4
++                }
++                7 => {
++                    list.pending_nft_transactions
++                        .clone_from(&lists[6].pending_nft_transactions);
++                    4
++                }
++                _ => 0,
++            };
++            let combined = choose(dir, &list, 0, None).unwrap();
++            assert_eq!(combined.transaction_count(), previous + 4);
++            let prior_bytes = serde_json::to_vec(&combined).unwrap().len()
++                - serde_json::to_vec(&all).unwrap().len();
++            let size = serde_json::to_vec(&seed.pending[0].transfer).unwrap().len() + 1;
++            list.pending = seed.pending[..(786_432 - avg - prior_bytes - 256) / size].to_vec();
++        }
++        let mut batch = choose(dir, &list, 0, None).unwrap();
++        let n = batch.transaction_count();
++        eprintln!(
++            "{kind} selected {n} with {} transfers",
++            batch.transactions.len()
++        );
++        if i != 0 {
++            assert_eq!(batch.transactions.len(), list.pending.len());
++        }
++        execute(dir, &batch);
++        // At the exact boundary, even one wrong member of an adjacent
++        // family changes the passing count. Exercise both sides of the cut.
++        if i != 0 {
++            let bytes = serde_json::to_vec(&batch).unwrap().len();
++            for (extra, expected) in [(0, n), (1, n - 1)] {
++                PADDING.set(786_432 + extra - bytes);
++                let at_limit = choose(dir, &list, 0, None).unwrap();
++                assert_eq!(at_limit.transaction_count(), expected, "{kind}, +{extra}");
++                if extra == 0 {
++                    assert_eq!(at_limit, batch);
++                }
++            }
++        }
++        macro_rules! append {
++            ($field:ident,$entries:ident,$tx:ident) => {{
++                let used = batch.$field.len();
++                assert_eq!(
++                    n,
++                    used + if i > 0 { list.pending.len() } else { 0 } + if i > 1 { 4 } else { 0 }
++                );
++                assert!((1..list.$entries.len()).contains(&used), "{kind} {used}");
++                batch.$field.push(list.$entries[used].$tx.clone());
++            }};
++        }
++        match i {
++            0 => append!(transactions, pending, transfer),
++            1 => append!(payments_v2, pending_payment_v2, payment),
++            2 => append!(asset_transactions, pending_asset_transactions, transaction),
++            3 => append!(atomic_swap_transactions, pending_atomic_swaps, transaction),
++            4 => append!(
++                fastlane_primary_transactions,
++                pending_fastlane_primary,
++                transaction
++            ),
++            5 => append!(
++                escrow_transactions,
++                pending_escrow_transactions,
++                transaction
++            ),
++            6 => append!(nft_transactions, pending_nft_transactions, transaction),
++            _ => append!(offer_transactions, pending_offer_transactions, transaction),
++        }
++        let error = postfiat_mempool_dag::check_account_budget_with_external_work(
++            &domain(dir),
++            &batch,
++            |_| false,
++            0,
++        )
++        .unwrap_err();
++        assert_eq!(
++            error.to_string(),
++            "batch exceeds regular account byte budget"
++        );
++    }
++}
++
++use postfiat_rpc_sdk::root_accounts::{
++    cosign_owned_deposit, deposit,
++    objects::{self, Signer},
++};
++use postfiat_types::FastLanePrimaryOperationV1 as Lane;
++
++fn dual<T: serde::de::DeserializeOwned>(
++    family: &str,
++    sender: &Sender,
++    tx: &impl serde::Serialize,
++) -> T {
++    let approved = objects::sign(
++        family,
++        &serde_json::to_vec(tx).unwrap(),
++        Signer::Approve(&sender.1, 1),
++    )
++    .unwrap();
++    serde_json::from_slice(&objects::sign(family, &approved, Signer::Cosign(&sender.2)).unwrap())
++        .unwrap()
++}
++
++fn signing_domain(store: &NodeStore) -> Domain {
++    let genesis = store.read_genesis().unwrap();
++    Domain {
++        chain_hash: ChainHash::Sha3_384,
++        genesis: hex_to_bytes(&genesis_hash(&genesis))
++            .unwrap()
++            .try_into()
++            .unwrap(),
++        chain_id: genesis.chain_id,
++        protocol_version: genesis.protocol_version,
++    }
++}
++
++fn guarded_list(kind: usize, second: bool) {
++    let (tmp, senders, lists) = families();
++    let dir = tmp.path();
++    let store = NodeStore::new(dir);
++    let mut ledger = store.read_ledger().unwrap();
++    let mut list = MempoolState::empty();
++    let index = match kind {
++        3 => usize::from(second),
++        4 | 6 => 4,
++        5 => 5,
++        _ => 0,
++    };
++    let owner = &senders[index];
++    let auth = ledger
++        .account_mut(&owner.0)
++        .unwrap()
++        .root_authority
++        .as_mut()
++        .unwrap();
++    auth.epochs.last_mut().unwrap().guard = true;
++    auth.spending.limit = Some(0);
++    store.write_ledger(&ledger).unwrap();
++    macro_rules! object {
++        ($family:literal, $field:ident, $entry:ident, $id:ident) => {{
++            let mut tx = lists[kind].$field[0].transaction.unsigned.clone();
++            tx.sequence = 2;
++            let signed = dual($family, owner, &tx);
++            list.$field
++                .push($entry::new(postfiat_execution::$id(&signed), signed));
++        }};
++    }
++    match kind {
++        3 => {
++            let mut swap = lists[3].pending_atomic_swaps[0]
++                .transaction
++                .unsigned
++                .clone();
++            let leg = if second {
++                &mut swap.leg_1
++            } else {
++                &mut swap.leg_0
++            };
++            leg.everyday_intent = None;
++            leg.root_authority = Some(SwapRootAuthority::Dual { epoch: 1 });
++            leg.sequence = 2;
++            leg.fee = 10000;
++            let tx = SignedAtomicSwapTransaction {
++                authorization_0: if second {
++                    signed(&senders[0].1, "swap-leg-0", &swap)
++                } else {
++                    dual("swap-leg-0", owner, &swap)
++                },
++                authorization_1: if second {
++                    dual("swap-leg-1", owner, &swap)
++                } else {
++                    signed(&senders[1].1, "swap-leg-1", &swap)
++                },
++                unsigned: swap,
++            };
++            list.pending_atomic_swaps.push(MempoolAtomicSwapEntry::new(
++                postfiat_execution::atomic_swap_transaction_tx_id(&tx),
++                tx,
++            ));
++        }
++        4 => {
++            let mut tx = lists[4].pending_fastlane_primary[0].transaction.clone();
++            let Lane::OwnedDeposit { signed } = &mut tx.operation else {
++                unreachable!()
++            };
++            cosign_owned_deposit(&owner.2, &signing_domain(&store), 1, signed).unwrap();
++            list.pending_fastlane_primary
++                .push(MempoolFastLanePrimaryEntry::new(
++                    postfiat_crypto_provider::bytes_to_hex(&tx.tx_id().unwrap().0),
++                    tx,
++                ));
++        }
++        5 => object!(
++            "escrow",
++            pending_escrow_transactions,
++            MempoolEscrowTransactionEntry,
++            escrow_transaction_tx_id
++        ),
++        6 => object!(
++            "nft",
++            pending_nft_transactions,
++            MempoolNftTransactionEntry,
++            nft_transaction_tx_id
++        ),
++        7 => object!(
++            "offer",
++            pending_offer_transactions,
++            MempoolOfferTransactionEntry,
++            offer_transaction_tx_id
++        ),
++        _ => unreachable!(),
++    }
++    check_guarded_list(dir, list, &lists[0]);
++}
++
++fn check_guarded_list(dir: &Path, mut list: MempoolState, seed: &MempoolState) {
++    let single = choose(dir, &list, 0, None).unwrap();
++    execute(dir, &single);
++    let bytes = serde_json::to_vec(&single).unwrap().len();
++    let size = serde_json::to_vec(&seed.pending[0].transfer).unwrap().len() + 1;
++    list.pending = seed.pending[..(786_432 - bytes) / size + 1].to_vec();
++    let expected: TransactionBatch = old(dir, &list, "plain");
++    assert_eq!(expected.transaction_count(), list.pending.len().div_ceil(2));
++    assert_eq!(choose(dir, &list, 0, None).unwrap(), expected);
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn escrow_keeps_half() {
++    guarded_list(5, false);
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn nft_keeps_half() {
++    guarded_list(6, false);
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn offer_keeps_half() {
++    guarded_list(7, false);
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn first_swap_owner_keeps_half() {
++    guarded_list(3, false);
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn second_swap_owner_keeps_half() {
++    guarded_list(3, true);
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn guarded_owned_deposit_keeps_half() {
++    guarded_list(4, false);
++}
++
++fn lane_domain(domain: &Domain) -> FastSwapChainDomainV1 {
++    FastSwapChainDomainV1 {
++        chain_id: domain.chain_id.clone(),
++        genesis_hash: FastSwapOpaqueHashV1(domain.genesis),
++        protocol_version: domain.protocol_version,
++    }
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn root_deposit_keeps_half() {
++    let ((tmp, seed), senders) = chain(52, None, 1, None);
++    let dir = tmp.path();
++    let store = NodeStore::new(dir);
++    let domain = signing_domain(&store);
++    let owner = &senders[0];
++    let public = owner.1.restore().unwrap().public_key;
++    let rule = FastAssetRuleV1 {
++        asset_id: FastAssetIdV1::native_pft(),
++        asset_definition_hash: FastAssetDefinitionHashV1::ZERO,
++        issuer_address: "native".into(),
++        issuer_control_pubkey: vec![1],
++        requires_authorization: false,
++        freeze_enabled: false,
++        clawback_enabled: false,
++        fast_lane_enabled: true,
++        valid_from_height: 1,
++        valid_through_height: 100,
++    };
++    let mut ledger = store.read_ledger().unwrap();
++    let validators: Vec<_> = store
++        .read_genesis()
++        .unwrap()
++        .validator_profile
++        .unwrap()
++        .validators
++        .into_iter()
++        .map(|v| FastSwapValidatorV1 {
++            validator_id: v.binding.validator_id,
++            public_key: hex_to_bytes(&v.binding.vote_key).unwrap(),
++        })
++        .collect();
++    let n = validators.len() as u16;
++    let mut committee = FastSwapCommitteeV1 {
++        domain: FastSwapCommitteeDomainV1 {
++            chain: lane_domain(&domain),
++            fastswap_schema_version: FASTSWAP_SCHEMA_VERSION_ML_DSA_87,
++            committee_epoch: 1,
++            committee_root: FastSwapCommitteeRootV1::ZERO,
++            validator_count: n,
++            quorum: 2 * n / 3 + 1,
++        },
++        validators,
++    };
++    committee.domain.committee_root = committee.computed_root().unwrap();
++    ledger.fastswap_committees.push(committee);
++    ledger.fast_lane_asset_rules.push(rule.clone());
++    store.write_ledger(&ledger).unwrap();
++    let input = deposit::Input::Lane(FastLaneDepositV1 {
++        everyday_intent: None,
++        domain: lane_domain(&domain),
++        source_address: owner.0.clone(),
++        source_pubkey: public.clone(),
++        sequence: 2,
++        fee_pft: 10_000,
++        destination_owner_pubkey: public,
++        destination_holder_permit_id: None,
++        asset_id: rule.asset_id,
++        asset_rule_hash: rule.rule_hash().unwrap(),
++        amount_atoms: 10,
++        nonce: [3; 32],
++    });
++    let a = deposit::approve(&owner.1, 1, input).unwrap();
++    let tx = deposit::sign(&owner.2, domain.chain_hash, 1, a.input, Some(&a.signature)).unwrap();
++    let mut list = MempoolState::empty();
++    list.pending_fastlane_primary
++        .push(MempoolFastLanePrimaryEntry::new(
++            postfiat_crypto_provider::bytes_to_hex(&tx.tx_id().unwrap().0),
++            tx,
++        ));
++    let r = crate::execution_actions::execute_fastlane_primary_for_chain(
++        &store.read_genesis().unwrap(),
++        &mut store.read_ledger().unwrap(),
++        &list.pending_fastlane_primary[0].transaction,
++        4,
++    );
++    assert!(r.accepted, "{} {}", r.code, r.message);
++    check_guarded_list(dir, list, &seed);
++}
++
++// The bridge and committee fixtures exercise the proposer at its byte check.
++// They replace the last ordinary entry on the first attempt only. No remote
++// receipt, committee vote or bridge state is needed to test this decision.
++fn check_witness(
++    dir: &Path,
++    seed: &MempoolState,
++    insert: impl FnOnce(&mut TransactionBatch) + 'static,
++    root: bool,
++) {
++    let expected: TransactionBatch = old(dir, seed, "plain");
++    assert_eq!(expected.transaction_count(), 27);
++    WITNESS.set(Some(Box::new(insert)));
++    let chosen = choose(dir, seed, 0, None).unwrap();
++    if root {
++        assert_eq!(chosen, expected);
++    } else {
++        assert_eq!(chosen.transaction_count(), 52);
++    }
++}
++
++fn observer(grant: bool) {
++    let ((tmp, list), senders) = chain(55, None, 2, None);
++    let dir = tmp.path();
++    let domain = signing_domain(&NodeStore::new(dir));
++    let (owner, day, root) = &senders[0];
++    let observation = VaultBridgeWithdrawalExecutionObservation {
++        tx_exists: true,
++        receipt_status: 1,
++        source_chain_id: 1,
++        vault_address: format!("0x{}", "12".repeat(20)),
++        token_address: format!("0x{}", "13".repeat(20)),
++        recipient: format!("0x{}", "14".repeat(20)),
++        amount_atoms: 10,
++        withdrawal_id: "ab".repeat(48),
++        withdrawal_packet_hash: "aa".repeat(48),
++        block_hash: "bc".repeat(32),
++        tx_hash: "cd".repeat(32),
++        log_index: 1,
++        confirmation_depth: 3,
++    };
++    let hash = vault_bridge_withdrawal_execution_observation_root(&observation).unwrap();
++    let mut op = VaultBridgeRedeemSettleOperation {
++        issuer_or_redemption_account: senders[1].0.clone(),
++        asset_id: "cd".repeat(48),
++        redemption_id: observation.withdrawal_id.clone(),
++        settlement_receipt_hash: hash.clone(),
++        settled_atoms: 10,
++        withdrawal_observations: vec![VaultBridgeWithdrawalExecutionAttestation {
++            observer_scheme: None,
++            account_grant: None,
++            attestor: owner.clone(),
++            observation_root: hash,
++            signature_hex: String::new(),
++            observation,
++        }],
++    };
++    if grant {
++        let approved = objects::sign_observation(
++            &domain,
++            &serde_json::to_vec(&op).unwrap(),
++            owner,
++            10,
++            Signer::Approve(day, 1),
++        )
++        .unwrap();
++        op = serde_json::from_slice(
++            &objects::sign_observation(&domain, &approved, owner, 10, Signer::Cosign(root))
++                .unwrap(),
++        )
++        .unwrap();
++    } else {
++        let scheme = root_accounts::SUCCESSOR.algorithm_id();
++        let successor = EverydayBackup::generate_for(scheme).unwrap();
++        let a = &mut op.withdrawal_observations[0];
++        a.observer_scheme = Some(scheme.into());
++        a.signature_hex = postfiat_crypto_provider::bytes_to_hex(
++            &successor.sign(1, &a.observation.signing_bytes()).unwrap(),
++        );
++    }
++    let tx = signed(
++        &senders[1].1,
++        "asset",
++        &UnsignedAssetTransaction {
++            everyday_intent: None,
++            root_business: None,
++            chain_id: domain.chain_id,
++            genesis_hash: postfiat_crypto_provider::bytes_to_hex(&domain.genesis),
++            protocol_version: domain.protocol_version,
++            address_namespace: ADDRESS_NAMESPACE.into(),
++            transaction_kind: VAULT_BRIDGE_REDEEM_SETTLE_TRANSACTION_KIND.into(),
++            signature_algorithm_id: EVERYDAY.algorithm_id().into(),
++            source: senders[1].0.clone(),
++            fee: 10000,
++            sequence: 1,
++            operation: AssetTransactionOperation::VaultBridgeRedeemSettle(op),
++        },
++    );
++    check_witness(dir, &list, move |b| b.asset_transactions.push(tx), grant);
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn bridge_grant_keeps_half() {
++    observer(true);
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn daily_bridge_observer_allows_search() {
++    observer(false);
++}
++
++fn issuer(authority: FastSwapOwnerAuthority) {
++    let ((tmp, list), senders) = chain(55, None, 1, None);
++    let dir = tmp.path();
++    let domain = signing_domain(&NodeStore::new(dir));
++    let owner = &senders[0];
++    let recovery = matches!(authority, FastSwapOwnerAuthority::Recovery { .. });
++    let action = FastLaneControlActionV1::RevokeHolderPermit {
++        permit_id: FastHolderPermitIdV1::ZERO,
++        revoked_at_height: 4,
++        reason_code: "test".into(),
++    };
++    let instruction = FastLaneIssuerInstruction {
++        committee: FastSwapCommitteeDomainV1 {
++            chain: lane_domain(&domain),
++            fastswap_schema_version: FASTSWAP_SCHEMA_VERSION_ML_DSA_87,
++            committee_epoch: 1,
++            committee_root: FastSwapCommitteeRootV1([1; 48]),
++            validator_count: 4,
++            quorum: 3,
++        },
++        action: action.clone(),
++        issuer: owner.0.clone(),
++        authority,
++        inclusion_height: 4,
++        public_key: if recovery {
++            owner.2.public_key(&domain).unwrap()
++        } else {
++            owner.1.restore().unwrap().public_key
++        },
++    };
++    let family = "fastlane-issuer-control";
++    let approval = if recovery {
++        serde_json::from_slice(
++            &objects::sign(
++                family,
++                &serde_json::to_vec(&instruction).unwrap(),
++                Signer::Recover(&owner.2, 1),
++            )
++            .unwrap(),
++        )
++        .unwrap()
++    } else {
++        dual(family, owner, &instruction)
++    };
++    let operation = Lane::IssuerControl {
++        submission_fee: None,
++        approval,
++        certificate: FastLaneControlCertificateV1 {
++            action,
++            votes: vec![],
++        },
++    };
++    check_witness(
++        dir,
++        &list,
++        move |b| {
++            b.fastlane_primary_transactions
++                .push(FastLanePrimaryTransactionV1 { operation })
++        },
++        true,
++    );
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn dual_issuer_keeps_half() {
++    issuer(FastSwapOwnerAuthority::Dual { epoch: 1 });
++}
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn recovering_issuer_keeps_half() {
++    issuer(FastSwapOwnerAuthority::Recovery { epoch: 1 });
++}
++
++#[test]
++#[ignore = "requires the reference proposer test binaries"]
++fn recovery_filings_keep_half() {
++    let ((tmp, list), senders) = chain(55, None, 1, None);
++    let dir = tmp.path();
++    let domain = signing_domain(&NodeStore::new(dir));
++    // The filing may settle earlier work. A daily signature here cannot
++    // establish that all of that work is ordinary.
++    let signed: SignedOwnedUnwrapOrderV3 = signed(
++        &senders[0].1,
++        "fastpay-unwrap",
++        &OwnedUnwrapOrderV3 {
++            domain: OwnedCertificateDomain {
++                schema: OWNED_CERTIFICATE_DOMAIN_SCHEMA_V3.into(),
++                chain_id: domain.chain_id,
++                genesis_hash: postfiat_crypto_provider::bytes_to_hex(&domain.genesis),
++                protocol_version: domain.protocol_version,
++                registry_id: "ab".repeat(48),
++            },
++            recovery: FastPayOrderRecoveryV1 {
++                schema: FASTPAY_ORDER_RECOVERY_SCHEMA_V1.into(),
++                owner_key_epoch: Some(1),
++                committee_epoch: 1,
++                valid_from_height: 1,
++                expires_at_height: 3,
++                recovery_closes_at_height: 5,
++                lock_id: String::new(),
++            },
++            inputs: vec![OwnedObjectRef {
++                id: "aa".repeat(32),
++                version: 1,
++            }],
++            to_address: senders[0].0.clone(),
++            amount: 10,
++            asset: "PFT".into(),
++            fee: 1,
++            nonce: 1,
++            memos: vec![],
++        },
++    );
++    let decision = Lane::FastPayRecoveryDecision {
++        request: FastPayRecoveryDecisionRequestV1 {
++            schema: FASTPAY_RECOVERY_DECISION_REQUEST_SCHEMA_V1.into(),
++            submitted_at_height: 4,
++            signed_order: FastPaySignedOrderV1::Unwrap(signed.clone()),
++            cancel_attestations: vec![],
++        },
++    };
++    let reveal = Lane::FastPayRecoveryReveal {
++        certificate: FastPayCertificateV1::Unwrap(OwnedUnwrapCertificateV3 {
++            order: signed.order,
++            owner_pubkey_hex: signed.owner_pubkey_hex,
++            owner_signature_hex: signed.owner_signature_hex,
++            votes: vec![],
++        }),
++    };
++    for operation in [decision, reveal] {
++        check_witness(
++            dir,
++            &list,
++            move |b| {
++                b.fastlane_primary_transactions
++                    .push(FastLanePrimaryTransactionV1 { operation })
++            },
++            true,
++        );
++    }
++}
+diff --git a/crates/node/src/validator_loop_tests.rs b/crates/node/src/validator_loop_tests.rs
+index 36add2d09..0b0df0c9b 100644
+--- a/crates/node/src/validator_loop_tests.rs
++++ b/crates/node/src/validator_loop_tests.rs
+@@ -6109,3 +6109,79 @@ fn nft_transaction_finality_is_a_validator_loop_submit() {
+ 
+ #[path = "validator_loop_tests/race.rs"]
+ pub(crate) mod race;
++
++/// Child of full_blocks::failed_round_is_as_before. No topology is installed,
++/// so the real proposer writes its choice and stops before contacting peers.
++#[cfg(feature = "new-devnet-accounts")]
++#[test]
++#[ignore = "requires the signed chain supplied by failed_round_is_as_before"]
++fn full_blocks_propose() {
++    let dir = PathBuf::from(std::env::var_os("PF_FILL_DIR").unwrap());
++    let build = std::env::var("PF_FILL_BUILD").unwrap();
++    assert_eq!(
++        option_env!("PF_FILL_PEER"),
++        (build == "PF_FILL_OLD_PROPOSE").then_some("reference")
++    );
++    let config = ValidatorLoopConfig {
++        data_dir: dir.clone(),
++        topology_file: dir.join("missing-topology"),
++        key_file: dir.join(VALIDATOR_KEYS_FILE),
++        vote_dir: dir.join("votes"),
++        heartbeat_interval_ms: 300_000,
++        view_timeout_ms: 30_000,
++        max_view_timeout_ms: 300_000,
++        poll_ms: 50,
++        max_block_transactions: 1024,
++        max_block_bytes: 2_000_000,
++        round_timeout_ms: 500,
++        send_retries: 0,
++        retry_backoff_ms: 10,
++        quorum_early_full_propagation: true,
++    };
++    let mut runtime = LoopRuntime {
++        config: &config,
++        node_id: "validator-0".into(),
++        loop_dir: dir.clone(),
++        events: Arc::new(Mutex::new(None)),
++        workers: PeerWorkers::default(),
++        inbox: register_inbox(&dir, 300_000, 3).unwrap(),
++        heartbeat_height: Arc::new(AtomicU64::new(4)),
++        heartbeat_view: Arc::new(AtomicU64::new(0)),
++        report: ValidatorLoopReport::default(),
++    };
++    let mut batches = Vec::<postfiat_types::TransactionBatch>::new();
++    for (view, consecutive_failures) in std::iter::once((0, 0))
++        .chain((1..=3).flat_map(|i| [(0, i), (u64::from(i), 0), (u64::from(i), i)]))
++    {
++        runtime.loop_dir = dir.join(format!("{build}-{view}-{consecutive_failures}"));
++        let now = Instant::now();
++        let mut state = LoopState {
++            height: 4,
++            view,
++            consecutive_failures,
++            timeout_certificate: None,
++            view_entered: now,
++            expected_since: Some(now),
++            last_block_at: now,
++            proposed: BTreeSet::new(),
++            timeout_sent_at: BTreeMap::new(),
++            leader_reshared: BTreeSet::new(),
++            timer_extended: BTreeSet::new(),
++            verified_votes: BTreeMap::new(),
++            failed_aggregations: BTreeSet::new(),
++            shared_tx_ids: BTreeSet::new(),
++            context: None,
++        };
++        assert!(propose(&mut runtime, &mut state, false).unwrap());
++        let round = std::fs::read_dir(runtime.loop_dir.join("rounds"))
++            .unwrap()
++            .next()
++            .unwrap()
++            .unwrap()
++            .path();
++        batches.push(
++            serde_json::from_slice(&std::fs::read(round.join("batch.json")).unwrap()).unwrap(),
++        );
++    }
++    std::fs::write(dir.join(build), serde_json::to_vec(&batches).unwrap()).unwrap();
++}

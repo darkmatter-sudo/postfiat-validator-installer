@@ -1,0 +1,145 @@
+diff --git a/crates/node/src/tests/full_blocks.rs b/crates/node/src/tests/full_blocks.rs
+index c189bd9..5e4c0bb 100644
+--- a/crates/node/src/tests/full_blocks.rs
++++ b/crates/node/src/tests/full_blocks.rs
+@@ -501,6 +501,10 @@ fn only_bytes_start_the_search() {
+ #[path = "full_blocks_kinds.rs"]
+ mod kinds;
+ 
++// Review-only edge tests (PR #976 review, not part of the PR).
++#[path = "full_blocks_review_edge.rs"]
++mod review_edge;
++
+ fn execute(dir: &Path, batch: &TransactionBatch) -> LedgerState {
+     let store = NodeStore::new(dir);
+     let genesis = store.read_genesis().unwrap();
+diff --git a/crates/node/src/tests/full_blocks_review_edge.rs b/crates/node/src/tests/full_blocks_review_edge.rs
+new file mode 100644
+index 0000000..23ff8e3
+--- /dev/null
++++ b/crates/node/src/tests/full_blocks_review_edge.rs
+@@ -0,0 +1,124 @@
++// Review-only edge tests for PR #976 (independent review by darkmatter-sudo's AI agent; not part of the PR).
++// Built twice: into a copy of the head workspace ("head") and into a copy of the reference workspace ("ref" = base
++// selection code plus the PR's test files and hooks, compiled with PF_FILL_PEER=reference). Each test prints
++//   EDGE <id> build=<head|ref> <what> expected=<x> actual=<y> <MATCH|DIFF>
++// and fails on any DIFF. E6 is the control: it expects the head result on both builds, so it must fail on ref.
++use super::*;
++
++fn build() -> &'static str {
++    if option_env!("PF_FILL_PEER") == Some("reference") {
++        "ref"
++    } else {
++        "head"
++    }
++}
++
++fn edge(case: &str, what: &str, expected: impl ToString, actual: impl ToString) -> bool {
++    let (e, a) = (expected.to_string(), actual.to_string());
++    let verdict = if e == a { "MATCH" } else { "DIFF" };
++    println!();
++    println!("EDGE {case} build={} {what} expected={e} actual={a} {verdict}", build());
++    e == a
++}
++
++fn fits(dir: &Path, batch: &TransactionBatch) -> bool {
++    postfiat_mempool_dag::check_account_budget_with_external_work(&domain(dir), batch, |_| false, 0).is_ok()
++}
++
++// The block's transfers are the first entries of the waiting list, in list order.
++fn is_prefix(batch: &TransactionBatch, list: &MempoolState) -> bool {
++    batch.transactions.len() <= list.pending.len()
++        && batch.transactions.iter().zip(&list.pending).all(|(t, e)| *t == e.transfer)
++}
++
++fn head_or_ref<T>(head: T, reference: T) -> T {
++    if build() == "ref" {
++        reference
++    } else {
++        head
++    }
++}
++
++// Exactly the largest count that fits: every build takes all 52 on the first attempt.
++#[test]
++fn review_edge_e1_exact_limit() {
++    let (tmp, list) = fixture(52, false);
++    let b = choose(tmp.path(), &list, 0, None).unwrap();
++    let mut ok = edge("E1", "list=52 count", 52, b.transaction_count());
++    ok &= edge("E1", "list=52 budget_ok", true, fits(tmp.path(), &b));
++    ok &= edge("E1", "list=52 prefix_of_list", true, is_prefix(&b, &list));
++    assert!(ok);
++}
++
++// One more than fits: head finds 52 (the longest fitting prefix), base halves to 26.
++#[test]
++fn review_edge_e2_limit_plus_one() {
++    let (tmp, list) = fixture(53, false);
++    let b = choose(tmp.path(), &list, 0, None).unwrap();
++    let mut ok = edge("E2", "list=53 count", head_or_ref(52, 26), b.transaction_count());
++    ok &= edge("E2", "list=53 budget_ok", true, fits(tmp.path(), &b));
++    ok &= edge("E2", "list=53 prefix_of_list", true, is_prefix(&b, &list));
++    let mut more = b.clone();
++    more.transactions.push(list.pending[b.transaction_count()].transfer.clone());
++    ok &= edge("E2", "list=53 next_entry_added budget_ok", head_or_ref(false, true), fits(tmp.path(), &more));
++    assert!(ok);
++}
++
++// A first entry that cannot fit even alone (the PR's with_extra_bytes hook pads every candidate past the byte
++// limit): each such entry is removed from the queue instead of blocking it, on both builds, and the proposer
++// reports an empty queue.
++#[test]
++fn review_edge_e3_oversized_first_entry() {
++    let (tmp, list) = fixture(3, false);
++    PADDING.set(1_100_000);
++    let result = choose(tmp.path(), &list, 0, None);
++    let left = NodeStore::new(tmp.path()).read_mempool().unwrap().pending.len();
++    let actual = match &result {
++        Ok(b) => format!("ok:{}", b.transaction_count()),
++        Err(e) => format!("err:{:?}:{e}", e.kind()),
++    };
++    let mut ok = edge("E3", "list=3 padded result", "err:NotFound:mempool has no valid pending transactions", actual);
++    ok &= edge("E3", "list=3 padded entries_left_in_queue", 0, left);
++    assert!(ok);
++}
++
++// A queued account edit that needs its protected place (root-signed Replace): the search does not start
++// (has_root_signature), so head packs exactly what base packs and keeps the edit.
++#[test]
++fn review_edge_e4_protected_place() {
++    let ((tmp, list), _) = chain(69, Some(Control::Replace), 0, None);
++    let b = choose(tmp.path(), &list, 0, None).unwrap();
++    let mut ok = edge("E4", "list=69+edit edit_kept", 1, b.asset_transactions.len());
++    // The PR's own test only bounds this (full_blocks.rs:458, < 40). 32 is the base result, first measured on the
++    // ref build in the review's development run; edge.sh requires head and ref to print identical lines.
++    ok &= edge("E4", "list=69+edit transfers_below_40", true, b.transactions.len() < 40);
++    ok &= edge("E4", "list=69+edit transfers (= base result)", 32, b.transactions.len());
++    ok &= edge("E4", "list=69+edit prefix_of_list", true, is_prefix(&b, &list));
++    execute(tmp.path(), &b);
++    assert!(ok);
++}
++
++// Base versus head packing on longer lists: head 52 for every length. Base: 34 for 1000 and for 69 (the reference
++// proposer's first block in the PR's own failed_round_is_as_before, full_blocks.rs:763/:785, is 34 for 300), and
++// 31 for 62 (PR body: "62 payments waiting ... older proposers put 31 into a block").
++#[test]
++fn review_edge_e5_base_vs_head_packing() {
++    let (tmp, mut list) = fixture(1000, false);
++    let mut ok = true;
++    for (n, base) in [(1000, 34), (69, 34), (62, 31)] {
++        list.pending.truncate(n);
++        let b = choose(tmp.path(), &list, 0, None).unwrap();
++        ok &= edge("E5", &format!("list={n} count"), head_or_ref(52, base), b.transaction_count());
++        ok &= edge("E5", &format!("list={n} budget_ok"), true, fits(tmp.path(), &b));
++        ok &= edge("E5", &format!("list={n} prefix_of_list"), true, is_prefix(&b, &list));
++    }
++    assert!(ok);
++}
++
++// Control: expects the head result on every build, so it passes only when the PR's selection code is linked.
++#[test]
++fn review_edge_e6_control_head_code_linked() {
++    let (tmp, list) = fixture(69, false);
++    let b = choose(tmp.path(), &list, 0, None).unwrap();
++    assert!(edge("E6", "list=69 count (head expectation on every build)", 52, b.transaction_count()));
++}
