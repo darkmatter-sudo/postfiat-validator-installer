@@ -48,6 +48,12 @@ elif git merge-base --is-ancestor "$HEAD" "$LIVEHEAD" 2>/dev/null; then
   git log --format='  %H %cd %s' --date=format-local:'%FT%TZ' "$HEAD..$LIVEHEAD"
 else
   LIVEBASE=$(git merge-base "$LIVEHEAD" "$MAIN")
+  if [ "$LIVEBASE" = "$LIVEHEAD" ]; then
+    # merged: the live head is in main, so merge-base is the head itself; take the PR's recorded base instead
+    LIVEBASE=$(gh pr view "$PR" -R postfiatorg/postfiatl1v2 --json baseRefOid -q .baseRefOid 2>/dev/null) || LIVEBASE=
+    echo "NOTE live PR head $LIVEHEAD is in main (PR merged); PR base from gh: ${LIVEBASE:-none}"
+    [ -z "$LIVEBASE" ] || git cat-file -e "$LIVEBASE^{commit}" 2>/dev/null || git fetch -q "$UPSTREAM" "$LIVEBASE" 2>/dev/null
+  fi
   LIVEPID=$(pid "$LIVEBASE" "$LIVEHEAD")
   echo "NOTE live PR head $LIVEHEAD was rebased onto $LIVEBASE; live patch-id $LIVEPID"
   git log --format='  %H %P %s' "$LIVEBASE..$LIVEHEAD"
