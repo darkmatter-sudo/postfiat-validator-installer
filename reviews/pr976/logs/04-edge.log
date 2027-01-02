@@ -1,0 +1,127 @@
+# launched from git archive fda9df6ba21b86186f56d070a02268de01028276
+pr976 edge stage - 2027-01-02T09:04:44Z
+head 0069019c09c10b1124769d3b32e80242780498c1 base 411d00f4bb758d6a54b20210e11a61a2fd8b8f7c
+bundle: edge.sh=7410ee6f45166d75 edge.patch=9917ad9d4f8d75f3
+build container: --memory 4500m --memory-swap 4500m --cpus 3, CARGO_BUILD_JOBS=1, debuginfo 0, --network none
+
+## 1. edge workspaces = head + edge.patch and ref + edge.patch (review tests only)
+  numstat | 4	0	crates/node/src/tests/full_blocks.rs
+  numstat | 124	0	crates/node/src/tests/full_blocks_review_edge.rs
+CHECK ok   patch touches only the two test files (crates/node/src/tests/full_blocks.rs crates/node/src/tests/full_blocks_review_edge.rs)
+CHECK ok   patch only adds lines (deleted: 0)
+CHECK ok   git apply edge.patch on the head workspace
+CHECK ok   edge-head: 6 edge test functions (6)
+CHECK ok   git apply edge.patch on the ref workspace
+CHECK ok   edge-ref: 6 edge test functions (6)
+CHECK ok   edge-head and edge-ref carry the same full_blocks.rs (the PR's test file is identical in both)
+
+## build edge-head: cargo test -p postfiat-node --features new-devnet-accounts --lib --locked --offline --no-run
+build edge-head: rc=0 wall=453s compiled=6
+CHECK ok   edge-head test binary built
+CHECK ok   edge-head build compiled postfiat-node (not served stale)
+CHECK ok   edge-head test binary copied
+
+## build edge-ref: PF_FILL_PEER=reference cargo test -p postfiat-node --features new-devnet-accounts --lib --locked --offline --no-run
+build edge-ref: rc=0 wall=430s compiled=6
+CHECK ok   edge-ref test binary built
+CHECK ok   edge-ref build compiled postfiat-node (not served stale)
+CHECK ok   edge-ref test binary copied
+  464052c89592e606f18a249d31a6a567d70a045b70b863b41244ca2b05d33d89  ./edge-head
+  f53e5648cfcfc4ff7de5f0f20619453b44fba932badedf2940c6751571d5e7fa  ./edge-ref
+
+## 2. run every edge test on both builds (--exact, --test-threads 1, --nocapture)
+  head-e1: exit=0 wall=11s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 9.20s (runs/head-e1.txt)
+    EDGE E1 build=head list=52 count expected=52 actual=52 MATCH
+    EDGE E1 build=head list=52 budget_ok expected=true actual=true MATCH
+    EDGE E1 build=head list=52 prefix_of_list expected=true actual=true MATCH
+  head-e2: exit=0 wall=8s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 6.90s (runs/head-e2.txt)
+    EDGE E2 build=head list=53 count expected=52 actual=52 MATCH
+    EDGE E2 build=head list=53 budget_ok expected=true actual=true MATCH
+    EDGE E2 build=head list=53 prefix_of_list expected=true actual=true MATCH
+    EDGE E2 build=head list=53 next_entry_added budget_ok expected=false actual=false MATCH
+  head-e3: exit=0 wall=7s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 5.73s (runs/head-e3.txt)
+    EDGE E3 build=head list=3 padded result expected=err:NotFound:mempool has no valid pending transactions actual=err:NotFound:mempool has no valid pending transactions MATCH
+    EDGE E3 build=head list=3 padded entries_left_in_queue expected=0 actual=0 MATCH
+  head-e4: exit=0 wall=14s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 12.43s (runs/head-e4.txt)
+    EDGE E4 build=head list=69+edit edit_kept expected=1 actual=1 MATCH
+    EDGE E4 build=head list=69+edit transfers_below_40 expected=true actual=true MATCH
+    EDGE E4 build=head list=69+edit transfers (= base result) expected=32 actual=32 MATCH
+    EDGE E4 build=head list=69+edit prefix_of_list expected=true actual=true MATCH
+  head-e5: exit=0 wall=40s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 38.14s (runs/head-e5.txt)
+    EDGE E5 build=head list=1000 count expected=52 actual=52 MATCH
+    EDGE E5 build=head list=1000 budget_ok expected=true actual=true MATCH
+    EDGE E5 build=head list=1000 prefix_of_list expected=true actual=true MATCH
+    EDGE E5 build=head list=69 count expected=52 actual=52 MATCH
+    EDGE E5 build=head list=69 budget_ok expected=true actual=true MATCH
+    EDGE E5 build=head list=69 prefix_of_list expected=true actual=true MATCH
+    EDGE E5 build=head list=62 count expected=52 actual=52 MATCH
+    EDGE E5 build=head list=62 budget_ok expected=true actual=true MATCH
+    EDGE E5 build=head list=62 prefix_of_list expected=true actual=true MATCH
+  head-e6: exit=0 wall=10s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 8.56s (runs/head-e6.txt)
+    EDGE E6 build=head list=69 count (head expectation on every build) expected=52 actual=52 MATCH
+  ref-e1: exit=0 wall=6s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 6.01s (runs/ref-e1.txt)
+    EDGE E1 build=ref list=52 count expected=52 actual=52 MATCH
+    EDGE E1 build=ref list=52 budget_ok expected=true actual=true MATCH
+    EDGE E1 build=ref list=52 prefix_of_list expected=true actual=true MATCH
+  ref-e2: exit=0 wall=9s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 7.89s (runs/ref-e2.txt)
+    EDGE E2 build=ref list=53 count expected=26 actual=26 MATCH
+    EDGE E2 build=ref list=53 budget_ok expected=true actual=true MATCH
+    EDGE E2 build=ref list=53 prefix_of_list expected=true actual=true MATCH
+    EDGE E2 build=ref list=53 next_entry_added budget_ok expected=true actual=true MATCH
+  ref-e3: exit=0 wall=6s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 4.92s (runs/ref-e3.txt)
+    EDGE E3 build=ref list=3 padded result expected=err:NotFound:mempool has no valid pending transactions actual=err:NotFound:mempool has no valid pending transactions MATCH
+    EDGE E3 build=ref list=3 padded entries_left_in_queue expected=0 actual=0 MATCH
+  ref-e4: exit=0 wall=11s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 10.98s (runs/ref-e4.txt)
+    EDGE E4 build=ref list=69+edit edit_kept expected=1 actual=1 MATCH
+    EDGE E4 build=ref list=69+edit transfers_below_40 expected=true actual=true MATCH
+    EDGE E4 build=ref list=69+edit transfers (= base result) expected=32 actual=32 MATCH
+    EDGE E4 build=ref list=69+edit prefix_of_list expected=true actual=true MATCH
+  ref-e5: exit=0 wall=40s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 39.05s (runs/ref-e5.txt)
+    EDGE E5 build=ref list=1000 count expected=34 actual=34 MATCH
+    EDGE E5 build=ref list=1000 budget_ok expected=true actual=true MATCH
+    EDGE E5 build=ref list=1000 prefix_of_list expected=true actual=true MATCH
+    EDGE E5 build=ref list=69 count expected=34 actual=34 MATCH
+    EDGE E5 build=ref list=69 budget_ok expected=true actual=true MATCH
+    EDGE E5 build=ref list=69 prefix_of_list expected=true actual=true MATCH
+    EDGE E5 build=ref list=62 count expected=31 actual=31 MATCH
+    EDGE E5 build=ref list=62 budget_ok expected=true actual=true MATCH
+    EDGE E5 build=ref list=62 prefix_of_list expected=true actual=true MATCH
+  ref-e6: exit=101 wall=9s test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1618 filtered out; finished in 7.53s (runs/ref-e6.txt)
+    EDGE E6 build=ref list=69 count (head expectation on every build) expected=52 actual=34 DIFF
+
+## 3. expected vs actual
+CHECK ok   head e1 passed (1 passed, 0 failed)
+CHECK ok   head e1: every EDGE line MATCH (3 match, 0 diff)
+CHECK ok   head e2 passed (1 passed, 0 failed)
+CHECK ok   head e2: every EDGE line MATCH (4 match, 0 diff)
+CHECK ok   head e3 passed (1 passed, 0 failed)
+CHECK ok   head e3: every EDGE line MATCH (2 match, 0 diff)
+CHECK ok   head e4 passed (1 passed, 0 failed)
+CHECK ok   head e4: every EDGE line MATCH (4 match, 0 diff)
+CHECK ok   head e5 passed (1 passed, 0 failed)
+CHECK ok   head e5: every EDGE line MATCH (9 match, 0 diff)
+CHECK ok   ref e1 passed (1 passed, 0 failed)
+CHECK ok   ref e1: every EDGE line MATCH (3 match, 0 diff)
+CHECK ok   ref e2 passed (1 passed, 0 failed)
+CHECK ok   ref e2: every EDGE line MATCH (4 match, 0 diff)
+CHECK ok   ref e3 passed (1 passed, 0 failed)
+CHECK ok   ref e3: every EDGE line MATCH (2 match, 0 diff)
+CHECK ok   ref e4 passed (1 passed, 0 failed)
+CHECK ok   ref e4: every EDGE line MATCH (4 match, 0 diff)
+CHECK ok   ref e5 passed (1 passed, 0 failed)
+CHECK ok   ref e5: every EDGE line MATCH (9 match, 0 diff)
+CHECK ok   E2 head: 52 of 53
+CHECK ok   E2 ref (base code): 26 of 53
+CHECK ok   E2 head: the 52-entry block plus entry 53 breaks the budget (52 is the longest fitting prefix)
+CHECK ok   E5 list=1000: head 52, base 34
+CHECK ok   E5 list=69: head 52, base 34
+CHECK ok   E5 list=62: head 52, base 31
+CHECK ok   E6 control passes on edge-head (PR selection code linked)
+CHECK ok   E6 control FAILS on edge-ref with actual=34 (base selection code linked)
+CHECK ok   e1: head and ref print the same 3 expected/actual pairs
+CHECK ok   e3: head and ref print the same 2 expected/actual pairs
+CHECK ok   e4: head and ref print the same 4 expected/actual pairs
+CHECK ok   E3 head: the padded entries were removed from the queue (0 left)
+
+2027-01-02T09:23:12Z RESULT fails=0
+EXIT=0

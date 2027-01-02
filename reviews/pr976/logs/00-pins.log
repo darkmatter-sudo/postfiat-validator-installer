@@ -1,0 +1,44 @@
+# launched from git archive fda9df6ba21b86186f56d070a02268de01028276
+pr976 pins - 2027-01-02T06:59:23Z
+card pins: head 0069019c09c10b1124769d3b32e80242780498c1 base 411d00f4bb758d6a54b20210e11a61a2fd8b8f7c
+$ git ls-remote https://github.com/postfiatorg/postfiatl1v2.git refs/heads/main refs/pull/976/head
+0cbb35d9adb343ab9af5e29e3e147585e635c236	refs/heads/main
+0069019c09c10b1124769d3b32e80242780498c1	refs/pull/976/head
+CHECK ok   ls-remote returned PR head and main
+CHECK ok   both card pins fetched
+card patch-id bbe83859052469f875b0b736dd0b6a9a9f65cb36
+CHECK ok   live PR head == card head
+$ git merge-base HEAD BASE
+411d00f4bb758d6a54b20210e11a61a2fd8b8f7c
+CHECK ok   merge base == card base
+$ git log --format='%H %P %s' BASE..HEAD
+0069019c09c10b1124769d3b32e80242780498c1 411d00f4bb758d6a54b20210e11a61a2fd8b8f7c Fill ordinary payment batches up to the existing byte budget
+commits in BASE..HEAD: 1
+$ git diff --stat BASE HEAD
+ crates/mempool_dag/src/lib.rs                  |  10 +-
+ crates/node/src/block_state_work.rs            |   2 +-
+ crates/node/src/lib.rs                         |   9 +-
+ crates/node/src/lib_tests.rs                   |   2 +
+ crates/node/src/mempool_proposals.rs           | 145 +++-
+ crates/node/src/tests/atomic_swap_consensus.rs |  36 +-
+ crates/node/src/tests/full_blocks.rs           | 878 +++++++++++++++++++++++
+ crates/node/src/tests/full_blocks_kinds.rs     | 941 +++++++++++++++++++++++++
+ crates/node/src/validator_loop.rs              |   3 +-
+ crates/node/src/validator_loop_tests.rs        |  76 ++
+ 10 files changed, 2070 insertions(+), 32 deletions(-)
+CHECK ok   diffstat = 10 files +2070 -32 (PR page)
+$ merged: git log -1 --format='%H parents %P %s' MERGE
+a34e628c1ffbfb4243db286b1dc65a551e8d463d parents 411d00f4bb758d6a54b20210e11a61a2fd8b8f7c 0069019c09c10b1124769d3b32e80242780498c1 Merge pull request #976 from postfiatorg/feat/full-blocks
+CHECK ok   merge commit a34e628c1ffbfb4243db286b1dc65a551e8d463d is in main
+CHECK ok   merge commit's second parent == card head
+merge patch-id (MERGE^1..MERGE) bbe83859052469f875b0b736dd0b6a9a9f65cb36
+CHECK ok   merge brings exactly the card patch into main (stable patch-id)
+CHECK ok   merge first parent == card base, so the merged tree == card head tree (git diff HEAD MERGE empty)
+$ main drift since merge: git diff --name-only a34e628c1ffbfb4243db286b1dc65a551e8d463d MAIN
+main 0cbb35d9adb343ab9af5e29e3e147585e635c236; files changed on main since then: 17
+PR files also changed on main since then: none
+$ gh pr view 976 state/reviews/comments
+state=MERGED author=goodalexander head=0069019c09c10b1124769d3b32e80242780498c1 mergedAt=2027-01-02T04:18:16Z reviews=0 comments=0
+
+RESULT fails=0
+EXIT=0

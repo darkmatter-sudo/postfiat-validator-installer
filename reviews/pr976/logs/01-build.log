@@ -1,0 +1,136 @@
+# launched from git archive fda9df6ba21b86186f56d070a02268de01028276
+pr976 build stage - 2027-01-02T06:59:28Z
+head 0069019c09c10b1124769d3b32e80242780498c1
+base 411d00f4bb758d6a54b20210e11a61a2fd8b8f7c
+bundle: build.sh=5abc2c3e8e6adf3f
+host: Ubuntu 22.04.5 LTS, 4 cpus, 7.8 GiB, docker 29.1.3, image rust:1.95.0-bookworm sha256:6258907abe69
+build container: --memory 4500m --memory-swap 4500m --cpus 3, CARGO_BUILD_JOBS=1, debuginfo 0, --network none
+
+## 1. pins and workspaces
+CHECK ok   both pins present in the clone
+CHECK ok   merge-base(head, base) = base
+CHECK ok   head is one commit on top of base
+changed files: crates/mempool_dag/src/lib.rs crates/node/src/block_state_work.rs crates/node/src/lib.rs crates/node/src/lib_tests.rs crates/node/src/mempool_proposals.rs crates/node/src/tests/atomic_swap_consensus.rs crates/node/src/tests/full_blocks.rs crates/node/src/tests/full_blocks_kinds.rs crates/node/src/validator_loop.rs crates/node/src/validator_loop_tests.rs
+CHECK ok   base..head changes exactly the 10 PR files
+   crates/mempool_dag/src/lib.rs                  |  10 +-
+   crates/node/src/block_state_work.rs            |   2 +-
+   crates/node/src/lib.rs                         |   9 +-
+   crates/node/src/lib_tests.rs                   |   2 +
+   crates/node/src/mempool_proposals.rs           | 145 +++-
+   crates/node/src/tests/atomic_swap_consensus.rs |  36 +-
+   crates/node/src/tests/full_blocks.rs           | 878 +++++++++++++++++++++++
+   crates/node/src/tests/full_blocks_kinds.rs     | 941 +++++++++++++++++++++++++
+   crates/node/src/validator_loop.rs              |   3 +-
+   crates/node/src/validator_loop_tests.rs        |  76 ++
+   10 files changed, 2070 insertions(+), 32 deletions(-)
+base workspace: 411d00f4bb758d6a54b20210e11a61a2fd8b8f7c 2027-01-01T20:38:17-05:00 Merge pull request #974 from secondfmaster/cobalt-v2/final-x-sidecar
+head workspace: 0069019c09c10b1124769d3b32e80242780498c1 2027-01-02T03:01:20+00:00 Fill ordinary payment batches up to the existing byte budget
+CHECK ok   Cargo.lock identical at base and head
+  toolchain file | [toolchain]
+  toolchain file | channel = "1.95.0"
+  toolchain file | profile = "minimal"
+  toolchain file | components = ["clippy", "rustfmt"]
+
+## 2. toolchain install + cargo fetch --locked (network, head workspace)
+fetch rc=0 (411 lines)
+    Downloaded wasm-bindgen-macro v0.2.126
+    Downloaded wasm-bindgen-shared v0.2.126
+    Downloaded aws-lc-sys v0.46.0
+  rustc 1.95.0 (59807616e 2026-04-14)
+  binary: rustc
+  commit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860
+  commit-date: 2026-04-14
+  host: x86_64-unknown-linux-gnu
+  release: 1.95.0
+  LLVM version: 22.1.2
+  cargo 1.95.0 (f2d3ce0bd 2026-03-21)
+CHECK ok   offline toolchain present and dependencies fetched (--locked --offline)
+
+## 3. container limits read back from inside a build container
+  memory.max=4718592000 memory.swap.max=0 cpu.max=300000 100000 nproc=4
+CHECK ok   memory.max = 4718592000 (4500m)
+CHECK ok   memory.swap.max = 0 (--memory-swap = --memory)
+CHECK ok   cpu.max = 300000 100000 (3 cpus)
+
+## 3b. format and lint checks at head (description: fmt exit 0, clippy 0 warnings)
+cargo fmt --all -- --check: rc=0 (208 output lines)
+  Warning: can't set `indent_style = Block`, unstable features are only available in nightly channel.
+  Warning: can't set `wrap_comments = false`, unstable features are only available in nightly channel.
+  Warning: can't set `format_code_in_doc_comments = true`, unstable features are only available in nightly channel.
+  Warning: can't set `doc_comment_code_block_width = 100`, unstable features are only available in nightly channel.
+  Warning: can't set `comment_width = 80`, unstable features are only available in nightly channel.
+  Warning: can't set `normalize_comments = false`, unstable features are only available in nightly channel.
+  Warning: can't set `normalize_doc_attributes = false`, unstable features are only available in nightly channel.
+  Warning: can't set `format_strings = false`, unstable features are only available in nightly channel.
+  Warning: can't set `format_macro_matchers = false`, unstable features are only available in nightly channel.
+  Warning: can't set `format_macro_bodies = true`, unstable features are only available in nightly channel.
+  Warning: can't set `skip_macro_invocations = MacroSelectors([])`, unstable features are only available in nightly channel.
+  Warning: can't set `hex_literal_case = Preserve`, unstable features are only available in nightly channel.
+  Warning: can't set `empty_item_single_line = true`, unstable features are only available in nightly channel.
+  Warning: can't set `struct_lit_single_line = true`, unstable features are only available in nightly channel.
+  Warning: can't set `fn_single_line = true`, unstable features are only available in nightly channel.
+  Warning: can't set `where_single_line = false`, unstable features are only available in nightly channel.
+  Warning: can't set `imports_indent = Block`, unstable features are only available in nightly channel.
+  Warning: can't set `imports_layout = Mixed`, unstable features are only available in nightly channel.
+  Warning: can't set `imports_granularity = Preserve`, unstable features are only available in nightly channel.
+  Warning: can't set `group_imports = Preserve`, unstable features are only available in nightly channel.
+CHECK ok   head: cargo fmt --all -- --check passes
+cargo clippy -p postfiat-node (default features, --lib --tests): rc=0 wall=941s warnings=0 errors=0
+      Checking tempfile v3.27.0
+      Finished `dev` profile [unoptimized] target(s) in 15m 39s
+CHECK ok   head: cargo clippy -p postfiat-node (default features) --lib --tests -- -D warnings exits 0
+CHECK ok   clippy (default) checked postfiat-node (touched PR files force a re-check)
+cargo clippy -p postfiat-node (new-devnet-accounts features, --lib --tests): rc=0 wall=664s warnings=0 errors=0
+      Checking postfiat-pftl-uniswap-proofs v0.1.0 (/src/crates/pftl_uniswap_proofs)
+      Finished `dev` profile [unoptimized] target(s) in 11m 01s
+CHECK ok   head: cargo clippy -p postfiat-node (new-devnet-accounts features) --lib --tests -- -D warnings exits 0
+CHECK ok   clippy (new-devnet-accounts) checked postfiat-node (touched PR files force a re-check)
+
+## build head/node-lib: cargo test -p postfiat-node --features new-devnet-accounts --lib --locked --offline --no-run
+build head/node-lib: rc=0 wall=1555s compiled=305
+CHECK ok   head/node-lib test binary built
+CHECK ok   head/node-lib build compiled postfiat-node (not served stale)
+CHECK ok   head/node-lib test binary copied
+
+## build head/node-bin: cargo test -p postfiat-node --features new-devnet-accounts --bin postfiat-node --locked --offline --no-run
+build head/node-bin: rc=0 wall=363s compiled=6
+CHECK ok   head/node-bin test binary built
+CHECK ok   head/node-bin build compiled postfiat-node (not served stale)
+CHECK ok   head/node-bin test binary copied
+
+## build base/node-lib: cargo test -p postfiat-node --features new-devnet-accounts --lib --locked --offline --no-run
+build base/node-lib: rc=0 wall=414s compiled=6
+CHECK ok   base/node-lib test binary built
+CHECK ok   base/node-lib build compiled postfiat-node (not served stale)
+CHECK ok   base/node-lib test binary copied
+
+## build base/node-bin: cargo test -p postfiat-node --features new-devnet-accounts --bin postfiat-node --locked --offline --no-run
+build base/node-bin: rc=0 wall=382s compiled=6
+CHECK ok   base/node-bin test binary built
+CHECK ok   base/node-bin build compiled postfiat-node (not served stale)
+CHECK ok   base/node-bin test binary copied
+
+## 4. test binaries list the expected tests
+  head-node-lib lists 1613 tests in total
+  base-node-lib lists 1588 tests in total
+  head-node-bin lists 635 tests in total
+  base-node-bin lists 634 tests in total
+  head-node-lib lists 25 tests under 'tests::full_blocks::'
+CHECK ok   head lib lists 25 full_blocks tests (full_blocks.rs 12 + full_blocks_kinds.rs 13)
+  base-node-lib lists 0 tests under 'tests::full_blocks::'
+CHECK ok   base lib has no full_blocks tests (new files)
+  head-node-bin lists 1 tests named validator_loop::tests::full_blocks_propose
+CHECK ok   head bin lists the full_blocks_propose child test
+  base-node-bin lists 0 tests named validator_loop::tests::full_blocks_propose
+CHECK ok   base bin has no full_blocks_propose test
+
+## 5. binary hashes
+  bab5e94072a8ec69062e036b6bdec6f878af2c5ada51085be0265de445764e60  ./base-node-bin
+  4784f41c09d407c7e3def771087771aed143defa501b8a2d0e087c1eac841e17  ./base-node-lib
+  dbe6b88305e58c57713e91b8a0169431cbb3a0919ae4c997573890a11d4fbcfa  ./head-node-bin
+  739f2b7c4d886c3d9f1707eb0c8c692bb0e74e600f87cf6072b5171812afc2eb  ./head-node-lib
+CHECK ok   base and head node-lib binaries differ
+CHECK ok   base and head node-bin binaries differ
+
+RESULT fails=0
+EXIT=0

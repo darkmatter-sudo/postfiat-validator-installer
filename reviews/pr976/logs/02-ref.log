@@ -1,0 +1,56 @@
+# launched from git archive fda9df6ba21b86186f56d070a02268de01028276
+pr976 ref stage - 2027-01-02T08:13:19Z
+base 411d00f4bb758d6a54b20210e11a61a2fd8b8f7c
+bundle: ref.sh=0f6deeb430d74186 reference.patch=a039b542ae59f69d
+build container: --memory 4500m --memory-swap 4500m --cpus 3, CARGO_BUILD_JOBS=1, debuginfo 0, --network none, PF_FILL_PEER=reference
+
+## 1. reference workspace = base + reference.patch
+CHECK ok   copied the base workspace
+  numstat | crates/node/src/block_state_work.rs 1 1
+  numstat | crates/node/src/lib_tests.rs 2 0
+  numstat | crates/node/src/mempool_proposals.rs 9 3
+  numstat | crates/node/src/tests/atomic_swap_consensus.rs 33 3
+  numstat | crates/node/src/tests/full_blocks.rs 878 0
+  numstat | crates/node/src/tests/full_blocks_kinds.rs 941 0
+  numstat | crates/node/src/validator_loop_tests.rs 76 0
+CHECK ok   reference.patch touches exactly the 7 allowed files with the expected line counts
+CHECK ok   git apply reference.patch on the base copy
+CHECK ok   the PR's two new test files exist in the reference workspace (patch not skipped)
+  mempool_proposals.rs | +    #[cfg(all(test, feature = "new-devnet-accounts"))]
+  mempool_proposals.rs | +    let external_work = crate::tests::full_blocks::work(external_work);
+  mempool_proposals.rs | +    let refusal =
+  mempool_proposals.rs | +        crate::block_state_work::batch_state_size_refusal(finalized_state, &dry_run_ledger)?;
+  mempool_proposals.rs | +    #[cfg(all(test, feature = "new-devnet-accounts"))]
+  mempool_proposals.rs | +    let refusal = refusal.or_else(crate::tests::full_blocks::growth_refusal);
+  mempool_proposals.rs | +    if let Some(reason) = refusal {
+  mempool_proposals.rs | +    #[cfg(all(test, feature = "new-devnet-accounts"))]
+  mempool_proposals.rs | +    let candidate = crate::tests::full_blocks::with_extra_bytes(candidate);
+CHECK ok   added mempool_proposals.rs lines are only the PR's cfg(test) hooks and the refusal binding they need
+CHECK ok   exactly 3 cfg(test) hook attributes added
+
+## build ref/node-lib: PF_FILL_PEER=reference cargo test -p postfiat-node --features new-devnet-accounts --lib --locked --offline --no-run
+build ref/node-lib: rc=0 wall=445s compiled=6
+CHECK ok   ref/node-lib test binary built
+CHECK ok   ref/node-lib build compiled postfiat-node (not served stale)
+CHECK ok   ref/node-lib test binary copied
+
+## build ref/node-bin: PF_FILL_PEER=reference cargo test -p postfiat-node --features new-devnet-accounts --bin postfiat-node --locked --offline --no-run
+build ref/node-bin: rc=0 wall=346s compiled=1
+CHECK ok   ref/node-bin test binary built
+CHECK ok   ref/node-bin build compiled postfiat-node (not served stale)
+CHECK ok   ref/node-bin test binary copied
+
+## 2. test lists
+  ref-node-lib lists 25 tests under 'tests::full_blocks::'
+CHECK ok   ref lib lists the same 25 full_blocks tests as head
+CHECK ok   ref lib lists tests::full_blocks::historical_proposer
+CHECK ok   ref bin lists validator_loop::tests::full_blocks_propose
+  4cc302e588b46e4d204e3331bad76d684666f4bbebc1063296bb7d11222983f1  ./ref-node-bin
+  7dbb75f725b7947143233fb7761f06a10a3ed9d360a6f8801f65b44aef1d9e90  ./ref-node-lib
+CHECK ok   ref-node-lib differs from base-node-lib
+CHECK ok   ref-node-lib differs from head-node-lib
+CHECK ok   ref-node-bin differs from base-node-bin
+CHECK ok   ref-node-bin differs from head-node-bin
+
+RESULT fails=0
+EXIT=0
